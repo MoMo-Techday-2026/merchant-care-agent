@@ -1,0 +1,106 @@
+import { readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
+import { CONFIG, type Group, type RuleConfig } from "@mca/shared";
+import { HEROES } from "./heroes.js";
+
+/** Seed timestamps are minutes from the seed anchor (Lộc's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on the demo clock. */
+export interface Off { offsetMin: number }
+export interface SeedCall { id: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: Off; durationSec: number; summary: string;
+  sentiment: "positive" | "neutral" | "negative" | null; satisfaction: number | null; needsHuman: boolean; lines: { role: "agent" | "merchant"; text: string; sec: number }[] }
+export interface SeedHandoff { callId?: string; to: "CS" | "CS_PAYMENT" | "RETENTION" | "RISK" | "TELESALE" | "FO" | "INCIDENT_P1"; reason: string; summary: string; createdAt: Off; slaDueAt: Off; escalateTo: string;
+  status: "open" | "taken" | "done"; takenAt?: Off; takenBy?: string; escalatedAt?: Off; doneAt?: Off; notifications: { at: Off; recipients: string[]; message: string }[] }
+export interface SeedMerchant {
+  id: string; storeName: string; ownerName: string; salutation: string; phone: string; phoneMasked: string; idLast4: string; industry: string; province: string; district: string; address: string;
+  birthYear?: number; purchaseChannel: "in_app" | "sale" | "marketplace"; appOpenDays30: number; ownerUserId?: string; hubGroup?: Group;
+  lifecycle: { purchasedAt: Off; deliveredAt?: Off; mappedAt?: Off; firstTxnAt?: Off; churnedAt?: Off };
+  flags: { flag: string; reason?: string }[];
+  override?: { grp: Group; reason: string; by: string; at: Off };
+  careEvents: { at: Off; kind: "self_success" | "guidance_failed" | "fo_visit"; note?: string }[];
+  devices: { id: string; serial: string; model: string; connection: "SIM" | "WIFI"; online: boolean; offlineSince?: Off; batteryPct?: number; simProvider?: string; simExpiresAt?: Off; firmware: string; lastHeartbeatAt: Off }[];
+  ledger: { offsetMin: number; count: number; amount: number }[];
+  receipts?: { at: Off; amount: number }[];
+  touchpoints: { at: Off; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; outcome?: string; sentiment?: "positive" | "neutral" | "negative" | null; summary?: string; callId?: string; incidentId?: string }[];
+  calls: SeedCall[]; handoffs: SeedHandoff[];
+}
+export interface SeedIncident { id: string; title: string; description: string; severity: "P1" | "P2" | "P3" | "P4"; system: string;
+  status: "PENDING_APPROVAL" | "NOTIFYING" | "MITIGATED" | "RESOLVED" | "FOLLOWING_UP" | "CLOSED" | "REJECTED"; scope: object; etaText: string; approvedMessage: string; soundboxText: string; inappTitle: string; inappBody: string;
+  createdBy: string; createdAt: Off; startedAt?: Off; mitigatedAt?: Off; resolvedAt?: Off; closedAt?: Off; merchantIds: string[]; timeline: { at: Off; label: string; by?: string }[] }
+export interface SeedUser { id: string; name: string; email: string; role: "OPS_TEAM" | "TELESALE" | "FIELD_SALE" | "ADMIN"; team?: string; region?: string; active: boolean }
+export interface SeedData { users: SeedUser[]; incidents: SeedIncident[]; merchants: SeedMerchant[] }
+
+export const loc29 = (): SeedData => JSON.parse(readFileSync(new URL("./loc29.json", import.meta.url), "utf8"));
+
+const TABLES = ["handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
+  "group_overrides", "merchant_flags", "devices", "transactions", "merchants", "users"];
+/** Children first (owner_user_id has no CASCADE). Settings and their audit rows survive. Caller wraps this in a tx. */
+export function clearAll(db: DatabaseSync): void {
+  for (const t of TABLES) db.exec(`DELETE FROM ${t}`);
+  db.exec("DELETE FROM audit WHERE entity != 'settings'");
+}
+
+const RECEIPT = 35_000, HOUR = 3600_000;
+/** Caller wraps in a tx. Inserts users → merchants (Lộc's 29 + heroes) → children, offsets re-based on `now`. */
+export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): number {
+  const data = loc29(), merchants = [...HEROES, ...data.merchants];
+  const iso = (t: Off) => new Date(now.getTime() + t.offsetMin * 60000).toISOString(), opt = (t?: Off) => (t ? iso(t) : null);
+  const run = (sql: string) => { const s = db.prepare(sql); return (...a: (string | number | null)[]) => s.run(...a); };
+  const insUser = run("INSERT INTO users(id, name, email, role, team, region, active) VALUES(?,?,?,?,?,?,?)");
+  const insM = run(`INSERT INTO merchants(id, store_name, owner_name, salutation, phone, phone_masked, id_last4, industry, province, district, address, owner_birth_year, purchase_channel,
+    app_open_days30, purchased_at, delivered_at, mapped_at, first_txn_at, churned_at, owner_user_id, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insFlag = run("INSERT OR IGNORE INTO merchant_flags(merchant_id, flag, set_at, reason) VALUES(?,?,?,?)");
+  const insOv = run('INSERT INTO group_overrides(merchant_id, grp, reason, "by", at) VALUES(?,?,?,?,?)');
+  const insEv = run("INSERT INTO care_events(merchant_id, at, kind, note) VALUES(?,?,?,?)");
+  const insDev = run(`INSERT INTO devices(id, merchant_id, serial, model, connection, online, offline_since, battery_pct, sim_provider, sim_expires_at, firmware, last_heartbeat_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insTx = run("INSERT INTO transactions(merchant_id, at, amount, status) VALUES(?,?,?, 'success')");
+  const insCall = run(`INSERT INTO calls(id, merchant_id, direction, "trigger", reason, started_at, ended_at, seq, ended, agent_state, issue, action_taken, self_resolved, needs_human, summary,
+    sentiment, satisfaction, dnc_requested, finished_at, source) VALUES(?,?,?,?,?,?,?,?,1,'{}','none','',0,?,?,?,?,0,?,'seed')`);
+  const insLine = run("INSERT INTO call_lines(call_id, idx, role, text, at) VALUES(?,?,?,?,?)");
+  const insInc = run(`INSERT INTO incidents(id, title, description, severity, system, status, scope, eta_text, approved_message, soundbox_text, inapp_title, inapp_body, created_by, created_at, updated_at,
+    started_at, mitigated_at, resolved_at, closed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insIncM = run("INSERT INTO incident_merchants(incident_id, merchant_id) VALUES(?,?)");
+  const insIncEv = run("INSERT INTO incident_events(incident_id, at, \"by\", action, to_status, reason) VALUES(?,?,?, 'status', ?, ?)");
+  const insTp = run(`INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+  const insH = run(`INSERT INTO handoffs(merchant_id, call_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, taken_at, taken_by, escalated_at, done_at, status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const insHn = run("INSERT INTO handoff_notifications(handoff_id, at, recipients, message) VALUES(?,?,?,?)");
+
+  const userIds = new Set(data.users.map(u => u.id));
+  for (const u of data.users) insUser(u.id, u.name, u.email, u.role, u.team ?? null, u.region ?? null, u.active ? 1 : 0);
+  for (const m of merchants) {
+    const L = m.lifecycle;
+    insM(m.id, m.storeName, m.ownerName, m.salutation, m.phone, m.phoneMasked, m.idLast4, m.industry, m.province, m.district, m.address, m.birthYear ?? null, m.purchaseChannel,
+      m.appOpenDays30, iso(L.purchasedAt), opt(L.deliveredAt), opt(L.mappedAt), opt(L.firstTxnAt), opt(L.churnedAt), m.ownerUserId && userIds.has(m.ownerUserId) ? m.ownerUserId : null, iso(L.purchasedAt));
+    for (const f of m.flags) insFlag(m.id, f.flag, iso(L.purchasedAt), f.reason ?? null);
+    if (m.override) insOv(m.id, m.override.grp, m.override.reason, m.override.by, iso(m.override.at));
+    for (const e of m.careEvents) insEv(m.id, iso(e.at), e.kind, e.note ?? null);
+    for (const d of m.devices) insDev(d.id, m.id, d.serial, d.model, d.connection, d.online ? 1 : 0, opt(d.offlineSince), d.batteryPct ?? null, d.simProvider ?? null, opt(d.simExpiresAt), d.firmware, iso(d.lastHeartbeatAt));
+    for (const r of m.receipts ?? []) insTx(m.id, iso(r.at), r.amount);
+    for (const day of m.ledger) { // `count` receipts of 35.000đ between 09:00 VN and 19:00 VN, squeezed before `now` for today
+      const vn = new Date(now.getTime() + day.offsetMin * 60000 + 7 * HOUR), base = Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate(), 2, 0);
+      const step = Math.max(1, Math.min(600, (now.getTime() - base) / 60000)) / day.count;
+      for (let k = 0; k < day.count; k++) insTx(m.id, new Date(base + Math.round(k * step * 60000)).toISOString(), RECEIPT);
+    }
+    for (const c of m.calls) {
+      const start = iso(c.startedAt), end = new Date(new Date(start).getTime() + c.durationSec * 1000).toISOString();
+      insCall(c.id, m.id, c.direction, c.trigger, c.reason, start, end, c.lines.length, c.needsHuman ? 1 : 0, c.summary, c.sentiment, c.satisfaction, end);
+      c.lines.forEach((l, i) => insLine(c.id, i, l.role, l.text, new Date(new Date(start).getTime() + l.sec * 1000).toISOString()));
+    }
+  }
+  for (const i of data.incidents) {
+    const last = i.closedAt ?? i.resolvedAt ?? i.mitigatedAt ?? i.startedAt ?? i.createdAt;
+    insInc(i.id, i.title, i.description, i.severity, i.system, i.status, JSON.stringify(i.scope), i.etaText, i.approvedMessage, i.soundboxText, i.inappTitle, i.inappBody, i.createdBy, iso(i.createdAt), iso(last),
+      opt(i.startedAt), opt(i.mitigatedAt), opt(i.resolvedAt), opt(i.closedAt));
+    for (const id of i.merchantIds) insIncM(i.id, id);
+    for (const e of i.timeline) insIncEv(i.id, iso(e.at), e.by ?? null, i.status, e.label);
+  }
+  const NOT_COUNTED = ["incident", "recovery"];
+  for (const m of merchants) {
+    for (const t of m.touchpoints) insTp(m.id, iso(t.at), t.channel, t.trigger, t.proactive ? 1 : 0, t.proactive && t.channel === "ai_call" && !NOT_COUNTED.includes(t.trigger) ? 1 : 0,
+      t.outcome ?? null, t.sentiment ?? null, t.summary ?? null, t.callId ?? null, t.incidentId ?? null);
+    for (const h of m.handoffs) {
+      const id = Number(insH(m.id, h.callId ?? null, h.to, h.reason, h.summary, iso(h.createdAt), iso(h.slaDueAt), h.escalateTo, opt(h.takenAt), h.takenBy ?? null, opt(h.escalatedAt), opt(h.doneAt), h.status).lastInsertRowid);
+      for (const n of h.notifications) insHn(id, iso(n.at), JSON.stringify(n.recipients), n.message);
+    }
+  }
+  db.prepare("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'seed')").run(JSON.stringify(cfg), now.toISOString());
+  return merchants.length;
+}

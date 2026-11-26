@@ -1,0 +1,131 @@
+/*
+ * MoMo Badminton Cup 2026 - Design tokens
+ * Nguồn màu: [MOMO]_Color_Palette.pdf (chính thức) + MoMo Brand System skill (token ngữ nghĩa)
+ * KHÔNG tự chế thêm màu ngoài bảng này khi code UI mới.
+ */
+
+@font-face {
+  font-family: 'MoMoSignature';
+  src: url('./fonts/MoMoSignature.otf') format('opentype');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* ===== Primary (Primary Colors - trang 2 PDF) ===== */
+  --momo-pink: #D84294;       /* Màu hồng đồng bộ theo yêu cầu 2026-08-06 (trước đây #A50064) */
+  --momo-pink-dark: #A9236C;  /* dẫn xuất tối hơn, dùng cho hover/pressed */
+  --momo-white: #FFFFFF;
+  --momo-black: #000000;
+
+  /* Pink phụ trợ giao diện (vivid, dùng cho CTA/link/active state - token txt-pink của Brand System) */
+  --accent-pink: #EB2F96;
+  --accent-pink-dark: #C0166E;
+  --accent-pink-light: #FCE4F3;
+
+  /* ===== Secondary palette (trang 3 + Gradient trang 5) ===== */
+  --pink-50:   #FCEEF5;
+  --pink-100:  #F5CCE2;
+  --pink-200:  #ECA2CA;
+  --pink-500:  #D84294;
+
+  --red-50:  #FFF2F0;
+  --red-200: #F2707B;
+  --red-500: #AC000E;
+
+  --orange-50:  #FFF2E1;
+  --orange-200: #FF9064;
+  --orange-500: #A82E14;
+
+  --yellow-50:  #FFF9D9;
+  --yellow-200: #FBDE33;
+  --yellow-500: #D79B00;
+
+  --green-50:  #F3F8D9;
+  --green-200: #9BC752;
+  --green-500: #396F0F;
+
+  --teal-50:  #E5F9F2;
+  --teal-200: #6ECFB7;
+  --teal-500: #007F6F;
+
+  --blue-50:  #EAF5FB;
+  --blue-200: #3F8FED;
+  --blue-500: #003E85;
+
+  --purple-50:  #F4F2FF;
+  --purple-200: #7759D2;
+  --purple-500: #4E189A;
+
+  /* Extra - tươi sáng (trang 6), dùng điểm nhấn vui tươi cho badge/tag */
+  --bright-red:    #FF3D4D;
+  --bright-orange: #FF5D38;
+  --bright-yellow: #FFD000;
+  --bright-green:  #A1EA48;
+  --bright-teal:   #3BECC0;
+  --bright-blue:   #0075FF;
+  --bright-purple: #5B32D6;
+
+  /* ===== Grayscale (trang 4) ===== */
+  --gray-10: #E6E6E6;
+  --gray-20: #CCCCCC;
+  --gray-30: #B3B3B3;
+  --gray-40: #999999;
+  --gray-50: #808080;
+  --gray-60: #666666;
+  --gray-70: #4D4D4D;
+  --gray-80: #333333;
+  --gray-90: #1A1A1A;
+
+  /* ===== Text tokens ngữ nghĩa (MoMo Brand System) ===== */
+  --txt-default: #303233;
+  --txt-secondary: #484848;
+  --txt-hint: #727272;
+  --txt-disable: #C6C6C6;
+  --txt-white: #FFFFFF;
+  --txt-interactive: #007AFF;
+  --txt-highlight: #13C2C2;
+  --txt-success: #34C759;
+  --txt-warning: #FA541C;
+  --txt-error: #F5222D;
+
+  /* ===== Surfaces ===== */
+  --surface: #F7F7F8;
+  --surface-page: #F7E4EE;
+  --border: #EDEDED;
+  --card-bg: #FFFFFF;
+
+  /* ===== Gradient chính thức (trang 5 PDF) ===== */
+  --gradient-hero: linear-gradient(160deg, #ECA2CA 0%, #FCEEF5 100%);
+  --gradient-brand: linear-gradient(135deg, #D84294 0%, #ECA2CA 100%);
+  --gradient-gold: linear-gradient(135deg, #FBDE33 0%, #FFF9D9 100%);
+
+  /* Gradient đậm/nổi bật hơn - dùng cho hero banner & khối highlight lớn (tham khảo phong cách MoMo Life / MoCA) */
+  --gradient-spotlight: radial-gradient(120% 100% at 75% 0%, #FF4FA3 0%, #C6006F 45%, #5C0038 100%);
+  --gradient-dark-pink: linear-gradient(135deg, #3D0021 0%, #A9236C 55%, #D84294 100%);
+
+  /* ===== Radius / Shadow ===== */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+  --shadow-card: 0 2px 12px rgba(216, 66, 148, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-elevated: 0 10px 28px rgba(216, 66, 148, 0.16);
+
+  /* ===== Typography =====
+     MoMoTrustDisplay / MoMoTrustSans là font chính thức MoMo Brand System.
+     Chưa có file font này trong dự án (chỉ có MoMoSignature.otf) - khai báo tên trước,
+     fallback Montserrat; khi có file thật chỉ cần thêm @font-face, không cần sửa CSS khác. */
+  --font-display: 'MoMoTrustDisplay', 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'MoMoTrustSans', 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-signature: 'MoMoSignature', 'Montserrat', cursive;
+
+  /* ===== Layout ===== */
+  --max-content: 1180px;
+  --max-mobile: 520px;
+  --header-h: 56px;
+  --topnav-h: 54px;
+  --bottomnav-h: 64px;
+  --sidebar-w: 248px;
+}

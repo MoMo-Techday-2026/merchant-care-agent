@@ -1,0 +1,35 @@
+import type { CallRecord, EnrichResult, Group, Handoff, MerchantProfile, Sentiment, SegmentResult, Stage, Touch, TouchDecision } from "./types.js";
+import type { RuleConfig } from "./config.js";
+
+/** Hub names (`types/domain.ts`). REPEATED_ISSUE is never emitted (dropped: derived in the Hub, not a domain flag). */
+export type MerchantFlag = "INCIDENT_AFFECTED" | "CHURN_INTENT" | "OPEN_COMPLAINT" | "DO_NOT_CALL" | "HIGH_VALUE" | "HOLDOUT" | "REPEATED_ISSUE" | "SUSPENDED";
+export type HandoffTeam = Handoff["to"] | "INCIDENT_P1";
+
+export interface MerchantRow {
+  id: string; storeName: string; ownerName: string; salutation: string; phoneMasked: string; industry: string; province: string; district: string;
+  stage: Stage; group: Group; rule: SegmentResult["rule"]; confidence: number; needsReview: boolean; overridden: boolean; careOverride: Group | null; flags: MerchantFlag[];
+  sentiment: Sentiment; touch: Touch | null; skipped?: string; lastTouchAt: string | null; stats: { txn7d: number; txnAvg28d: number; lastTxnAt: string | null };
+  openIncidentId: string | null; openHandoffs: number;
+}
+export interface DeviceView { id: string; serial: string; model: string; connection: "SIM" | "WIFI"; online: boolean; offlineSince: string | null; batteryPct: number | null; simProvider: string | null; simExpiresAt: string | null; firmware: string | null; lastHeartbeatAt: string | null }
+export interface TouchpointView { id: number; at: string; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; countsTowardCap: boolean; outcome: string | null; sentiment: Sentiment | null; summary: string | null; callId: string | null; incidentId: string | null }
+export interface CallSummary { id: string; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; endedAt: string | null; ended: boolean; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; needsHuman: boolean; source: "live" | "seed" }
+export interface IncidentView { id: string; title: string; description: string; severity: "P1" | "P2" | "P3" | "P4"; system: string; status: string; scope: object; etaText: string; approvedMessage: string; soundboxText: string; inapp: { title: string; body: string };
+  createdBy: string; createdAt: string; updatedAt: string; version: number; startedAt: string | null; mitigatedAt: string | null; resolvedAt: string | null; closedAt: string | null; affected: number }
+export interface Merchant360 { merchant: MerchantProfile; row: MerchantRow; segment: SegmentResult; decision: TouchDecision; nextNurtureAt: string | null;
+  devices: DeviceView[]; txnDaily: { date: string; count: number; amount: number }[]; touchpoints: TouchpointView[]; calls: CallSummary[]; handoffs: HandoffRow[]; incidents: IncidentView[]; audit: AuditRow[] }
+
+export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: number; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
+export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done";
+export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
+export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
+export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null }
+export interface HandoffRow { id: number; merchantId: string; storeName: string; group: Group | null; callId: string | null; to: HandoffTeam; team: string; reason: string; summary: string;
+  createdAt: string; slaDueAt: string; escalateTo: string; overdue: boolean; escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null;
+  notifications: { at: string; recipients: string[]; message: string }[] }
+export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group }
+export interface CallView { seq: number; ended: boolean; transcript: CallRecord["transcript"]; finished?: CallFinished; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; actions: CallRecord["actions"]; enrich?: EnrichResult }
+export interface DashboardView { groups: Record<Group, number>; review: number; coverage30: { cared: number; eligible: number }; handoffs: { open: number; overdue: number };
+  incidentsActive: number; touchesPlanned: { ai_call: number; in_app: number }; illustrative: { churnCaredVsHoldout: { cared: number; holdout: number } } }
+export interface User { id: string; name: string; email: string; role: "OPS_TEAM" | "TELESALE" | "FIELD_SALE" | "ADMIN"; team: string | null; region: string | null; active: boolean }
+export interface SettingsView { rules: RuleConfig; updatedAt: string | null; updatedBy: string | null }

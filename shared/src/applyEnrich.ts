@@ -1,0 +1,23 @@
+import { CONFIG, type RuleConfig } from "./config.js";
+import { segment } from "./segment.js";
+import type { CallRecord, EnrichResult, MerchantProfile } from "./types.js";
+
+const COUNTED: EnrichResult["issue"][] = ["soundbox", "account_hkd"]; // CR-B#1: a payment question or complaint is not a self-serve attempt
+
+export function applyEnrich(m: MerchantProfile, call: CallRecord, e: EnrichResult, now: Date = new Date(), cfg: RuleConfig = CONFIG): MerchantProfile {
+  const selfServe = { ...m.selfServe };
+  if (COUNTED.includes(e.issue)) {
+    if (e.selfResolved) selfServe.success180 += 1; else selfServe.fail180 += 1;
+  }
+  // CR-B#3: incident/recovery calls are system-initiated, so they must not reset the nurture cadence
+  const proactive = call.direction === "outbound" && call.trigger !== "incident" && call.trigger !== "recovery";
+  const next: MerchantProfile = {
+    ...m,
+    selfServe,
+    sentimentHistory: e.sentiment,
+    flags: { ...m.flags, doNotCall: m.flags.doNotCall || e.doNotCallRequested },
+    lastProactiveTouchAt: proactive ? call.startedAt : m.lastProactiveTouchAt,
+    callLog: [...m.callLog, { ...call, enrich: e }],
+  };
+  return { ...next, segment: segment(next, now, cfg) };
+}

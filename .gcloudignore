@@ -1,0 +1,2 @@
+#!include:.gitignore
+!services/ai/src/kb/kb.json

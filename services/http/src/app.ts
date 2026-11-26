@@ -1,0 +1,34 @@
+import express from "express";
+import { guard } from "./guard.js";
+import { internalAuth } from "./internal.js";
+
+export { internalAuth };
+export interface AppDeps {
+  accessCode: string; dailyCap: number; perMinute: number;
+  /** "/api/v1" (data) or "/api/ai" (ai) */
+  mount: string; routes?: (r: express.Router) => void;
+  /** daily-cap routes (Claude spend); omit for services that never call the LLM */
+  llm?: RegExp;
+  /** service-to-service API at /internal/v1: x-internal-token only, no access code, no per-minute limit */
+  internal?: (r: express.Router) => void; internalToken?: string;
+}
+
+export function createApp(d: AppDeps) {
+  const app = express();
+  app.set("trust proxy", 1); // R9: chỉ tin 1 hop proxy (Cloud Run LB), không tin header X-Forwarded-For do client gửi
+  // exact paths only: guard matches req.path literally, so /api/x/ or /api/X must not reach a handler uncounted
+  app.set("strict routing", true); app.set("case sensitive routing", true);
+  app.use(express.json({ limit: "1mb" }));
+  app.get("/healthz", (_q, s) => s.json({ ok: true }));
+  if (d.internal) {
+    const r = express.Router({ strict: true, caseSensitive: true });
+    d.internal(r);
+    app.use("/internal/v1", internalAuth(d.internalToken ?? ""), r);
+  }
+  const api = express.Router({ strict: true, caseSensitive: true });
+  api.use(guard(d));
+  d.routes?.(api);
+  app.use(d.mount, api);
+  app.use(d.mount, (_q, s) => s.status(404).json({ error: "not_found" }));
+  return app;
+}

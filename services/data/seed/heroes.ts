@@ -1,0 +1,35 @@
+import type { Off, SeedMerchant } from "./seed.js";
+
+// The 3 demo heroes (ids avoid Lộc's personas M-000001..6). Hand-written; amounts come from a fixed LCG so the seed is deterministic.
+const d = (days: number): Off => ({ offsetMin: -Math.round(days * 1440) });
+const lcg = (s: number) => () => ((s = (s * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
+function receipts(seed: number, perDay: number, from: number, to: number): { at: Off; amount: number }[] { // days [from, to) ago, perDay receipts at 4 pm-ish
+  const r = lcg(seed), out: { at: Off; amount: number }[] = [];
+  for (let day = from; day < to; day++) for (let i = 0; i < perDay; i++) out.push({ at: { offsetMin: -day * 1440 - Math.floor(r() * 10) * 60 }, amount: Math.round((20 + r() * 380) / 5) * 5000 });
+  return out;
+}
+const base = (i: number) => ({ phone: `0900000${800 + i}`, idLast4: String(1000 + ((i * 37) % 9000)), province: "TP.HCM", careEvents: [], flags: [], ledger: [], calls: [], handoffs: [],
+  lifecycle: { purchasedAt: d(210), deliveredAt: d(209), mappedAt: d(208), firstTxnAt: d(208) } });
+
+export const HEROES: SeedMerchant[] = [
+  { ...base(1), id: "M-H00001", storeName: "Cơm Tấm Cô Ba", ownerName: "Nguyễn Thị Ba", salutation: "chị Ba", phoneMasked: "09xx xxx 801", industry: "FNB", district: "Q.3", address: "12 Võ Văn Tần, Q.3, TP.HCM",
+    purchaseChannel: "sale", appOpenDays30: 5,
+    careEvents: [{ at: d(60), kind: "self_success" }, { at: d(30), kind: "guidance_failed" }],
+    devices: [{ id: "DEV-H1", serial: "MM2600000801", model: "MD711", connection: "SIM", online: false, offlineSince: d(2), batteryPct: 60, simProvider: "Viettel", simExpiresAt: d(-40), firmware: "v2.6.1", lastHeartbeatAt: d(2) }],
+    receipts: [{ at: { offsetMin: -144 }, amount: 200000 }, ...receipts(11, 6, 1, 20)],
+    touchpoints: [{ at: d(40), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "neutral", summary: "Hỏi thăm định kỳ" }] }, // outbound "loa offline nhưng vẫn bán" (B)
+  { ...base(2), id: "M-H00002", storeName: "Tạp Hóa Minh Anh", ownerName: "Trần Minh Anh", salutation: "chị Minh Anh", phoneMasked: "09xx xxx 802", industry: "GROCERY", district: "Bình Thạnh", address: "88 Điện Biên Phủ, Bình Thạnh, TP.HCM",
+    purchaseChannel: "in_app", appOpenDays30: 22,
+    careEvents: [{ at: d(120), kind: "self_success" }, { at: d(90), kind: "self_success" }, { at: d(45), kind: "self_success" }],
+    devices: [{ id: "DEV-H2", serial: "MM2600000802", model: "Y6W", connection: "WIFI", online: true, batteryPct: 90, firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
+    // the 200k sale (now-10min) is the newest receipt
+    receipts: [{ at: { offsetMin: -10 }, amount: 200000 }, ...receipts(22, 10, 1, 31)],
+    touchpoints: [{ at: d(20), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "positive", summary: "Hỏi thăm định kỳ, chị hài lòng" },
+      { at: d(50), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "positive", summary: "Hỏi thăm định kỳ, chị hài lòng" }] }, // inbound "tiền 200k về chưa" (A)
+  { ...base(3), id: "M-H00003", storeName: "Trà Sữa Mây", ownerName: "Lê Thị Mây", salutation: "chị Mây", phoneMasked: "09xx xxx 803", industry: "FNB", district: "Thủ Đức", address: "5 Võ Văn Ngân, Thủ Đức, TP.HCM",
+    purchaseChannel: "sale", appOpenDays30: 1, birthYear: 1958,
+    careEvents: [{ at: d(100), kind: "guidance_failed" }, { at: d(40), kind: "guidance_failed" }, { at: d(70), kind: "fo_visit" }],
+    devices: [{ id: "DEV-H3", serial: "MM2600000803", model: "Y6G", connection: "SIM", online: true, batteryPct: 30, simProvider: "Mobifone", simExpiresAt: d(-5), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
+    receipts: receipts(33, 8, 0, 30),
+    touchpoints: [{ at: d(9), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "negative", summary: "Chị bực vì loa hay mất kết nối" }] }, // outbound SIM expiring, group C, elder S1
+];

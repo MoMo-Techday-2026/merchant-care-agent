@@ -1,0 +1,5 @@
+{
+  "M-H00001": { "style": "Chủ quán cơm bận rộn, nói ngắn, hơi lo vì loa im 2 ngày; dùng điện thoại được nhưng ngại thao tác nhiều.", "facts": ["Loa không kêu từ hôm kia", "Khách vẫn quét QR trả tiền bình thường", "Đã rút điện cắm lại một lần nhưng vẫn im"], "goal": "Muốn loa kêu lại để biết tiền về khi đông khách." },
+  "M-H00002": { "style": "Chủ tạp hóa trẻ, rành app, trả lời nhanh, không thích bị gọi lâu.", "facts": ["Mọi thứ đang ổn", "Thỉnh thoảng tự reset loa qua app"], "goal": "Muốn kết thúc cuộc gọi nhanh." },
+  "M-H00003": { "style": "Chủ quán trà sữa lớn tuổi, không rành app, từng gọi tổng đài 2 lần không xong, hơi bực.", "facts": ["SIM loa sắp hết hạn", "Con gái thường thao tác giúp", "Lần trước chờ máy rất lâu"], "goal": "Muốn có người làm giúp, không muốn tự bấm." }
+}
