@@ -1,19 +1,20 @@
-import type {Incident,IncidentTemplate} from './domain';
-export interface IncidentMerchant {id:string;storeName:string;industry:string;province:string;area:string;phoneMasked:string;flags:string[];devices:{id:string;model:string;provider?:string}[]}
-export interface IncidentCatalog {merchants:IncidentMerchant[];creators:{id:string;name:string}[];provinces:string[];models:string[];providers:string[]}
-export interface IncidentInput {title:string;description?:string;type:Incident['type'];severity:Incident['severity'];system:Incident['system'];startedAt:string;scope:Incident['scope'];selectionMode?:'FILTERS'|'EXPLICIT';creatorId?:string;source?:'CONSOLE'|'HUB'}
-export interface IncidentRuntimeData {catalog:IncidentCatalog;templates:IncidentTemplate[];seedIncidents:Incident[];publicOrigin:string}
-export const incidentSystems=['SOUNDBOX_NOTIFY','QR_PAYMENT','TELCO_SIM','APP','FIRMWARE'] as const;
-export function matchingMerchants(catalog:IncidentCatalog,scope:Incident['scope']){return catalog.merchants.filter(m=>(!scope.provinces?.length||scope.provinces.includes(m.province))&&(!scope.merchantIds?.length||scope.merchantIds.includes(m.id))&&(!scope.models?.length||m.devices.some(d=>scope.models!.includes(d.model)))&&(!scope.providers?.length||m.devices.some(d=>d.provider&&scope.providers!.includes(d.provider))));}
-export class IncidentValidationError extends Error {}
-export function validateIncidentInput(value:unknown,catalog:IncidentCatalog):IncidentInput{
- const fail=(s:string):never=>{throw new IncidentValidationError(s);};if(!value||typeof value!=='object')return fail('Nội dung yêu cầu không hợp lệ.');const v=value as Record<string,unknown>;
- const text=(key:string,max:number,min=0)=>{if(v[key]!==undefined&&typeof v[key]!=='string')return fail(`Trường ${key} không hợp lệ.`);const s=String(v[key]||'').trim();if(s.length<min||s.length>max)return fail(key==='title'?'Tên incident cần từ 6 đến 180 ký tự.':`Trường ${key} vượt giới hạn ${max} ký tự.`);return s;};
- const title=text('title',180,6),description=text('description',2000);if(!['ADHOC','BAU'].includes(String(v.type)))return fail('Loại incident không hợp lệ.');if(!['P1','P2','P3','P4'].includes(String(v.severity)))return fail('Mức độ incident không hợp lệ.');if(!incidentSystems.includes(v.system as any))return fail('Hệ thống không hợp lệ.');const startedAt=typeof v.startedAt==='string'?new Date(v.startedAt):new Date(NaN);if(!Number.isFinite(startedAt.getTime()))return fail('Chọn thời điểm bắt đầu hợp lệ.');
- const raw=v.scope;if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('Phạm vi ảnh hưởng không hợp lệ.');const s=raw as Record<string,unknown>;const list=(key:string,allowed:string[])=>{const a=s[key];if(a===undefined)return[];if(!Array.isArray(a)||a.length>100||a.some(x=>typeof x!=='string'||!allowed.includes(x)))return fail(`Phạm vi ${key} chứa giá trị không có trong danh sách merchant.`);return [...new Set(a as string[])].sort();};
- const scope={provinces:list('provinces',catalog.provinces),models:list('models',catalog.models),providers:list('providers',catalog.providers),merchantIds:list('merchantIds',catalog.merchants.map(m=>m.id))};
- if(v.selectionMode!==undefined&&!['FILTERS','EXPLICIT'].includes(String(v.selectionMode)))return fail('Cách chọn phạm vi không hợp lệ.');if(v.selectionMode==='EXPLICIT'&&!scope.merchantIds.length)return fail('Chọn ít nhất một merchant.');
- const affected=matchingMerchants(catalog,scope);if(!affected.length)return fail('Không có merchant phù hợp với phạm vi đã chọn.');if(scope.merchantIds.some(id=>!affected.some(m=>m.id===id)))return fail('Có merchant đã chọn không thuộc bộ lọc hiện tại. Vui lòng kiểm tra phạm vi.');
- const creatorId=typeof v.creatorId==='string'?v.creatorId:catalog.creators[0]?.id;if(!catalog.creators.some(c=>c.id===creatorId))return fail('Người ghi nhận không hợp lệ.');if(v.source!==undefined&&!['CONSOLE','HUB'].includes(String(v.source)))return fail('Nguồn tạo không hợp lệ.');
- return{title,description,type:v.type as Incident['type'],severity:v.severity as Incident['severity'],system:v.system as Incident['system'],startedAt:startedAt.toISOString(),scope,selectionMode:v.selectionMode==='EXPLICIT'?'EXPLICIT':'FILTERS',creatorId,source:v.source==='CONSOLE'?'CONSOLE':'HUB'};
+import type { IncidentCatalog, IncidentInput, IncidentScope } from '@mca/shared';
+
+export function previewMerchants(catalog: IncidentCatalog, scope: IncidentScope) {
+  return catalog.merchants.filter(m =>
+    (!scope.provinces?.length || scope.provinces.includes(m.province)) &&
+    (!scope.merchantIds?.length || scope.merchantIds.includes(m.id)) &&
+    (!scope.models?.length || m.models.some(model => scope.models!.includes(model))) &&
+    (!scope.providers?.length || m.providers.some(provider => scope.providers!.includes(provider))),
+  );
+}
+
+export function validateIncidentInput(input: IncidentInput, affectedCount: number, selection: 'EXPLICIT'|'FILTERS') {
+  const title=input.title.trim();
+  if (title.length<6 || title.length>180) throw new Error('Tên incident cần từ 6 đến 180 ký tự.');
+  if (selection==='EXPLICIT' && !input.scope.merchantIds?.length) throw new Error('Chọn ít nhất một merchant.');
+  if ((input.scope.merchantIds?.length??0)>20) throw new Error('Chọn tối đa 20 merchant cụ thể hoặc dùng bộ lọc.');
+  if (!affectedCount) throw new Error('Không có merchant phù hợp với phạm vi đã chọn.');
+  if (!input.by) throw new Error('Chọn người ghi nhận.');
+  return {...input,title};
 }

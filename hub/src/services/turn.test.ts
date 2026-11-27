@@ -16,3 +16,12 @@ describe("onRejected", () => {
   it("call_busy → giữ nút thử lại", () => { expect(onRejected("call_busy")).toBe("retry"); });
   it("mã khác / không có → fail", () => { expect(onRejected("no_call_planned")).toBe("fail"); expect(onRejected(undefined)).toBe("fail"); });
 });
+
+it("chỉ mở số tiền sau lần verify_caller mới nhất thành công", async () => {
+  const { callerVerified } = await import("./turn");
+  const action = (result: unknown) => ({ tool: "verify_caller", input: {}, result });
+  expect(callerVerified([])).toBe(false);
+  expect(callerVerified([action('{"verified":true}')])).toBe(true);
+  expect(callerVerified([action('{"verified":true}'), action('{"verified":false}')])).toBe(false);
+  expect(callerVerified([action("verify_locked")])).toBe(false);
+});

@@ -7,9 +7,10 @@ const accessCode = process.env.ACCESS_CODE, internalToken = process.env.INTERNAL
 if (!accessCode) throw new Error("ACCESS_CODE is required");
 if (!internalToken) throw new Error("INTERNAL_TOKEN is required");
 const port = httpPort(process.env.DATA_URL ?? "http://127.0.0.1:8081", internalToken);
+const listenPort = Number(process.env.PORT ?? 8082);
 const app = createApp({
-  accessCode, dailyCap: Number(process.env.DAILY_CAP ?? 1500), perMinute: Number(process.env.PER_MINUTE ?? 120), mount: "/api/ai",
+  accessCode, dailyCap: Number(process.env.DAILY_CAP ?? 1500), perMinute: Number(process.env.PER_MINUTE ?? 120), trustProxyHops: process.env.TRUST_PROXY_HOPS === "2" ? 2 : 1, mount: "/api/ai",
   llm: /^\/(calls\/turn|merchant-sim|segment\/explain|incidents\/draft|calls\/[^/]+\/end)$/,
   routes: r => registerRoutes(r, { port }),
 });
-app.listen(Number(process.env.PORT ?? 8080), () => console.log("ai listening", process.env.PORT ?? 8080));
+app.listen(listenPort, () => console.log("ai listening", listenPort));

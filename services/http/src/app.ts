@@ -4,7 +4,7 @@ import { internalAuth } from "./internal.js";
 
 export { internalAuth };
 export interface AppDeps {
-  accessCode: string; dailyCap: number; perMinute: number;
+  accessCode: string; dailyCap: number; perMinute: number; trustProxyHops?: number;
   /** "/api/v1" (data) or "/api/ai" (ai) */
   mount: string; routes?: (r: express.Router) => void;
   /** daily-cap routes (Claude spend); omit for services that never call the LLM */
@@ -15,7 +15,7 @@ export interface AppDeps {
 
 export function createApp(d: AppDeps) {
   const app = express();
-  app.set("trust proxy", 1); // R9: chỉ tin 1 hop proxy (Cloud Run LB), không tin header X-Forwarded-For do client gửi
+  app.set("trust proxy", d.trustProxyHops ?? 1); // R9: deployment sets the number of trusted proxy hops
   // exact paths only: guard matches req.path literally, so /api/x/ or /api/X must not reach a handler uncounted
   app.set("strict routing", true); app.set("case sensitive routing", true);
   app.use(express.json({ limit: "1mb" }));

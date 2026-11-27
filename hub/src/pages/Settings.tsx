@@ -1,20 +1,90 @@
-import {useState} from 'react';
-import {useSearchParams} from 'react-router-dom';
-import {Save,ShieldCheck,SlidersHorizontal,Plus,Trash2,PlugZap,RefreshCw,CheckCircle2,AlertTriangle} from 'lucide-react';
-import {useData,saveSettings,updateUser} from '../services/api';
-import {useRoleStore} from '../stores';
-import {can,roleList} from '../lib/permissions';
-import {label,roles,segments,actionCatalog} from '../lib/labels';
-import type {Settings,User,Industry} from '../types/domain';
-import {defaultCarePolicy} from '../lib/care';
-import {PageTitle,Card,Button,Badge,Tabs,DataTable,Field,Select,Switch,Modal,EmptyState,useAction} from '../components/ui';
-export default function SettingsPage(){const {data:d}=useData();return d?<SettingsContent initial={d.settings}/>:null;}
-function SettingsContent({initial}:{initial:Settings}){const {data:d}=useData(),[p]=useSearchParams(),tab=p.get('tab')||'scoring',role=useRoleStore(s=>s.role),edit=can(role,'settings','edit'),{run,pending}=useAction();const [s,setS]=useState<Settings>(structuredClone(initial)),[user,setUser]=useState<User|null>(null),[connections,setConnections]=useState(['Đã kết nối','Đã kết nối','Đã kết nối','Đã kết nối','Đã kết nối','Lỗi','Chưa kết nối']);if(!d)return null;const total=Object.values(s.trustWeights).reduce((a,b)=>a+b,0),policy={...defaultCarePolicy,...s.careRouting};const care=(key:keyof typeof policy,value:number)=>setS(prev=>({...prev,careRouting:{...policy,[key]:value}}));const guard=<K extends keyof Settings['guardrails']>(key:K,v:Settings['guardrails'][K])=>setS(prev=>({...prev,guardrails:{...prev.guardrails,[key]:v}}));return <><PageTitle title="Cấu hình" eyebrow="NỀN TẢNG CHĂM SÓC CÓ TRÁCH NHIỆM" description="Tinh chỉnh cách chấm điểm, nhịp chăm sóc và các ràng buộc vận hành." actions={!['users','integrations'].includes(tab)&&<Button variant="primary" disabled={!edit||pending||total!==100} onClick={()=>run(()=>saveSettings(s),'Đã lưu ngưỡng phân nhóm và nhịp chăm sóc')}><Save size={15}/>Lưu cấu hình</Button>}/><Tabs value={tab} items={[["scoring","Luật phân nhóm"],["cadence","Nhịp chăm sóc"],["guardrails","Guardrails"],["actions","Danh mục hành động"],["users","Người dùng"],["integrations","Tích hợp"]]}/>{!edit&&<div className="notice info mb16"><ShieldCheck size={17}/>Vai trò hiện tại có quyền xem. Chuyển sang Admin để chỉnh cấu hình.</div>}
- {tab==='scoring'&&<div className="grid2"><Card title="Ngưỡng luật S1–S5" description="Xét C trước rồi A; độ khó vấn đề và Churn Risk không tham gia"><div className="card-body stack">{([['failureThreshold','S1 · Hướng dẫn thất bại từ (lần)'],['elderAge','S2 · Tuổi chủ ví từ'],['rareAppDays','S2 · Gần như không dùng app: tối đa ngày / 30N'],['successThreshold','S3 · Tự xử lý thành công từ (lần)'],['frequentAppDays','S4 · Mở app thường xuyên từ ngày / 30N'],['historyDays','Cửa sổ lịch sử S1, S3 (ngày)']] as const).map(([key,name])=><Field key={key} label={name}><input type="number" min={key==='rareAppDays'?0:1} disabled={!edit} value={policy[key]} onChange={e=>care(key,Number(e.target.value))}/></Field>)}<div className="notice info">S1 còn xét từng cần FO. S4 đồng thời cần tự mua loa in-app. S5 là B. Merchant mới chỉ xét S2 và S4, còn lại B + chưa đủ dữ liệu.</div></div></Card><Card title="Ngưỡng chuyển CS thanh toán"><div className="card-body stack"><Field label="Số tiền vượt ngưỡng phải chuyển người (đồng)"><input type="number" min="1" disabled={!edit} value={s.paymentEscalationThreshold||1000000} onChange={e=>setS(prev=>({...prev,paymentEscalationThreshold:Number(e.target.value)}))}/></Field><p>Tiền treo hoặc trừ sai luôn được giao CS thanh toán. Xin gặp nhân viên, AI không hiểu 2 lượt, sentiment rất tiêu cực cũng chuyển người.</p><p className="muted">Ngưỡng mặc định demo 1.000.000đ; chỉ dùng định tuyến hỗ trợ, không tự thực hiện giao dịch.</p></div></Card></div>}
- {tab==='cadence'&&<div className="grid2"><Card title="Nhịp Outbound theo sentiment lịch sử"><div className="card-body stack">{([['positiveDays','Tích cực · ngày / lần'],['neutralDays','Trung tính hoặc ít dữ liệu · ngày / lần'],['negativeDays','Tiêu cực · liên hệ trong (ngày)'],['negativeRetryDays','Tiêu cực · nhắc lại sau (ngày)'],['postIncidentMinHours','Sau sự cố · sớm nhất (giờ)'],['postIncidentMaxHours','Sau sự cố · muộn nhất (giờ)']] as const).map(([key,name])=><Field key={key} label={name}><input type="number" min="1" disabled={!edit} value={s.outbound?.[key]||({positiveDays:60,neutralDays:30,negativeDays:7,negativeRetryDays:14,postIncidentMinHours:24,postIncidentMaxHours:72})[key]} onChange={e=>setS(prev=>({...prev,outbound:{positiveDays:60,neutralDays:30,negativeDays:7,negativeRetryDays:14,postIncidentMinHours:24,postIncidentMaxHours:72,...prev.outbound,[key]:Number(e.target.value)}}))}/></Field>)}<p className="muted">A: in-app/chat có nút tự làm. B: AI gọi ngắn có hướng dẫn. C: AI hỏi và hẹn người, không bảo tự thao tác. Telesale chỉ nhận ca đã chuyển người.</p></div></Card><Card title="Ngưỡng trigger"><div className="card-body stack">{Object.entries(s.triggerThresholds).map(([key,v],i)=><Field key={key} label={['Chưa map sau giao (ngày)','Map chưa GD (ngày)','Giao dịch giảm (%)','Loa offline (giờ)','Ngủ đông (ngày)','Churn do không giao dịch (ngày)'][i]}><input type="number" min="1" disabled={!edit} value={v} onChange={e=>setS(prev=>({...prev,triggerThresholds:{...prev.triggerThresholds,[key]:Number(e.target.value)}}))}/></Field>)}<p className="muted">Đơn giao thành công → chào mừng. SIM còn ≤7 ngày, pin ≤20%, hoặc giao dịch tụt → chạm ngay; vẫn áp dụng guardrail.</p></div></Card></div>}
- {tab==='guardrails'&&<div className="grid2"><div className="stack"><Card title="Tần suất & thời gian"><div className="card-body stack"><div className="form-grid">{([['maxProactiveCalls7d','Tối đa cuộc gọi / 7 ngày'],['maxProactiveCalls30d','Tối đa cuộc gọi / 30 ngày']] as const).map(([key,title])=><Field key={key} label={title}><input type="number" min="1" value={s.guardrails[key]} disabled={!edit} onChange={e=>guard(key,Number(e.target.value))}/></Field>)}</div><p className="tiny muted">Cuộc gọi incident không bị chặn tần suất nhưng vẫn được đếm.</p><div className="form-grid"><Field label="Giờ yên tĩnh từ"><input type="time" value={s.guardrails.quietHours.from} disabled={!edit} onChange={e=>guard('quietHours',{...s.guardrails.quietHours,from:e.target.value})}/></Field><Field label="Giờ yên tĩnh đến"><input type="time" value={s.guardrails.quietHours.to} disabled={!edit} onChange={e=>guard('quietHours',{...s.guardrails.quietHours,to:e.target.value})}/></Field></div></div></Card><Card title="Giờ cao điểm theo ngành"><div className="card-body stack">{Object.entries(s.guardrails.peakHoursByIndustry).flatMap(([industry,windows])=>windows!.map((window,i)=><div className="inline" key={industry+i}><Select aria-label="Ngành giờ cao điểm" disabled={!edit} value={industry} options={['FNB','GROCERY','BEAUTY','RETAIL','SERVICE']} onChange={e=>{const next=structuredClone(s.guardrails.peakHoursByIndustry);next[industry as Industry]=next[industry as Industry]!.filter((_,j)=>j!==i);const k=e.target.value as Industry;next[k]=[...(next[k]||[]),window];guard('peakHoursByIndustry',next);}}/><input aria-label="Cao điểm từ" type="time" disabled={!edit} value={window.from} onChange={e=>{const next=structuredClone(s.guardrails.peakHoursByIndustry);next[industry as Industry]![i].from=e.target.value;guard('peakHoursByIndustry',next);}}/><input aria-label="Cao điểm đến" type="time" disabled={!edit} value={window.to} onChange={e=>{const next=structuredClone(s.guardrails.peakHoursByIndustry);next[industry as Industry]![i].to=e.target.value;guard('peakHoursByIndustry',next);}}/><Button small disabled={!edit} onClick={()=>{const next=structuredClone(s.guardrails.peakHoursByIndustry);next[industry as Industry]=next[industry as Industry]!.filter((_,j)=>j!==i);guard('peakHoursByIndustry',next);}}>Bỏ</Button></div>))}<Button small disabled={!edit} onClick={()=>guard('peakHoursByIndustry',{...s.guardrails.peakHoursByIndustry,FNB:[...(s.guardrails.peakHoursByIndustry.FNB||[]),{from:'17:00',to:'20:00'}]})}><Plus size={13}/>Thêm khung giờ</Button></div></Card></div><Card title="Retry, độ tin cậy & thử nghiệm"><div className="card-body stack"><Field label="Retry tối đa / trigger"><input type="number" min="0" max="3" disabled={!edit} value={s.guardrails.maxRetry} onChange={e=>guard('maxRetry',Number(e.target.value))}/></Field><Field label="Khoảng cách retry (giờ)"><input type="number" min="2" disabled={!edit} value={s.guardrails.retryGapHours} onChange={e=>guard('retryGapHours',Number(e.target.value))}/></Field><Field label="Ngưỡng confidence cần duyệt"><input type="number" min="0" max="1" step="0.05" disabled={!edit} value={s.guardrails.reviewConfidenceThreshold} onChange={e=>guard('reviewConfidenceThreshold',Number(e.target.value))}/></Field><Field label="Tỷ lệ holdout (%)"><input type="number" min="0" max="100" disabled={!edit} value={s.guardrails.holdoutPercent} onChange={e=>guard('holdoutPercent',Number(e.target.value))}/></Field><div className="notice info"><ShieldCheck size={17}/>Thay đổi tỷ lệ holdout áp dụng cho merchant mới. Không tự đổi nhóm merchant đang có để giữ tính nhất quán của thử nghiệm.</div></div></Card></div>}
- {tab==='actions'&&<Card title="Danh mục hành động"><DataTable data={[...actionCatalog]} columns={[{header:'Hành động',cell:({row})=><strong>{label(row.original[0])}</strong>},{header:'Enum',accessorFn:a=>a[0]},{header:'Rủi ro',cell:({row})=><Badge value={row.original[1]} tone={row.original[1]==='HIGH'?'red':row.original[1]==='MEDIUM'?'orange':'green'}/>},{header:'Cho phép thực thi',cell:({row})=><Switch label={`Bật ${row.original[0]}`} disabled={!edit} checked={s.actions[row.original[0]].enabled} onChange={()=>setS(prev=>({...prev,actions:{...prev.actions,[row.original[0]]:{...prev.actions[row.original[0]],enabled:!prev.actions[row.original[0]].enabled}}}))}/>},{header:'Xác nhận thêm trên app',cell:({row})=>row.original[1]==='HIGH'?<Switch label={`Xác nhận thêm ${row.original[0]}`} disabled={!edit} checked={s.actions[row.original[0]].requireAppConfirm} onChange={()=>setS(prev=>({...prev,actions:{...prev.actions,[row.original[0]]:{...prev.actions[row.original[0]],requireAppConfirm:!prev.actions[row.original[0]].requireAppConfirm}}}))}/>:<span className="muted tiny">Không áp dụng</span>} ]}/></Card>}
- {tab==='users'&&<Card title="Người dùng demo" description="Thành viên dự án; vai trò demo dùng để trình diễn phân quyền trong prototype."><DataTable data={d.users} columns={[{header:'Thành viên',accessorKey:'name',cell:({row})=><div className="demo-user-profile"><strong>{row.original.name}</strong><span>{row.original.department}</span><small>{row.original.jobTitle}</small></div>},{header:'Email',accessorKey:'email'},{header:'Vai trò demo',accessorKey:'role',cell:({row})=>label(row.original.role)},{header:'Trạng thái',cell:({row})=><Badge tone={row.original.active?'green':'gray'}>{row.original.active?'Đang hoạt động':'Tạm khóa'}</Badge>},{header:'',cell:({row})=><Button small disabled={!edit} onClick={()=>setUser(structuredClone(row.original))}>Chỉnh sửa</Button>} ]}/></Card>}
- {tab==='integrations'&&<Card title="Trạng thái tích hợp (mô phỏng)" description="Bản prototype không gọi hệ thống thật. Các trạng thái dưới đây phục vụ demo."><div className="card-body">{['Dữ liệu merchant','Thiết bị / IoT','Giao dịch','Monitoring incident','Tổng đài AI voice','Thông báo in-app','Soundbox TTS'].map((name,i)=><div className="rule-row" key={name} style={{padding:'18px 0'}}><span className="rule-id"><PlugZap size={17}/></span><div className="rule-copy"><strong>{name}</strong><p>Lần đồng bộ mô phỏng: 25/11/2026 14:30</p></div><Badge tone={connections[i]==='Đã kết nối'?'green':connections[i]==='Lỗi'?'red':'gray'}>{connections[i]}</Badge>{connections[i]!=='Đã kết nối'&&<Button small disabled={!edit} onClick={()=>setConnections(v=>v.map((x,j)=>i===j?'Đã kết nối':x))}><RefreshCw size={12}/>Kết nối lại (mock)</Button>}</div>)}</div></Card>}
- <Modal open={!!user} onClose={()=>setUser(null)} title="Chỉnh người dùng demo">{user&&<div className="stack"><Field label="Tên hiển thị"><input value={user.name} onChange={e=>setUser({...user,name:e.target.value})}/></Field><Field label="Đơn vị"><input value={user.department||''} onChange={e=>setUser({...user,department:e.target.value})}/></Field><Field label="Chức danh"><input value={user.jobTitle||''} onChange={e=>setUser({...user,jobTitle:e.target.value})}/></Field><Field label="Vai trò demo"><Select value={user.role} options={roleList.map(r=>[r,roles[r]])} onChange={e=>setUser({...user,role:e.target.value as any})}/></Field><Field label="Khu vực"><Select value={user.region||'TP.HCM'} options={['TP.HCM','Hà Nội','Đà Nẵng']} onChange={e=>setUser({...user,region:e.target.value})}/></Field><div className="spread"><span className="tiny">Đang hoạt động</span><Switch checked={user.active} label="Trạng thái người dùng" onChange={()=>setUser({...user,active:!user.active})}/></div><div className="modal-actions"><Button onClick={()=>setUser(null)}>Hủy</Button><Button variant="primary" disabled={!edit||pending||!user.name.trim()} onClick={()=>run(()=>updateUser(user),'Đã cập nhật người dùng demo',()=>setUser(null))}>Lưu thay đổi</Button></div></div>}</Modal></>;
+import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import type { RuleConfig, SettingsView } from '@mca/shared';
+import { saveSettings, useActor, useSettings, useUsers } from '../services/api';
+import { useRoleStore } from '../stores';
+import { can } from '../lib/permissions';
+import { roles } from '../lib/labels';
+import { date } from '../lib/format';
+import { Badge, Button, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
+
+const groups: {title: string; fields: [string,string][]}[] = [
+  {title:'Phân nhóm S1–S5',fields:[
+    ['useAgeRule','Bật luật tuổi S2'],['ageThreshold','Ngưỡng tuổi S2'],['rareAppDays','Ngày mở app hiếm (S2)'],
+    ['failureThreshold','Lần tự xử lý thất bại (S3)'],['foThreshold','Lần hỗ trợ trực tiếp (S3)'],
+    ['successThreshold','Lần tự xử lý thành công (S4)'],['frequentAppDays','Ngày mở app thường xuyên (S4)'],
+    ['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng cần duyệt (0–1)'],
+  ]},
+  {title:'Nhịp chăm sóc & giới hạn gọi',fields:[
+    ['callWindow.startHour','Giờ bắt đầu'],['callWindow.endHour','Giờ kết thúc'],
+    ['maxProactiveCalls30d','Số cuộc chủ động / 30 ngày'],['maxCallMinutes','Thời lượng tối đa (phút)'],
+    ['cadenceDays.positive','Nhịp tích cực (ngày)'],['cadenceDays.neutral','Nhịp trung tính (ngày)'],['cadenceDays.negative','Nhịp tiêu cực (ngày)'],
+    ['negativeRetryDays','Chờ sau phản hồi tiêu cực (ngày)'],['sentiment.windowDays','Cửa sổ cảm xúc (ngày)'],['sentiment.latest','Số lượt cảm xúc gần nhất'],
+  ]},
+  {title:'Kích hoạt, sự cố & bất thường',fields:[
+    ['lifecycle.mapReminderDays','Nhắc kết nối loa sau (ngày)'],['lifecycle.firstTxnCheckDays','Kiểm tra GD đầu sau (ngày)'],
+    ['recoveryWindowHours.min','Chăm sóc sau sự cố từ (giờ)'],['recoveryWindowHours.max','Chăm sóc sau sự cố đến (giờ)'],
+    ['anomaly.simExpiringDays','SIM sắp hết hạn (ngày)'],['anomaly.txnDropPct','Ngưỡng tụt giao dịch (%)'],['anomaly.batteryLowPct','Ngưỡng pin yếu (%)'],
+  ]},
+  {title:'Chuyển người & SLA',fields:[
+    ['amountHandoffThreshold','Ngưỡng chuyển CS thanh toán (đ)'],['slaMinutes.CS_PAYMENT','CS thanh toán (phút)'],['slaMinutes.RISK','Rủi ro (phút)'],
+    ['slaMinutes.CS','Chăm sóc khách hàng (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale / FO (phút)'],
+    ['slaMinutes.TELESALE','Telesale (phút)'],['slaMinutes.INCIDENT_P1','Incident P1 (phút)'],
+  ]},
+];
+
+type Values = Record<string, string | boolean>;
+function ruleValues(rules: RuleConfig): Values {
+  return Object.fromEntries(Object.entries(rules).flatMap(([key,value])=>typeof value==='object'
+    ? Object.entries(value).map(([field,number])=>[key+'.'+field,String(number)])
+    : [[key,typeof value==='boolean'?value:String(value)]]));
+}
+
+function RulesForm({ settings, edit }: { settings: SettingsView; edit: boolean }) {
+  const [values,setValues] = useState(()=>ruleValues(settings.rules));
+  const [reason,setReason] = useState('');
+  const by = useActor();
+  const { run, pending } = useAction();
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const rules = structuredClone(settings.rules) as unknown as Record<string, unknown>;
+    for (const [path,value] of Object.entries(values)) {
+      const [parent,field] = path.split('.');
+      if (field) (rules[parent] as Record<string,number>)[field] = Number(value);
+      else rules[parent] = typeof value==='boolean' ? value : Number(value);
+    }
+    void run(()=>saveSettings(rules as unknown as RuleConfig,reason.trim(),by),'Đã lưu cấu hình',()=>setReason(''));
+  }
+  return <form className="section-gap stack" onSubmit={submit}>
+    {settings.updatedAt && <p className="muted">Cập nhật {date(settings.updatedAt)} · {settings.updatedBy}</p>}
+    {groups.map(g=><Card key={g.title} title={g.title}><div className="card-body grid2">
+      {g.fields.map(([key,title])=><Field key={key} label={title} hint={key==='maxProactiveCalls30d'?'PRD FR-14 · 2 cuộc / 30 ngày':undefined}>
+        {typeof values[key]==='boolean' ? <input type="checkbox" disabled={!edit || pending} checked={values[key] as boolean} onChange={e=>setValues({...values,[key]:e.target.checked})}/> :
+          <input type="number" required min="0" step="any" disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>}
+      </Field>)}
+    </div></Card>)}
+    {edit && <Card><div className="card-body stack">
+      <Field label="Lý do thay đổi"><textarea required minLength={3} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></Field>
+      <Button type="submit" variant="primary" disabled={pending || reason.trim().length<3}>Lưu cấu hình</Button>
+    </div></Card>}
+  </form>;
+}
+
+export default function SettingsPage() {
+  const { data, isPending, refetch } = useSettings();
+  const { data: users } = useUsers();
+  const [params] = useSearchParams();
+  const role = useRoleStore(s=>s.role);
+  const tab = params.get('tab')==='users'?'users':'rules';
+  return <>
+    <PageTitle title="Cấu hình chung"/>
+    <Tabs items={[[ 'rules','Luật chăm sóc'],['users','Người dùng demo']]} value={tab}/>
+    {tab==='rules' ? (isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
+      <RulesForm key={JSON.stringify(data)} settings={data} edit={can(role,'settings','edit')}/>) :
+      <div className="section-gap"><DataTable data={users?.items??[]} columns={[
+        {accessorKey:'name',header:'Tên'},{accessorKey:'email',header:'Email'},{accessorKey:'role',header:'Vai trò',cell:({row})=>roles[row.original.role]},
+        {accessorKey:'team',header:'Team'},{accessorKey:'region',header:'Khu vực'},
+        {accessorKey:'active',header:'Trạng thái',cell:({row})=><Badge tone={row.original.active?'green':'gray'}>{row.original.active?'Hoạt động':'Tạm ngưng'}</Badge>},
+      ]}/></div>}
+  </>;
 }

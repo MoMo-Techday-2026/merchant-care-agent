@@ -35,7 +35,7 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const ctx: Ctx = { db, now, tx };
   const audit = auditRepo(ctx), settings = settingsRepo(ctx, audit), profile = profileRepo(ctx, settings.get);
   const handoffs = handoffsRepo(ctx, audit, id => profile.get(id)?.segment?.group ?? null, settings.get);
-  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx);
+  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs);
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
   const views = viewsRepo(ctx, merchants, handoffs, incidents);
 

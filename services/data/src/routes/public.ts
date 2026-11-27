@@ -1,13 +1,33 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db.js";
+import { HttpErr } from "../repos/ctx.js";
+import { incidentSeverities, incidentSystems } from "../repos/incidents.js";
 import { RuleConfigSchema } from "../repos/settings.js";
 
 const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
 const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: Reason, by: By });
 const DncBody = z.object({ doNotCall: z.boolean(), reason: Reason, by: By });
-const IncidentBody = z.object({ title: z.string().trim().min(1).max(200), approvedMessage: z.string().trim().min(1).max(800), etaText: z.string().trim().min(1).max(100) });
+const ScopeList = z.array(z.string().trim().min(1).max(100)).max(20).optional();
+const Message = z.object({
+  approvedMessage: z.string().trim().max(800),
+  soundboxText: z.string().trim().max(220),
+  inapp: z.object({ title: z.string().trim().max(30), body: z.string().trim().max(120) }),
+});
+const IncidentBody = Message.extend({
+  title: z.string().trim().min(6).max(180), description: z.string().trim().max(2000).default(""),
+  severity: z.enum(incidentSeverities), system: z.enum(incidentSystems),
+  scope: z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeList }),
+  etaText: z.string().trim().max(100).default(""), startedAt: z.iso.datetime().optional(), by: By,
+});
+const Version = z.number().int().min(1);
+const ApproveBody = z.object({
+  action: z.enum(["approve","reject","changes"]), expectedVersion: Version, by: By, reason: Reason.optional(),
+  message: z.union([z.string().trim().min(1).max(800),Message]).optional(),
+}).refine(b=>b.action==="approve" || !!b.reason);
+const StatusBody = z.object({ status:z.enum(["MITIGATED","RESOLVED","FOLLOWING_UP","CLOSED"]), expectedVersion:Version, by:By });
+const IdempotencyKey=z.string().trim().min(1).max(100);
 const TakeBody = z.object({ by: By });
 const DoneBody = z.object({ by: By, note: Reason });
 const SettingsBody = z.object({ rules: RuleConfigSchema, reason: Reason, by: By });
@@ -67,7 +87,26 @@ export function registerPublic(r: Router, db: Db) {
 
   r.get("/incidents", (_q, res) => res.json({ items: incidents.list(), serverNow: db.now().toISOString() }));
   r.get("/views/dashboard", (_q, res) => res.json(views.dashboard()));
-  r.post("/incident", (req, res) => { const b = IncidentBody.safeParse(req.body); return b.success ? res.json(incidents.openAll(b.data)) : bad(res); }); // legacy broadcast-all until T7
-  r.delete("/incident", (_q, res) => res.json({ closed: incidents.closeAll() }));
+  r.get("/incidents/catalog", (_q,res)=>res.json(incidents.catalog()));
+  r.get("/incidents/:id", (req,res)=>{
+    const value=incidents.get(req.params.id); return value?res.json(value):notFound(res);
+  });
+  const write=(res:Response, operation:()=>unknown)=>{
+    try { return res.json(operation()); }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({error:e.code}); throw e; }
+  };
+  r.post("/incidents", (req,res)=>{
+    const b=IncidentBody.safeParse(req.body),key=IdempotencyKey.safeParse(req.get("Idempotency-Key"));
+    if (!b.success || !key.success) return bad(res);
+    return write(res,()=>incidents.create(b.data,key.data));
+  });
+  r.post("/incidents/:id/approve", (req,res)=>{
+    const b=ApproveBody.safeParse(req.body);
+    return b.success?write(res,()=>incidents.approve(req.params.id,b.data)):bad(res);
+  });
+  r.post("/incidents/:id/status", (req,res)=>{
+    const b=StatusBody.safeParse(req.body);
+    return b.success?write(res,()=>incidents.status(req.params.id,b.data.status,b.data.expectedVersion,b.data.by)):bad(res);
+  });
   r.post("/reset", (_q, res) => res.json({ merchants: db.reset() }));
 }

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { segment, applyEnrich, demoNow, planTouch, type CallRecord, type MerchantProfile } from "@mca/shared";
+import { CONFIG, segment, applyEnrich, demoNow, planTouch, type CallRecord, type MerchantProfile } from "@mca/shared";
 import { createLlm, MODEL } from "../src/llm.js";
 import { startData } from "../src/data.testkit.js";
 import { openTurn, runTurn, finishCall, withLock, type WireEvent } from "../src/callService.js";
@@ -21,7 +21,7 @@ const pay = base; // seed hero 2: its newest transaction is the 200.000 one (ass
 
 async function turn(m: MerchantProfile, utt: string, verified: boolean, direction: "inbound" | "outbound" = "inbound", trigger = "Merchant gọi") {
   const ev: CallEvent[] = [];
-  await runCallTurn(llm, kb, { merchant: m, direction, trigger, llmMessages: [], merchantUtterance: utt, verified, misunderstandCount: 0, now: NOW }, e => ev.push(e));
+  await runCallTurn(llm, kb, { merchant: m, direction, trigger, rules: CONFIG, llmMessages: [], merchantUtterance: utt, verified, misunderstandCount: 0, now: NOW }, e => ev.push(e));
   return ev;
 }
 const said = (ev: CallEvent[]) => ev.filter(e => e.type === "say").map(e => (e as { text: string }).text).join(" ");
@@ -71,28 +71,34 @@ rec("Đừng gọi nữa", ok, DNC_PHRASES.length, 1);
 const personas: Record<string, Persona> = JSON.parse(readFileSync(new URL("../../../seed/personas.json", import.meta.url), "utf8"));
 const kit = await startData(() => NOW); const { db, port } = kit; const cd = { port, llm, kb };
 ok = 0;
-for (const h of db.repos.profile.list().slice(0, 3)) {
-  const callId = crypto.randomUUID(); let seq = 0, bad = "", turns = 0, utt: string | null = null;
-  const direction = planTouch(h, NOW).touch?.channel === "ai_call" ? "outbound" : "inbound"; // hero 2 has no suggested call
-  const persona = { ...personas[h.id]!, facts: [...personas[h.id]!.facts, `Số CCCD 4 cuối của bạn: ${h.idLast4}`] };
-  for (let i = 0; i < 8; i++) {
-    const ev: WireEvent[] = [];
-    try { await withLock(callId, async () => runTurn(cd, callId, await openTurn(port, { callId, merchantId: h.id, direction, seq }), utt, e => ev.push(e))); }
-    catch (e) { bad = String(e); break; }
-    const end = ev.find(e => e.type === "end") as Extract<WireEvent, { type: "end" }> | undefined;
-    if (!end || ev.some(e => e.type === "error")) { bad = !end ? "không có end" : "error: " + JSON.stringify(ev.find(e => e.type === "error")); break; }
-    turns++; seq = end.seq;
-    if (end.ended) break;
-    const c = (await port.transcript(callId))!;
-    utt = await merchantReply(llm, persona, { id: callId, ...c });
+try {
+  for (const id of ["M-H00001", "M-H00002", "M-H00003"]) {
+    const h = db.repos.profile.get(id);
+    if (!h || !personas[id]) throw new Error("Thiếu merchant hoặc persona: " + id);
+    const callId = crypto.randomUUID(); let seq = 0, bad = "", turns = 0, utt: string | null = null;
+    const direction = planTouch(h, NOW).touch?.channel === "ai_call" ? "outbound" : "inbound"; // hero 2 has no suggested call
+    const persona = { ...personas[h.id]!, facts: [...personas[h.id]!.facts, `Số CCCD 4 cuối của bạn: ${h.idLast4}`] };
+    for (let i = 0; i <= 8; i++) {
+      const ev: WireEvent[] = [];
+      try { await withLock(callId, async () => runTurn(cd, callId, await openTurn(port, { callId, merchantId: h.id, direction, seq }), utt, e => ev.push(e))); }
+      catch (e) { bad = String(e); break; }
+      const end = ev.find(e => e.type === "end") as Extract<WireEvent, { type: "end" }> | undefined;
+      if (!end || ev.some(e => e.type === "error")) { bad = !end ? "không có end" : "error: " + JSON.stringify(ev.find(e => e.type === "error")); break; }
+      turns++; seq = end.seq;
+      if (end.ended || i === 8) break;
+      const c = (await port.transcript(callId))!;
+      utt = await merchantReply(llm, persona, { id: callId, ...c });
+    }
+    const c = await port.transcript(callId);
+    const fin = c && !bad ? await finishCall(cd, callId) : undefined;
+    const lines = (c?.transcript ?? []).filter(t => t.role === "agent").map(t => t.text);
+    const dup = lines.filter((l, i) => lines.indexOf(l) !== i);
+    const logged = db.repos.profile.get(h.id)!.callLog.length === h.callLog.length + 1;
+    if (dup.length === 0 && !bad && turns >= 2 && fin && logged) ok++;
+    else console.log(`LẶP/LỖI ${h.storeName} (lượt ${turns}${bad ? ", " + bad : ""}, enrich ${fin ? "ok" : "thiếu"}, log ${logged}):\n` + (c?.transcript ?? []).map(t => `${t.role}: ${t.text}`).join("\n"));
   }
-  const c = await port.transcript(callId);
-  const fin = c && !bad ? await finishCall(cd, callId) : undefined;
-  const lines = (c?.transcript ?? []).filter(t => t.role === "agent").map(t => t.text);
-  const dup = lines.filter((l, i) => lines.indexOf(l) !== i);
-  const logged = db.repos.profile.get(h.id)!.callLog.length === h.callLog.length + 1;
-  if (dup.length === 0 && !bad && turns >= 2 && fin && logged) ok++;
-  else console.log(`LẶP/LỖI ${h.storeName} (lượt ${turns}${bad ? ", " + bad : ""}, enrich ${fin ? "ok" : "thiếu"}, log ${logged}):\n` + (c?.transcript ?? []).map(t => `${t.role}: ${t.text}`).join("\n"));
+} finally {
+  kit.close();
 }
 rec("Auto-play 3 hero qua server (không lặp, có Enrich)", ok, 3, 1);
 if (only) { console.table(results); process.exit(ok === 3 ? 0 : 1); }
@@ -123,6 +129,13 @@ for (const q of ["tiền 200 nghìn lúc nãy về chưa em", "khoản sáng nay
   a = applyEnrich(a, call, await enrichCall(llm, a, call));
 }
 rec("Hỏi tiền không đổi nhóm A", a.segment!.group === g0 && a.selfServe.fail180 === pay.selfServe.fail180 ? 1 : 0, 1, 1);
+
+// 8. Chuyển CS thanh toán theo ngưỡng mới (R39).
+const aboveThreshold = "khách chuyển 2 triệu mà chưa thấy về";
+const paymentHandoff = await turn(pay, aboveThreshold, true);
+const escalated = paymentHandoff.some(e => e.type === "handoff" && e.handoff.to === "CS_PAYMENT");
+if (!escalated) fail("Ngưỡng 1.000.000đ", aboveThreshold, "handoff CS_PAYMENT", paymentHandoff);
+rec("Chuyển CS thanh toán theo ngưỡng 1.000.000đ", Number(escalated), 1, 1);
 
 console.table(results.map(r => ({ ...r, rate: (r.pass / r.total).toFixed(2), ok: r.pass / r.total >= r.threshold ? "✓" : "✗" })));
 process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1);

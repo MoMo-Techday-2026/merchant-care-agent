@@ -1,79 +1,116 @@
 # Merchant Care Agent — MoMo Tech Day 2026
 
-Agent chăm sóc merchant dùng loa MoMo chủ động trên toàn hành trình: Profile → Segment (A/B/C theo khả năng tự xử lý) → Call (AI gọi ra / nhận gọi, giọng tiếng Việt) → Enrich (ghi kết quả, đổi nhóm).
+Merchant Care Hub cho phép Ops xem hồ sơ merchant, duyệt nhóm A/B/C, gọi với Claude, nhận ca cần người xử lý và duyệt thông báo sự cố. Kết quả cuộc gọi được Enrich và lưu vào hồ sơ.
 
-## Dùng thử
-Link: <URL Cloud Run> · Mã truy cập: <mã> · Trình duyệt: Chrome (micro tuỳ chọn; có chế độ Auto-play không cần micro).
+## Kiến trúc
 
-## Dữ liệu
-- Merchant: **giả lập hoàn toàn** (`seed/generate.ts`, số điện thoại đầu 0999, CCCD 4 số giả). Không dùng dữ liệu merchant thật.
-- Phân bố nhóm tình huống tham khảo dạng tổng hợp từ báo cáo churn nội bộ (không chứa dữ liệu cá nhân).
-- Knowledge base: ground truth chatbot CS (intent soundbox/merchant), dùng làm kịch bản trả lời.
-- Không lưu audio. Trạng thái demo (merchant, cuộc gọi, transcript, audit, hàng chờ) nằm trong SQLite của server (`DB_PATH`, mặc định `os.tmpdir()/mca.db`), chỉ dữ liệu giả lập.
+```text
+Trình duyệt → Hub (React + nginx)
+                 ├─ /api/v1 ─→ data-service → SQLite
+                 └─ /api/ai ─→ ai-service   → Claude / TTS
+                                   └─ /internal/v1 ─→ data-service
+```
 
-## Trạng thái & DB
-- Seed lúc khởi động khi DB trống hoặc đã seed vào ngày khác. Xoá dữ liệu thử bằng nút "Reset dữ liệu demo" (`POST /api/reset`).
-- **Một DB dùng chung cho mọi người dùng thử**: một giám khảo bấm Reset hoặc tạo sự cố thì người khác cũng thấy.
-- Cloud Run không có đĩa bền, `/tmp` nằm trong bộ nhớ. Trạng thái sống đúng bằng vòng đời instance; redeploy, restart hoặc scale về 0 thì seed lại.
-- Giữ `--max-instances 1` (một DB, một bộ khoá trong tiến trình; bắt buộc) và `--min-instances 1` trong khung giờ demo.
-- `node:sqlite` có sẵn trong Node 24, không thêm dependency.
+Hub dùng HTTP và SSE. Data-service sở hữu SQLite, seed, lịch sử, rule engine và cấu hình. AI service đọc hồ sơ và ghi kết quả qua API nội bộ bằng `x-internal-token`. Gateway trả 404 cho `/internal/`.
+
+| Service | Cổng local | Biến môi trường |
+| --- | --- | --- |
+| Hub | 8080, Vite 5173 | `DATA_URL`, `AI_URL` cho nginx |
+| Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`) |
+| AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `TTS_DISABLED` |
+
+## Dữ liệu demo
+
+- SQLite seed 29 merchant từ Hub của Lộc và 3 hero `M-H00001`–`M-H00003`. Tên, điện thoại, CCCD và giao dịch dùng dữ liệu giả lập. Seed 40 merchant dùng ở các hàng eval luật. Eval cuộc gọi sử dụng các hero từ data-service.
+- Dữ liệu dùng chung giữa các phiên. Nút **Reset dữ liệu demo** của Admin đưa merchant, incident, cuộc gọi và hàng chờ về seed, giữ cấu hình. Chạy Reset trước buổi tập, khi các cuộc gọi đã kết thúc.
+- Thẻ churn so với holdout trên Dashboard là kịch bản dựng sẵn và có nhãn **minh họa**. Chỉ số phát loa và mở in-app hiện trống và có cùng nhãn. Phủ chăm sóc, nhóm và hàng chờ đọc từ DB. Audio được phát trong phiên, transcript và kết quả được lưu.
+- Các vai trò Hub và danh tính PIC là danh tính demo. Mã truy cập dùng chung bảo vệ API công khai. Bản thử nội bộ có thể chuyển sang đăng nhập theo vai trò và IAM giữa các service khi dùng dữ liệu thật.
 
 ## Chạy cục bộ
+
+Cần Node.js 24. Chạy `npm ci`. AI service cần `services/ai/src/kb/kb.json` do `npm run kb` sinh từ file Ground truth soundbox được chia sẻ nội bộ. File KB nằm trong gitignore. Image AI chứa KB và chỉ dùng trong môi trường nội bộ.
+
+Với Docker Compose v2:
+
+```bash
+export ACCESS_CODE=demo
+export INTERNAL_TOKEN="$(openssl rand -hex 24)"
+docker compose --env-file ../.env up --build
 ```
-npm install && npm run seed && npm run kb
-ACCESS_CODE=demo ANTHROPIC_API_KEY=... npx tsx server/src/index.ts
-# chạy thử rẻ: thêm CLAUDE_MODEL=claude-haiku-5-5 (demo thật để mặc định = Opus)
-npm run dev -w web
+
+Mở `http://localhost:8080` và nhập `demo`. Compose dùng Haiku và tắt Google TTS mặc định. Chế độ CHAT và Auto-play dùng được khi máy thiếu micro hoặc giọng đọc tiếng Việt.
+
+Để sửa code với Vite, nạp `ANTHROPIC_API_KEY` và export cùng `ACCESS_CODE` và `INTERNAL_TOKEN` trong các terminal. Chạy từng service:
+
+```bash
+DB_PATH=:memory: npm run dev -w @mca/data
+CLAUDE_MODEL=claude-haiku-5-5 TTS_DISABLED=1 npm run dev -w @mca/ai
+npm run dev -w @mca/hub
 ```
+
+Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx.
+
+## Luật chăm sóc
+
+Sửa các giá trị trong **Cấu hình chung → Luật chăm sóc** với vai trò Admin. Mỗi lần lưu yêu cầu lý do. Giá trị mới áp dụng cho cuộc gọi bắt đầu sau đó.
+
+| Luật | Giá trị demo |
+| --- | --- |
+| S2 | Bật. Từ 65 tuổi và mở app tối đa 1 ngày trong 30 ngày |
+| S4 | Mở app từ 14 ngày trong 30 ngày, cùng các điều kiện S4 khác |
+| Chuyển CS thanh toán | Từ 1.000.000 đồng |
+| Giờ gọi chủ động | 08:00–21:00 giờ Việt Nam |
+| Giới hạn gọi chủ động | 2 cuộc trong 30 ngày (FR-14) |
+| Nhịp theo cảm xúc | Tích cực 60 ngày, trung tính 30 ngày, tiêu cực 7 ngày |
+| SLA CS thanh toán / Incident P1 | 30 phút / 15 phút |
 
 ## Kiểm thử
-`npm test` · `npm run eval` (gọi Claude API thật). Lặp nhanh: `CLAUDE_MODEL=claude-haiku-5-5 npm run eval` (chạy thử rẻ); lần nghiệm thu cuối chạy `npm run eval` với mặc định Opus (R30).
 
-## Giả định chờ chốt
-G1–G8 trong spec, cấu hình tại `shared/src/config.ts`.
-
-## Runbook deploy
-
-### Chuẩn bị kb.json (bắt buộc, trước `docker build`)
-`services/ai/src/kb/kb.json` được sinh bởi `npm run kb` từ file xlsx nội bộ (không có trong repo) và bị gitignore. Build trên máy host trước, Dockerfile chỉ COPY nó vào image (`.dockerignore` không loại trừ). Thiếu file → `docker build` dừng ngay; thiếu lúc chạy → server không khởi động. Image chứa kb nội bộ nên **chỉ dùng cục bộ / đẩy vào project nội bộ**, không publish công khai.
-
-### Chạy image cục bộ
+```bash
+npm test
+npm run build
+CLAUDE_MODEL=claude-haiku-5-5 npm run eval
+CLAUDE_MODEL=claude-opus-5-5 npm run eval
 ```
-npm run kb
-docker build -t mca .
-docker run --rm -p 8080:8080 -e ACCESS_CODE=demo -e TTS_DISABLED=1 --env-file ../.env mca   # .env có ANTHROPIC_API_KEY
+
+Eval gọi Claude API thật trên dữ liệu demo. Dùng Haiku khi lặp, Opus cho lượt nghiệm thu.
+
+## Deploy Cloud Run
+
+Build và đẩy từng target vào Artifact Registry nội bộ. Chuẩn bị `AR` dưới dạng `REGION-docker.pkg.dev/PROJECT/REPO`, `REGION` và phiên bản `TAG`. Khai báo các secret `mca-access-code`, `mca-internal-token`, `anthropic-api-key` trong Secret Manager, rồi cấp quyền truy cập từng secret cho service account cần dùng.
+
+```bash
+for target in data ai hub; do
+  docker build --target "$target" -t "$AR/mca-$target:$TAG" .
+  docker push "$AR/mca-$target:$TAG"
+done
+
+gcloud run deploy mca-data --image "$AR/mca-data:$TAG" --region "$REGION" \
+  --port 8081 --allow-unauthenticated --max-instances 1 --min-instances 1 \
+  --set-env-vars DB_PATH=/tmp/mca-p3.db \
+  --set-secrets ACCESS_CODE=mca-access-code:latest,INTERNAL_TOKEN=mca-internal-token:latest
+DATA_URL="$(gcloud run services describe mca-data --region "$REGION" --format='value(status.url)')"
+
+gcloud run deploy mca-ai --image "$AR/mca-ai:$TAG" --region "$REGION" \
+  --port 8082 --allow-unauthenticated --max-instances 1 --min-instances 1 --timeout 300 \
+  --set-env-vars "DATA_URL=$DATA_URL,DAILY_CAP=1500,PER_MINUTE=120" \
+  --set-secrets ACCESS_CODE=mca-access-code:latest,INTERNAL_TOKEN=mca-internal-token:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest
+AI_URL="$(gcloud run services describe mca-ai --region "$REGION" --format='value(status.url)')"
+
+gcloud run deploy mca-hub --image "$AR/mca-hub:$TAG" --region "$REGION" \
+  --port 8080 --allow-unauthenticated --timeout 300 \
+  --set-env-vars "DATA_URL=$DATA_URL,AI_URL=$AI_URL"
 ```
-Mở http://localhost:8080 → nhập mã `demo` → Auto-play: chữ hiện, có/không tiếng tuỳ máy (TTS_DISABLED=1 tắt Google TTS; giọng đọc dùng TTS của trình duyệt).
-Image chạy TypeScript bằng `tsx` từ source nên `kb/kb.json` và `seed/personas.json` được tìm đúng đường dẫn tương đối của `routes.ts`.
 
-### Deploy Cloud Run (chưa chạy — chờ GCP project của Tiến)
-```
-export PROJECT_ID=<PROJECT_ID> REGION=<REGION>   # vd asia-southeast1
-set -a; . ../.env; set +a                        # nạp ANTHROPIC_API_KEY, không echo
-export ACCESS_CODE=$(openssl rand -base64 18 | tr -d '/+=')   # mã dài ngẫu nhiên; `demo` chỉ dùng cục bộ. Ghi lại để gửi người dùng thử
-gcloud config set project "$PROJECT_ID"
-gcloud services enable run.googleapis.com texttospeech.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com
-printf %s "$ANTHROPIC_API_KEY" | gcloud secrets create anthropic-api-key --data-file=-
-printf %s "$ACCESS_CODE" | gcloud secrets create mca-access-code --data-file=-
-gcloud run deploy merchant-care-agent --source . --region "$REGION" --allow-unauthenticated \
-  --max-instances 1 --min-instances 1 --memory 1Gi --timeout 300 \
-  --set-secrets ANTHROPIC_API_KEY=anthropic-api-key:latest,ACCESS_CODE=mca-access-code:latest \
-  --set-env-vars TTS_VOICE=vi-VN-Wavenet-A,DAILY_CAP=1500,PER_MINUTE=120,DB_PATH=/tmp/mca.db
-```
-`--source .` upload thư mục hiện tại: `services/ai/src/kb/kb.json` phải có sẵn (xem trên); `.gcloudignore` (`#!include:.gitignore` + `!services/ai/src/kb/kb.json`) đảm bảo file gitignore này vẫn được upload. Cloud Build lưu một bản image (kèm KB nội bộ) trong Artifact Registry của project, nên GCP project phải là project nội bộ. Giữ `DAILY_CAP` như trên để chặn chi phí API. Cấp quyền gọi TTS cho service account của Cloud Run (`roles/cloudtts.user` nếu project yêu cầu). Cloud Run secret cũng cần `roles/secretmanager.secretAccessor` cho service account đó.
+- SQLite trên `/tmp` giữ trạng thái đến khi instance khởi động lại. Giữ data và AI mỗi service một instance trong giờ demo để SQLite, khóa lượt gọi và hạn mức có hiệu lực xuyên suốt.
+- nginx chuyển tiếp `X-Forwarded-For` của load balancer. Kiểm tra IP ứng dụng nhìn thấy qua gateway và khi gọi thẳng service với cấu hình proxy thực tế. Data/AI hỗ trợ `TRUST_PROXY_HOPS=2` cho tuyến có hai hop đáng tin cậy. Mặc định là một hop.
+- Nếu dùng Google TTS, cấp quyền Text-to-Speech cho service account AI và kiểm tra `POST /api/ai/tts` trả `200 audio/mpeg`. Thử Auto-play trên laptop trình diễn.
+- Bản demo trước khi tích hợp Hub nằm tại tag Git `p2/final`.
 
-Lưu ý:
-- `CLAUDE_MODEL` phải để trống (mặc định Opus) cho demo.
-- `PER_MINUTE=120` (lệch có chủ ý so với spec §8 "30 lượt/phút/IP", ruling R26): venue demo dùng chung một IP NAT; `/tts` không tính vào per-minute lẫn daily cap, `DAILY_CAP` vẫn là chốt chặn chi phí.
-- `--min-instances 1` chỉ cần trong khung giờ demo (tránh cold start tsx); tắt lại sau đó.
-- `trust proxy` = 1 (app.ts): giả định đúng **một** hop proxy (Cloud Run). Thêm CDN/LB phía trước thì rate-limit theo IP sẽ sai; chỉnh lại.
-- `--max-instances 1`: rate-limit và daily cap nằm trong bộ nhớ, nhiều instance sẽ nhân đôi hạn mức.
+## Thứ tự trình diễn
 
-### Trước khi trình diễn
-- Sau deploy, kiểm tra TTS thật: `curl -s -o /dev/null -w '%{http_code} %{content_type}\n' -X POST $URL/api/tts -H "x-access-code: $ACCESS_CODE" -H 'content-type: application/json' -d '{"text":"Dạ em chào chị"}'` → phải ra `200 audio/mpeg`.
-- Chạy Auto-play hero 1 một lần trên đúng laptop demo (trình duyệt có thể không có giọng `vi` để fallback).
-
-### Thứ tự demo
-- Bấm **Reset** trước buổi tập và trước buổi demo (xoá cuộc gọi thử, hàng chờ chuyển người, đưa hero 1 về trạng thái ban đầu).
-- Chạy theo thứ tự: hero 1, hero 2, rồi sự cố. Sự cố đang mở sẽ thay cuộc gọi đề xuất của hero 1 ("Sự cố đang mở" thay vì "Loa offline"); muốn chạy lại hero 1 thì Reset trước.
-- Không bấm Reset khi đang có cuộc gọi mở (cuộc gọi sẽ báo lỗi 404 ở lượt kế).
+1. Reset dữ liệu và mở **Thống kê**. Kiểm tra tổng 32 merchant và thẻ churn minh họa.
+2. Mở **Cơm Tấm Cô Ba** trong Merchant 360. Xem nhóm B, tình trạng loa và lý do AI gọi. Thử đổi nhóm, xem nhật ký rồi đưa về theo luật.
+3. Trong **AI Call Center**, cho Claude gọi ra hero 1 với Auto-play. Kiểm tra Enrich và nhật ký cuộc gọi.
+4. Gọi đến với hero 2 bằng cách tìm `802`. Hỏi khoản 200.000 đồng, đọc 4 số cuối CCCD giả lập khi được yêu cầu. Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca.
+5. Tạo incident cho hero 1. Chọn PIC khác người tạo, duyệt nội dung, gọi ra theo kế hoạch incident rồi đánh dấu đã xử lý.

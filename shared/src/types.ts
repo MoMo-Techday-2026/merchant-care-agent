@@ -21,6 +21,7 @@ export interface MerchantProfile {
   openIncident?: { id: string; title: string; approvedMessage: string; etaText: string };
   lastIncidentClosedAt?: string;
   lastProactiveTouchAt?: string;
+  proactiveCalls30d?: number;
   lastNegativeAt?: string;
   salutation?: string;
   province?: string;

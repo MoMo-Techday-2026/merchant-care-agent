@@ -1,4 +1,4 @@
-import { applyEnrich, type CallFinished, type CallRecord, type CallSummary, type CallView, type EnrichResult, type Group, type Handoff, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, type CallFinished, type CallRecord, type CallSummary, type CallView, type EnrichResult, type Group, type Handoff, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { HandoffsRepo } from "./handoffs.js";
@@ -85,8 +85,11 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const ev = (kind: string, n: number) => { for (let k = 0; k < n; k++) run(db, "INSERT INTO care_events(merchant_id, at, kind, source_call_id) VALUES(?,?,?,?)", m.id, c.startedAt, kind, id); };
         ev("self_success", after.selfServe.success180 - m.selfServe.success180); ev("guidance_failed", after.selfServe.fail180 - m.selfServe.fail180);
         const proactive = c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger);
+        const startedProfile = c.agentState.profile as MerchantProfile | undefined;
+        const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : undefined;
+        const incident = incidentId && row(db, "SELECT 1 FROM incident_merchants WHERE incident_id = ? AND merchant_id = ?", incidentId, m.id) ? incidentId : null;
         run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?, 'ai_call', ?,?,?,?,?,?,?,?)`,
-          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, proactive ? 1 : 0, h ? "escalated" : "completed", e.sentiment, e.summary, id, c.trigger === "incident" ? (m.openIncident?.id ?? null) : null);
+          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, proactive ? 1 : 0, h ? "escalated" : "completed", e.sentiment, e.summary, id, incident);
         if (after.flags.doNotCall && !m.flags.doNotCall) setDnc(m.id, "agent", "Enrich: merchant yêu cầu không gọi");
         if (finished.groupBefore !== finished.groupAfter) // FR-05: group change history
           audit.add({ actor: "agent", entity: "merchant", entityId: m.id, action: "group_auto", before: finished.groupBefore, after: finished.groupAfter, reason: `Sau cuộc gọi: ${e.summary}` });

@@ -17,6 +17,8 @@ export function applyEnrich(m: MerchantProfile, call: CallRecord, e: EnrichResul
     sentimentHistory: e.sentiment,
     flags: { ...m.flags, doNotCall: m.flags.doNotCall || e.doNotCallRequested },
     lastProactiveTouchAt: proactive ? call.startedAt : m.lastProactiveTouchAt,
+    ...(m.proactiveCalls30d !== undefined && proactive && Date.parse(call.startedAt) >= now.getTime() - 30 * 86400000 && Date.parse(call.startedAt) <= now.getTime()
+      ? { proactiveCalls30d: m.proactiveCalls30d + 1 } : {}),
     callLog: [...m.callLog, { ...call, enrich: e }],
   };
   return { ...next, segment: segment(next, now, cfg) };

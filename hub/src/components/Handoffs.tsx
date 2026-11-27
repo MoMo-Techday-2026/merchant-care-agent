@@ -1,8 +1,44 @@
-import {Link} from 'react-router-dom';
-import {useData,acceptHandoff} from '../services/api';
-import {handoffPolicies} from '../lib/handoff';
-import {date,now} from '../lib/format';
-import {Card,Button,Badge,DataTable,useAction} from './ui';
-import {can} from '../lib/permissions';
-import {useRoleStore} from '../stores';
-export default function Handoffs(){const{data:d}=useData(),{run,pending}=useAction(),role=useRoleStore(s=>s.role);if(!d)return null;const cases=d.tasks.filter(t=>t.handoff).sort((a,b)=>a.slaDueAt.localeCompare(b.slaDueAt));return <div className="stack"><Card title="Ca bàn giao & leo thang" description="Đếm SLA từ lúc giao ca; quá hạn chưa nhận thì thông báo đồng thời cho PIC và cấp leo thang"><DataTable data={cases} columns={[{header:'Ca / Merchant',cell:({row:{original:t}})=>{const incident=t.handoff?.kind==='P1_INCIDENT'?d.incidents.find(i=>t.reasons.includes(i.id)):undefined;return <Link className="link" to={incident?'/incidents/'+incident.id:'/merchants/'+t.merchantId}>{incident?.title||t.id}<small className="block muted">{d.merchants.find(m=>m.id===t.merchantId)?.storeName}</small></Link>;}},{header:'PIC / SLA nhận',cell:({row:{original:t}})=><div><strong>{t.handoff?.team}</strong><p className="tiny">{date(t.slaDueAt)}</p></div>},{header:'Trạng thái',cell:({row:{original:t}})=><Badge tone={t.handoff?.acceptedAt?'green':t.handoff?.escalatedAt?'red':'orange'}>{t.handoff?.acceptedAt?'Đã nhận':t.handoff?.escalatedAt?'Đã leo thang':new Date(t.slaDueAt).getTime()>(t.clock==='REAL'?Date.now():now().getTime())?'Chờ nhận':'Quá SLA'}</Badge>},{header:'Tóm tắt & thông báo',cell:({row:{original:t}})=><details style={{maxWidth:340,whiteSpace:'normal'}}><summary>Xem ngữ cảnh bàn giao</summary><p>{t.aiSummary}</p>{t.handoff?.notifications.map((n,i)=><p key={i} className="tiny muted">{date(n.at)} · Báo {n.recipients.join(' + ')}: {n.message}</p>)}</details>},{header:'Leo thang tới',cell:({row})=>row.original.handoff?.escalateTo},{header:'Tiếp nhận',cell:({row:{original:t}})=><Button small disabled={!can(role,'ai-calls','edit')||pending||!!t.handoff?.acceptedAt||t.status==='DONE'} onClick={()=>run(()=>acceptHandoff(t.id),'Đã nhận ca')}>Nhận ca</Button>} ]}/></Card><Card title="Chính sách giao ca"><div className="card-body"><DataTable pagination={false} data={Object.entries(handoffPolicies).filter(([k])=>!['HKD','GENERAL'].includes(k))} columns={[{header:'Loại ca',cell:({row})=>({FRAUD:'Nghi gian lận / QR dán đè',P1_INCIDENT:'Sự cố P1',PAYMENT:'Tiền treo / trừ sai vượt ngưỡng',COMPLAINT:'Khiếu nại / đe dọa truyền thông',RETENTION:'Merchant đòi rời',FIELD_HELP:'Nhóm C cần FO'} as Record<string,string>)[row.original[0]]},{header:'PIC',cell:({row})=>row.original[1].team},{header:'Nhận trong',cell:({row})=>row.original[1].minutes<60?row.original[1].minutes+' phút':row.original[1].minutes/60+' giờ'},{header:'Leo thang',cell:({row})=>row.original[1].escalateTo}]}/></div></Card></div>;}
+import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import type { HandoffRow, HandoffTeam } from '@mca/shared';
+import { acceptHandoff, completeHandoff, useActor } from '../services/api';
+import { date } from '../lib/format';
+import { useRoleStore } from '../stores';
+import { Badge, Button, Card, EmptyState, Field, Modal, Sla, useAction } from './ui';
+
+export default function Handoffs({ items, queue }: { items: HandoffRow[]; queue?: HandoffTeam }) {
+  const role = useRoleStore(s=>s.role);
+  const by = useActor();
+  const { run, pending } = useAction();
+  const [closing, setClosing] = useState<HandoffRow>();
+  const [note, setNote] = useState('');
+  const canEdit = role === 'OPS_TEAM' || role === 'ADMIN' || (role === 'TELESALE' && queue === 'TELESALE') || (role === 'FIELD_SALE' && queue === 'FO');
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (closing) void run(()=>completeHandoff(closing.id,by,note.trim()),'Đã đóng ca',()=>setClosing(undefined));
+  }
+  return <Card title="Giao ca & SLA"><div className="card-body stack">
+    {!items.length && <EmptyState title="Chưa có ca trong hàng đợi"/>}
+    {items.map(h=><article className="context-block stack" key={h.id}>
+      <div className="spread wrap">
+        <Link className="link" to={'/merchants/'+h.merchantId}>{h.storeName}</Link>
+        <div className="inline wrap"><Badge>{h.team}</Badge>
+          {h.doneAt ? <Badge tone="green">Đã xong</Badge> : h.takenAt ? <Badge tone="blue">Đã nhận</Badge> : <Sla due={h.slaDueAt}/>}
+          {h.overdue && <Badge tone="red">Quá SLA</Badge>}
+        </div>
+      </div>
+      <div><strong>{h.reason}</strong><p>{h.summary}</p><small className="muted">Hạn {date(h.slaDueAt)} · Báo {h.escalateTo}{h.takenBy && ' · Đã nhận: '+h.takenBy}</small></div>
+      {h.notifications.map((n,i)=><p className="notice warning" key={i}>{n.message} {n.recipients.join(', ')} · {date(n.at)}</p>)}
+      {!h.doneAt && canEdit && <div className="inline">
+        {h.takenAt ? <Button small onClick={()=>{setNote('');setClosing(h);}}>Đã xong</Button> :
+          <Button small variant="primary" disabled={pending} onClick={()=>void run(()=>acceptHandoff(h.id,by),'Đã nhận ca')}>Nhận ca</Button>}
+      </div>}
+    </article>)}
+  </div>
+  <Modal open={!!closing} title="Đóng ca" onClose={()=>{if(!pending)setClosing(undefined);}}>
+    <form className="stack" onSubmit={submit}>
+      <Field label="Ghi chú kết quả"><textarea required minLength={3} maxLength={300} value={note} onChange={e=>setNote(e.target.value)}/></Field>
+      <Button type="submit" variant="primary" disabled={pending || note.trim().length<3}>Đã xong</Button>
+    </form>
+  </Modal></Card>;
+}

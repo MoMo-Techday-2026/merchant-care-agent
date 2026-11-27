@@ -6,7 +6,7 @@ const DAY = 86400000;
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
 
 export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
-  return m.callLog.filter(c => c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger as TouchTrigger)
+  return m.proactiveCalls30d ?? m.callLog.filter(c => c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger as TouchTrigger)
     && now.getTime() - new Date(c.startedAt).getTime() <= 30 * DAY).length;
 }
 

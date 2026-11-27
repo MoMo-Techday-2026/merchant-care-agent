@@ -111,13 +111,6 @@ describe("portal", () => {
     const u = (await request(app).get("/api/v1/users").set(H).expect(200)).body.items;
     expect(u).toHaveLength(5); expect(u[0]).toMatchObject({ id: "U-1", role: "OPS_TEAM", active: true });
   });
-  it("sự cố (legacy broadcast-all, T7 thay): mở cho mọi merchant → touch incident; đóng → lastIncidentClosedAt", async () => {
-    const { app, db } = mk();
-    expect((await request(app).post("/api/v1/incident").set(H).send({ title: "Chậm thông báo", approvedMessage: "Dạ MoMo xin báo…", etaText: "14:00" }).expect(200)).body.affected).toBe(32);
-    expect((await request(app).get("/api/v1/merchants/M-H00002").set(H)).body).toMatchObject({ decision: { touch: { trigger: "incident" } }, row: { flags: ["INCIDENT_AFFECTED"] }, incidents: [{ title: "Chậm thông báo", status: "NOTIFYING" }] });
-    expect((await request(app).delete("/api/v1/incident").set(H).expect(200)).body.closed).toBe(32);
-    expect(db.repos.profile.get("M-H00002")!.lastIncidentClosedAt).toBeDefined();
-  });
   it("reset seed lại", async () => {
     const { app, db } = mk();
     db.repos.merchants.setDnc("M-H00001", true, "thử reset", "ops");

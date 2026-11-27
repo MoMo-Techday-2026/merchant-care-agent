@@ -10,11 +10,11 @@ const turn = { expectedSeq: 0, merchantId: "M-H00001", direction: "inbound" as c
   actions: [{ tool: "t", input: { x: 1 }, result: undefined }], ended: false, patch: {} };
 
 describe("db", () => {
-  it("seed 32 merchant (29 Lộc + 3 hero) khi rỗng; mở lại: schema_migrations 001", () => {
+  it("seed 32 merchant (29 Lộc + 3 hero) khi rỗng; mở lại: schema_migrations 001–002", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
     expect(ids).toHaveLength(32); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
-    expect(db.raw.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: "001" }]);
+    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }]);
   });
   it("file DB: mở lại cùng ngày giữ state; khác ngày → seed lại; mặc định không phải mca.db của Phase 2", () => {
     const p = join(mkdtempSync(join(tmpdir(), "mca-")), "a", "b", "t.db"); // R34: DB_PATH trong thư mục chưa có

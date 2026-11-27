@@ -39,7 +39,7 @@ export async function openTurn(port: DataPort, b: { callId: string; merchantId: 
     if (!t || t.channel !== "ai_call") throw new CallError(409, "no_call_planned");
     ({ trigger, reason } = t);
   }
-  return { merchantId: ctx.profile.id, direction: b.direction, trigger, reason, startedAt: new Date().toISOString(), seq: 0, ended: false,
+  return { merchantId: ctx.profile.id, direction: b.direction, trigger, reason, startedAt: ctx.now, seq: 0, ended: false,
     agentState: { profile: ctx.profile, rules: ctx.rules, now: ctx.now, llmMessages: [], verified: false, verifyFails: 0, misunderstandCount: 0 } }; // R31: frozen
 }
 
@@ -66,7 +66,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
     agentState: { ...a, llmMessages: end.llmMessages, verified: end.verified, verifyFails: end.verifyFails, misunderstandCount: end.misunderstandCount, handoff: a.handoff ?? t.handoff },
     lines: [...(utterance ? [{ role: "merchant" as const, text: utterance }] : []), ...t.said.map(text => ({ role: "agent" as const, text }))],
     actions: t.acts, ended: end.ended,
-    patch: { deviceReset: end.patch.device ? true : undefined, doNotCall: end.patch.flags?.doNotCall && !live.flags.doNotCall ? { reason: why ?? "merchant yêu cầu trong cuộc gọi" } : undefined },
+    patch: { deviceReset: end.patch.device ? true : undefined, doNotCall: end.patch.flags?.doNotCall ? { reason: why ?? "merchant yêu cầu trong cuộc gọi" } : undefined },
   });
   emit({ type: "end", seq, ended: end.ended });
   if (end.ended) emit({ type: "enriched", ...(await finishCall(d, callId)) });
@@ -80,7 +80,8 @@ export async function finishCall(d: CallDeps, callId: string): Promise<CallFinis
   if (c.finished) return c.finished;
   const t = await d.port.transcript(callId); if (!t) throw new CallError(404, "not_found");
   const call: CallRecord = { id: callId, direction: t.direction, startedAt: t.startedAt, trigger: t.trigger, reason: c.reason, transcript: t.transcript, actions: t.actions, handedOff: c.agentState.handoff };
-  const before = (await d.port.context(c.merchantId, c.direction))!.profile;
+  const before = (await d.port.context(c.merchantId, c.direction))?.profile;
+  if (!before) throw new CallError(404, "not_found");
   let failed = false; // I1: a failed Enrich must not replace the agent's handoff summary
   const enrich = await enrichCall(d.llm, before, call).catch(err => { console.error("enrich_failed", err); failed = true; return enrichFailed(before); }); // keep the call record even if Enrich fails
   return d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });

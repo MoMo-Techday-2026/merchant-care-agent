@@ -18,13 +18,16 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
   const devs = rows<DevRow>(db, "SELECT online, offline_since, battery_pct, connection, sim_expires_at FROM devices WHERE merchant_id = ?", id);
   const transactions = rows<MerchantProfile["transactions"][number]>(db, "SELECT at, amount, status FROM transactions WHERE merchant_id = ? AND at >= ? ORDER BY at", id, ago(30));
   const inc = row<{ id: string; title: string; approvedMessage: string; etaText: string }>(db, `SELECT i.id, i.title, i.approved_message AS approvedMessage, i.eta_text AS etaText FROM incidents i
-    JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id = ? AND i.status IN ('NOTIFYING','MITIGATED') ORDER BY i.created_at DESC LIMIT 1`, id);
+    JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id = ? AND i.status IN ('NOTIFYING','MITIGATED') ORDER BY i.created_at DESC, i.rowid DESC LIMIT 1`, id);
   const closed = row<{ at: string | null }>(db, "SELECT max(i.resolved_at) AS at FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id = ?", id)?.at;
   const sent = sentimentFrom(rows<{ at: string; sentiment: Sentiment }>(db, "SELECT at, sentiment FROM touchpoints WHERE merchant_id = ? AND sentiment IS NOT NULL", id), now, cfg);
   const lastPro = row<{ at: string | null }>(db, "SELECT max(at) AS at FROM touchpoints WHERE merchant_id = ? AND proactive = 1", id)?.at;
+  const proactiveCalls30d = row<{ n: number }>(db,
+    "SELECT count(*) AS n FROM touchpoints WHERE merchant_id = ? AND counts_toward_cap = 1 AND at BETWEEN ? AND ?",
+    id, ago(30), now.toISOString())!.n;
   const callLog: CallRecord[] = rows<{ id: string; direction: CallRecord["direction"]; at: string; trigger: string; reason: string; tsum: string | null; tsent: Sentiment | null; issue: string | null; action: string | null;
     self: number | null; human: number | null; csum: string | null; sat: number | null; dnc: number | null }>(db,
-    `SELECT t.call_id AS id, c.direction, t.at, t."trigger", c.reason, t.summary AS tsum, t.sentiment AS tsent, c.issue, c.action_taken AS action, c.self_resolved AS self, c.needs_human AS human,
+    `SELECT t.call_id AS id, c.direction, t.at, t."trigger", c.reason, t.summary AS tsum, coalesce(t.sentiment, c.sentiment) AS tsent, c.issue, c.action_taken AS action, c.self_resolved AS self, c.needs_human AS human,
        c.summary AS csum, c.satisfaction AS sat, c.dnc_requested AS dnc FROM touchpoints t JOIN calls c ON c.id = t.call_id WHERE t.merchant_id = ? ORDER BY t.at DESC LIMIT 10`, id)
     .reverse().map(r => ({ id: r.id, direction: r.direction, startedAt: r.at, trigger: r.trigger, reason: r.reason, transcript: [], actions: [],
       enrich: { issue: (r.issue ?? "none") as EnrichResult["issue"], actionTaken: r.action ?? "", selfResolved: !!r.self, needsHuman: !!r.human,
@@ -39,7 +42,7 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
       simExpiresInDays: sims.length ? Math.min(...sims.map(d => Math.floor((new Date(d.sim_expires_at!).getTime() - now.getTime()) / DAY))) : 9999, // no SIM device: never "expiring"
       batteryPct: bats.length ? Math.min(...bats) : 100 },
     lifecycle: { purchasedAt: m.purchased_at, ...opt("deliveredAt", m.delivered_at), ...opt("mappedAt", m.mapped_at), ...opt("firstTxnAt", m.first_txn_at), ...opt("churnedAt", m.churned_at) },
-    transactions, ...(inc ? { openIncident: inc } : {}), ...(closed ? { lastIncidentClosedAt: closed } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
+    transactions, proactiveCalls30d, ...(inc ? { openIncident: inc } : {}), ...(closed ? { lastIncidentClosedAt: closed } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
     ...(m.salutation ? { salutation: m.salutation } : {}), ...(m.province ? { province: m.province } : {}), ...(m.industry ? { industry: m.industry } : {}), ...(m.owner_birth_year ? { ownerBirthYear: m.owner_birth_year } : {}),
     sentimentHistory: sent.value, flags: { doNotCall: flags.has("do_not_call"), holdout: flags.has("holdout"), suspectedFraud: flags.has("suspected_fraud") },
     ...(ov ? { groupOverride: ov } : {}), callLog,

@@ -6,11 +6,11 @@ const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as type
 const tx = (db: DatabaseSync) => <T>(fn: () => T): T => { db.exec("BEGIN"); try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; } };
 
 describe("migrate", () => {
-  it("áp 001 một lần; chạy lại là no-op; schema_migrations có 001", () => {
+  it("áp migrations một lần theo thứ tự; chạy lại là no-op", () => {
     const db = new Sqlite(":memory:"); db.exec("PRAGMA foreign_keys = ON");
-    expect(migrate(db, tx(db))).toEqual(["001"]);
+    expect(migrate(db, tx(db))).toEqual(["001", "002"]);
     expect(migrate(db, tx(db))).toEqual([]);
-    expect(db.prepare("SELECT version FROM schema_migrations").all().map(r => (r as { version: string }).version)).toEqual(["001"]);
+    expect(db.prepare("SELECT version FROM schema_migrations ORDER BY version").all().map(r => (r as { version: string }).version)).toEqual(["001", "002"]);
     expect(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name = 'transactions'").get()).toMatchObject({ n: 1 });
   });
   it("CHECK enum + FK CASCADE", () => {

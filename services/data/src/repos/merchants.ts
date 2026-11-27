@@ -76,7 +76,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       const devices = rows<Omit<DeviceView, "online"> & { online: number }>(db, `SELECT id, serial, model, connection, online, offline_since AS offlineSince, battery_pct AS batteryPct, sim_provider AS simProvider, sim_expires_at AS simExpiresAt,
         firmware, last_heartbeat_at AS lastHeartbeatAt FROM devices WHERE merchant_id = ? ORDER BY id`, id).map(d => ({ ...d, online: !!d.online }));
       const touchpoints = rows<Omit<TouchpointView, "proactive" | "countsTowardCap"> & { proactive: number; countsTowardCap: number }>(db, `SELECT id, at, channel, "trigger", proactive, counts_toward_cap AS countsTowardCap, outcome, sentiment, summary, call_id AS callId,
-        incident_id AS incidentId FROM touchpoints WHERE merchant_id = ? ORDER BY at DESC, id DESC LIMIT 50`, id).map(t => ({ ...t, proactive: !!t.proactive, countsTowardCap: !!t.countsTowardCap }));
+        incident_id AS incidentId FROM touchpoints WHERE merchant_id = ? AND "trigger" != 'sentiment_history' ORDER BY at DESC, id DESC LIMIT 50`, id).map(t => ({ ...t, proactive: !!t.proactive, countsTowardCap: !!t.countsTowardCap }));
       const txnDaily = rows<{ date: string; count: number; amount: number }>(db, `SELECT date(at, '+7 hours') AS date, count(*) AS count, sum(amount) AS amount FROM transactions
         WHERE merchant_id = ? AND status = 'success' AND at >= ? GROUP BY date ORDER BY date`, id, new Date(at.getTime() - 90 * DAY).toISOString());
       return { merchant: { ...p, transactions: p.transactions.slice(-50) }, // the 30-day ledger drives the rules; the screen only needs the recent tail (+ txnDaily)

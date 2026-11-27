@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
-import { CONFIG } from "@mca/shared";
+import { CONFIG, planTouch } from "@mca/shared";
 import { migrate } from "./migrate.js";
+import { openDb } from "./db.js";
 import { profileOf } from "./repos/profile.js";
 
 const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -65,4 +66,18 @@ describe("profileOf", () => {
     expect(m.callLog).toMatchObject([{ id: "c1", direction: "outbound", trigger: "nurturing", reason: "r1", startedAt: ago(2), enrich: { summary: "tóm tắt" } }]);
     expect(m.lastProactiveTouchAt).toBe(ago(1));
   });
+});
+
+it("FR-14 dùng số lần gọi đã đếm từ touchpoint, kể cả khi không có call_id", () => {
+  const db=openDb(":memory:",()=>NOW);
+  try {
+    const id="M-H00001";
+    db.raw.prepare(`INSERT INTO touchpoints(merchant_id,at,channel,trigger,proactive,counts_toward_cap,outcome)
+      VALUES(?,?,'ai_call','nurturing',1,1,'completed')`).run(id,ago(1));
+    db.raw.prepare(`INSERT INTO touchpoints(merchant_id,at,channel,trigger,proactive,counts_toward_cap,outcome)
+      VALUES(?,?,'ai_call','nurturing',1,1,'completed')`).run(id,ago(2));
+    const m=db.repos.profile.get(id)!;
+    expect(m.proactiveCalls30d).toBe(2);
+    expect(planTouch(m,NOW).touch).toMatchObject({channel:"in_app",countsTowardCap:false});
+  } finally { db.close(); }
 });

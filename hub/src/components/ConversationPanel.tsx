@@ -1,18 +1,113 @@
-import {useRef,useState} from 'react';
-import {Link} from 'react-router-dom';
-import {Headphones,MessageSquare,Send,Phone,CheckCircle2} from 'lucide-react';
-import {useData,startSupportSession,simulateReply,finishSupportSession} from '../services/api';
-import {careFor,careLabels} from '../lib/care';
-import {paymentText,type ConversationState,type Direction} from '../lib/conversation';
-import {now,date} from '../lib/format';
-import {useRoleStore} from '../stores';
-import {can} from '../lib/permissions';
-import type {PlaybookCode,CareLearning,HistoricalSentiment} from '../types/domain';
-import {Card,Button,Badge,Select,Field,useAction} from './ui';
-export default function ConversationPanel({playbook='CHECKIN'}:{playbook?:PlaybookCode}){const{data:d}=useData(),{run,pending}=useAction(),role=useRoleStore(s=>s.role),edit=can(role,'ai-calls','edit'),[direction,setDirection]=useState<Direction>('INBOUND'),[transport,setTransport]=useState<'VOICE'|'CHAT'>('VOICE'),[identifier,setIdentifier]=useState('M-000003'),[session,setSession]=useState<Awaited<ReturnType<typeof startSupportSession>>|null>(null),[text,setText]=useState(''),[messages,setMessages]=useState<{who:string;text:string}[]>([]),[state,setState]=useState<ConversationState|undefined>(),[help,setHelp]=useState(''),[update,setUpdate]=useState(false),[outcome,setOutcome]=useState(''),[sentiment,setSentiment]=useState<HistoricalSentiment>('NEUTRAL'),[finished,setFinished]=useState(false);const lock=useRef(false);if(!d)return null;const c=session?.context,m=c&&d.merchants.find(v=>v.id===c.merchant.id),assessment=m?careFor(m,d,now()):undefined;
- async function start(){if(lock.current)return;lock.current=true;try{await run(()=>startSupportSession(identifier,direction,transport,playbook),'Đã nhận diện và đọc hồ sơ trước câu chào',s=>{setSession(s);setMessages([{who:'ai',text:s.text}]);setState(s.state);setHelp('');setOutcome('');setFinished(false);});}finally{lock.current=false;}}
- async function send(preset?:string){if(!session||!(preset||text).trim()||lock.current||finished)return;lock.current=true;const content=preset||text;setText('');setMessages(v=>[...v,{who:'user',text:content}]);try{await run(()=>simulateReply(session.call.merchantId,content,undefined,state,session.call.id),'Đã xử lý lượt hội thoại',r=>{setMessages(v=>[...v,{who:'ai',text:r.text}]);setState(r.state);setHelp(r.help||'');if(r.handoff||/buc xuc|tuc gian|lua dao|khieu nai/i.test(content))setSentiment('NEGATIVE');});}finally{lock.current=false;}}
- return <Card className="conversation-panel" title="Phòng mô phỏng · Inbound / Outbound" description="Đọc hồ sơ trước câu chào; giữ ngữ cảnh giữa các lượt"><div className="card-body stack"><div className="form-grid"><Field label="Chiều liên hệ"><Select value={direction} disabled={!!session&&!finished} onChange={e=>setDirection(e.target.value as Direction)} options={[["INBOUND","Inbound · Merchant gọi / nhắn đến"],["OUTBOUND","Outbound · MoMo chủ động"]]}/></Field><Field label="Hình thức"><Select value={transport} disabled={!!session&&!finished} onChange={e=>setTransport(e.target.value as 'VOICE'|'CHAT')} options={[["VOICE","Cuộc gọi"],["CHAT","Tin nhắn"]]}/></Field><Field label="SĐT / tài khoản để nhận diện"><input value={identifier} disabled={!!session&&!finished} onChange={e=>setIdentifier(e.target.value)} placeholder="M-000003 hoặc SĐT demo đầy đủ"/></Field><Field label="Chọn tài khoản demo"><Select value={identifier.startsWith('M-')?identifier:''} disabled={!!session&&!finished} options={[["","Nhập SĐT / tài khoản"],...d.merchants.map(m=>[m.id,`${m.storeName} · ${m.phoneMasked}`] as [string,string])]} onChange={e=>setIdentifier(e.target.value)}/></Field></div>{(!session||finished)&&<Button variant="primary" disabled={!edit||pending||!identifier.trim()} onClick={start}>{direction==='INBOUND'?<Headphones size={16}/>:<Phone size={16}/>}Bắt đầu {direction==='INBOUND'?'Inbound':'Outbound'}</Button>}
- {session&&c&&<><div className="preloaded-context"><div className="spread wrap"><strong><CheckCircle2 size={16}/> Đã nhận diện trước câu chào</strong><Badge tone="blue">{session.call.direction} · {session.call.transport==='CHAT'?'Chat':'Voice'}</Badge></div><p><strong>{m?.storeName}</strong> · {m?.phoneMasked} · Nhóm khi nhận {c.group} · {careLabels[c.group]} · {c.rule}</p><p>Loa {c.device?.model||'chưa gán'} · {c.device?.online?'Online':'Chưa online'} · SIM {c.device?.sim?.provider||'không có'} · Hạn {date(c.device?.sim?.expiresAt)}</p><p>{c.payments[0]?paymentText(c.payments[0]):'Chưa ghi nhận giao dịch.'}</p><p>Sự cố mở: {c.incidents.map(i=>`${i.id} (${i.approval?.status==='APPROVED'?'đã duyệt':'chờ PIC'})`).join(' · ')||'không có'}</p><Link className="link" to={'/merchants/'+c.merchant.id}>Mở hồ sơ merchant ↗</Link></div><div className="chat-window conversation-messages" role="log" aria-label="Nội dung mô phỏng">{messages.map((msg,i)=><div key={i} className={`chat-message ${msg.who==='user'?'user':''}`}><small>{msg.who==='user'?'MERCHANT':'MOMO CARE AI'}</small><p>{msg.text}</p></div>)}</div>{help&&<details className="context-block"><summary>{help}</summary><p>{help.includes('HKD')?'Hướng dẫn tài khoản: chọn loại hồ sơ cần hỗ trợ, đối chiếu thông tin hiện có. Nếu vướng ở bước xác thực hoặc hồ sơ ngoại lệ, chuyển team HKD.':`Hướng dẫn kết nối: đối chiếu đèn kết nối và trạng thái loa ${c.device?.model||'của cửa hàng'}, kiểm tra nguồn / SIM / Wifi. Nếu vẫn chưa nhận thông báo, nhắn “không được” để nhận hỗ trợ tiếp.`}</p><div className="inline wrap mt12">{!help.includes('HKD')&&<Button small disabled={pending||finished} onClick={()=>void send('Gia hạn SIM')}>Gia hạn SIM 1 chạm</Button>}<Button small disabled={pending||finished} onClick={()=>void send('Tôi đã tự xử lý xong')}>Đã tự xử lý xong</Button></div></details>}{!finished&&<>{state?.pending&&<div className="notice warning"><span>{state.pending==='SIM_RENEW'?'Gia hạn SIM 12 tháng · 120.000 đồng':'Reset loa từ xa'} · Cần sự đồng ý của merchant</span><Button small disabled={pending} onClick={()=>void send(state.pending==='SIM_RENEW'?'Tôi đồng ý gia hạn SIM 12 tháng, phí 120.000 đồng':'Tôi đồng ý reset loa từ xa')}>Xác nhận đồng ý</Button><Button small disabled={pending} onClick={()=>void send('Không đồng ý')}>Từ chối</Button></div>}<div className="inline"><input aria-label="Tin nhắn merchant" placeholder="Ví dụ: Tiền khách chuyển 200 nghìn về chưa?" value={text} disabled={!edit||pending} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void send();}}}/><Button variant="primary" disabled={!edit||pending||!text.trim()} onClick={()=>void send()}><Send size={15}/>Gửi</Button></div><div className="notice info"><MessageSquare size={16}/><span>Thử: “tiền về chưa”, “hỗ trợ loa”, “không được”, “đồng ý”, “gặp nhân viên”, “QR bị dán đè”.</span></div><div className="session-result"><h4>Kết quả cuộc gọi</h4><div className="form-grid mt12"><Field label="Kết quả quan sát thực tế"><Select value={outcome} onChange={e=>setOutcome(e.target.value)} options={[["","Chọn kết quả…"],["SELF_SUCCESS","Merchant tự xử lý thành công"],["GUIDANCE_FAILED","Hướng dẫn thất bại"],["FO_REQUIRED","Cần FO đến hỗ trợ"],["AGENT_RESOLVED","Agent xử lý xong"],["UNRESOLVED","Chưa xử lý xong"]]}/></Field><Field label="Sentiment ghi nhận"><Select value={sentiment} onChange={e=>setSentiment(e.target.value as HistoricalSentiment)} options={[["POSITIVE","Tích cực"],["NEUTRAL","Trung tính / chưa rõ"],["NEGATIVE","Tiêu cực"]]}/></Field></div><label className="inline mt12"><input type="checkbox" checked={update} onChange={e=>setUpdate(e.target.checked)}/>Ghi kết quả mô phỏng vào hồ sơ trong phiên demo để học và tính lại nhóm</label><Button className="mt16" variant="primary" disabled={pending||!edit||!outcome} onClick={()=>run(()=>finishSupportSession(session.call.id,outcome as CareLearning['result'],sentiment,update),'Đã kết thúc cuộc gọi và cập nhật kết quả',()=>setFinished(true))}>Kết thúc & lưu kết quả</Button></div></>}{finished&&<div className="notice info"><CheckCircle2 size={18}/><span>Đã lưu vào lịch sử. Nhóm hiện tại: <strong>{assessment?.type} · {assessment?.matchedRule}</strong>{update?' · Đã cập nhật học từ kết quả.':' · Hồ sơ chưa nhận dữ liệu học từ mô phỏng.'}</span></div>}</>}
- </div></Card>;
+import { useState, type FormEvent } from 'react';
+import type { CallFinished, MerchantRow } from '@mca/shared';
+import { lookupMerchant, useHandoffs, useMerchant, useMerchants } from '../services/api';
+import { useCall, type Direction } from '../services/call';
+import { listenOnce, sttSupported } from '../services/voice';
+import { date, num } from '../lib/format';
+import { label } from '../lib/labels';
+import { Badge, Button, Card, Field, Select } from './ui';
+
+export function EnrichCard({ result }: { result: CallFinished }) {
+  const { enrich, groupBefore, groupAfter } = result;
+  return <Card title="Kết quả cuộc gọi · Enrich"><div className="card-body stack">
+    <div className="inline wrap"><Badge value={enrich.issue}/><Badge value={enrich.sentiment}/>
+      <Badge>{'Nhóm '+groupBefore+' → '+groupAfter}</Badge></div>
+    <strong>{enrich.summary}</strong><p>{enrich.actionTaken}</p>
+    <p>Hài lòng: {enrich.satisfaction1to5===null?'—':enrich.satisfaction1to5+' / 5'}</p>
+  </div></Card>;
+}
+
+export default function ConversationPanel({ initialMerchant }: { initialMerchant?: string }) {
+  const [direction,setDirection]=useState<Direction>(initialMerchant?'outbound':'inbound');
+  const [voice,setVoice]=useState(false);
+  const [merchantId,setMerchantId]=useState(initialMerchant??'');
+  const [query,setQuery]=useState('');
+  const [matches,setMatches]=useState<Awaited<ReturnType<typeof lookupMerchant>>['items']>();
+  const [lookupBusy,setLookupBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const [error,setError]=useState('');
+  const [listening,setListening]=useState(false);
+  const call=useCall(voice);
+  const m=useMerchant(call.call?.merchantId??merchantId).data;
+  const merchants=useMerchants().data?.items??[];
+  const handoffs=useHandoffs().data?.items??[];
+  const handoff=handoffs.find(h=>h.callId===call.call?.id);
+  const hasCall=!!call.call?.seq;
+  const inProgress=hasCall&&!call.call?.ended;
+  const locked=call.busy||inProgress||listening;
+  const outbound=direction==='outbound';
+  const blocked=outbound&&m?.row.touch?.channel!=='ai_call';
+  const planned=merchants.filter(row=>row.touch?.channel==='ai_call');
+  const options: MerchantRow[]=m && !planned.some(x=>x.id===m.row.id) ? [m.row,...planned] : planned;
+
+  async function search(e: FormEvent) {
+    e.preventDefault();
+    const q=query.trim();
+    if (!q)return;
+    setError('');setLookupBusy(true);setMerchantId('');
+    try {setMatches((await lookupMerchant(q)).items);}
+    catch(e){setError(e instanceof Error?e.message:'Chưa tìm được merchant');}
+    finally{setLookupBusy(false);}
+  }
+
+  async function reply(text: string) {
+    if (!text.trim())return;
+    setMessage('');
+    await call.say(text);
+  }
+
+  async function mic() {
+    setListening(true);setError('');
+    try {await reply(await listenOnce());}
+    catch (e) {setError(e instanceof Error?e.message:'Chưa nhận được giọng nói');}
+    finally {setListening(false);}
+  }
+
+  const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
+  return <div className="section-gap stack">
+    <Card title="MoMo Care AI · Claude" action={<Select aria-label="Chế độ trao đổi" value={voice?'VOICE':'CHAT'} options={['CHAT','VOICE']} disabled={call.busy} onChange={e=>setVoice(e.target.value==='VOICE')}/>}>
+      <div className="card-body stack">
+        <Field label="Hướng gọi"><Select value={direction} disabled={locked}
+          options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
+          onChange={e=>{call.reset();setDirection(e.target.value as Direction);setMerchantId('');setMatches(undefined);setError('');}}/></Field>
+        {outbound ? <Field label="Merchant gọi ra"><Select value={merchantId} disabled={locked}
+          options={[[ '', 'Chọn merchant'],...options.map(row=>[row.id,row.storeName+' · '+row.id] as const)]}
+          onChange={e=>{call.reset();setMerchantId(e.target.value);}}/></Field> :
+          <><form className="inline wrap" onSubmit={search}>
+            <Field label="Mã hoặc số điện thoại merchant"><input value={query} maxLength={40} disabled={locked||lookupBusy} onChange={e=>setQuery(e.target.value)} placeholder="Ví dụ: 802"/></Field>
+            <Button type="submit" disabled={locked||lookupBusy||!query.trim()}>Tìm merchant</Button>
+          </form>
+          {matches && (matches.length?<div className="inline wrap">{matches.map(hit=><Button key={hit.id} small
+            variant={merchantId===hit.id?'primary':'secondary'} disabled={locked} onClick={()=>{call.reset();setMerchantId(hit.id);}}>{hit.storeName} · {hit.phoneMasked}</Button>)}</div>:<p className="muted">Không tìm thấy merchant.</p>)}</>}
+        {m && <div className="context-block stack">
+          <div className="inline wrap"><strong>{m.row.storeName}</strong><Badge value={m.row.group}/><Badge value={m.row.rule}/>
+            {call.verified&&<Badge tone="green">Đã xác thực</Badge>}</div>
+          {m.devices.map(d=><p key={d.id}>{d.model} · {d.online?'Đang kết nối':'Mất kết nối'} · {d.connection} {d.simProvider} · Hạn SIM {date(d.simExpiresAt)}</p>)}
+          {recent.length>0 && <div><strong>Giao dịch gần nhất</strong>{recent.map((t,i)=><p key={i}>{date(t.at)} · {call.verified?num(t.amount)+' đ':'••••••'} · {label(t.status)}</p>)}</div>}
+          {m.merchant.openIncident&&<p className="notice warning">{m.merchant.openIncident.title} · {m.merchant.openIncident.approvedMessage}</p>}
+          {outbound&&<p>{m.row.touch?.channel==='ai_call'?m.row.touch.reason:m.row.skipped?label(m.row.skipped):'Chưa có kế hoạch AI gọi'}</p>}
+        </div>}
+        {error&&<p className="error-text" role="alert">{error}</p>}
+        <p role="status" className="muted">{call.status}</p>
+        <div className="stack" aria-label="Hội thoại" aria-live="polite">
+          {call.lines.map((line,i)=>line.role==='tool'?<div key={i}><Badge tone="gray">{line.text}</Badge></div>:
+            <div className={`context-block ${line.role==='agent'?'notice info':''}`} key={i}><strong>{line.role==='agent'?'MoMo Care AI':'Merchant'}</strong><p>{line.text}</p></div>)}
+        </div>
+        {(handoff||call.handoff)&&<div className="notice warning"><strong>Chuyển {handoff?.team??label(call.handoff?.to)}</strong>
+          <p>{handoff?.reason??call.handoff?.reason}{handoff&&' · Hạn '+date(handoff.slaDueAt)}</p></div>}
+        {!hasCall&&call.retry===undefined&&<div><Button variant="primary" disabled={!m||blocked||call.busy} onClick={()=>void call.start(merchantId,direction)}>Bắt đầu cuộc gọi</Button></div>}
+        {call.retry!==undefined&&<div><Button disabled={call.busy} onClick={()=>void call.tryAgain()}>Thử lại</Button></div>}
+        {inProgress&&<><form className="inline wrap" onSubmit={e=>{e.preventDefault();void reply(message);}}>
+          <Field label="Câu của merchant"><input value={message} disabled={call.busy || call.retry!==undefined} maxLength={2000} onChange={e=>setMessage(e.target.value)}/></Field>
+          <Button type="submit" variant="primary" disabled={call.busy||call.retry!==undefined||!message.trim()}>Gửi</Button>
+          {voice&&sttSupported()&&<Button type="button" disabled={call.busy||listening||call.retry!==undefined} onClick={()=>void mic()}>{listening?'Đang nghe…':'Nói bằng micro'}</Button>}
+        </form><div className="inline wrap">
+          <Button disabled={call.busy||call.retry!==undefined} onClick={()=>void call.autoplay()}>Auto-play</Button>
+          <Button disabled={call.busy} onClick={()=>void call.stop()}>Kết thúc cuộc gọi</Button>
+        </div></>}
+      </div>
+    </Card>
+    {call.finished&&<EnrichCard result={call.finished}/>}
+    {call.call?.ended&&<div><Button onClick={call.reset}>Cuộc gọi mới</Button></div>}
+  </div>;
 }

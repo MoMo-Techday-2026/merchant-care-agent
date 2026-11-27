@@ -1,37 +1,139 @@
-import type { IncidentView } from "@mca/shared";
-import { row, rows, run, type Ctx } from "./ctx.js";
+import { randomUUID } from "node:crypto";
+import type { IncidentCatalog, IncidentInput, IncidentMessage, IncidentNextStatus, IncidentScope, IncidentStatus, IncidentView } from "@mca/shared";
+import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
+import type { HandoffsRepo } from "./handoffs.js";
 
-interface IRow { id: string; title: string; description: string; severity: IncidentView["severity"]; system: string; status: string; scope: string; etaText: string; approvedMessage: string; soundboxText: string;
-  inappTitle: string; inappBody: string; createdBy: string; createdAt: string; updatedAt: string; version: number; startedAt: string | null; mitigatedAt: string | null; resolvedAt: string | null; closedAt: string | null; affected: number }
-const SELECT = `SELECT i.id, i.title, i.description, i.severity, i.system, i.status, i.scope, i.eta_text AS etaText, i.approved_message AS approvedMessage, i.soundbox_text AS soundboxText, i.inapp_title AS inappTitle,
-  i.inapp_body AS inappBody, i.created_by AS createdBy, i.created_at AS createdAt, i.updated_at AS updatedAt, i.version, i.started_at AS startedAt, i.mitigated_at AS mitigatedAt, i.resolved_at AS resolvedAt, i.closed_at AS closedAt,
-  (SELECT count(*) FROM incident_merchants im WHERE im.incident_id = i.id) AS affected FROM incidents i`;
-const view = ({ scope, inappTitle, inappBody, ...r }: IRow): IncidentView => ({ ...r, scope: JSON.parse(scope), inapp: { title: inappTitle, body: inappBody } });
+export const incidentSystems = ["SOUNDBOX_NOTIFY", "QR_PAYMENT", "TELCO_SIM", "APP", "FIRMWARE"] as const;
+export const incidentSeverities = ["P1", "P2", "P3", "P4"] as const;
+export const incidentTransitions = {
+  NOTIFYING: ["MITIGATED", "RESOLVED"],
+  MITIGATED: ["RESOLVED"],
+  RESOLVED: ["FOLLOWING_UP"],
+  FOLLOWING_UP: ["CLOSED"],
+} satisfies Partial<Record<IncidentStatus, IncidentNextStatus[]>>;
 
-/** Reads for the Merchant 360 + the Phase 2 broadcast-all pair; T7 replaces the writes with the scoped / approved lifecycle. */
-export function incidentsRepo({ db, now, tx }: Ctx) {
+type IRow = Omit<IncidentView,"inapp"|"scope"|"affected"|"affectedCount"|"affectedMerchantIds"|"timeline"|"progress"> & { scope:string; inappTitle:string; inappBody:string };
+type Approval = { action:"approve"|"reject"|"changes"; expectedVersion:number; by:string; reason?:string; message?:string|IncidentMessage };
+const SELECT = `SELECT id, title, description, severity, system, status, scope, eta_text AS etaText, approved_message AS approvedMessage, soundbox_text AS soundboxText,
+  inapp_title AS inappTitle, inapp_body AS inappBody, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt, version,
+  started_at AS startedAt, mitigated_at AS mitigatedAt, resolved_at AS resolvedAt, closed_at AS closedAt FROM incidents`;
+const labels:Record<string,string> = {created:"Tạo incident",approve:"PIC duyệt",reject:"PIC từ chối",changes:"PIC yêu cầu sửa",
+  MITIGATED:"Đã giảm ảnh hưởng",RESOLVED:"Đã xử lý",FOLLOWING_UP:"Đang theo dõi",CLOSED:"Đã đóng"};
+const scopeKeys = ["provinces", "models", "providers", "merchantIds"] as const;
+const distinct = (values:string[])=>[...new Set(values.filter(Boolean))].sort();
+
+export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
+  function catalog():IncidentCatalog {
+    const devices=rows<{merchantId:string;model:string;provider:string|null}>(db,"SELECT merchant_id AS merchantId, model, sim_provider AS provider FROM devices");
+    const merchants=rows<Omit<IncidentCatalog["merchants"][number],"models"|"providers">>(db,
+      "SELECT id, store_name AS storeName, coalesce(province,'') AS province, district AS area FROM merchants ORDER BY id")
+      .map(m=>{
+        const owned=devices.filter(d=>d.merchantId===m.id);
+        return {...m,models:distinct(owned.map(d=>d.model)),providers:distinct(owned.map(d=>d.provider??""))};
+      });
+    return {
+      systems:[...incidentSystems],severities:[...incidentSeverities],
+      provinces:distinct(merchants.map(m=>m.province)),
+      models:distinct(devices.map(d=>d.model)),providers:distinct(devices.map(d=>d.provider??"")),
+      actors:rows(db,"SELECT id, name FROM users WHERE active = 1 AND role IN ('OPS_TEAM','ADMIN') ORDER BY role DESC, id"),
+      merchants,
+    };
+  }
+  function resolve(scope:IncidentScope) {
+    return catalog().merchants.filter(m=>
+      (!scope.provinces?.length || scope.provinces.includes(m.province)) &&
+      (!scope.merchantIds?.length || scope.merchantIds.includes(m.id)) &&
+      (!scope.models?.length || m.models.some(model=>scope.models!.includes(model))) &&
+      (!scope.providers?.length || m.providers.some(provider=>scope.providers!.includes(provider)))
+    ).map(m=>m.id);
+  }
+  function view({scope,inappTitle,inappBody,...r}:IRow):IncidentView {
+    const ids=rows<{id:string}>(db,"SELECT merchant_id AS id FROM incident_merchants WHERE incident_id = ? ORDER BY merchant_id",r.id).map(m=>m.id);
+    const stats=row<{called:number;connected:number;inappSent:number;avgSatisfaction:number|null}>(db,`SELECT
+      count(DISTINCT CASE WHEN t.channel = 'ai_call' THEN t.merchant_id END) AS called,
+      count(DISTINCT CASE WHEN t.channel = 'ai_call' AND (t.outcome IN ('completed','escalated','connected') OR EXISTS
+        (SELECT 1 FROM call_lines l WHERE l.call_id = t.call_id AND l.role = 'merchant')) THEN t.merchant_id END) AS connected,
+      count(DISTINCT CASE WHEN t.channel = 'in_app' AND t.outcome IN ('sent','opened') THEN t.merchant_id END) AS inappSent,
+      avg(c.satisfaction) AS avgSatisfaction
+      FROM touchpoints t LEFT JOIN calls c ON c.id = t.call_id WHERE t.incident_id = ?`,r.id)!;
+    const timeline=rows<{at:string;by:string|null;action:string;status:string|null;reason:string|null}>(db,
+      'SELECT at, "by", action, to_status AS status, reason FROM incident_events WHERE incident_id = ? ORDER BY id',r.id)
+      .map(({at,by,reason,action,status})=>({at,by,reason,label:labels[action==="status"?status??"":action]??action}));
+    return {...r,scope:JSON.parse(scope),inapp:{title:inappTitle,body:inappBody},
+      affected:ids.length,affectedCount:ids.length,affectedMerchantIds:ids,timeline,
+      progress:{...stats,soundboxPlayed:null,inappOpened:null}};
+  }
+  const get=(id:string)=>{const r=row<IRow>(db,SELECT+" WHERE id = ?",id);return r&&view(r);};
+  function current(id:string,version:number) {
+    const incident=get(id);
+    if (!incident) throw new HttpErr(404,"not_found");
+    if (incident.version!==version) throw new HttpErr(409,"version_conflict");
+    return incident;
+  }
+  function event(id:string,at:string,by:string,action:string,from:IncidentStatus|null,to:IncidentStatus,reason?:string) {
+    run(db,`INSERT INTO incident_events(incident_id,at,"by",action,from_status,to_status,reason) VALUES(?,?,?,?,?,?,?)`,
+      id,at,by,action,from,to,reason??null);
+  }
+
   return {
-    list: (): IncidentView[] => rows<IRow>(db, `${SELECT} ORDER BY i.created_at DESC`).map(view),
-    forMerchant: (merchantId: string): IncidentView[] => rows<IRow>(db, `${SELECT} WHERE i.id IN (SELECT incident_id FROM incident_merchants WHERE merchant_id = ?) ORDER BY i.created_at DESC`, merchantId).map(view),
-    active: () => row<{ n: number }>(db, "SELECT count(*) AS n FROM incidents WHERE status IN ('NOTIFYING','MITIGATED')")!.n,
-    /** PIC approved a draft: every merchant is notified (planTouch then proposes "incident"). */
-    openAll(b: { title: string; approvedMessage: string; etaText: string }): { id: string; affected: number } {
-      const id = `INC-${Date.now()}`, at = now().toISOString(); // Date.now(): the demo clock is frozen within a day, ids must still differ
-      return tx(() => {
-        run(db, `INSERT INTO incidents(id, title, severity, system, status, eta_text, approved_message, created_by, created_at, updated_at, started_at) VALUES(?, ?, 'P2', 'SOUNDBOX_NOTIFY', 'NOTIFYING', ?, ?, 'ops', ?, ?, ?)`,
-          id, b.title, b.etaText, b.approvedMessage, at, at, at);
-        return { id, affected: Number(run(db, "INSERT INTO incident_merchants(incident_id, merchant_id) SELECT ?, id FROM merchants", id).changes) };
+    catalog,get,
+    list: ():IncidentView[]=>rows<IRow>(db,SELECT+" ORDER BY created_at DESC, rowid DESC").map(view),
+    forMerchant:(id:string):IncidentView[]=>rows<IRow>(db,SELECT+" WHERE id IN (SELECT incident_id FROM incident_merchants WHERE merchant_id = ?) ORDER BY created_at DESC, rowid DESC",id).map(view),
+    active:()=>row<{n:number}>(db,"SELECT count(*) AS n FROM incidents WHERE status IN ('NOTIFYING','MITIGATED')")!.n,
+    create(input:IncidentInput,key:string):IncidentView {
+      const scope=Object.fromEntries(scopeKeys.map(k=>[k,distinct(input.scope[k]??[])])) as IncidentScope;
+      const body=JSON.stringify({...input,scope});
+      return tx(()=>{
+        const previous=row<{id:string;body:string|null}>(db,"SELECT id, request_body AS body FROM incidents WHERE idempotency_key = ?",key);
+        if (previous) {
+          if (previous.body!==body) throw new HttpErr(409,"duplicate");
+          return get(previous.id)!;
+        }
+        const ids=resolve(scope);
+        if (!ids.length || scope.merchantIds?.some(id=>!ids.includes(id))) throw new HttpErr(400,"bad_scope");
+        const id="INC-"+randomUUID(),at=now().toISOString();
+        run(db,`INSERT INTO incidents(id,title,description,severity,system,status,scope,eta_text,approved_message,soundbox_text,
+          inapp_title,inapp_body,created_by,created_at,updated_at,idempotency_key,request_body,started_at) VALUES(?,?,?,?,?,'PENDING_APPROVAL',?,?,?,?,?,?,?,?,?,?,?,?)`,
+          id,input.title,input.description,input.severity,input.system,JSON.stringify(scope),input.etaText??"",input.approvedMessage,input.soundboxText,
+          input.inapp.title,input.inapp.body,input.by,at,at,key,body,input.startedAt??null);
+        event(id,at,input.by,"created",null,"PENDING_APPROVAL");
+        return get(id)!;
       });
     },
-    /** Resolves every open incident; returns how many merchants were being notified. */
-    closeAll(): number {
-      const at = now().toISOString();
-      return tx(() => {
-        const n = row<{ n: number }>(db, "SELECT count(DISTINCT im.merchant_id) AS n FROM incident_merchants im JOIN incidents i ON i.id = im.incident_id WHERE i.status IN ('NOTIFYING','MITIGATED')")!.n;
-        run(db, "UPDATE incidents SET status = 'RESOLVED', resolved_at = ?, updated_at = ?, version = version + 1 WHERE status IN ('NOTIFYING','MITIGATED')", at, at);
-        return n;
+    approve(id:string,b:Approval):IncidentView {
+      return tx(()=>{
+        const inc=current(id,b.expectedVersion),at=now().toISOString();
+        if (inc.status!=="PENDING_APPROVAL") throw new HttpErr(409,"bad_transition");
+        if (b.by.toLocaleLowerCase("vi")===inc.createdBy.toLocaleLowerCase("vi")) throw new HttpErr(409,"self_approval");
+        const status=b.action==="approve"?"NOTIFYING":b.action==="reject"?"REJECTED":"PENDING_APPROVAL";
+        if (b.action==="approve") {
+          const ids=resolve(inc.scope);
+          if (!ids.length) throw new HttpErr(400,"bad_scope");
+          const message=typeof b.message==="string"?{...inc,approvedMessage:b.message}:b.message??inc;
+          if (!message.approvedMessage) throw new HttpErr(400,"bad_request");
+          run(db,`UPDATE incidents SET started_at=coalesce(started_at,?), approved_message=?, soundbox_text=?, inapp_title=?, inapp_body=? WHERE id=?`,
+            at,message.approvedMessage,message.soundboxText,message.inapp.title,message.inapp.body,id);
+          for (const merchantId of ids) run(db,"INSERT INTO incident_merchants(incident_id,merchant_id) VALUES(?,?)",id,merchantId);
+          if (inc.severity==="P1") handoffs.add({merchantId:ids[0]!,incidentId:id,to:"INCIDENT_P1",reason:inc.title,summary:message.approvedMessage});
+        }
+        run(db,"UPDATE incidents SET status=?, updated_at=?, version=version+1 WHERE id=?",status,at,id);
+        event(id,at,b.by,b.action,inc.status,status,b.reason);
+        return get(id)!;
+      });
+    },
+    status(id:string,next:IncidentNextStatus,version:number,by:string):IncidentView {
+      return tx(()=>{
+        const inc=current(id,version),at=now().toISOString();
+        const allowed:readonly IncidentNextStatus[]=(incidentTransitions as Partial<Record<IncidentStatus,IncidentNextStatus[]>>)[inc.status]??[];
+        if (!allowed.includes(next)) throw new HttpErr(409,"bad_transition");
+        run(db,`UPDATE incidents SET status=?, updated_at=?, version=version+1,
+          mitigated_at=CASE WHEN ?='MITIGATED' THEN ? ELSE mitigated_at END,
+          resolved_at=CASE WHEN ?='RESOLVED' THEN ? ELSE resolved_at END,
+          closed_at=CASE WHEN ?='CLOSED' THEN ? ELSE closed_at END WHERE id=?`,next,at,next,at,next,at,next,at,id);
+        event(id,at,by,"status",inc.status,next);
+        return get(id)!;
       });
     },
   };
 }
-export type IncidentsRepo = ReturnType<typeof incidentsRepo>;
+export type IncidentsRepo=ReturnType<typeof incidentsRepo>;

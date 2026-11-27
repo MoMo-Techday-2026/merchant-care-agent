@@ -19,3 +19,9 @@ export function onRejected(code: string | undefined): "resync" | "retry" | "fail
   if (code === "stale_seq" || code === "call_ended") return "resync";
   return code === "call_busy" ? "retry" : "fail";
 }
+
+export function callerVerified(actions: { tool: string; result: unknown }[]): boolean {
+  const result = [...actions].reverse().find(action => action.tool === "verify_caller")?.result;
+  if (typeof result !== "string") return false;
+  try { return JSON.parse(result)?.verified === true; } catch { return false; }
+}

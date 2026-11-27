@@ -97,12 +97,32 @@ describe("call (server-held)", () => {
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
     expect(db.repos.audit.list("merchant", "M-H00001")[0]).toMatchObject({ kind: "dnc_on", reason: "Agent: khách bận" });
   });
+  it("FR-19 giữ yêu cầu không gọi khi Ops bỏ cờ trong lúc agent trả lời", async () => {
+    const kit=await startData(()=>NOW); kits.push(kit);
+    const id="M-H00001";
+    kit.db.repos.merchants.setDnc(id,true,"Cờ đã có","Ops");
+    let issued=false;
+    const l: Llm={...llm, async streamTurn(p,t) {
+      if (issued) return llm.streamTurn(p,t);
+      issued=true;
+      kit.db.repos.merchants.setDnc(id,false,"Ops gỡ giữa lượt","Ops");
+      const u={id:"d",name:"add_to_do_not_call",input:{reason:"merchant xin không gọi"}};
+      return {stopReason:"tool_use",content:[{type:"tool_use",...u}],toolUses:[u]};
+    }};
+    const {app}=await mk(l,kit);
+    await turn(app,{callId:uuid(),merchantId:id,direction:"inbound",utterance:"đừng gọi nữa"}).expect(200);
+    expect(kit.db.repos.profile.get(id)!.flags.doNotCall).toBe(true);
+    expect(kit.db.repos.audit.list("merchant",id)[0]).toMatchObject({kind:"dnc_on",reason:"Agent: merchant xin không gọi"});
+  });
   it("R31: đổi nhóm / mở sự cố giữa cuộc gọi không đổi system của các lượt sau", async () => {
     const systems: string[] = [];
     const l: Llm = { ...llm, async streamTurn(p, t) { systems.push(JSON.stringify(p.system)); return llm.streamTurn(p, t); } };
     const { app, db } = await mk(l); const callId = uuid();
     await turn(app, { callId });
-    db.repos.merchants.setGroup("M-H00001", "C", "Care lead", "ops"); db.repos.incidents.openAll({ title: "Sự cố mới", approvedMessage: "x", etaText: "1h" });
+    db.repos.merchants.setGroup("M-H00001", "C", "Care lead", "ops");
+    const draft = db.repos.incidents.create({ title: "Sự cố mới", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY",
+      scope: { merchantIds: ["M-H00001"] }, approvedMessage: "x", etaText: "1h", soundboxText: "", inapp: {title:"",body:""}, by:"ops" }, "frozen-call");
+    db.repos.incidents.approve(draft.id,{action:"approve",expectedVersion:draft.version,by:"PIC"});
     await turn(app, { callId, seq: 1, utterance: "alo" }).expect(200);
     expect(systems).toHaveLength(2); expect(systems[1]).toBe(systems[0]);
   });

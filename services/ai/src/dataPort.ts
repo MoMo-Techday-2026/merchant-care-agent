@@ -22,8 +22,8 @@ export interface DataPort {
 export function httpPort(baseUrl: string, token: string): DataPort {
   const call = async (method: string, path: string, body?: unknown): Promise<unknown | null> => {
     const r = await fetch(`${baseUrl}/internal/v1${path}`, { method, headers: { "x-internal-token": token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    if (r.status === 404) return null;
     const j = await r.json().catch(() => ({})) as { error?: string };
+    if (r.status === 404 && j.error === "not_found") return null;
     if (r.status === 409) throw new CallError(409, j.error ?? "conflict");
     if (!r.ok) throw new Error(`data ${method} ${path}: ${r.status} ${j.error ?? ""}`);
     return j;
@@ -32,7 +32,11 @@ export function httpPort(baseUrl: string, token: string): DataPort {
   return {
     context: (id, direction) => call("GET", `/agent-context/${enc(id)}?direction=${direction}`) as Promise<AgentContext | null>,
     getCall: id => call("GET", `/calls/${enc(id)}`) as Promise<StoredCall | null>,
-    commitTurn: async (id, t) => (await call("PUT", `/calls/${enc(id)}/turn`, t)) as { seq: number },
+    commitTurn: async (id, t) => {
+      const r = await call("PUT", `/calls/${enc(id)}/turn`, t);
+      if (!r) throw new CallError(404, "not_found");
+      return r as { seq: number };
+    },
     finish: async (id, f) => {
       const r = await call("POST", `/calls/${enc(id)}/finish`, f);
       if (!r) throw new CallError(404, "not_found");

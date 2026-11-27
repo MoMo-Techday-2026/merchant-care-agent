@@ -1,15 +1,40 @@
-import {useState} from 'react';
-import {Link,useNavigate} from 'react-router-dom';
-import {Info} from 'lucide-react';
-import {Card,Button,Badge,Select,Field,ChannelTag,Modal,useAction,MerchantLink} from './ui';
-import {careFor,careTypes,careLabels,careDefinitions,careChannels,defaultCarePolicy} from '../lib/care';
-import {useData,contextFor,reviewCareProposal,carePolicyEvidence} from '../services/api';
-import {decide} from '../lib/orchestrator';
-import {now,date,pct} from '../lib/format';
-import {useRoleStore} from '../stores';
-import {can} from '../lib/permissions';
-import type {CareAssessment,CareType,TriggerType} from '../types/domain';
-export function CareBadge({care,confidence=false}:{care:Pick<CareAssessment,'type'|'confidence'|'overridden'>;confidence?:boolean}){return <span className={`care-badge care-${care.type.toLowerCase()}`} title={`${careDefinitions[care.type]}${care.overridden?' · Ops đã đổi nhóm':''}`}>{care.type} · {careLabels[care.type]}{confidence&&` · ${Math.round(care.confidence*100)}%`}{care.overridden&&' *'}</span>;}
-export function Confidence({value,threshold=.6}:{value:number;threshold?:number}){return <div className="confidence" title={`Dưới ${Math.round(threshold*100)}% cần Ops duyệt`}><div><strong>{value<threshold?'Thấp':'Cao'} · {Math.round(value*100)}%</strong><span className="muted">{value<threshold?'Cần duyệt':`Ngưỡng duyệt ${Math.round(threshold*100)}%`}</span></div><span className="confidence-track"><i style={{width:`${Math.round(value*100)}%`,background:value<threshold?'#A65B12':'#247455'}}/><b style={{left:`${threshold*100}%`}}/></span></div>;}
-export function RoutingOverview(){const{data:d}=useData(),nav=useNavigate(),[proposal,setProposal]=useState<'approve'|'reject'|''>(''),[reason,setReason]=useState(''),{run,pending}=useAction(),role=useRoleStore(s=>s.role);if(!d)return null;const p={...defaultCarePolicy,...d.settings.careRouting},points=d.merchants.map(m=>({m,c:careFor(m,d,now())})),evidence=carePolicyEvidence(),histories=points.flatMap(({m})=>(m.careData?.history||[]).filter(h=>now().getTime()-new Date(h.at).getTime()<=7*86400000).map(h=>({m,...h})));return <div className="stack"><div className="notice info"><Info size={18}/><span>Nhóm A/B/C chỉ phản ánh khả năng tự xử lý. Loại vấn đề quyết định cách hỗ trợ Inbound; sentiment lịch sử quyết định nhịp Outbound.</span></div><div className="grid3">{careTypes.map(k=><Card key={k} title={<CareBadge care={{type:k,confidence:1,overridden:false}}/>}><div className="card-body stack"><div className="kpi-value">{points.filter(v=>v.c.type===k).length}<small className="muted"> / {points.length}</small></div><p>{careDefinitions[k]}</p><div className="inline wrap">{careChannels[k].map(c=><ChannelTag key={c} channel={c}/>)}</div>{k==='C'&&<p className="muted">Telesale chỉ nhận ca đã chuyển người; FO khi cần đến điểm bán.</p>}<Button onClick={()=>nav('/merchants?careType='+k)}>Xem merchant nhóm {k}</Button></div></Card>)}</div><Card title="Luật phân nhóm S1–S5" description="Xét C trước, rồi A, còn lại B · Độ khó vấn đề không tham gia"><div className="card-body rule-guide"><p><Badge tone="orange">S1 → C</Badge> Hướng dẫn thất bại ≥{p.failureThreshold} lần / {p.historyDays} ngày, hoặc từng cần FO.</p><p><Badge tone="orange">S2 → C</Badge> Chủ ví ≥{p.elderAge} tuổi và mở app ≤{p.rareAppDays} ngày / 30 ngày.</p><p><Badge tone="green">S3 → A</Badge> Tự xử lý thành công ≥{p.successThreshold} lần / {p.historyDays} ngày.</p><p><Badge tone="green">S4 → A</Badge> Tự mua loa qua in-app và mở app ≥{p.frequentAppDays} ngày / 30 ngày.</p><p><Badge tone="blue">S5 → B</Badge> Các trường hợp còn lại. Merchant mới chỉ xét S2, S4, nếu chưa khớp thì B + “chưa đủ dữ liệu”.</p><p className="muted">Confidence dưới ngưỡng vào tab Cần duyệt. Mỗi merchant có luật đã khớp và bằng chứng trong hồ sơ.</p></div></Card><RoutingSimulator/><Card title="Merchant cần duyệt phân nhóm"><div className="card-body stack">{points.filter(v=>v.c.needsReview).map(({m,c})=><div className="spread wrap" key={m.id}><MerchantLink m={m}/><Badge>{c.matchedRule}</Badge><CareBadge care={c}/><Confidence value={c.confidence}/><Link className="link" to={'/merchants/'+m.id}>Xem và duyệt</Link></div>)}</div></Card><Card title="Chuyển nhóm 7 ngày qua"><div className="card-body">{histories.length?histories.map((h,i)=><div className="type-history" key={i}><MerchantLink m={h.m}/><strong>{h.from} → {h.to}</strong><p>{h.reason}</p><small>{date(h.at)}</small></div>):<p className="muted">Chưa có thay đổi nhóm trong 7 ngày.</p>}</div></Card><Card title="Agent học từ kết quả · Đề xuất đổi ngưỡng"><div className="card-body"><div className="policy-proposal"><div><h4>Đề xuất S4: mở app thường xuyên từ 14 xuống 12 ngày / 30N</h4><p>{evidence.success}/{evidence.total} kết quả tự xử lý thành công của {evidence.merchants.length} merchant mở app 12–13 ngày, tự mua loa in-app.</p><p className="muted">Giữ quy trình Ops duyệt và Nhật ký; không tự thay ngưỡng từ mẫu nhỏ.</p></div>{p.proposalStatus==='PENDING'?<div className="inline"><Button variant="primary" disabled={!can(role,'orchestrator','edit')} onClick={()=>setProposal('approve')}>Duyệt đề xuất</Button><Button disabled={!can(role,'orchestrator','edit')} onClick={()=>setProposal('reject')}>Từ chối</Button></div>:<Badge tone={p.proposalStatus==='APPROVED'?'green':'gray'}>{p.proposalStatus==='APPROVED'?'Đã áp dụng S4 ≥12 ngày':'Đã từ chối'}</Badge>}</div></div></Card><Modal open={!!proposal} onClose={()=>setProposal('')} title={proposal==='approve'?'Duyệt thay đổi ngưỡng S4':'Từ chối thay đổi ngưỡng'}><p>Quyết định cần lý do và được ghi nhật ký. Chỉ sau khi duyệt, các nhóm và đề xuất chưa thực hiện mới được tính lại.</p><Field label="Lý do bắt buộc"><textarea value={reason} onChange={e=>setReason(e.target.value)}/></Field><div className="modal-actions"><Button onClick={()=>setProposal('')}>Hủy</Button><Button variant="primary" disabled={pending||!reason.trim()} onClick={()=>run(()=>reviewCareProposal(proposal as 'approve'|'reject',reason),'Đã ghi nhận quyết định Ops',()=>{setProposal('');setReason('');})}>Xác nhận</Button></div></Modal></div>;}
-export function RoutingSimulator({compact=false}:{compact?:boolean}){const{data:d}=useData(),[mid,setMid]=useState('M-000014'),[trigger,setTrigger]=useState<TriggerType>('CHECKIN_DUE'),[override,setOverride]=useState(''),[human,setHuman]=useState(false),[hardware,setHardware]=useState(false),[unresolved,setUnresolved]=useState(false);if(!d)return null;const m=d.merchants.find(m=>m.id===mid)!,care=careFor(m,d,now()),result=decide(m,trigger,d.rules,d.settings,now(),{...contextFor(m),careTypeOverride:override?override as CareType:undefined,humanRequested:human,hardwareIssue:hardware,unresolvedAfterCall:unresolved});return <Card className="quick-simulator" title="Thử nhanh với merchant" description="Mô phỏng luật; không tạo việc hoặc gửi thông báo"><div className="card-body"><div className="simulator-fields"><Field label="Merchant"><Select value={mid} onChange={e=>setMid(e.target.value)} options={d.merchants.map(m=>[m.id,m.storeName])}/></Field><Field label="Nhóm để thử"><Select value={override} onChange={e=>setOverride(e.target.value)} options={[["","Tự lấy từ merchant"],...careTypes.map(k=>[k,`${k} · ${careLabels[k]}`] as [string,string])]}/></Field>{!compact&&<Field label="Tín hiệu kích hoạt"><Select value={trigger} onChange={e=>setTrigger(e.target.value as TriggerType)} options={['CHECKIN_DUE','ORDER_DELIVERED','DELIVERED_UNMAPPED','MAPPED_NO_TXN','FIRST_TXN','SIM_EXPIRING','BATTERY_LOW','TXN_DROP','INCIDENT_STARTED','INCIDENT_RESOLVED','CHURN_SIGNAL']}/></Field>}</div><div className="inline wrap mt12"><CareBadge care={care}/><Badge>{care.matchedRule}</Badge><label className="inline"><input type="checkbox" checked={human} onChange={e=>setHuman(e.target.checked)}/>Yêu cầu gặp người</label><label className="inline"><input type="checkbox" checked={hardware} onChange={e=>setHardware(e.target.checked)}/>Cần tại điểm</label><label className="inline"><input type="checkbox" checked={unresolved} onChange={e=>setUnresolved(e.target.checked)}/>Chưa xong sau 1 cuộc gọi</label></div><div className="simulator-result mt16"><strong>{result.matchedRuleId} · {d.rules.find(r=>r.id===result.matchedRuleId)?.name}</strong><div className="inline wrap"><ChannelTag channel={result.channel}/>{result.extraChannels?.map(c=><ChannelTag key={c} channel={c}/>)}<Badge value={result.status}/></div></div><p className="muted mt12">{result.reasons[0]} · {date(result.scheduledAt)}</p><Confidence value={result.confidence}/></div></Card>;}
+import { useState, type FormEvent } from 'react';
+import type { Group, MerchantRow } from '@mca/shared';
+import { useRoleStore } from '../stores';
+import { can } from '../lib/permissions';
+import { careTypes } from '../lib/careLabels';
+import { overrideCareType, setDoNotCall, useActor } from '../services/api';
+import { Button, Field, Modal, Select, useAction } from './ui';
+
+export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dnc?: boolean }) {
+  const role = useRoleStore(s => s.role);
+  const by = useActor();
+  const { run, pending } = useAction();
+  const [mode, setMode] = useState<'group' | 'dnc'>();
+  const [reason, setReason] = useState('');
+  const [group, setGroup] = useState<Group | ''>(row.careOverride ?? row.group);
+  const doNotCall = row.flags.includes('DO_NOT_CALL');
+
+  if (!can(role, 'orchestrator', 'edit')) return null;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const change = mode === 'group'
+      ? () => overrideCareType(row.id, group || null, reason.trim(), by)
+      : () => setDoNotCall(row.id, !doNotCall, reason.trim(), by);
+    void run(change, 'Đã cập nhật merchant', () => setMode(undefined));
+  }
+
+  return <>
+    <Button small onClick={() => {setGroup(row.careOverride ?? row.group); setReason(''); setMode('group');}}>Đổi nhóm</Button>
+    {dnc && <Button small onClick={() => {setReason(''); setMode('dnc');}}>{doNotCall ? 'Cho phép gọi lại' : 'Không gọi'}</Button>}
+    <Modal open={!!mode} title={mode === 'group' ? 'Đổi nhóm chăm sóc' : doNotCall ? 'Cho phép gọi lại' : 'Đưa vào danh sách không gọi'}
+      onClose={() => {if (!pending) setMode(undefined);}}>
+      <form className="stack" onSubmit={submit}>
+        {mode === 'group' && <Field label="Nhóm"><Select value={group} onChange={e => setGroup(e.target.value as Group | '')}
+          options={[['', 'Theo luật tự động'], ...careTypes]}/></Field>}
+        <Field label="Lý do"><textarea value={reason} onChange={e => setReason(e.target.value)} required minLength={3} maxLength={300}/></Field>
+        <Button variant="primary" type="submit" disabled={pending || reason.trim().length < 3}>Lưu</Button>
+      </form>
+    </Modal>
+  </>;
+}
