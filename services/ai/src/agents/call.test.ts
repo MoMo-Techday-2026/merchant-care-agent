@@ -55,6 +55,23 @@ describe("runCallTurn", () => {
     const ev = await run(fakeLlm([]), "cho tôi gặp nhân viên");
     expect((ev.find(e => e.type === "say") as { text: string }).text).toMatch(/sẽ có người gọi lại/);
   });
+  it("deadline hủy stream đang chạy và chốt lượt mà không phát lời đến sau", async () => {
+    const ac = new AbortController();
+    const llm: Llm = {
+      ...throwingLlm(new Error("unexpected model call")),
+      async streamTurn({ signal }, onText) {
+        expect(signal).toBe(ac.signal);
+        ac.abort();
+        onText("Câu trả lời đến sau deadline. ");
+        signal?.throwIfAborted();
+        throw new Error("deadline not propagated");
+      },
+    };
+    const events: CallEvent[] = [];
+    await runCallTurn(llm, [], { ...req("alo"), signal: ac.signal }, e => events.push(e));
+    expect(events.filter(e => e.type === "say")).toMatchObject([{ text: expect.stringContaining("hết thời gian") }]);
+    expect(events.at(-1)).toMatchObject({ type: "end", ended: true });
+  });
   it("refusal → câu xin lỗi + chuyển người, không chạy tool", async () => {
     const llm = fakeLlm([{ text: "", result: { stopReason: "refusal", content: [], toolUses: [{ id: "t1", name: "end_call", input: { outcome: "x" } }] } }]);
     const ev = await run(llm, "abc");
@@ -128,7 +145,7 @@ describe("runCallTurn", () => {
       { text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...tu }], toolUses: [tu] } },
       { text: "Mình đã thêm cửa hàng vào danh sách không gọi.\n\nCâu em nói với anh/chị: \"Dạ em chào ạ\"", result: { stopReason: "end_turn", content: [{ type: "text", text: "Mình đã thêm cửa hàng vào danh sách không gọi.\n\nCâu em nói với anh/chị: \"Dạ em chào ạ\"" }], toolUses: [] } },
     ]);
-    const says = (await run(llm, "đừng gọi nữa")).filter(e => e.type === "say").map(e => (e as { text: string }).text);
+    const says = (await run(llm, "chị muốn dừng nhận các cuộc chăm sóc")).filter(e => e.type === "say").map(e => (e as { text: string }).text);
     expect(says).toEqual(["Dạ em xin lỗi đã làm phiền, em chào anh chị ạ."]);
   });
 

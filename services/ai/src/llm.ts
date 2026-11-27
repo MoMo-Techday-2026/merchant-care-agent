@@ -20,7 +20,7 @@ export type TurnMsg = { role: "user" | "assistant"; content: unknown };
 export interface TurnResult { stopReason: string; content: unknown[]; toolUses: { id: string; name: string; input: unknown }[] }
 type Effort = "low" | "medium";
 export interface Llm {
-  streamTurn(p: { system: unknown[]; tools: unknown[]; messages: TurnMsg[]; effort: Effort }, onText: (t: string) => void): Promise<TurnResult>;
+  streamTurn(p: { system: unknown[]; tools: unknown[]; messages: TurnMsg[]; effort: Effort; signal?: AbortSignal }, onText: (t: string) => void): Promise<TurnResult>;
   parse<T>(p: { system: string; user: string; schema: z.ZodType<T>; effort: Effort }): Promise<T>;
   text(p: { system: string; user: string; effort: Effort; maxTokens?: number }): Promise<string>;
 }
@@ -36,7 +36,7 @@ export function createLlm(client = new Anthropic({ timeout: 60_000, maxRetries: 
         output_config: { effort: p.effort },
         system: p.system as Anthropic.Beta.BetaTextBlockParam[], tools: p.tools as Anthropic.Beta.BetaToolUnion[],
         messages: p.messages as Anthropic.Beta.BetaMessageParam[],
-      } as Anthropic.Beta.MessageCreateParams));
+      } as Anthropic.Beta.MessageCreateParams), { signal: p.signal });
       stream.on("text", onText);
       const msg = await stream.finalMessage();
       const content = msg.content as unknown as Block[];

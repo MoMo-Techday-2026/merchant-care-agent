@@ -5,7 +5,7 @@ import { CONFIG } from "@mca/shared";
 import { registerPublic } from "./public.js";
 import { openDb } from "../db.js";
 
-const mk = () => { const db = openDb(":memory:"); return { db, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db) }) }; };
+const mk = (adminCode?: string) => { const db = openDb(":memory:"); return { db, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db, adminCode) }) }; };
 const H = { "x-access-code": "c" };
 const who = { by: "Lan CS" };
 
@@ -99,23 +99,30 @@ describe("portal", () => {
     expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2 }, updatedBy: "seed" });
     const put = (b: object) => request(app).put("/api/v1/settings").set(H).send(b);
     await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Thử 3 cuộc/30 ngày" }).expect(400); // no `by`
-    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 9 }, reason: "Quá giới hạn", ...who }).expect(400);
+    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Quá giới hạn", ...who }).expect(400);
     await put({ rules: { ...CONFIG, callWindow: { startHour: 22, endHour: 8 } }, reason: "Sai giờ", ...who }).expect(400);
-    const ok = (await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Thử 3 cuộc/30 ngày", ...who }).expect(200)).body;
-    expect(ok).toMatchObject({ rules: { maxProactiveCalls30d: 3 }, updatedBy: "Lan CS" });
-    expect(db.repos.audit.list("settings")[0]).toMatchObject({ actor: "Lan CS", kind: "settings_update", reason: "Thử 3 cuộc/30 ngày" });
-    expect((await request(app).get("/api/v1/settings").set(H)).body.rules.maxProactiveCalls30d).toBe(3);
+    const ok = (await put({ rules: { ...CONFIG, maxProactiveCalls30d: 1 }, reason: "Thử 1 cuộc/30 ngày", ...who }).expect(200)).body;
+    expect(ok).toMatchObject({ rules: { maxProactiveCalls30d: 1 }, updatedBy: "Lan CS" });
+    expect(db.repos.audit.list("settings")[0]).toMatchObject({ actor: "Lan CS", kind: "settings_update", reason: "Thử 1 cuộc/30 ngày" });
+    expect((await request(app).get("/api/v1/settings").set(H)).body.rules.maxProactiveCalls30d).toBe(1);
   });
   it("users: 5 người dùng demo", async () => {
     const { app } = mk();
     const u = (await request(app).get("/api/v1/users").set(H).expect(200)).body.items;
     expect(u).toHaveLength(5); expect(u[0]).toMatchObject({ id: "U-1", role: "OPS_TEAM", active: true });
   });
-  it("reset seed lại", async () => {
-    const { app, db } = mk();
+  it("reset seed lại khi có đúng x-admin-code", async () => {
+    const { app, db } = mk("admin-1");
     db.repos.merchants.setDnc("M-H00001", true, "thử reset", "ops");
-    await request(app).post("/api/v1/reset").set(H).expect(200, { merchants: 32 });
+    await request(app).post("/api/v1/reset").set(H).expect(403, { error: "admin_code" });
+    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-2" }).expect(403, { error: "admin_code" });
+    expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
+    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-1" }).expect(200, { merchants: 32 });
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(false);
+  });
+  it("ADMIN_CODE không đặt → Reset tắt", async () => {
+    const { app } = mk();
+    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "" }).expect(403, { error: "reset_disabled" });
   });
   it("portal route cần x-access-code", async () => {
     const { app } = mk();

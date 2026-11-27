@@ -56,12 +56,13 @@ export interface CallRecord {
   handedOff?: Handoff;
 }
 
-export interface Handoff { to: "CS" | "CS_PAYMENT" | "RETENTION" | "RISK" | "TELESALE" | "FO"; reason: string; summary?: string }
+export interface Handoff { to: "CS" | "CS_PAYMENT" | "RETENTION" | "RISK" | "TELESALE" | "FO"; reason: string; summary?: string; slaMinutes?: number }
 
 export interface EnrichResult {
   issue: "payment_status" | "soundbox" | "account_hkd" | "complaint" | "none";
   actionTaken: string;
   selfResolved: boolean;
+  selfServiceOutcome?: "not_attempted" | "succeeded" | "failed";
   needsHuman: boolean;
   summary: string;
   sentiment: Sentiment;

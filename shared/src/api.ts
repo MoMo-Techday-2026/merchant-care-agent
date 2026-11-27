@@ -14,6 +14,9 @@ export interface MerchantRow {
 export interface DeviceView { id: string; serial: string; model: string; connection: "SIM" | "WIFI"; online: boolean; offlineSince: string | null; batteryPct: number | null; simProvider: string | null; simExpiresAt: string | null; firmware: string | null; lastHeartbeatAt: string | null }
 export interface TouchpointView { id: number; at: string; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; countsTowardCap: boolean; outcome: string | null; sentiment: Sentiment | null; summary: string | null; callId: string | null; incidentId: string | null }
 export interface CallSummary { id: string; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; endedAt: string | null; ended: boolean; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; needsHuman: boolean; source: "live" | "seed" }
+export type ScheduleStatus = "pending" | "running" | "done" | "failed" | "skipped" | "cancelled";
+/** FR-20/US-09: an Ops-scheduled outbound call, auto-run as a simulated call when due. `note` = why skipped/failed. */
+export interface ScheduleRow { id: number; merchantId: string; storeName: string; dueAt: string; reason: string; status: ScheduleStatus; note: string | null; callId: string | null; createdBy: string; createdAt: string; updatedAt: string }
 export type IncidentSeverity = "P1" | "P2" | "P3" | "P4";
 export type IncidentSystem = "SOUNDBOX_NOTIFY" | "QR_PAYMENT" | "TELCO_SIM" | "APP" | "FIRMWARE";
 export type IncidentStatus = "PENDING_APPROVAL" | "REJECTED" | "NOTIFYING" | "MITIGATED" | "RESOLVED" | "FOLLOWING_UP" | "CLOSED";

@@ -60,7 +60,7 @@ function RulesForm({ settings, edit }: { settings: SettingsView; edit: boolean }
     {groups.map(g=><Card key={g.title} title={g.title}><div className="card-body grid2">
       {g.fields.map(([key,title])=><Field key={key} label={title} hint={key==='maxProactiveCalls30d'?'PRD FR-14 · 2 cuộc / 30 ngày':undefined}>
         {typeof values[key]==='boolean' ? <input type="checkbox" disabled={!edit || pending} checked={values[key] as boolean} onChange={e=>setValues({...values,[key]:e.target.checked})}/> :
-          <input type="number" required min="0" step="any" disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>}
+          <input type="number" required min="0" max={key==='maxProactiveCalls30d'?2:undefined} step="any" disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>}
       </Field>)}
     </div></Card>)}
     {edit && <Card><div className="card-body stack">

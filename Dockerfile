@@ -1,8 +1,11 @@
-# Generate services/ai/src/kb/kb.json locally before building the images.
+# Generate services/ai/src/kb/kb.json locally before building the images,
+# or build a public preview without it: --build-arg KB_MODE=mock (kb.json is removed, never copied).
 FROM node:24-slim AS build
 WORKDIR /app
+ARG KB_MODE
+ARG VITE_ADMIN_RESET
 COPY . .
-RUN test -s services/ai/src/kb/kb.json && npm ci && npm run build -w hub
+RUN if [ "$KB_MODE" = mock ]; then rm -f services/ai/src/kb/kb.json; else test -s services/ai/src/kb/kb.json; fi && npm ci && npm run build -w hub
 
 FROM node:24-slim AS node-base
 WORKDIR /app
@@ -19,6 +22,8 @@ EXPOSE 8081
 CMD ["node_modules/.bin/tsx", "services/data/src/index.ts"]
 
 FROM node-base AS ai
+ARG KB_MODE
+ENV KB_MODE=$KB_MODE
 COPY --from=build --chown=node:node /app/services/ai ./services/ai
 COPY --from=build --chown=node:node /app/seed/personas.json ./seed/personas.json
 ENV PORT=8082

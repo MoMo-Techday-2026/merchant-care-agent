@@ -51,8 +51,7 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
     const ids=rows<{id:string}>(db,"SELECT merchant_id AS id FROM incident_merchants WHERE incident_id = ? ORDER BY merchant_id",r.id).map(m=>m.id);
     const stats=row<{called:number;connected:number;inappSent:number;avgSatisfaction:number|null}>(db,`SELECT
       count(DISTINCT CASE WHEN t.channel = 'ai_call' THEN t.merchant_id END) AS called,
-      count(DISTINCT CASE WHEN t.channel = 'ai_call' AND (t.outcome IN ('completed','escalated','connected') OR EXISTS
-        (SELECT 1 FROM call_lines l WHERE l.call_id = t.call_id AND l.role = 'merchant')) THEN t.merchant_id END) AS connected,
+      count(DISTINCT CASE WHEN t.channel = 'ai_call' AND t.outcome IN ('completed','escalated','connected') THEN t.merchant_id END) AS connected,
       count(DISTINCT CASE WHEN t.channel = 'in_app' AND t.outcome IN ('sent','opened') THEN t.merchant_id END) AS inappSent,
       avg(c.satisfaction) AS avgSatisfaction
       FROM touchpoints t LEFT JOIN calls c ON c.id = t.call_id WHERE t.incident_id = ?`,r.id)!;
@@ -95,7 +94,7 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
         run(db,`INSERT INTO incidents(id,title,description,severity,system,status,scope,eta_text,approved_message,soundbox_text,
           inapp_title,inapp_body,created_by,created_at,updated_at,idempotency_key,request_body,started_at) VALUES(?,?,?,?,?,'PENDING_APPROVAL',?,?,?,?,?,?,?,?,?,?,?,?)`,
           id,input.title,input.description,input.severity,input.system,JSON.stringify(scope),input.etaText??"",input.approvedMessage,input.soundboxText,
-          input.inapp.title,input.inapp.body,input.by,at,at,key,body,input.startedAt??null);
+          input.inapp.title,input.inapp.body,input.by,at,at,key,body,input.startedAt??at);
         event(id,at,input.by,"created",null,"PENDING_APPROVAL");
         return get(id)!;
       });

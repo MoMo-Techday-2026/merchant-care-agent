@@ -1,4 +1,4 @@
-import { applyEnrich, type CallFinished, type CallRecord, type CallSummary, type CallView, type EnrichResult, type Group, type Handoff, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, planTouch, type CallFinished, type CallRecord, type CallSummary, type CallView, type EnrichResult, type Group, type Handoff, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { HandoffsRepo } from "./handoffs.js";
@@ -12,12 +12,12 @@ export interface StoredCall {
 }
 export interface TurnInput {
   expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; agentState: Record<string, unknown>;
-  lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; patch: { deviceReset?: true; doNotCall?: { reason: string } };
+  lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; handoff?: Handoff; patch: { deviceReset?: true; doNotCall?: { reason: string } };
 }
 export interface FinishInput { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }
 
 interface CRow { merchant_id: string; direction: StoredCall["direction"]; trigger: string; reason: string; started_at: string; seq: number; ended: number; agent_state: string; issue: EnrichResult["issue"] | null;
-  action_taken: string | null; self_resolved: number | null; needs_human: number | null; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; dnc_requested: number | null;
+  action_taken: string | null; self_resolved: number | null; self_service_outcome: EnrichResult["selfServiceOutcome"] | null; needs_human: number | null; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; dnc_requested: number | null;
   group_before: Group | null; group_after: Group | null }
 const js = (v: unknown): Param => (v === undefined ? null : JSON.stringify(v));
 const NOT_COUNTED = ["incident", "recovery"];
@@ -26,7 +26,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
   function get(id: string): StoredCall | undefined {
     const c = row<CRow>(db, "SELECT * FROM calls WHERE id = ?", id); if (!c) return undefined;
     const finished: CallFinished | undefined = c.group_before && c.group_after && c.issue ? { groupBefore: c.group_before, groupAfter: c.group_after,
-      enrich: { issue: c.issue, actionTaken: c.action_taken ?? "", selfResolved: !!c.self_resolved, needsHuman: !!c.needs_human, summary: c.summary ?? "", sentiment: c.sentiment ?? "neutral", satisfaction1to5: c.satisfaction, doNotCallRequested: !!c.dnc_requested } } : undefined;
+      enrich: { issue: c.issue, actionTaken: c.action_taken ?? "", selfResolved: !!c.self_resolved, ...(c.self_service_outcome ? { selfServiceOutcome: c.self_service_outcome } : {}), needsHuman: !!c.needs_human, summary: c.summary ?? "", sentiment: c.sentiment ?? "neutral", satisfaction1to5: c.satisfaction, doNotCallRequested: !!c.dnc_requested } } : undefined;
     return { merchantId: c.merchant_id, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.started_at, seq: c.seq, ended: !!c.ended, agentState: JSON.parse(c.agent_state),
       transcript: rows<{ role: "agent" | "merchant"; text: string }>(db, "SELECT role, text FROM call_lines WHERE call_id = ? ORDER BY idx", id),
       actions: rows<{ tool: string; input: string | null; result: string | null }>(db, "SELECT tool, input, result FROM call_actions WHERE call_id = ? ORDER BY idx", id)
@@ -39,8 +39,35 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
   };
   const hasDnc = (id: string) => !!row(db, "SELECT 1 FROM merchant_flags WHERE merchant_id = ? AND flag = 'do_not_call'", id);
 
+  /** Caller holds the tx and has checked the guardrails. Agent state frozen here (R20b/R31). */
+  function insertOutbound(id: string, merchant: MerchantProfile, trigger: string, reason: string, countsTowardCap: boolean): StoredCall {
+    const rules = cfg(), startedAt = now().toISOString();
+    const agentState = { profile: { ...merchant, transactions: merchant.transactions.slice(-50) },
+      rules, now: startedAt, llmMessages: [], verified: false, verifyFails: 0, misunderstandCount: 0 };
+    run(db, `INSERT INTO calls(id,merchant_id,direction,"trigger",reason,started_at,agent_state,outbound_slot)
+      VALUES(?,?,'outbound',?,?,?,?,?)`, id, merchant.id, trigger, reason, startedAt, JSON.stringify(agentState), Number(countsTowardCap));
+    return get(id)!;
+  }
+
   return {
     get,
+    startOutbound(id: string, merchantId: string): StoredCall {
+      return tx(() => {
+        const existing = get(id);
+        if (existing) {
+          if (existing.merchantId !== merchantId || existing.direction !== "outbound") throw new HttpErr(409, "call_mismatch");
+          if (existing.ended) throw new HttpErr(409, "call_ended");
+          if (existing.seq !== 0) throw new HttpErr(409, "stale_seq");
+          return existing;
+        }
+        const merchant = profile.get(merchantId);
+        if (!merchant) throw new HttpErr(404, "not_found");
+        const plan = planTouch(merchant, now(), cfg()).touch;
+        if (plan?.channel !== "ai_call") throw new HttpErr(409, "no_call_planned");
+        return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap);
+      });
+    },
+    insertOutbound,
     view(id: string): CallView | undefined {
       const c = get(id); if (!c) return undefined;
       return { seq: c.seq, ended: c.ended, transcript: c.transcript, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich };
@@ -53,11 +80,13 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
     /** R34: seq check + device/DNC patch + audit + call row + lines + actions commit together. Throws HttpErr (409 stale_seq/call_ended/call_mismatch, 404). */
     commitTurn(id: string, b: TurnInput): { seq: number } {
       return tx(() => {
-        const c = row<{ merchant_id: string; seq: number; ended: number }>(db, "SELECT merchant_id, seq, ended FROM calls WHERE id = ?", id);
-        if (c && c.merchant_id !== b.merchantId) throw new HttpErr(409, "call_mismatch");
+        const c = row<{ merchant_id: string; direction: StoredCall["direction"]; seq: number; ended: number }>(db,
+          "SELECT merchant_id, direction, seq, ended FROM calls WHERE id = ?", id);
+        if (c && (c.merchant_id !== b.merchantId || c.direction !== b.direction)) throw new HttpErr(409, "call_mismatch");
         if (c?.ended) throw new HttpErr(409, "call_ended");
         if ((c?.seq ?? 0) !== b.expectedSeq) throw new HttpErr(409, "stale_seq");
         if (!row(db, "SELECT 1 FROM merchants WHERE id = ?", b.merchantId)) throw new HttpErr(404, "not_found");
+        if (!c && b.direction === "outbound") throw new HttpErr(409, "no_call_planned");
         if (b.patch.deviceReset) run(db, "UPDATE devices SET online = 1, offline_since = NULL WHERE merchant_id = ?", b.merchantId);
         // re-check inside the tx: the ai-service read the flag before its LLM await (FR-19: /dnc shows the agent's reason)
         if (b.patch.doNotCall && !hasDnc(b.merchantId)) setDnc(b.merchantId, "agent", `Agent: ${b.patch.doNotCall.reason}`);
@@ -68,6 +97,8 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const n = (t: string) => row<{ n: number }>(db, `SELECT count(*) AS n FROM ${t} WHERE call_id = ?`, id)!.n;
         let i = n("call_lines"); for (const l of b.lines) run(db, "INSERT INTO call_lines(call_id, idx, role, text, at) VALUES(?,?,?,?,?)", id, i++, l.role, l.text, at);
         i = n("call_actions"); for (const a of b.actions) run(db, "INSERT INTO call_actions(call_id, idx, tool, input, result) VALUES(?,?,?,?,?)", id, i++, a.tool, js(a.input), js(a.result));
+        if (b.ended && b.handoff) handoffs.add({ ...b.handoff, merchantId: b.merchantId, callId: id,
+          summary: b.handoff.summary || b.handoff.reason });
         return { seq };
       });
     },
@@ -77,7 +108,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       const c = get(id); if (!c) return undefined;
       if (c.finished) return c.finished;
       return tx(() => {
-        const e = f.enrich, h = f.handoff, rules = cfg();
+        const e = f.enrich, h = (c.agentState.handoff as Handoff | undefined) ?? f.handoff, rules = cfg();
         const m = profile.get(c.merchantId); if (!m) throw new Error("merchant vanished");
         const call: CallRecord = { id, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, reason: c.reason, transcript: c.transcript, actions: c.actions, handedOff: h };
         const after = applyEnrich(m, call, e, now(), rules);
@@ -88,15 +119,20 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const startedProfile = c.agentState.profile as MerchantProfile | undefined;
         const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : undefined;
         const incident = incidentId && row(db, "SELECT 1 FROM incident_merchants WHERE incident_id = ? AND merchant_id = ?", incidentId, m.id) ? incidentId : null;
+        const reached = c.transcript.some(line => line.role === "merchant");
+        const outcome = reached ? (h ? "escalated" : "completed") : "no_answer";
         run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?, 'ai_call', ?,?,?,?,?,?,?,?)`,
-          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, proactive ? 1 : 0, h ? "escalated" : "completed", e.sentiment, e.summary, id, incident);
+          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, proactive ? 1 : 0, outcome, reached && !f.enrichFailed ? e.sentiment : null, e.summary, id, incident);
         if (after.flags.doNotCall && !m.flags.doNotCall) setDnc(m.id, "agent", "Enrich: merchant yêu cầu không gọi");
         if (finished.groupBefore !== finished.groupAfter) // FR-05: group change history
           audit.add({ actor: "agent", entity: "merchant", entityId: m.id, action: "group_auto", before: finished.groupBefore, after: finished.groupAfter, reason: `Sau cuộc gọi: ${e.summary}` });
         // US-08 / CR-B#8: the queue gets the Enrich summary, not the raw utterance
-        if (h) handoffs.add({ merchantId: m.id, callId: id, to: h.to, reason: h.reason, summary: (f.enrichFailed ? h.summary : e.summary) || h.summary || e.summary });
-        run(db, `UPDATE calls SET ended = 1, ended_at = coalesce(ended_at, ?), issue = ?, action_taken = ?, self_resolved = ?, needs_human = ?, summary = ?, sentiment = ?, satisfaction = ?, dnc_requested = ?,
-          group_before = ?, group_after = ?, finished_at = ? WHERE id = ?`, now().toISOString(), e.issue, e.actionTaken, e.selfResolved ? 1 : 0, e.needsHuman ? 1 : 0, e.summary, e.sentiment, e.satisfaction1to5,
+        if (h) {
+          const summary = (!f.enrichFailed && e.summary) || h.summary || h.reason;
+          if (!handoffs.updateCallSummary(id, summary)) handoffs.add({ ...h, merchantId: m.id, callId: id, summary });
+        }
+        run(db, `UPDATE calls SET ended = 1, ended_at = coalesce(ended_at, ?), issue = ?, action_taken = ?, self_resolved = ?, self_service_outcome = ?, needs_human = ?, summary = ?, sentiment = ?, satisfaction = ?, dnc_requested = ?,
+          group_before = ?, group_after = ?, finished_at = ? WHERE id = ?`, now().toISOString(), e.issue, e.actionTaken, e.selfResolved ? 1 : 0, e.selfServiceOutcome ?? null, e.needsHuman ? 1 : 0, e.summary, e.sentiment, e.satisfaction1to5,
           e.doNotCallRequested ? 1 : 0, finished.groupBefore, finished.groupAfter, now().toISOString(), id);
         return finished;
       });

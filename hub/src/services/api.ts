@@ -1,6 +1,7 @@
 // Thin HTTP client over /api/v1 (R41): every derived field (group, touch, SLA, overdue…) arrives computed in a view DTO.
+import {useEffect,useRef} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import type {CallSummary,CallView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,Merchant360,MerchantRow,RuleConfig,SettingsView,User} from '@mca/shared';
+import type {CallSummary,CallView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
 import {syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
@@ -11,7 +12,7 @@ const qs=(q:Record<string,string|boolean|undefined>)=>new URLSearchParams(Object
 export const useMerchants=(q:{review?:boolean;group?:Group;q?:string}={})=>useQuery({queryKey:['merchants',q],queryFn:()=>get<{items:MerchantRow[];serverNow:string}>(`/api/v1/merchants?${qs(q)}`).then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:10_000});
 export const useMerchant=(id:string)=>useQuery({queryKey:['merchant',id],queryFn:()=>get<Merchant360>(`/api/v1/merchants/${encodeURIComponent(id)}`),enabled:!!id,refetchInterval:10_000});
 export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),refetchInterval:5_000});
-export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[]}>('/api/v1/incidents'),refetchInterval:5_000});
+export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[];serverNow:string}>('/api/v1/incidents').then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:5_000});
 export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'100'})}`),refetchInterval:5_000});
 export const useCallView=(id:string)=>useQuery({queryKey:['call',id],queryFn:()=>get<CallView>(`/api/v1/calls/${encodeURIComponent(id)}`),enabled:!!id});
 export const useSettings=()=>useQuery({queryKey:['settings'],queryFn:()=>get<SettingsView>('/api/v1/settings')});
@@ -34,7 +35,7 @@ export const setDoNotCall=(id:string,doNotCall:boolean,reason:string,by:string)=
 export const acceptHandoff=(id:number,by:string)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/take`,{by});
 export const completeHandoff=(id:number,by:string,note:string)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/done`,{by,note});
 export const saveSettings=(rules:RuleConfig,reason:string,by:string)=>send<SettingsView>('PUT','/api/v1/settings',{rules,reason,by});
-export const resetDemo=()=>send<{merchants:number}>('POST','/api/v1/reset');
+export const resetDemo=(adminCode:string)=>send<{merchants:number}>('POST','/api/v1/reset',undefined,{'x-admin-code':adminCode});
 export const lookupMerchant=(q:string)=>get<{items:{id:string;storeName:string;phoneMasked:string}[]}>(`/api/v1/merchants/lookup?q=${encodeURIComponent(q)}`);
 export const createIncident=(input:IncidentInput,key:string)=>send<IncidentView>('POST','/api/v1/incidents',input,{'Idempotency-Key':key});
 export const approveIncident=(id:string,version:number,action:'approve'|'reject'|'changes',by:string,reason?:string,message?:IncidentMessage)=>send<IncidentView>('POST',`/api/v1/incidents/${encodeURIComponent(id)}/approve`,{action,expectedVersion:version,by,reason,message});
@@ -45,4 +46,18 @@ export const useIncident=(id:string)=>useQuery({queryKey:['incident',id],queryFn
 export async function draftIncident(incident:{title:string;description:string;etaText:string},affectedCount:number):Promise<IncidentMessage>{
   const draft=await send<{callScript:string;speakerText:string;inAppTitle:string;inAppBody:string}>('POST','/api/ai/incidents/draft',{incident,affectedCount});
   return {approvedMessage:draft.callScript,soundboxText:draft.speakerText,inapp:{title:draft.inAppTitle,body:draft.inAppBody}};
+}
+
+// FR-20/US-09: scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).
+export const useSchedules=()=>useQuery({queryKey:['schedules'],queryFn:()=>get<{items:ScheduleRow[];due:number;serverNow:string}>('/api/v1/schedules'),refetchInterval:15_000});
+export const createSchedules=(merchantIds:string[],by:string,dueAt?:string,reason?:string)=>send<{items:ScheduleRow[]}>('POST','/api/v1/schedules',{merchantIds,dueAt,reason,by});
+export const cancelSchedule=(id:number,by:string)=>send<ScheduleRow>('POST',`/api/v1/schedules/${id}/cancel`,{by});
+/** No cron: while the Hub is open (any page) it asks the ai-service to run one due schedule per tick; the claim is atomic server-side. */
+export function useScheduleTicker(){
+ const {data}=useSchedules(),qc=useQueryClient(),busy=useRef(false);
+ useEffect(()=>{
+  if(!data?.due||busy.current)return;
+  busy.current=true;
+  void send('POST','/api/ai/schedules/run-due',{}).catch(()=>undefined).finally(()=>{busy.current=false;void qc.invalidateQueries();});
+ },[data,qc]);
 }

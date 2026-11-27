@@ -30,7 +30,7 @@ export interface SeedData { users: SeedUser[]; incidents: SeedIncident[]; mercha
 
 export const loc29 = (): SeedData => JSON.parse(readFileSync(new URL("./loc29.json", import.meta.url), "utf8"));
 
-const TABLES = ["handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
+const TABLES = ["schedules", "handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
   "group_overrides", "merchant_flags", "devices", "transactions", "merchants", "users"];
 /** Children first (owner_user_id has no CASCADE). Settings and their audit rows survive. Caller wraps this in a tx. */
 export function clearAll(db: DatabaseSync): void {
@@ -38,6 +38,9 @@ export function clearAll(db: DatabaseSync): void {
   db.exec("DELETE FROM audit WHERE entity != 'settings'");
 }
 
+const SEED_SCHEDULES: [string, number, string][] = [
+  ["M-H00002", -15, "Hỏi thăm trải nghiệm loa và ví sau 3 tháng"], ["M-000001", -5, "Ops hẹn gọi lại theo yêu cầu của Sale"],
+  ["M-000004", 180, "Nhắc gia hạn SIM loa"], ["M-000006", 1440, "Hỏi thăm khách hàng giá trị cao"]];
 const RECEIPT = 35_000, HOUR = 3600_000;
 /** Caller wraps in a tx. Inserts users → merchants (Lộc's 29 + heroes) → children, offsets re-based on `now`. */
 export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): number {
@@ -101,6 +104,9 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
       for (const n of h.notifications) insHn(id, iso(n.at), JSON.stringify(n.recipients), n.message);
     }
   }
+  // FR-20 demo: two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before the live demo.
+  const insS = run("INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) VALUES(?,?,?, 'Ops (seed)', ?, ?)");
+  for (const [id, min, reason] of SEED_SCHEDULES) insS(id, iso({ offsetMin: min }), reason, iso({ offsetMin: -60 }), iso({ offsetMin: -60 }));
   db.prepare("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'seed')").run(JSON.stringify(cfg), now.toISOString());
   return merchants.length;
 }

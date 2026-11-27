@@ -16,14 +16,19 @@ const call = { id: "c", direction: "outbound" as const, startedAt: "2026-11-27T0
 
 describe("one-shot agents", () => {
   it("enrich trả đúng schema", async () => {
-    const out = { issue: "soundbox", actionTaken: "reset từ xa", selfResolved: false, needsHuman: false, summary: "Loa offline, reset xong", sentiment: "neutral", satisfaction1to5: 4, doNotCallRequested: false };
+    const out = { issue: "soundbox", actionTaken: "reset từ xa", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Loa offline, reset xong", sentiment: "neutral", satisfaction1to5: 4, doNotCallRequested: false };
     expect(await enrichCall(fake(out), makeMerchant(), call)).toEqual(out);
+  });
+  it("I2: enrich thiếu selfServiceOutcome → throw (không mặc định not_attempted)", async () => {
+    const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: false, needsHuman: false, summary: "Loa im", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false };
+    await expect(enrichCall(fake(out), makeMerchant(), call)).rejects.toThrow();
+    expect(EnrichSchema.safeParse({ ...out, selfServiceOutcome: "failed" }).success).toBe(true);
   });
   it("enrich sai schema → throw", async () => {
     await expect(enrichCall(fake({ issue: "x" }), makeMerchant(), call)).rejects.toThrow();
   });
   it("enrich cắt summary quá 300 ký tự thay vì throw", async () => {
-    const out = { issue: "none", actionTaken: "", selfResolved: false, needsHuman: false, summary: "x".repeat(400), sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false };
+    const out = { issue: "none", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x".repeat(400), sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false };
     expect((await enrichCall(fake(out), makeMerchant(), call)).summary).toHaveLength(300);
   });
   it("merchant sim trả 1 câu, bỏ ngoặc kép", async () => {

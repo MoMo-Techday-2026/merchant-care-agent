@@ -25,11 +25,11 @@ describe("seed: Lộc's 29 + 3 heroes", () => {
     expect(h3.segment!.group).toBe("C"); expect(planTouch(h3, NOW, db.repos.settings.get()).touch?.trigger).toBe("sim_expiring");
   });
   it("reset: dựng lại sạch, settings (và audit settings) sống sót", () => {
-    db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 3 }, "ops", "thử nghiệm reset");
+    db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 1 }, "ops", "thử nghiệm reset");
     merchants.setDnc("M-H00001", true, "lý do thử", "ops");
     expect(db.reset()).toBe(32);
     expect(profile.get("M-H00001")!.flags.doNotCall).toBe(false);
-    expect(db.repos.settings.get().maxProactiveCalls30d).toBe(3);
+    expect(db.repos.settings.get().maxProactiveCalls30d).toBe(1);
     expect(db.repos.audit.list("settings")).toHaveLength(1); expect(db.repos.audit.list("merchant")).toHaveLength(0);
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 2 }, "ops", "trả về mặc định");
   });

@@ -9,9 +9,15 @@ const e = (o: Partial<EnrichResult>): EnrichResult => ({ issue: "soundbox", acti
 describe("applyEnrich", () => {
   it("thất bại lần 2 → B chuyển sang C", () => {
     const m = makeMerchant({ selfServe: { success180: 1, fail180: 1, foVisits180: 0 } });
-    const after = applyEnrich(m, call, e({ selfResolved: false }));
+    const after = applyEnrich(m, call, e({ selfServiceOutcome: "failed" }));
     expect(after.selfServe.fail180).toBe(2); expect(after.segment!.group).toBe("C");
     expect(m.selfServe.fail180).toBe(1); // không sửa object gốc
+  });
+  it("hai lần agent reset thành công không phải hai lần merchant tự xử lý thất bại", () => {
+    let m = makeMerchant({ selfServe: { success180: 0, fail180: 0, foVisits180: 0 } });
+    for (let i = 0; i < 2; i++) m = applyEnrich(m, call, e({ selfServiceOutcome: "not_attempted", selfResolved: false }));
+    expect(m.selfServe.fail180).toBe(0);
+    expect(m.segment!.group).toBe("B");
   });
   it("B (1 thành công 1 thất bại) tự xử lý được → A", () => {
     const after = applyEnrich(makeMerchant({ selfServe: { success180: 1, fail180: 1, foVisits180: 0 } }), call, e({ selfResolved: true }));
@@ -39,7 +45,7 @@ describe("applyEnrich", () => {
     for (let i = 0; i < 2; i++) m = applyEnrich(m, { ...call, direction: "inbound", trigger: "inbound" }, e({ issue: "payment_status", selfResolved: false }));
     expect(m.selfServe).toEqual({ success180: 3, fail180: 0, foVisits180: 0 }); expect(m.segment!.group).toBe("A");
   });
-  it("account_hkd vẫn đếm", () => { expect(applyEnrich(makeMerchant(), call, e({ issue: "account_hkd", selfResolved: false })).selfServe.fail180).toBe(1); });
+  it("account_hkd vẫn đếm", () => { expect(applyEnrich(makeMerchant(), call, e({ issue: "account_hkd", selfServiceOutcome: "failed" })).selfServe.fail180).toBe(1); });
   it("CR-B#3: cuộc gọi sự cố/hồi phục không dời lastProactiveTouchAt", () => {
     const m = makeMerchant({ lastProactiveTouchAt: "2026-11-01T00:00:00Z" });
     expect(applyEnrich(m, { ...call, trigger: "incident" }, e({})).lastProactiveTouchAt).toBe("2026-11-01T00:00:00Z");

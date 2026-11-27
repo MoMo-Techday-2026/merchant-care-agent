@@ -9,6 +9,7 @@ import { label, stages } from '../lib/labels';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Flags, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
 import CareRouting from '../components/CareRouting';
 import CareSummary from '../components/CareSummary';
+import ScheduleCall from '../components/ScheduleCall';
 import Handoffs from '../components/Handoffs';
 
 export const merchantColumns: ColumnDef<MerchantRow>[] = [
@@ -83,7 +84,7 @@ export function Merchant360() {
   const summary = <CareSummary view={v}/>;
   return <>
     <Link className="link" to="/merchants">← Danh sách merchant</Link>
-    <PageTitle title={row.storeName} actions={<CareRouting key={row.id} row={row} dnc/>}/>
+    <PageTitle title={row.storeName} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
     <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{row.industry}</span></div>
     <Tabs items={tabs} value={tab}/>
     <div className="section-gap stack">

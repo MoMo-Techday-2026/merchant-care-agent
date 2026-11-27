@@ -14,9 +14,10 @@ export function finalizeStep(c: { ended: boolean; finished?: unknown }, endTried
   return "end";
 }
 
-/** A /call/turn rejection: stale_seq/call_ended → the server moved on, adopt its state; call_busy → it is still running our turn, keep the retry button; else show the message. */
-export function onRejected(code: string | undefined): "resync" | "retry" | "fail" {
+/** A /call/turn rejection: stale_seq/call_ended → the server moved on, adopt its state; call_busy → it is still running our turn, keep the retry button; not_found → this server instance never saw the call (Vercel cold start / other instance), offer a new call; else show the message. */
+export function onRejected(code: string | undefined): "resync" | "retry" | "gone" | "fail" {
   if (code === "stale_seq" || code === "call_ended") return "resync";
+  if (code === "not_found") return "gone";
   return code === "call_busy" ? "retry" : "fail";
 }
 

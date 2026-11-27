@@ -1,6 +1,6 @@
-// Browser clock shifted onto the server's demo clock (captured from the first /merchants response), so "x ngày trước" and SLA countdowns agree with the server's `overdue`.
-let skew=0,synced=false;
-export const syncClock=(serverNow:string)=>{if(!synced){skew=Date.parse(serverNow)-Date.now();synced=true;}};
+// Browser clock shifted onto the server's demo clock (synced on portal reads), so "x ngày trước" and SLA countdowns agree with the server's `overdue`.
+let skew=0;
+export const syncClock=(serverNow:string)=>{const at=Date.parse(serverNow);if(Number.isFinite(at))skew=at-Date.now();};
 export const now=()=>new Date(Date.now()+skew);
 export const num=(n:number)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(n);
 export const pct=(n:number)=>`${num(n)}%`;

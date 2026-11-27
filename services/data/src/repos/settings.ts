@@ -9,7 +9,7 @@ export const RuleConfigSchema = z.object({
   useAgeRule: z.boolean(), ageThreshold: int(40, 100), rareAppDays: int(0, 30), failureThreshold: int(1, 10), foThreshold: int(1, 10), successThreshold: int(1, 10),
   frequentAppDays: int(1, 30), historyDays: int(30, 365),
   callWindow: z.object({ startHour: int(0, 23), endHour: int(0, 23) }).refine(w => w.startHour < w.endHour, "startHour < endHour"),
-  maxProactiveCalls30d: int(1, 4),
+  maxProactiveCalls30d: int(1, CONFIG.maxProactiveCalls30d),
   cadenceDays: z.object({ positive: int(1, 365), neutral: int(1, 365), negative: int(1, 365) }), negativeRetryDays: int(1, 365),
   sentiment: z.object({ windowDays: int(1, 365), latest: int(1, 10) }),
   amountHandoffThreshold: int(100_000, 50_000_000), maxCallMinutes: int(1, 30), lowConfidence: z.number().min(0).max(1),
@@ -26,7 +26,12 @@ const merge = <T>(base: T, over: unknown): T => !isObj(base) || !isObj(over) ? (
 
 export function settingsRepo({ db, now, tx }: Ctx, audit: AuditRepo) {
   const stored = () => row<{ value: string; updatedAt: string; updatedBy: string }>(db, "SELECT value, updated_at AS updatedAt, updated_by AS updatedBy FROM settings WHERE key = 'rules'");
-  const get = (): RuleConfig => { const s = stored(); return s ? merge(CONFIG, JSON.parse(s.value)) : CONFIG; };
+  const get = (): RuleConfig => {
+    const s = stored();
+    if (!s) return CONFIG;
+    const rules = merge(CONFIG, JSON.parse(s.value));
+    return { ...rules, maxProactiveCalls30d: Math.min(rules.maxProactiveCalls30d, CONFIG.maxProactiveCalls30d) };
+  };
   const view = (): SettingsView => { const s = stored(); return { rules: get(), updatedAt: s?.updatedAt ?? null, updatedBy: s?.updatedBy ?? null }; };
   return {
     get, view,

@@ -2,7 +2,8 @@ export const code = () => sessionStorage.getItem("mca.code") ?? "";
 export const setCode = (c: string) => sessionStorage.setItem("mca.code", c);
 const MSG: Record<string, string> = { no_call_planned: "Merchant hiện chưa có kế hoạch AI gọi", call_mismatch: "Cuộc gọi thuộc merchant khác", call_busy: "Cuộc gọi đang xử lý", busy: "Hệ thống đang bận", bad_scope: "Không có merchant phù hợp với phạm vi đã chọn", bad_request: "Dữ liệu không hợp lệ, vui lòng kiểm tra các trường", not_found: "Không tìm thấy", already_taken: "Ca đã có người nhận", not_taken: "Cần nhận ca trước khi đóng",
   access_code: "Sai mã truy cập", rate_limit: "Hệ thống đang bận, thử lại sau ít phút", daily_cap: "Đã hết lượt dùng hôm nay", version_conflict: "Dữ liệu vừa được người khác cập nhật, tải lại rồi thử lại",
-  self_approval: "Người duyệt phải khác người tạo", bad_transition: "Trạng thái hiện tại không cho phép thao tác này", duplicate: "Yêu cầu trùng với incident đã gửi" };
+  self_approval: "Người duyệt phải khác người tạo", bad_transition: "Trạng thái hiện tại không cho phép thao tác này", duplicate: "Yêu cầu trùng với incident đã gửi",
+  admin_code: "Sai mã quản trị", reset_disabled: "Reset đang tắt trên bản demo này" };
 export class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(MSG[code] ?? code); } }
 export async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(path, { ...init, headers: { "Content-Type": "application/json", "x-access-code": code(), ...init.headers } });

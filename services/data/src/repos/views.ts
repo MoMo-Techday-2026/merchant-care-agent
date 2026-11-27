@@ -5,7 +5,7 @@ import type { IncidentsRepo } from "./incidents.js";
 import type { MerchantsRepo } from "./merchants.js";
 
 const DAY = 86400000;
-const REACHED = "('completed','visited','opened','sent','played')";
+const REACHED = "('completed','connected','escalated','visited','opened','sent','played')";
 /** M5: Lộc's scripted Hub dashboard (hub/docs/implementation-notes.md): churn 30 days after an incident, cared 0/6 vs holdout 1/9, in %. Not measured: shown only with the "minh họa" badge. */
 const CHURN_CARED_VS_HOLDOUT = { cared: 0, holdout: 11.1 };
 

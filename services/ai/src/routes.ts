@@ -1,3 +1,4 @@
+import { mockKb } from "./kb/mock.js";
 import type { Response, Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { explainSegment } from "./agents/segmentExplain.js";
 import { draftIncident } from "./agents/incidentDraft.js";
 import { synthesize } from "./tts.js";
 import { httpPort, type DataPort } from "./dataPort.js";
-import { CallError, finishCall, openTurn, runTurn, withLock, type WireEvent } from "./callService.js";
+import { autoPlay, CallError, finishCall, openTurn, runTurn, withLock, type WireEvent } from "./callService.js";
 
 const readJson = <T>(rel: string, fallback: T): T => { try { return JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")); } catch { return fallback; } };
 
@@ -17,11 +18,14 @@ const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().mi
 const CallRef = z.object({ callId: z.string().uuid() });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const DEFAULT_PERSONA: Persona = { style: "Chủ cửa hàng bình thường, trả lời ngắn.", facts: [], goal: "Được hỗ trợ nhanh." };
+/** Routes that spend Claude budget (daily cap). */
+export const LLM_ROUTES = /^\/(calls\/turn|merchant-sim|segment\/explain|incidents\/draft|calls\/[^/]+\/end|schedules\/run-due)$/;
 const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
 
 export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string) => Promise<Buffer | null>; port?: DataPort } = {}) {
   const llm = deps.llm ?? createLlm();
-  const kb = deps.kb ?? readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []);
+  const useMockKb = process.env.KB_MODE === "mock" && !deps.kbPath;
+  const kb = deps.kb ?? (useMockKb ? mockKb : readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []));
   if (!deps.kb && kb.length === 0) throw new Error("kb.json missing: run npm run kb"); // R9: a silent empty KB would make the agent answer without grounding
   const port = deps.port ?? httpPort(process.env.DATA_URL ?? "http://127.0.0.1:8081", process.env.INTERNAL_TOKEN ?? "");
   const cd = { port, llm, kb };
@@ -55,15 +59,29 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
   r.post("/calls/:id/end", async (req, res) => { // auto-play turn cap / presenter stops: Enrich now (idempotent)
     try { res.json(await withLock(req.params.id, () => finishCall(cd, req.params.id))); } catch (e) { fail(res, e); }
   });
+  const personaFor = (m: { id: string; idLast4: string }): Persona => {
+    const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // CR-A#1: "constructor"/"__proto__" must not reach Object.prototype
+    return { ...base, facts: [...base.facts, `Số CCCD 4 cuối của bạn: ${m.idLast4}`] };
+  };
+  // FR-20: the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service).
+  r.post("/schedules/run-due", async (_req, res) => {
+    try {
+      const s = await port.claimSchedule(); if (!s) return res.json({ ran: null });
+      const m = (await port.context(s.merchantId, "outbound"))?.profile;
+      let status: "done" | "failed" = "done", note: string | null = null;
+      try { if (!m) throw new CallError(404, "not_found"); await autoPlay(cd, s.callId, s.merchantId, personaFor(m)); }
+      catch (e) { console.error("scheduled_call_failed", e); status = "failed"; note = "Cuộc gọi mô phỏng lỗi: " + (e instanceof Error ? e.message : String(e)).slice(0, 200); }
+      await port.scheduleResult(s.id, status, note);
+      res.json({ ran: { ...s, status } });
+    } catch (e) { fail(res, e); }
+  });
   r.post("/merchant-sim", async (req, res) => {
     const p = CallRef.safeParse(req.body); if (!p.success) return bad(res);
     try { // everything inside try: Express 4 doesn't catch async throws (CR-A#1)
       const c = await port.transcript(p.data.callId), st = c && await port.getCall(p.data.callId);
       const m = st && (await port.context(st.merchantId, st.direction))?.profile;
       if (!c || !m) throw new CallError(404, "not_found");
-      const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // CR-A#1: "constructor"/"__proto__" must not reach Object.prototype
-      const persona = { ...base, facts: [...base.facts, `Số CCCD 4 cuối của bạn: ${m.idLast4}`] };
-      res.json({ utterance: await merchantReply(llm, persona, { id: p.data.callId, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, transcript: c.transcript, actions: c.actions }) });
+      res.json({ utterance: await merchantReply(llm, personaFor(m), { id: p.data.callId, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, transcript: c.transcript, actions: c.actions }) });
     } catch (e) { fail(res, e); }
   });
   r.post("/segment/explain", async (req, res) => {

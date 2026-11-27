@@ -13,6 +13,7 @@ describe("finalizeStep (R36)", () => {
 });
 describe("onRejected", () => {
   it("stale_seq / call_ended → resync", () => { expect(onRejected("stale_seq")).toBe("resync"); expect(onRejected("call_ended")).toBe("resync"); });
+  it("not_found → gone (instance khác không có cuộc gọi)", () => { expect(onRejected("not_found")).toBe("gone"); });
   it("call_busy → giữ nút thử lại", () => { expect(onRejected("call_busy")).toBe("retry"); });
   it("mã khác / không có → fail", () => { expect(onRejected("no_call_planned")).toBe("fail"); expect(onRejected(undefined)).toBe("fail"); });
 });

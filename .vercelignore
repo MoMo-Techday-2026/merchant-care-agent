@@ -1,0 +1,10 @@
+.env
+.env.*
+**/.env
+**/.env.*
+.superpowers/
+services/ai/src/kb/kb.json
+*.xlsx
+*.db
+*.db-shm
+*.db-wal

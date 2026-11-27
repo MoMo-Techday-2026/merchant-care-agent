@@ -7,7 +7,9 @@ const COUNTED: EnrichResult["issue"][] = ["soundbox", "account_hkd"]; // CR-B#1:
 export function applyEnrich(m: MerchantProfile, call: CallRecord, e: EnrichResult, now: Date = new Date(), cfg: RuleConfig = CONFIG): MerchantProfile {
   const selfServe = { ...m.selfServe };
   if (COUNTED.includes(e.issue)) {
-    if (e.selfResolved) selfServe.success180 += 1; else selfServe.fail180 += 1;
+    const outcome = e.selfServiceOutcome ?? (e.selfResolved ? "succeeded" : "not_attempted");
+    if (outcome === "succeeded") selfServe.success180++;
+    if (outcome === "failed") selfServe.fail180++;
   }
   // CR-B#3: incident/recovery calls are system-initiated, so they must not reset the nurture cadence
   const proactive = call.direction === "outbound" && call.trigger !== "incident" && call.trigger !== "recovery";

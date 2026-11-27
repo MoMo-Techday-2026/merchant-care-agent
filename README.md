@@ -28,7 +28,7 @@ Hub dùng HTTP và SSE. Data-service sở hữu SQLite, seed, lịch sử, rule 
 
 ## Chạy cục bộ
 
-Cần Node.js 24. Chạy `npm ci`. AI service cần `services/ai/src/kb/kb.json` do `npm run kb` sinh từ file Ground truth soundbox được chia sẻ nội bộ. File KB nằm trong gitignore. Image AI chứa KB và chỉ dùng trong môi trường nội bộ.
+Cần Node.js 24. Chạy `npm ci`. AI service cần `services/ai/src/kb/kb.json` do `npm run kb` sinh từ file Ground truth soundbox được chia sẻ nội bộ. File KB nằm trong gitignore. Image AI chứa KB và chỉ dùng trong môi trường nội bộ. Với preview bên ngoài, đặt `KB_MODE=mock` khi chạy AI service để dùng bộ kịch bản giả lập. Chế độ này dùng được khi máy không có `kb.json`. Giữ `kb.json` nội bộ ngoài gói deploy. Build image preview không chứa KB bằng `docker build --build-arg KB_MODE=mock …` (hoặc `KB_MODE=mock docker compose up --build`): bước build xóa `kb.json` và không copy vào image.
 
 Với Docker Compose v2:
 
@@ -48,7 +48,7 @@ CLAUDE_MODEL=claude-haiku-5-5 TTS_DISABLED=1 npm run dev -w @mca/ai
 npm run dev -w @mca/hub
 ```
 
-Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx.
+Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx. Đồng hồ data-service bắt đầu ở 12:00 giờ Việt Nam khi service khởi động rồi chạy theo thời gian thực, nên cuộc gọi chủ động luôn nằm trong khung 08:00–21:00 dù rehearsal lúc nào, và handoff vẫn quá SLA được. Eval cố định đồng hồ ở 12:00 để dùng cùng một bộ ca kiểm thử.
 
 ## Luật chăm sóc
 
@@ -58,9 +58,9 @@ Sửa các giá trị trong **Cấu hình chung → Luật chăm sóc** với va
 | --- | --- |
 | S2 | Bật. Từ 65 tuổi và mở app tối đa 1 ngày trong 30 ngày |
 | S4 | Mở app từ 14 ngày trong 30 ngày, cùng các điều kiện S4 khác |
-| Chuyển CS thanh toán | Từ 1.000.000 đồng |
+| Chuyển CS thanh toán | Vượt 1.000.000 đồng |
 | Giờ gọi chủ động | 08:00–21:00 giờ Việt Nam |
-| Giới hạn gọi chủ động | 2 cuộc trong 30 ngày (FR-14) |
+| Giới hạn gọi chủ động | Tối đa 2 lượt trong 30 ngày (FR-14), tính từ lúc bắt đầu gọi |
 | Nhịp theo cảm xúc | Tích cực 60 ngày, trung tính 30 ngày, tiêu cực 7 ngày |
 | SLA CS thanh toán / Incident P1 | 30 phút / 15 phút |
 
@@ -106,6 +106,42 @@ gcloud run deploy mca-hub --image "$AR/mca-hub:$TAG" --region "$REGION" \
 - nginx chuyển tiếp `X-Forwarded-For` của load balancer. Kiểm tra IP ứng dụng nhìn thấy qua gateway và khi gọi thẳng service với cấu hình proxy thực tế. Data/AI hỗ trợ `TRUST_PROXY_HOPS=2` cho tuyến có hai hop đáng tin cậy. Mặc định là một hop.
 - Nếu dùng Google TTS, cấp quyền Text-to-Speech cho service account AI và kiểm tra `POST /api/ai/tts` trả `200 audio/mpeg`. Thử Auto-play trên laptop trình diễn.
 - Bản demo trước khi tích hợp Hub nằm tại tag Git `p2/final`.
+
+## Deploy lên Vercel
+
+Bản cho ban giám khảo chạy toàn bộ trên một project Vercel: Hub là trang tĩnh (`hub/dist`), còn data-service và ai-service chạy chung **một** Node.js function (`api/index.ts`, Node 24). `vercel.json` chuyển `/api/*` vào function đó và trả `index.html` cho các đường dẫn còn lại. Trong function, data app mở SQLite ở `/tmp/mca.db`, chạy migration và seed khi DB trống, rồi nghe trên một cổng localhost ngẫu nhiên để ai app gọi `/internal/v1` ngay trong instance. `/internal/*` và `/healthz` trả 404 từ bên ngoài. Bản này chạy `KB_MODE=mock`: `.vercelignore` loại `kb.json` khỏi gói upload và function không tham chiếu tới nó.
+
+Biến môi trường (Production và Preview):
+
+| Biến | Bắt buộc | Giá trị |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | có | Khóa Claude API |
+| `ACCESS_CODE` | có | Mã truy cập phát cho ban giám khảo, mọi request `/api` đều cần |
+| `KB_MODE` | có | `mock` |
+| `CLAUDE_MODEL` | không | Mặc định của ai-service. Đặt `claude-haiku-5-5` nếu muốn rẻ và nhanh |
+| `ADMIN_CODE` | không | Mã quản trị cho Reset. Không đặt thì Reset bị tắt ở server |
+| `VITE_ADMIN_RESET` | không | Đặt `1` lúc build để Hub hiện nút Reset (vai trò Admin). Nút hỏi `ADMIN_CODE` |
+| `INTERNAL_TOKEN` | không | Token cho `/internal/v1` trong instance. Không đặt thì mỗi instance tự sinh |
+| `DAILY_CAP` | không | Mặc định 1000 request Claude/ngày **mỗi instance** (~10 giám khảo × 10 cuộc gọi × 10 lượt) |
+| `PER_MINUTE` | không | Mặc định 60 request ghi/phút **mỗi IP** (GET không tính) |
+| `TTS_DISABLED` | không | `1` để tắt Google TTS (Vercel không có service account Google) |
+| `DB_PATH` | không | Mặc định `/tmp/mca.db` |
+
+Lệnh cho chủ project (chạy ở thư mục gốc repo, đã `vercel login`):
+
+```bash
+vercel link
+for k in ANTHROPIC_API_KEY ACCESS_CODE ADMIN_CODE; do vercel env add "$k" production; vercel env add "$k" preview; done
+printf mock | vercel env add KB_MODE production; printf mock | vercel env add KB_MODE preview
+printf 1 | vercel env add TTS_DISABLED production; printf 1 | vercel env add TTS_DISABLED preview
+printf 1 | vercel env add VITE_ADMIN_RESET production   # chỉ khi muốn hiện nút Reset
+vercel deploy            # preview: thử Hub, một cuộc gọi Auto-play, Reset
+vercel deploy --prod     # khi preview ổn
+```
+
+- **Deployment Protection**: URL preview mặc định yêu cầu đăng nhập Vercel. Giám khảo dùng URL production, hoặc tắt Vercel Authentication cho preview trong Settings → Deployment Protection. Mã `ACCESS_CODE` vẫn chặn mọi request `/api`.
+- **Giới hạn đã biết**: trạng thái (SQLite, khóa lượt gọi, hạn mức) nằm trong từng instance. Instance mới khởi động lại từ seed, nên incident, DNC, handoff hay Reset có thể biến mất sau một lúc không dùng, và hai giám khảo có thể thấy dữ liệu khác nhau nếu rơi vào hai instance. Nếu một lượt gọi rơi vào instance khác, Hub báo "Máy chủ demo vừa khởi động lại hoặc chuyển phiên…" và giám khảo bấm "Cuộc gọi mới" để gọi lại. Mỗi request tối đa 300 giây (`maxDuration`).
+- AI dùng bộ kịch bản giả lập (`KB_MODE=mock`), không phải KB nội bộ. Câu trả lời ít bám tài liệu hơn bản nội bộ.
 
 ## Thứ tự trình diễn
 

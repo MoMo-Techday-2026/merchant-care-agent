@@ -31,11 +31,14 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupOf: (m
   }
   return {
     get,
+    updateCallSummary(callId: string, summary: string): boolean {
+      return Number(run(db, "UPDATE handoffs SET summary = ? WHERE call_id = ?", summary, callId).changes) > 0;
+    },
     /** sla_due_at = created + slaMinutes[to] (settings), escalate_to from the PIC table. */
-    add(h: { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string }): HandoffRow {
+    add(h: { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number }): HandoffRow {
       const at = now(), sla = slaFor(h.to, cfg());
       const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to) VALUES(?,?,?,?,?,?,?,?,?)",
-        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, h.summary, at.toISOString(), new Date(at.getTime() + sla.minutes * 60000).toISOString(), sla.escalateTo);
+        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, h.summary, at.toISOString(), new Date(at.getTime() + (h.slaMinutes ?? sla.minutes) * 60000).toISOString(), sla.escalateTo);
       return get(Number(r.lastInsertRowid))!;
     },
     /** Newest first; applies escalation before reading. `team` filters on the Handoff.to code. */

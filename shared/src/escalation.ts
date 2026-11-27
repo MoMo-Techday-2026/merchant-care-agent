@@ -5,6 +5,35 @@ export function normalizeVi(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/\s+/g, " ").trim();
 }
 
+export function isExplicitDoNotCall(text: string): boolean {
+  return /\b(?:dung|khoi|khong can|khong muon) (?:duoc |bi )?goi(?: lai)?(?: (?:cho )?(?:toi|chi|anh|em))? (?:nua|dau)\b|\blan sau dung goi(?= (?:em|nha|nhe|a)\b|[.,!?]|$)/.test(normalizeVi(text));
+}
+
+const SPOKEN_DIGITS: Readonly<Record<string, number>> = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9 };
+
+function amountNumber(raw: string, scaled: boolean): number {
+  if (!/^\d/.test(raw)) return SPOKEN_DIGITS[raw] ?? NaN;
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(raw)) return Number(raw.replace(/[.,]/g, ""));
+  if (scaled || /^\d+$/.test(raw)) return Number(raw.replace(",", "."));
+  return NaN;
+}
+
+/** Explicit VND amounts in payment context. Ambiguous amounts remain with the conversation. */
+export function reportedPaymentAmount(text: string): number | undefined {
+  const normalized = normalizeVi(text);
+  if (!/\b(tien|giao dich|thanh toan|chuyen|tru|doi soat|khoan)\b/.test(normalized)) return;
+  const number = "(\\d+(?:[.,]\\d+)*|mot|hai|ba|bon|nam|sau|bay|tam|chin)";
+  const amounts = normalized.matchAll(new RegExp(`\\b${number}\\s*(trieu|nghin|ngan|k|dong|vnd|d)\\b(?:\\s+${number}\\s*(nghin|ngan|k)\\b)?`, "g"));
+  const values = new Set<number>();
+  for (const [, first, unit, fraction] of amounts) {
+    const scaled = unit === "trieu" || unit === "nghin" || unit === "ngan" || unit === "k";
+    const multiplier = unit === "trieu" ? 1_000_000 : scaled ? 1_000 : 1;
+    const total = amountNumber(first!, scaled) * multiplier + (unit === "trieu" && fraction ? amountNumber(fraction, true) * 1_000 : 0);
+    if (Number.isSafeInteger(total) && total > 0) values.add(total);
+  }
+  return values.size === 1 ? values.values().next().value : undefined;
+}
+
 const RULES: { to: Handoff["to"]; reason: string; re: RegExp }[] = [
   { to: "RISK", reason: "Nghi gian lận", re: /\b(lua dao|dan de (ma )?qr|qr (bi )?dan de|ma qr la|bi hack|gian lan)\b/ },
   { to: "RETENTION", reason: "Merchant muốn rời", re: /\b(khong (muon )?dung (loa|momo)( momo)? nua|huy (loa|dich vu)|tra (lai )?loa|bo momo|chuyen sang (dung )?loa (cua )?ngan hang)\b/ },

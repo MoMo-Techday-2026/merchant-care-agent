@@ -11,6 +11,7 @@ export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
 }
 
 function vnHour(now: Date) { return (now.getUTCHours() + 7) % 24; }
+export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG) => { const h = vnHour(now); return h >= cfg.callWindow.startHour && h < cfg.callWindow.endHour; };
 const days = (from: string | undefined, now: Date) => from ? (now.getTime() - new Date(from).getTime()) / DAY : Infinity;
 
 export function txnDropped(m: MerchantProfile, now: Date, cfg: RuleConfig = CONFIG): boolean {
@@ -60,8 +61,7 @@ export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleC
   const countsTowardCap = channel === "ai_call" && !NOT_COUNTED.includes(picked.trigger);
   if (countsTowardCap && proactiveCalls30d(m, now) >= cfg.maxProactiveCalls30d) channel = "in_app";
 
-  const h = vnHour(now);
-  if (channel === "ai_call" && (h < cfg.callWindow.startHour || h >= cfg.callWindow.endHour)) {
+  if (channel === "ai_call" && !inCallWindow(now, cfg)) {
     if (picked.trigger !== "incident") return { touch: null, skipped: "outside_call_window" };
     channel = "in_app"; // spec: sự cố hệ thống luôn ưu tiên
   }

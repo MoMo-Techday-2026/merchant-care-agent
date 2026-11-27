@@ -12,6 +12,9 @@ type Session = { id: string; merchantId: string; direction: Direction; seq: numb
 const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
 const view = (id: string) => get<CallView>('/api/v1/calls/'+encodeURIComponent(id));
 const end = (id: string) => send<CallFinished>('POST','/api/ai/calls/'+encodeURIComponent(id)+'/end',{});
+/** The server answered 404 for this call: the demo backend restarted or the request reached another instance that never saw it. */
+const isGone = (e: unknown) => e instanceof HttpError && e.code==='not_found';
+const GONE = 'Máy chủ demo vừa khởi động lại hoặc chuyển phiên nên cuộc gọi này không còn. Bấm "Cuộc gọi mới" để gọi lại.';
 
 export function useCall(voice: boolean) {
   const invalidate = useInvalidate();
@@ -42,11 +45,19 @@ export function useCall(voice: boolean) {
     void invalidate();
   }
 
+  function gone(s: Session) {
+    if (active.current!==s) return;
+    setPending([]);setRetry(undefined);
+    update(s,s.seq,true);
+    setStatus(GONE);
+  }
+
   async function awaitFinished(s: Session) {
     setStatus('Đang ghi kết quả…');
     let endTried=false;
     for (let i=0;i<20 && active.current===s;i++) {
-      const c=await view(s.id).catch(()=>null);
+      const c=await view(s.id).catch(e=>isGone(e) ? 'gone' as const : null);
+      if (c==='gone') {gone(s);return;}
       if (active.current!==s) return;
       if (c) {
         const step=finalizeStep(c,endTried);
@@ -64,8 +75,9 @@ export function useCall(voice: boolean) {
 
   async function resync(s: Session, utterance: string | null) {
     const before=s.seq;
-    const c=await view(s.id).catch(()=>null);
+    const c=await view(s.id).catch(e=>isGone(e) ? 'gone' as const : null);
     if (active.current!==s) return false;
+    if (c==='gone') {gone(s);return false;}
     if (c) {
       update(s,c.seq,c.ended);
       setCommitted(c.transcript);
@@ -96,6 +108,7 @@ export function useCall(voice: boolean) {
       setPending([]);
       const action=onRejected(body.error);
       if (action==='resync') return await resync(s,utterance) ? 'ok' : 'lost';
+      if (action==='gone') {gone(s);return 'lost';}
       if (action==='retry' || body.error==='busy') {
         setRetry(utterance);
         setStatus('Hệ thống bận, bấm Thử lại');
@@ -145,7 +158,8 @@ export function useCall(voice: boolean) {
     setBusy(true);
     try {await operation();}
     catch (e) {
-      if (active.current===s) {
+      if (isGone(e)) gone(s); // /merchant-sim or /end on an instance that lost the call
+      else if (active.current===s) {
         setPending([]);
         setStatus(e instanceof Error ? e.message : 'Chưa thực hiện được cuộc gọi');
       }

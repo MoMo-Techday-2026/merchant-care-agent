@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkEscalation } from "./escalation.js";
+import { checkEscalation, isExplicitDoNotCall, reportedPaymentAmount } from "./escalation.js";
 
 const base = { misunderstandCount: 0 };
 describe("checkEscalation", () => {
@@ -28,5 +28,21 @@ describe("checkEscalation", () => {
   it("1.000.001đ → CS_PAYMENT, 1.000.000đ thì không", () => {
     expect(checkEscalation({ ...base, text: "ok", amount: 1_000_001 })?.to).toBe("CS_PAYMENT");
     expect(checkEscalation({ ...base, text: "ok", amount: 1_000_000 })).toBeNull();
+  });
+});
+
+describe("tín hiệu trực tiếp trong lượt merchant", () => {
+  it.each([
+    ["khách chuyển 1,5 triệu", 1_500_000],
+    ["tiền 1 triệu 200 nghìn", 1_200_000],
+    ["khoản 1.000.001 đồng", 1_000_001],
+    ["khách chuyển hai triệu", 2_000_000],
+    ["mua loa mới hai triệu", undefined],
+    ["tiền về chưa, CCCD 1234", undefined],
+    ["giao dịch 2 triệu hay 250 nghìn nhỉ", undefined],
+  ])("lấy số tiền khai rõ: %s", (text, amount) => expect(reportedPaymentAmount(text)).toBe(amount));
+  it("nhận opt-out trực tiếp và giữ câu nhắc số liên hệ riêng", () => {
+    expect(isExplicitDoNotCall("Thôi khỏi gọi tôi nữa nha")).toBe(true);
+    expect(isExplicitDoNotCall("lần sau đừng gọi cho nhân viên cửa hàng")).toBe(false);
   });
 });

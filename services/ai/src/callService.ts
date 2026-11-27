@@ -1,9 +1,10 @@
-import type { CallFinished, CallRecord, EnrichResult, Handoff, MerchantProfile, ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import type { Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import { runCallTurn, type CallEvent } from "./agents/call.js";
 import { enrichCall } from "./agents/enrich.js";
+import { merchantReply, type Persona } from "./agents/merchantSim.js";
 
 export { CallError };
 /** What a turn needs. The agent state is server-held (replaces the client-held R15 shortcut, so verified/verifyFails can't be forged) and frozen at call start (R20b/R31). */
@@ -22,52 +23,63 @@ export async function withLock<T>(callId: string, f: () => Promise<T>): Promise<
   try { return await f(); } finally { locks.delete(callId); }
 }
 
-/** Checks before the route opens the SSE stream. A new call exists only in memory until its first turn commits. */
+/** Reserve outbound attempts before opening SSE. Inbound calls still persist with their first committed turn. */
 export async function openTurn(port: DataPort, b: { callId: string; merchantId: string; direction: "outbound" | "inbound"; seq: number }): Promise<CallState> {
   const c = await port.getCall(b.callId);
   if (c) {
-    if (c.merchantId !== b.merchantId) throw new CallError(409, "call_mismatch");
+    if (c.merchantId !== b.merchantId || c.direction !== b.direction) throw new CallError(409, "call_mismatch");
     if (c.ended) throw new CallError(409, "call_ended");
     if (c.seq !== b.seq) throw new CallError(409, "stale_seq");
     return c;
   }
   if (b.seq !== 0) throw new CallError(404, "not_found");
-  const ctx = await port.context(b.merchantId, b.direction); if (!ctx) throw new CallError(404, "not_found");
-  let trigger = "inbound", reason = "Merchant gọi tổng đài";
-  if (b.direction === "outbound") { // CR-B#3: the data-service picks the trigger code from planTouch; guardrails (DNC, cap, window) apply there
-    const t = ctx.plan;
-    if (!t || t.channel !== "ai_call") throw new CallError(409, "no_call_planned");
-    ({ trigger, reason } = t);
+  if (b.direction === "outbound") {
+    const started = await port.startOutbound(b.callId, b.merchantId);
+    if (!started) throw new CallError(404, "not_found");
+    return started;
   }
-  return { merchantId: ctx.profile.id, direction: b.direction, trigger, reason, startedAt: ctx.now, seq: 0, ended: false,
+  const ctx = await port.context(b.merchantId, b.direction);
+  if (!ctx) throw new CallError(404, "not_found");
+  return { merchantId: ctx.profile.id, direction: b.direction, trigger: "inbound", reason: "Merchant gọi tổng đài", startedAt: ctx.now, seq: 0, ended: false,
     agentState: { profile: ctx.profile, rules: ctx.rules, now: ctx.now, llmMessages: [], verified: false, verifyFails: 0, misunderstandCount: 0 } }; // R31: frozen
 }
 
 export async function runTurn(d: CallDeps, callId: string, c: CallState, utterance: string | null, emit: (e: WireEvent) => void): Promise<void> {
   const a = c.agentState;
-  const live = (await d.port.context(c.merchantId, c.direction))?.profile; if (!live) throw new CallError(404, "not_found"); // tools read the live merchant
-  const t: { said: string[]; acts: ToolAction[]; handoff?: Handoff; busy: boolean; end?: Extract<CallEvent, { type: "end" }> } = { said: [], acts: [], busy: false };
-  await runCallTurn(d.llm, d.kb, { merchant: live, profile: a.profile, rules: a.rules, direction: c.direction, trigger: c.reason, now: new Date(a.now), llmMessages: a.llmMessages,
-    merchantUtterance: utterance, verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount }, e => {
-    if (e.type === "end") { t.end = e; return; } // replaced by the slim wire end below
-    if (e.type === "say") t.said.push(e.text);
-    if (e.type === "tool") t.acts.push({ tool: e.name, input: e.input, result: e.result });
-    if (e.type === "handoff") t.handoff ??= e.handoff;
-    if (e.type === "error" && e.code === "busy") t.busy = true;
-    emit(e);
+  const ctx = await d.port.context(c.merchantId, c.direction);
+  if (!ctx) throw new CallError(404, "not_found");
+  if (utterance && isExplicitDoNotCall(utterance)) await d.port.markDoNotCall(c.merchantId, utterance.slice(0, 300));
+  const remaining = Date.parse(c.startedAt) + a.rules.maxCallMinutes * 60_000 - Date.parse(ctx.now);
+  const signal = remaining <= 0 ? AbortSignal.abort() : AbortSignal.timeout(remaining);
+  const spoken: string[] = [], actions: ToolAction[] = [], handoffEvents: WireEvent[] = [];
+  let end: Extract<CallEvent, { type: "end" }> | undefined;
+  let handoff: Handoff | undefined, doNotCallReason: string | undefined, busy = false;
+  await runCallTurn(d.llm, d.kb, { merchant: ctx.profile, profile: a.profile, rules: a.rules, direction: c.direction, trigger: c.reason,
+    now: new Date(a.now), signal, llmMessages: a.llmMessages, merchantUtterance: remaining > 0 ? utterance : null,
+    verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount }, e => {
+    if (e.type === "end") { end = e; return; } // replaced by the slim wire end below
+    if (e.type === "say") spoken.push(e.text);
+    if (e.type === "tool") {
+      actions.push({ tool: e.name, input: e.input, result: e.result });
+      if (e.name === "add_to_do_not_call" && !e.isError) doNotCallReason = (e.input as { reason: string }).reason;
+    }
+    if (e.type === "error" && e.code === "busy") busy = true;
+    if (e.type === "handoff") handoff ??= e.handoff;
+    // Release the handoff and its spoken promise only after the queue entry commits.
+    if (handoff && (e.type === "handoff" || e.type === "say")) handoffEvents.push(e);
+    else emit(e);
   });
-  // R18 + CR-A#3: a busy turn commits nothing. The retry (same seq, same utterance) restarts from the stored pre-turn history: no duplicate utterance, transcript line or action.
-  if (t.busy || !t.end) return emit({ type: "end", seq: c.seq, ended: false });
-  const end = t.end;
-  const why = (t.acts.find(x => x.tool === "add_to_do_not_call")?.input as { reason?: string } | undefined)?.reason;
-  // device reset / do-not-call take effect now, even if the call never finishes; the system prompt uses a.profile, so it stays constant (R31)
+  if (doNotCallReason) await d.port.markDoNotCall(c.merchantId, doNotCallReason.trim().slice(0, 300) || "merchant yêu cầu trong cuộc gọi");
+  // A busy turn keeps its sequence. Already recorded opt-outs remain effective.
+  if (busy || !end) return emit({ type: "end", seq: c.seq, ended: false });
   const { seq } = await d.port.commitTurn(callId, {
     expectedSeq: c.seq, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt,
-    agentState: { ...a, llmMessages: end.llmMessages, verified: end.verified, verifyFails: end.verifyFails, misunderstandCount: end.misunderstandCount, handoff: a.handoff ?? t.handoff },
-    lines: [...(utterance ? [{ role: "merchant" as const, text: utterance }] : []), ...t.said.map(text => ({ role: "agent" as const, text }))],
-    actions: t.acts, ended: end.ended,
-    patch: { deviceReset: end.patch.device ? true : undefined, doNotCall: end.patch.flags?.doNotCall ? { reason: why ?? "merchant yêu cầu trong cuộc gọi" } : undefined },
+    agentState: { ...a, llmMessages: end.llmMessages, verified: end.verified, verifyFails: end.verifyFails, misunderstandCount: end.misunderstandCount, handoff: a.handoff ?? handoff },
+    lines: [...(utterance && remaining > 0 ? [{ role: "merchant" as const, text: utterance }] : []), ...spoken.map(text => ({ role: "agent" as const, text }))],
+    actions, ended: end.ended, handoff,
+    patch: { deviceReset: end.patch.device ? true : undefined },
   });
+  for (const event of handoffEvents) emit(event);
   emit({ type: "end", seq, ended: end.ended });
   if (end.ended) emit({ type: "enriched", ...(await finishCall(d, callId)) });
 }
@@ -85,4 +97,29 @@ export async function finishCall(d: CallDeps, callId: string): Promise<CallFinis
   let failed = false; // I1: a failed Enrich must not replace the agent's handoff summary
   const enrich = await enrichCall(d.llm, before, call).catch(err => { console.error("enrich_failed", err); failed = true; return enrichFailed(before); }); // keep the call record even if Enrich fails
   return d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });
+}
+
+/** FR-20: a scheduled call runs as a simulated call — agent vs merchant-sim (eval row 5's path), turn by turn through the same lock/commit/finish.
+ * Capped so one tick fits a 300 s function; a call still open at the cap ends like the presenter's stop. */
+export async function autoPlay(d: CallDeps, callId: string, merchantId: string, persona: Persona, maxMerchantTurns = 6): Promise<void> {
+  let seq = 0, utt: string | null = null, replies = 0;
+  try {
+    for (let attempt = 0; attempt < maxMerchantTurns * 2 + 2; attempt++) {
+      const ev: WireEvent[] = [];
+      await withLock(callId, async () => runTurn(d, callId, await openTurn(d.port, { callId, merchantId, direction: "outbound", seq }), utt, e => ev.push(e)));
+      const end = ev.find(e => e.type === "end") as Extract<WireEvent, { type: "end" }> | undefined;
+      const err = (ev.find(e => e.type === "error" && e.code !== "busy") as { code?: string } | undefined)?.code;
+      if (!end || err) throw new Error("agent_" + (err ?? "no_end")); // an agent error hands off + ends the call like a live one, but the run counts as failed
+      if (end.ended) return; // runTurn already ran Enrich + finish
+      if (end.seq === seq) { await new Promise(r => setTimeout(r, 2000)); continue; } // R18 busy: same seq, same utterance
+      seq = end.seq;
+      if (++replies > maxMerchantTurns) break;
+      const t = await d.port.transcript(callId); if (!t) throw new CallError(404, "not_found");
+      utt = await merchantReply(d.llm, persona, { id: callId, ...t });
+    }
+  } catch (e) {
+    await withLock(callId, () => finishCall(d, callId)).catch(() => {}); // close the call row; the schedule still reports failed
+    throw e;
+  }
+  await withLock(callId, () => finishCall(d, callId));
 }

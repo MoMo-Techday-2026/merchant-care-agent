@@ -17,7 +17,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
   function rowOf(p: MerchantProfile, c: RuleConfig, at: Date): MerchantRow {
     const m = row<{ owner_name: string; phone_masked: string | null; industry: string | null; province: string | null }>(db, "SELECT owner_name, phone_masked, industry, province FROM merchants WHERE id = ?", p.id)!;
     const t = (days: number) => new Date(at.getTime() - days * DAY).toISOString();
-    const s = row<{ n7: number | null; n28: number | null; last: string | null }>(db, `SELECT sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id = ? AND status = 'success'`, t(7), t(28), p.id)!;
+    const s = row<{ n7: number | null; n28: number | null; last: string | null }>(db, `SELECT sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id = ? AND status = 'success' AND at <= ?`, t(7), t(28), p.id, at.toISOString())!;
     const flags = rows<{ flag: string }>(db, "SELECT flag FROM merchant_flags WHERE merchant_id = ?", p.id).map(r => HUB_FLAG[r.flag]!);
     const d = planTouch(p, at, c), seg = p.segment!;
     return { id: p.id, storeName: p.storeName, ownerName: m.owner_name, salutation: p.salutation ?? "anh/chị", phoneMasked: m.phone_masked ?? "", industry: p.industry ?? "", province: p.province ?? "", district: p.district,
@@ -78,7 +78,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       const touchpoints = rows<Omit<TouchpointView, "proactive" | "countsTowardCap"> & { proactive: number; countsTowardCap: number }>(db, `SELECT id, at, channel, "trigger", proactive, counts_toward_cap AS countsTowardCap, outcome, sentiment, summary, call_id AS callId,
         incident_id AS incidentId FROM touchpoints WHERE merchant_id = ? AND "trigger" != 'sentiment_history' ORDER BY at DESC, id DESC LIMIT 50`, id).map(t => ({ ...t, proactive: !!t.proactive, countsTowardCap: !!t.countsTowardCap }));
       const txnDaily = rows<{ date: string; count: number; amount: number }>(db, `SELECT date(at, '+7 hours') AS date, count(*) AS count, sum(amount) AS amount FROM transactions
-        WHERE merchant_id = ? AND status = 'success' AND at >= ? GROUP BY date ORDER BY date`, id, new Date(at.getTime() - 90 * DAY).toISOString());
+        WHERE merchant_id = ? AND status = 'success' AND at BETWEEN ? AND ? GROUP BY date ORDER BY date`, id, new Date(at.getTime() - 90 * DAY).toISOString(), at.toISOString());
       return { merchant: { ...p, transactions: p.transactions.slice(-50) }, // the 30-day ledger drives the rules; the screen only needs the recent tail (+ txnDaily)
         row: rowOf(p, c, at), segment: p.segment!, decision: planTouch(p, at, c), nextNurtureAt: p.lastProactiveTouchAt ? nextNurtureAt(p, c).toISOString() : null,
         devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: handoffs.forMerchant(id), incidents: incidents.forMerchant(id), audit: audit.list("merchant", id) };

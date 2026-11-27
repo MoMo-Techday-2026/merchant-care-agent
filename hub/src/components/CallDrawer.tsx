@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCallView, useMerchant } from '../services/api';
 import { date } from '../lib/format';
-import { Badge, EmptyState, Modal, Skeleton } from './ui';
+import { Badge, EmptyState, Modal, Simulated, Skeleton } from './ui';
 import { EnrichCard } from './ConversationPanel';
 
 export default function CallDrawer() {
@@ -14,7 +14,7 @@ export default function CallDrawer() {
     description={call&&`${call.direction==='inbound'?'Gọi đến':'Gọi ra'} · ${date(call.startedAt)}`}>
     {query.isPending?<Skeleton/>: !call?<EmptyState title="Không tìm thấy cuộc gọi"/>:
       <div className="stack">
-        <p>{call.reason||call.trigger}</p>
+        <p>{call.reason||call.trigger}{call.trigger==='scheduled'&&<> <Simulated/></>}</p>
         <Link className="link" to={'/merchants/'+call.merchantId}>Mở Merchant 360</Link>
         {call.transcript.map((line,i)=><div key={i} className="context-block">
           <strong>{line.role==='agent'?'MoMo Care AI':'Merchant'}</strong><p>{line.text}</p>

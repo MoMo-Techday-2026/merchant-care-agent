@@ -10,11 +10,11 @@ const turn = { expectedSeq: 0, merchantId: "M-H00001", direction: "inbound" as c
   actions: [{ tool: "t", input: { x: 1 }, result: undefined }], ended: false, patch: {} };
 
 describe("db", () => {
-  it("seed 32 merchant (29 Lộc + 3 hero) khi rỗng; mở lại: schema_migrations 001–002", () => {
+  it("seed 32 merchant (29 Lộc + 3 hero) khi rỗng; mở lại: schema_migrations 001–004", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
     expect(ids).toHaveLength(32); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
-    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }]);
+    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }]);
   });
   it("file DB: mở lại cùng ngày giữ state; khác ngày → seed lại; mặc định không phải mca.db của Phase 2", () => {
     const p = join(mkdtempSync(join(tmpdir(), "mca-")), "a", "b", "t.db"); // R34: DB_PATH trong thư mục chưa có
@@ -87,8 +87,9 @@ describe("db", () => {
   });
   it("calls.finish: ghi cột Enrich + touchpoint + care_event + audit nhóm; idempotent; callLog thấy cuộc gọi", () => {
     const db = openDb(":memory:", () => NOW), { calls, profile, audit } = db.repos;
+    calls.startOutbound("c1", "M-H00001");
     calls.commitTurn("c1", { ...turn, merchantId: "M-H00001", direction: "outbound", trigger: "soundbox_offline_while_selling", reason: "Loa offline 2 ngày", ended: true });
-    const e = { issue: "soundbox" as const, actionTaken: "reset từ xa", selfResolved: false, needsHuman: false, summary: "Loa im, chị không tự làm được", sentiment: "negative" as const, satisfaction1to5: 2, doNotCallRequested: true };
+    const e = { issue: "soundbox" as const, actionTaken: "Merchant thử hướng dẫn, loa vẫn im", selfResolved: false, selfServiceOutcome: "failed" as const, needsHuman: false, summary: "Loa im, chị không tự làm được", sentiment: "negative" as const, satisfaction1to5: 2, doNotCallRequested: true };
     const f = calls.finish("c1", { enrich: e, enrichFailed: false, handoff: { to: "CS", reason: "xin gặp người" } })!;
     expect(f).toMatchObject({ enrich: e, groupBefore: "B", groupAfter: "C" }); // second failure → S1
     expect(calls.finish("c1", { enrich: e, enrichFailed: false })).toEqual(f); expect(calls.finish("nope", { enrich: e, enrichFailed: false })).toBeUndefined();
