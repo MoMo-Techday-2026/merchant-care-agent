@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { generateMerchants } from "./generate.js";
 import { segment } from "../shared/src/segment.js";
+import { scoreAbc } from "../shared/src/abc.js";
 
 const NOW = new Date("2026-11-27T05:00:00Z");
 describe("generateMerchants", () => {
@@ -10,6 +11,11 @@ describe("generateMerchants", () => {
     expect(ms).toHaveLength(40);
     const groups = new Set(ms.map(m => segment(m, NOW).group));
     expect(groups).toEqual(new Set(["A", "B", "C"]));
+  });
+  it("ai cũng có master data; nhãn v13 = nhóm S1–S5 hiện tại", () => {
+    expect(ms.every(m => m.master)).toBe(true);
+    expect(ms.map(m => [m.id, scoreAbc(m.master).label])).toEqual(ms.map(m => [m.id, segment(m, NOW).group]));
+    expect(ms[2].master!.stores[0].data).toMatchObject({ simRenewal: "Được gia hạn hộ", ticketResult: "Cần FO" });
   });
   it("có 3 merchant hero cố định", () => {
     expect(ms.find(m => m.id === "M-H00001")!.storeName).toBe("Cơm Tấm Cô Ba");

@@ -59,12 +59,12 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
 });
 
 it("catalog dùng dữ liệu seed, create kiểm tra scope và reason", async () => {
-  const db=openDb(":memory:");
+  const db=openDb(":memory:",demoNow);
   try {
     const app=request(createDataApp({db,accessCode:"demo",internalToken:"token"}));
     const path="/api/v1/incidents";
     const {body:catalog}=await app.get(path+"/catalog").set(access).expect(200);
-    expect(catalog.merchants).toHaveLength(32);
+    expect(catalog.merchants).toHaveLength(62);
     expect(catalog.actors.length).toBeGreaterThan(1);
     expect(catalog.merchants.find((m:{id:string})=>m.id==="M-H00001").models).toContain("MD711");
     await app.post(path).set(access).set("Idempotency-Key","invalid").send({...input,scope:{merchantIds:["unknown"]}}).expect(400);

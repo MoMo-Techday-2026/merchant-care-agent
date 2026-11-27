@@ -1,12 +1,16 @@
-import { nextNurtureAt, planTouch, stageOf, type DeviceView, type DncRow, type Group, type Merchant360, type MerchantFlag, type MerchantProfile, type MerchantRow, type RuleConfig, type TouchpointView, type User } from "@mca/shared";
-import { row, rows, run, type Ctx } from "./ctx.js";
+import { randomUUID } from "node:crypto";
+import { nextNurtureAt, planTouch, stageOf, type DeviceView, type DncRow, type Group, type Merchant360, type MerchantFlag, type MerchantProfile, type MerchantRow, type NewMerchantBody, type NotificationView, type RuleConfig, type TouchpointView, type User } from "@mca/shared";
+import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { CallsRepo } from "./calls.js";
 import type { HandoffsRepo } from "./handoffs.js";
 import type { IncidentsRepo } from "./incidents.js";
 import type { ProfileRepo } from "./profile.js";
+import { orchestrationsOf } from "./orchestrations.js";
+import { aiNotesFor } from "./aiNote.js";
 
 const DAY = 86400000;
+const INDUSTRY: Record<NewMerchantBody["industry"], string> = { "Ăn uống": "FNB", "Tạp hóa": "GROCERY", "Bán lẻ": "RETAIL", "Nhà thuốc": "RETAIL", "Dịch vụ": "SERVICE" };
 const HUB_FLAG: Record<string, MerchantFlag> = { do_not_call: "DO_NOT_CALL", holdout: "HOLDOUT", suspected_fraud: "SUSPENDED", high_value: "HIGH_VALUE", open_complaint: "OPEN_COMPLAINT", churn_intent: "CHURN_INTENT" };
 export interface RowFilter { review?: boolean; group?: Group; q?: string }
 
@@ -14,32 +18,70 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
   const { db, now, tx } = ctx;
   const hasDnc = (id: string) => !!row(db, "SELECT 1 FROM merchant_flags WHERE merchant_id = ? AND flag = 'do_not_call'", id);
 
-  function rowOf(p: MerchantProfile, c: RuleConfig, at: Date): MerchantRow {
-    const m = row<{ owner_name: string; phone_masked: string | null; industry: string | null; province: string | null }>(db, "SELECT owner_name, phone_masked, industry, province FROM merchants WHERE id = ?", p.id)!;
-    const t = (days: number) => new Date(at.getTime() - days * DAY).toISOString();
-    const s = row<{ n7: number | null; n28: number | null; last: string | null }>(db, `SELECT sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id = ? AND status = 'success' AND at <= ?`, t(7), t(28), p.id, at.toISOString())!;
-    const flags = rows<{ flag: string }>(db, "SELECT flag FROM merchant_flags WHERE merchant_id = ?", p.id).map(r => HUB_FLAG[r.flag]!);
-    const d = planTouch(p, at, c), seg = p.segment!;
-    return { id: p.id, storeName: p.storeName, ownerName: m.owner_name, salutation: p.salutation ?? "anh/chị", phoneMasked: m.phone_masked ?? "", industry: p.industry ?? "", province: p.province ?? "", district: p.district,
-      stage: stageOf(p, at), group: seg.group, rule: seg.rule, confidence: seg.confidence, needsReview: seg.confidence < c.lowConfidence && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
-      flags: p.openIncident ? [...flags, "INCIDENT_AFFECTED"] : flags, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
-      lastTouchAt: row<{ at: string | null }>(db, "SELECT max(at) AS at FROM touchpoints WHERE merchant_id = ? AND \"trigger\" != 'sentiment_history'", p.id)!.at,
-      stats: { txn7d: s.n7 ?? 0, txnAvg28d: Math.round((s.n28 ?? 0) / 4), lastTxnAt: s.last }, openIncidentId: p.openIncident?.id ?? null,
-      openHandoffs: row<{ n: number }>(db, "SELECT count(*) AS n FROM handoffs WHERE merchant_id = ? AND status != 'done'", p.id)!.n };
+  /** List rows for many profiles in a fixed number of queries (no per-merchant SQL). */
+  function rowsFor(ps: MerchantProfile[], c: RuleConfig, at: Date): MerchantRow[] {
+    if (!ps.length) return [];
+    const ids = ps.map(p => p.id), j = JSON.stringify(ids), IN = "IN (SELECT value FROM json_each(?))", t = (days: number) => new Date(at.getTime() - days * DAY).toISOString();
+    const ms = new Map(rows<{ id: string; owner_name: string; phone_masked: string | null }>(db, `SELECT id, owner_name, phone_masked FROM merchants WHERE id ${IN}`, j).map(r => [r.id, r]));
+    const stats = new Map(rows<{ mid: string; n7: number | null; n28: number | null; last: string | null }>(db,
+      `SELECT merchant_id AS mid, sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id ${IN} AND status = 'success' AND at <= ? GROUP BY merchant_id`, t(7), t(28), j, at.toISOString()).map(r => [r.mid, r]));
+    const flags = new Map<string, MerchantFlag[]>();
+    for (const r of rows<{ mid: string; flag: string }>(db, `SELECT merchant_id AS mid, flag FROM merchant_flags WHERE merchant_id ${IN} ORDER BY merchant_id, flag`, j)) flags.set(r.mid, [...flags.get(r.mid) ?? [], HUB_FLAG[r.flag]!]);
+    const lastTouch = new Map(rows<{ mid: string; at: string | null }>(db, `SELECT merchant_id AS mid, max(at) AS at FROM touchpoints WHERE merchant_id ${IN} AND "trigger" != 'sentiment_history' GROUP BY merchant_id`, j).map(r => [r.mid, r.at]));
+    const open = new Map(rows<{ mid: string; n: number }>(db, `SELECT merchant_id AS mid, count(*) AS n FROM handoffs WHERE merchant_id ${IN} AND status != 'done' GROUP BY merchant_id`, j).map(r => [r.mid, r.n]));
+    const orch = orchestrationsOf(db, ids), incident = new Set(ps.filter(p => p.openIncident).map(p => p.id)), notes = aiNotesFor(db, ids, id => incident.has(id));
+    return ps.map(p => {
+      const m = ms.get(p.id)!, s = stats.get(p.id), f = flags.get(p.id) ?? [], d = planTouch(p, at, c), seg = p.segment!;
+      return { id: p.id, storeName: p.storeName, ownerName: m.owner_name, salutation: p.salutation ?? "anh/chị", phoneMasked: m.phone_masked ?? "", industry: p.industry ?? "", province: p.province ?? "", district: p.district,
+        stage: stageOf(p, at), group: seg.group, band: seg.band ?? null, provisional: !!seg.provisional, score: seg.score ?? null, rule: seg.rule, confidence: seg.confidence,
+        needsReview: (!!seg.provisional || seg.confidence < c.lowConfidence) && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
+        flags: p.openIncident ? [...f, "INCIDENT_AFFECTED"] : f, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
+        lastTouchAt: lastTouch.get(p.id) ?? null,
+        stats: { txn7d: s?.n7 ?? 0, txnAvg28d: Math.round((s?.n28 ?? 0) / 4), lastTxnAt: s?.last ?? null }, openIncidentId: p.openIncident?.id ?? null,
+        openHandoffs: open.get(p.id) ?? 0, orchestration: orch.get(p.id) ?? null, aiNote: notes.get(p.id) ?? null };
+    });
   }
+  const rowOf = (p: MerchantProfile, c: RuleConfig, at: Date): MerchantRow => rowsFor([p], c, at)[0]!;
   const rowsOf = (f: RowFilter = {}): MerchantRow[] => {
     const c = cfg(), at = now(), q = f.q?.trim().toLowerCase();
-    return profile.list().map(p => rowOf(p, c, at)).filter(r => (!f.review || r.needsReview) && (!f.group || r.group === f.group)
+    return rowsFor(profile.list(), c, at).filter(r => (!f.review || r.needsReview) && (!f.group || r.group === f.group)
       && (!q || r.id.toLowerCase().includes(q) || r.storeName.toLowerCase().includes(q) || r.phoneMasked.includes(q)));
   };
 
   return {
     rows: rowsOf, rowOf,
+    /** Flow v2 activity history: guidance notifications (in-app, speaker) newest first, next to calls. */
+    notifications: (limit: number): NotificationView[] => rows(db, `SELECT t.id, t.merchant_id AS merchantId, m.store_name AS storeName, t.at, t.channel, t."trigger", t.summary, t.outcome FROM touchpoints t
+      JOIN merchants m ON m.id = t.merchant_id WHERE t.channel IN ('in_app','soundbox') AND t.at <= ? ORDER BY t.at DESC, t.id DESC LIMIT ?`, now().toISOString(), limit),
     /** id, phone, or last 3 phone digits; at most 5. */
     lookup: (q: string) => rows<{ id: string; storeName: string; phoneMasked: string }>(db,
       "SELECT id, store_name AS storeName, coalesce(phone_masked, '') AS phoneMasked FROM merchants WHERE lower(id) = lower(?1) OR phone = ?1 OR (length(?1) = 3 AND substr(phone, -3) = ?1) ORDER BY id LIKE 'M-H%' DESC, id LIMIT 5", q.trim()),
     exists: (id: string) => !!row(db, "SELECT 1 FROM merchants WHERE id = ?", id),
 
+    /** D7: M4B registration → merchant + device + master data + audit in one tx. 409 "exists" (with the id) when the phone is already registered. */
+    create({ by, ...b }: NewMerchantBody): { id: string } {
+      return tx(() => {
+        const dup = row<{ id: string }>(db, "SELECT id FROM merchants WHERE phone = ? ORDER BY id LIMIT 1", b.phone);
+        if (dup) throw Object.assign(new HttpErr(409, "exists"), { id: dup.id });
+        const id = `M4B-${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`, at = now().toISOString();
+        const address = `${b.houseNumber} ${b.street}, ${b.ward}, ${b.district}, ${b.province}`;
+        const idLast4 = String(Math.floor(Math.random() * 10_000)).padStart(4, "0"); // shortcut: no CCCD in the form; verify_caller uses these digits
+        const { ownerName, phone, segment, registeredBy, serial, model, acceptedTerms: _, ...store } = b;
+        const master = { source: "Đăng ký từ form", createdAt: at, profile: { ownerName, phone, segment, registeredBy, acceptedTerms: true, storeCount: 1, walletId: `WALLET-${id}` },
+          stores: [{ code: `CH-${id.slice(4)}`, data: { storeCode: `CH-${id.slice(4)}`, ...store, address, ...(serial && { serial, model }) } }] };
+        run(db, `INSERT INTO merchants(id, store_name, owner_name, salutation, phone, phone_masked, id_last4, industry, province, district, address, purchase_channel, app_open_days30,
+          purchased_at, delivered_at, created_at, master_data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)`,
+          id, b.storeName, ownerName, `${ownerName.includes(" Thị ") ? "chị" : "anh"} ${ownerName.split(/\s+/).at(-1)}`, phone, `09xx xxx ${phone.slice(-3)}`, idLast4, INDUSTRY[b.industry],
+          b.province === "TP. Hồ Chí Minh" ? "TP.HCM" : b.province, b.district, address, b.purchaseChannel === "Tự mua in-app" ? "in_app" : "sale", at, serial ? at : null, at, JSON.stringify(master));
+        if (serial) {
+          const sim = model === "Y6G" || model === "MT";
+          run(db, `INSERT INTO devices(id, merchant_id, serial, model, connection, online, battery_pct, sim_provider, sim_expires_at, firmware, last_heartbeat_at) VALUES(?,?,?,?,?,1,100,?,?,'v2.6.1',?)`,
+            `DEV-${id}`, id, serial, model!, sim ? "SIM" : "WIFI", sim ? "Viettel" : null, sim ? new Date(now().getTime() + 365 * DAY).toISOString() : null, at);
+        }
+        audit.add({ actor: by ?? "M4B", entity: "merchant", entityId: id, action: "merchant_created", after: b.storeName, reason: "Đăng ký từ form" });
+        return { id };
+      });
+    },
     /** FR-04: Care-lead override (null clears it); the audit row keeps the reason as a learning label. */
     setGroup(id: string, group: Group | null, reason: string, by: string): void {
       tx(() => {

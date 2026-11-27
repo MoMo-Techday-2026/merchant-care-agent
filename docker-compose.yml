@@ -12,6 +12,7 @@ services:
       ACCESS_CODE: ${ACCESS_CODE:?set ACCESS_CODE}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN}
       ADMIN_CODE: ${ADMIN_CODE:-}
+      AI_URL: http://ai:8082
     ports:
       - "127.0.0.1:8081:8081"
     healthcheck:

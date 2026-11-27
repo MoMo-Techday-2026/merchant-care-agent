@@ -1,14 +1,16 @@
-import { mockKb } from "./kb/mock.js";
-import type { Response, Router } from "express";
+import { actionKb, mockKb } from "./kb/mock.js";
+import express, { type Response, type Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { createLlm, DailyCapError, limitLlm, type Llm } from "./llm.js";
+import { createLlm, dailyBudget, DailyCapError, limitLlm, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
-import { merchantReply, EmptyUtteranceError, type Persona } from "./agents/merchantSim.js";
+import { backgroundPersona, inboundIssue, merchantReply, EmptyUtteranceError, type Persona } from "./agents/merchantSim.js";
 import { explainSegment } from "./agents/segmentExplain.js";
 import { draftIncident } from "./agents/incidentDraft.js";
+import { orchestrate } from "./agents/orchestrator.js";
 import { synthesize } from "./tts.js";
+import { STT_TYPES, transcribe } from "./stt.js";
 import { httpPort, type DataPort } from "./dataPort.js";
 import { autoPlay, CallError, finishCall, openTurn, runTurn, withLock, type WireEvent } from "./callService.js";
 
@@ -19,18 +21,32 @@ const CallRef = z.object({ callId: z.string().uuid() });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const DEFAULT_PERSONA: Persona = { style: "Chủ cửa hàng bình thường, trả lời ngắn.", facts: [], goal: "Được hỗ trợ nhanh." };
 const SCHEDULE_RUN_MS = 240_000; // leave time for cleanup within the 300 s function
+const ENRICH_RESERVE_MS = 30_000; // pacing never eats into the last 30 s of a run: Enrich still fits
+/** F7: background and scheduled runs speak at listening speed unless SIM_PACE=off (tests). */
+const paceUntil = () => process.env.SIM_PACE === "off" ? 0 : Date.now() + SCHEDULE_RUN_MS - ENRICH_RESERVE_MS;
+const AUTO_CAP_NOTE = "Hết hạn mức gọi tự động hôm nay";
 const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
 
-export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string) => Promise<Buffer | null>; port?: DataPort; dailyCap?: number } = {}) {
-  const { llm, check: checkBudget } = limitLlm(deps.llm ?? createLlm(), deps.dailyCap ?? Infinity);
+export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string, signal?: AbortSignal, rate?: number) => Promise<Buffer | null>; port?: DataPort; dailyCap?: number; scheduleCap?: number; ttsDailyChars?: number;
+  stt?: typeof transcribe; sttDailySeconds?: number; internal?: Router } = {}) {
+  const base = deps.llm ?? createLlm();
+  const simBase = deps.simLlm ?? deps.llm ?? createLlm(undefined, process.env.SIM_MODEL || "claude-haiku-5-5"); // F7: the merchant side runs on SIM_MODEL, the agent keeps CLAUDE_MODEL
+  const live = dailyBudget(deps.dailyCap ?? Infinity), autoBudget = dailyBudget(deps.scheduleCap ?? Infinity);
+  const { llm, check: checkBudget } = limitLlm(base, live);
+  const auto = limitLlm(base, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
+  const simLive = limitLlm(simBase, live).llm, simAuto = limitLlm(simBase, autoBudget).llm;
+  const ttsBudget = dailyBudget(deps.ttsDailyChars ?? Infinity);
+  const sttBudget = dailyBudget(deps.sttDailySeconds ?? Infinity);
   const useMockKb = process.env.KB_MODE === "mock" && !deps.kbPath;
-  const kb = deps.kb ?? (useMockKb ? mockKb : readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []));
-  if (!deps.kb && kb.length === 0) throw new Error("kb.json missing: run npm run kb"); // R9: a silent empty KB would make the agent answer without grounding
+  const loaded = deps.kb ?? (useMockKb ? mockKb : readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []));
+  if (!deps.kb && loaded.length === 0) throw new Error("kb.json missing: run npm run kb"); // R9: a silent empty KB would make the agent answer without grounding
+  const kb = deps.kb ?? [...loaded, ...actionKb]; // F6: SIM renewal + HKD upgrade grounding
   const port = deps.port ?? httpPort(process.env.DATA_URL ?? "http://127.0.0.1:8081", process.env.INTERNAL_TOKEN ?? "");
   const cd = { port, llm, kb };
   const personas = readJson<Record<string, Persona>>("../../../seed/personas.json", {});
   if (Object.keys(personas).length === 0) throw new Error("seed/personas.json missing"); // same as the KB check: no silent default personas
   const tts = deps.tts ?? synthesize;
+  const stt = deps.stt ?? transcribe;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const fail = (res: Response, e: unknown) => {
     if (e instanceof DailyCapError) return res.status(429).json({ error: "daily_cap" });
@@ -67,23 +83,37 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
     const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // CR-A#1: "constructor"/"__proto__" must not reach Object.prototype
     return { ...base, facts: [...base.facts, `Số CCCD 4 cuối của bạn: ${m.idLast4}`] };
   };
-  // FR-20: the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service).
+  /** F7 background traffic, when the data-service says it is time (SIM_TRAFFIC / SIM_MAX_ACTIVE / SIM_INTERVAL_SEC). Budget exhausted → nothing starts. */
+  async function traffic() {
+    const t = await port.claimTraffic(auto.exhausted()); if (!t) return null;
+    try {
+      const ctx = await port.context(t.merchantId, t.direction); if (!ctx) throw new CallError(404, "not_found");
+      // inbound: the merchant raises an issue that fits their own data; every background merchant declines paid actions
+      const persona = backgroundPersona(personaFor(ctx.profile), t.direction === "inbound" ? inboundIssue(ctx.profile, new Date(ctx.now), parseInt(t.callId.slice(0, 8), 16)) : undefined);
+      await autoPlay({ ...cd, llm: auto.llm, background: true }, t.callId, t.merchantId, persona, AbortSignal.timeout(SCHEDULE_RUN_MS), { direction: t.direction, sim: simAuto, paceUntil: paceUntil() });
+      return { ...t, status: "done" };
+    } catch (e) {
+      console.error("traffic_call_failed", e);
+      await port.closeCall(t.callId, "Cuộc gọi chưa hoàn tất").catch(err => console.error("traffic_close_failed", err));
+      return { ...t, status: "failed" };
+    }
+  }
+  // FR-20: the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service), else one traffic step.
   r.post("/schedules/run-due", async (_req, res) => {
     try {
-      checkBudget();
-      const s = await port.claimSchedule(); if (!s) return res.json({ ran: null });
+      const s = await port.claimSchedule(auto.exhausted() ? AUTO_CAP_NOTE : undefined); if (!s) return res.json({ ran: await traffic() });
       const deadline = AbortSignal.timeout(SCHEDULE_RUN_MS);
       let note: string | null = null;
       try {
         const m = (await port.context(s.merchantId, "outbound"))?.profile;
         if (!m) throw new CallError(404, "not_found");
-        await autoPlay(cd, s.callId, s.merchantId, personaFor(m), deadline);
+        await autoPlay({ ...cd, llm: auto.llm }, s.callId, s.merchantId, personaFor(m), deadline, { sim: simAuto, paceUntil: paceUntil() });
       } catch (e) {
         console.error("scheduled_call_failed", e);
         note = deadline.aborted ? "Quá thời gian chạy"
-          : e instanceof DailyCapError ? "Đã hết hạn mức Claude trong ngày"
+          : e instanceof DailyCapError ? AUTO_CAP_NOTE
           : e instanceof CallError && e.code === "busy" ? "Claude đang bận, cuộc gọi chưa hoàn tất"
-          : "Cuộc gọi mô phỏng lỗi";
+          : "Cuộc gọi lỗi";
       }
       const result = await port.scheduleResult(s.id, s.callId, note ? "failed" : "done", note);
       res.json({ ran: result ? { ...s, status: result.status } : null });
@@ -95,7 +125,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
       const c = await port.transcript(p.data.callId), st = c && await port.getCall(p.data.callId);
       const m = st && (await port.context(st.merchantId, st.direction))?.profile;
       if (!c || !m) throw new CallError(404, "not_found");
-      res.json({ utterance: await merchantReply(llm, personaFor(m), { id: p.data.callId, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, transcript: c.transcript, actions: c.actions }) });
+      res.json({ utterance: await merchantReply(simLive, personaFor(m), { id: p.data.callId, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, transcript: c.transcript, actions: c.actions }) });
     } catch (e) { fail(res, e); }
   });
   r.post("/segment/explain", async (req, res) => {
@@ -105,15 +135,40 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
       res.json({ text: await explainSegment(llm, m) });
     } catch (e) { fail(res, e); }
   });
+  // Flow v2 AI 2: the data-service asks right after a registration (internal route + token only). Spends the live budget; never 5xx so the create path just records a fallback.
+  deps.internal?.post("/orchestrate", async (req, res) => {
+    const p = MerchantRef.safeParse(req.body); if (!p.success) return bad(res);
+    try {
+      const ctx = await port.context(p.data.merchantId, "outbound"); if (!ctx) return res.status(404).json({ error: "not_found" });
+      res.json({ status: "done", note: await orchestrate(llm, ctx, AbortSignal.timeout(60_000)) });
+    } catch (e) {
+      if (!(e instanceof DailyCapError)) console.error("orchestrator_failed", e);
+      res.json({ status: "fallback", reason: e instanceof DailyCapError ? "cap" : "error" });
+    }
+  });
   r.post("/incidents/draft", async (req, res) => {
     const b = z.object({ incident: z.object({ title: z.string().max(200), description: z.string().max(2000), etaText: z.string().max(100) }), affectedCount: z.number().int().min(0) }).safeParse(req.body);
     if (!b.success) return bad(res);
     try { res.json(await draftIncident(llm, b.data.incident, b.data.affectedCount)); } catch (e) { fail(res, e); }
   });
-  r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the daily cap
-    const t = z.object({ text: z.string().min(1).max(600) }).safeParse(req.body); if (!t.success) return bad(res);
-    const audio = await tts(t.data.text);
+  r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the per-minute limit (R26)
+    const t = z.object({ text: z.string().min(1).max(600), rate: z.number().min(0.8).max(1.1).optional() }).safeParse(req.body); if (!t.success) return bad(res);
+    if (ttsBudget.left() < t.data.text.length) return res.status(204).end(); // daily Google spend bound: the browser voice reads it
+    ttsBudget.spend(t.data.text.length);
+    const closed = new AbortController();
+    res.on("close", () => closed.abort()); // barge-in or hang-up: stop the Google request
+    const audio = await tts(t.data.text, closed.signal, t.data.rate);
     if (!audio) return res.status(204).end();
     res.type("audio/mpeg").send(audio);
+  });
+  r.post("/stt", express.raw({ type: STT_TYPES, limit: "1mb" }), async (req, res) => { // ~60 s of 128 kbps Opus, Google's sync limit; the Hub stops at 15 s
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) return bad(res);
+    if (sttBudget.left() <= 0) return res.status(429).json({ error: "stt_budget" }); // daily Google spend bound: the Hub falls back to typing
+    const closed = new AbortController();
+    res.on("close", () => closed.abort()); // hang-up or Dừng nghe: stop the Google request
+    const result = await stt(req.body, req.get("content-type") ?? "", closed.signal);
+    if (!result) return res.status(503).json({ error: "stt_unavailable" });
+    sttBudget.spend(result.seconds);
+    res.json({ text: result.text });
   });
 }

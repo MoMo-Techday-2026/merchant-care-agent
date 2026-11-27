@@ -1,0 +1,4258 @@
+[
+ {
+  "id": "T-001",
+  "merchantId": "M-000001",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Sáu bên Cơm Tấm Sườn Bà Sáu ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em ơi, cái loa nhà chị không kêu từ hôm kia, khách quét tiền không báo gì hết."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em nghe rồi chị. Em kiểm tra tình trạng loa của mình trước nha, chị đợi em một chút ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ loa nhà mình đang mất kết nối hai ngày rồi chị. MoMo đã ghi nhận sự cố, em sẽ cập nhật tiến độ giúp chị, nhưng hiện chưa có giờ khắc phục được xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy bao giờ chạy lại hả em? Chị không rành mấy cái này."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chưa có giờ khắc phục được xác nhận chị ạ. Em sẽ cập nhật cho chị khi có thông tin."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy chị có phải bấm gì không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chị chưa cần thao tác gì ạ. Muốn đọc giao dịch thì em cần xác thực chị trước, chị đọc giúp em 4 số cuối CCCD nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám, chín, một, chín."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em kiểm tra giao dịch gần đây cho chị, chị đợi em chút."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện em chưa đọc được giao dịch cụ thể cho chị, chị theo dõi tiến độ sự cố trên app giúp em, khi có thông tin MoMo sẽ cập nhật ạ. Chị yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba điểm thôi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "get_open_incident",
+   "verify_caller",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Kiểm tra trạng thái loa, đọc thông báo sự cố đang mở, xác thực CCCD; tra giao dịch chưa được, chưa đọc được giao dịch cụ thể cho chị.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Chị Sáu (nhóm B) gọi vì loa mất kết nối 2 ngày, sự cố đang mở chưa có giờ khắc phục. Đã đọc thông báo sự cố và xác thực CCCD; tra giao dịch chưa được, chưa đọc được giao dịch cụ thể cho chị. Chị đánh giá 3/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-002",
+  "merchantId": "M-000001",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Loa mất kết nối do nhà mạng theo khu vực",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Sáu, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cơm Tấm Sườn Bà Sáu về việc loa đang mất kết nối ạ. Chị tiện nghe em nói vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ tiện, nói đi em. Loa nhà chị từ hôm kia là không kêu nữa đó."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo mật, em cần xác thực trước ạ. Chị đọc giúp em bốn số cuối CCCD nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám, chín, một, chín."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. MoMo đã ghi nhận sự cố loa mất kết nối do nhà mạng theo khu vực, hiện chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là chờ hả em? Hai hôm nay khách quét không được, bực quá."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu chị đang rất bất tiện ạ. Chị có muốn em khởi động lại loa từ xa không ạ? Em chỉ làm khi chị đồng ý."
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi, để em chờ, đừng làm gì hết. Nhưng khi nào có giờ thì báo em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận ạ. Khi có thông tin mới em sẽ gọi lại cho chị, em xin lỗi vì sự cố làm chị phiền."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, nhớ gọi lại em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba đi em, chờ mãi bực."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã góp ý, em chào chị Sáu ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_device_status",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng CCCD, đọc thông tin sự cố mất kết nối nhà mạng, kiểm tra loa, merchant từ chối reset và chờ cập nhật.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Chị Sáu (Cơm Tấm Sườn Bà Sáu, nhóm B) đã xác thực. Loa offline 2 ngày do sự cố nhà mạng theo khu vực, chưa có giờ khắc phục. Chị từ chối reset từ xa, chờ MoMo gọi lại khi có cập nhật.",
+  "sentiment": "negative",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-003",
+  "merchantId": "M-000001",
+  "direction": "outbound",
+  "trigger": "sim_expiring",
+  "reason": "SIM hết hạn sau 19 ngày",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Sáu, em là Mai, trợ lý tổng đài tự động của MoMo, gọi cho quán Cơm Tấm Sườn Bà Sáu. Em gọi để nhắc SIM của loa còn khoảng mười chín ngày nữa là hết hạn ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, sim hết hạn hả em? Mà loa đâu có kêu gì đâu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ loa hiện đang mất kết nối từ hôm kia, có thể do nhà mạng khu vực. Để gia hạn SIM, em cần xác thực chị trước, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám, chín, một, chín."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị đã xác thực xong. Em sẽ gửi tin nhắn có đường dẫn tự gia hạn SIM vào số của chị, chị làm theo đường dẫn đó nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, gửi đi em, chị không rành app lắm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi đường dẫn gia hạn SIM rồi ạ. Chị mở tin nhắn, bấm vào đường dẫn và làm theo từng bước trên màn hình."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, được rồi, để chị xem."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Cho bốn điểm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị Sáu nhiều ạ, em xin phép chào chị."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực chị Sáu bằng bốn số cuối CCCD rồi gửi đường dẫn tự gia hạn SIM loa.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Gọi ra nhắc SIM loa hết hạn sau 19 ngày. Loa đang offline 2 ngày, có sự cố nhà mạng khu vực chưa có giờ khắc phục. Đã xác thực CCCD và gửi đường dẫn tự gia hạn SIM, chị Sáu nói sẽ tự làm theo.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-004",
+  "merchantId": "M-000002",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Châu bên Tạp Hóa Bảo Châu ạ. Chị cần em hỗ trợ gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chào em, loa nhà chị báo SIM sắp hết hạn, chị muốn hỏi cách gia hạn sao cho nhanh."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bảy tám ba tám ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực rồi ạ. Loa hiện vẫn kết nối bình thường, SIM còn mười chín ngày nữa mới hết hạn."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy chị tự gia hạn luôn được không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em không gia hạn thay chị được, em gửi chị đường dẫn tự gia hạn SIM ngay bây giờ ạ. Chị bấm theo đường dẫn là xong ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, gửi đi em, chị rành app lắm nên làm nhanh thôi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi đường dẫn gia hạn SIM vào tin nhắn cho chị rồi ạ. Chị kiểm tra tin nhắn giúp em nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, nhận rồi nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vậy là xong rồi ạ. Chị cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị đã tin dùng MoMo. Em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Sau xác thực bằng 4 số cuối CCCD, gửi đường dẫn tự gia hạn SIM (renew_sim) cho chị Châu qua tin nhắn.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Châu (nhóm A, đã xác thực) hỏi gia hạn SIM vì loa báo còn 19 ngày hết hạn; loa đang online bình thường. Em đã gửi đường dẫn tự gia hạn SIM, chị xác nhận đã nhận và đánh giá 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-005",
+  "merchantId": "M-000002",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Loa mất kết nối do nhà mạng theo khu vực",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Châu ạ, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về Tạp Hóa Bảo Châu. Chị tiện nghe em nói vài câu về sự cố loa không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, chị nghe nè. Hôm qua loa nhà chị chập chờn, có phải cái đó không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ đúng rồi chị, MoMo đã ghi nhận sự cố loa mất kết nối do nhà mạng theo khu vực. Em đang kiểm tra tình trạng loa của chị ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy giờ loa nhà chị sao rồi em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện loa đang online và pin đầy một trăm phần trăm chị ạ. Sự cố này chưa có giờ khắc phục xác nhận, em sẽ cập nhật khi có tiến độ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy chị cần làm gì không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị không cần thao tác gì thêm ạ. Chị cứ để loa bật như bình thường, nếu thấy mất kết nối lại thì báo em."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Chị thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Tầm bốn đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã dành thời gian, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "get_device_status",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Đọc thông tin sự cố đang mở đã duyệt và tình trạng loa cho chị Châu, không yêu cầu thao tác.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra cho chị Đỗ Bảo Châu (Tạp Hóa Bảo Châu, nhóm A) về sự cố loa mất kết nối do nhà mạng theo khu vực. Loa đang online, pin 100%, chưa có giờ khắc phục; đã đọc thông tin đã duyệt. Chị chấm mức yên tâm 4/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-006",
+  "merchantId": "M-000002",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Châu, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Tạp Hóa Bảo Châu theo hẹn gọi lại hôm trước ạ. Chị cho em hỏi vài việc về loa và tiền về được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo đảm an toàn, chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bảy tám ba tám."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Em kiểm tra loa cho chị ngay bây giờ nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cái loa nó hay chớp đèn, không biết có sao không."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện loa đang online và pin đầy ạ. MoMo đã ghi nhận sự cố mất kết nối do nhà mạng ở khu vực mình, em sẽ cập nhật tiến độ giúp chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy chừng nào hết?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chưa có giờ khắc phục được xác nhận ạ. Em sẽ gọi lại cho chị khi có thông tin mới."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy cũng được. Tiền của tôi có về không?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện em chưa có thông tin xác nhận về phần tiền ạ. Em sẽ theo dõi và báo lại cho chị khi có tiến độ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chắc bốn thôi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực chủ cửa hàng, kiểm tra trạng thái loa và thông báo sự cố mạng khu vực đang mở, chưa có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra theo hẹn gọi lại. Đã xác thực CCCD, loa đang online pin 100 phần trăm; sự cố nhà mạng khu vực đang mở, chưa có giờ khắc phục. Chưa có thông tin xác nhận về tiền, hẹn báo lại khi có tiến độ.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-007",
+  "merchantId": "M-000003",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Mai bên Trà Sữa Nắng Mai ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ chào em, cái loa nhà chị báo SIM sắp hết hạn, chị muốn hỏi làm sao gia hạn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để em xác thực giúp chị trước nhé, chị đọc giúp em bốn số cuối căn cước công dân ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, sáu, bảy, năm, bảy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em gửi đường dẫn gia hạn SIM vào điện thoại chị ngay bây giờ nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, chị thấy rồi, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ SIM còn mười chín ngày mới hết hạn, chị gia hạn sớm cho yên tâm nhé. Chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ bốn đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị đã gọi cho MoMo, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "none",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD và gửi đường dẫn gia hạn SIM (renew_sim) qua tin nhắn.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Mai nhóm C gọi hỏi gia hạn SIM, loa còn 19 ngày mới hết hạn. Đã xác thực CCCD và gửi đường dẫn gia hạn SIM qua tin nhắn; chị xác nhận đã nhận.",
+  "sentiment": "positive",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-008",
+  "merchantId": "M-000003",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Loa mất kết nối do nhà mạng theo khu vực",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Mai, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa thanh toán của Trà Sữa Nắng Mai ạ. Chị tiện nói chuyện vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối căn cước công dân ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Sáu, bảy, năm, bảy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác nhận xong rồi ạ. Loa đang mất kết nối do nhà mạng theo khu vực, MoMo đã ghi nhận sự cố ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả, bao giờ mới xài lại được?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chưa có giờ khắc phục được xác nhận ạ. Em có thể reset loa từ xa cho chị, chị đồng ý để em làm không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, đồng ý đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã reset nhưng loa vẫn chưa kết nối lại được. Em đề nghị sắp xếp nhân viên đến kiểm tra tại tiệm, chị đồng ý không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi khỏi, chị chờ nhà mạng sửa rồi tính."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vâng, em ghi nhận ạ. Chị chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em xin lỗi đã làm phiền chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_device_status",
+   "remote_reset_device",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực chị Mai, đọc sự cố nhà mạng, reset loa từ xa đã đồng ý nhưng không thành công, chị từ chối nhân viên đến kiểm tra.",
+  "selfServiceOutcome": "failed",
+  "needsHuman": false,
+  "summary": "Loa Trà Sữa Nắng Mai mất kết nối do sự cố nhà mạng theo khu vực, chưa có giờ khắc phục. Đã xác thực chị Mai, reset từ xa không thành công; chị Mai từ chối đặt nhân viên đến kiểm tra và chọn chờ nhà mạng.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-009",
+  "merchantId": "M-000003",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Mai bên Trà Sữa Nắng Mai, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi để hỏi thăm chị. Dạo này loa và ví dùng có ổn không chị?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ ổn em, mà sáng nay loa nó im một lát rồi kêu lại."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em kiểm tra tình trạng loa cho chị ngay nha. Chị chờ em một chút ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, em kiểm tra đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện loa chưa kết nối lại, và MoMo đang ghi nhận sự cố mất kết nối do nhà mạng ở khu vực mình. Chưa có giờ khắc phục xác nhận nên em sẽ cập nhật thêm khi có ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Trời, vậy hả em, tôi tưởng máy hư."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ không phải máy hư đâu chị, do đường truyền khu vực thôi ạ. Chị cần em hướng dẫn gì thêm về loa không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi tôi không rành mấy cái đó, bữa nào rảnh tính."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị cứ để đó, cần gì chị gọi MoMo là có người hỗ trợ ạ. Em cảm ơn chị đã dành thời gian, vậy chị cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn điểm nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "none",
+  "actionTaken": "Kiểm tra trạng thái loa và thông báo sự cố mất kết nối đang mở cho chị Mai.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra hỏi thăm chị Mai (Trà Sữa Nắng Mai, nhóm C). Loa đang mất kết nối do sự cố nhà mạng khu vực, chưa có giờ khắc phục; đã báo chị. Chị yên tâm mức 4 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-010",
+  "merchantId": "M-000004",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Hà bên Bún Bò Huế O Hà ạ. Chị cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chào em, chị vừa đăng ký hộ kinh doanh xong, giờ muốn cập nhật thông tin trên MoMo mà không biết làm sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chúc mừng chị. Chị đọc giúp em 4 số cuối CCCD để em xác thực trước ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, năm sáu bảy sáu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Em hướng dẫn chị cập nhật thông tin hộ kinh doanh ngay đây."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em nói chậm chậm giúp chị nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị mở ứng dụng MoMo, vào mục thông tin doanh nghiệp, rồi chọn cập nhật hộ kinh doanh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chị có sẵn ảnh giấy đăng ký rồi. Phải nhập mã số thuế đúng không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ đúng ạ, chị nhập mã số thuế của hộ kinh doanh rồi tải ảnh giấy đăng ký lên. Chỗ nào vướng chị cứ nói em."
+   },
+   {
+    "role": "merchant",
+    "text": "Chị tới chỗ tải ảnh thì nó báo lỗi, không lên được em ơi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chưa thấy rõ lỗi này, em chuyển chị sang nhân viên hỗ trợ để làm tiếp ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "search_kb",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD, hướng dẫn cập nhật hộ kinh doanh, rồi chuyển nhân viên khi tải ảnh giấy đăng ký bị lỗi.",
+  "selfServiceOutcome": "failed",
+  "needsHuman": true,
+  "summary": "Chị Hà (Bún Bò Huế O Hà, nhóm B) vừa đăng ký hộ kinh doanh, muốn cập nhật thông tin MoMo. Đã xác thực CCCD và hướng dẫn; bước tải ảnh giấy đăng ký báo lỗi nên đã chuyển người hỗ trợ.",
+  "sentiment": "neutral",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-011",
+  "merchantId": "M-000004",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Hà, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Bún Bò Huế O Hà ạ. Em gọi về sự cố loa Y6W chậm thông báo biến động số dư, chị tiện nghe vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, nói đi em. Chậm hoài, khách chuyển rồi mà loa không kêu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu. Để em xác thực trước, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Năm, sáu, bảy, sáu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Hiện MoMo đã ghi nhận sự cố chậm thông báo biến động số dư trên loa Y6W, chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chưa có giờ hả em? Mấy hôm nay tôi phải nhắn khách hỏi chuyển rồi chưa, bực quá."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi chị, làm chị phiền quá. Loa hiện đang online, em chưa có mốc giờ nên không dám báo đoán ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, vậy có gì nhớ báo tôi nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận. Em thấy SIM loa còn ba ngày nữa hết hạn, em gửi chị đường dẫn tự gia hạn nhé?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, gửi đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em gửi rồi ạ, chị xem tin nhắn giúp em. Chị yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị Hà, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_device_status",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực chị Hà bằng 4 số CCCD, báo sự cố chậm thông báo số dư loa Y6W và gửi đường dẫn gia hạn SIM.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Gọi ra báo sự cố chậm thông báo biến động số dư loa Y6W, chưa có giờ khắc phục. Chị Hà đã xác thực 4 số CCCD, loa đang online, SIM hết hạn sau 3 ngày; đã gửi đường dẫn gia hạn SIM. Chị chấm yên tâm 3/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-012",
+  "merchantId": "M-000004",
+  "direction": "outbound",
+  "trigger": "sim_expiring",
+  "reason": "SIM hết hạn sau 3 ngày",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Hà, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa của Bún Bò Huế O Hà, SIM loa còn ba ngày nữa là hết hạn ạ. Chị có tiện nghe em nhắc vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ ừ, có gì em? Tui đang bận bếp."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em nói ngắn thôi ạ. Trước khi gửi đường dẫn, chị đọc giúp em bốn số cuối căn cước công dân ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Năm sáu bảy sáu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em đã gửi đường dẫn gia hạn SIM vào tin nhắn, chị bấm vào đó làm theo các bước ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, thấy rồi. Mà tối tui làm được không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ được ạ, chị làm trước khi SIM hết hạn là loa không bị gián đoạn. Chị yên tâm ở mức mấy trên năm ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị Hà, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD và gửi đường dẫn gia hạn SIM loa.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi nhắc SIM loa hết hạn sau 3 ngày. Chị Hà xác thực đúng 4 số cuối CCCD, đã gửi đường dẫn gia hạn SIM; chị sẽ tự làm tối nay. Chị chấm mức yên tâm 5/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-013",
+  "merchantId": "M-000005",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Lily bên Tiệm Nail Lily ạ. Chị cho em biết loa đang có vấn đề gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Loa nhà em không báo tiền nữa, khách quét xong không có tiếng, em lo quá."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em kiểm tra loa cho chị ngay. Chị đọc giúp em bốn số cuối CCCD để em xác thực ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn năm chín năm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em sẽ khởi động lại loa từ xa, loa tắt khoảng một phút rồi bật lại, chị đồng ý để em làm nhé?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ đồng ý, em làm đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đang khởi động lại loa cho chị, chị chờ em một chút ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ơ, loa kêu lại rồi em ơi!"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em mừng quá ạ. Chị thử quét một giao dịch nhỏ giúp em, nếu loa vẫn im thì em báo kỹ thuật viên ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được rồi, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị yên tâm ở mức mấy trên năm ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn điểm em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị ạ, em chào chị Lily."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "verify_caller",
+   "remote_reset_device",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực CCCD rồi khởi động lại loa từ xa theo đồng ý của chị, loa đã kêu lại.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Lily (Tiệm Nail Lily, nhóm B) báo loa offline không báo tiền. Đã xác thực 4 số CCCD, được đồng ý và reset loa từ xa; loa kêu lại. Chị chấm mức yên tâm 4/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-014",
+  "merchantId": "M-000006",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Hưng, em là Mai, trợ lý tổng đài tự động của MoMo gọi ạ. Em gọi về cửa hàng Siêu Thị Mini Hưng Phát của anh về sự cố loa thông báo biến động số dư chậm."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, chậm hoài luôn đó em. Có gì không vậy?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi anh vì bất tiện. Để em xác thực thông tin trước, anh đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ba, năm, một, bốn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực thành công rồi ạ. Hiện MoMo đã ghi nhận sự cố này, em sẽ đọc thông tin giao dịch gần đây cho anh nghe."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, đọc đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chưa có giờ khắc phục được xác nhận ạ. Em sẽ cập nhật tiến độ cho anh khi có thông tin."
+   },
+   {
+    "role": "merchant",
+    "text": "Chưa có giờ hả. Vậy tiền vừa rồi có về không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đang kiểm tra giao dịch sáng nay của anh, nhưng hiện em chưa đọc được đầy đủ dữ liệu. Em sẽ chuyển anh sang nhân viên hỗ trợ để kiểm tra kỹ hơn ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, chuyển đi em, tôi cần biết tiền về chưa."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chuyển anh ngay ạ. Em xin lỗi đã làm phiền anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_recent_transactions",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực merchant, đọc thông tin sự cố đang mở, chưa đọc được giao dịch nên chuyển nhân viên hỗ trợ.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Anh Hưng (Siêu Thị Mini Hưng Phát, nhóm C) được gọi về sự cố loa Y6W chậm thông báo biến động số dư, chưa có giờ khắc phục. Đã xác thực CCCD; chưa đọc được giao dịch sáng nay, anh muốn biết tiền về chưa nên đã chuyển người.",
+  "sentiment": "negative",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-015",
+  "merchantId": "M-000006",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Hưng, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi để hỏi thăm anh về loa thanh toán ở Siêu Thị Mini Hưng Phát. Anh dùng loa và ví thấy ổn không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, loa vẫn kêu bình thường. Có điều tiền về thông báo hơi chậm, nhiều lúc tôi phải mở app coi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận đúng phản ánh của anh. MoMo đã ghi nhận sự cố chậm thông báo biến động số dư trên loa Y6W."
+   },
+   {
+    "role": "agent",
+    "text": "Hiện chưa có giờ khắc phục xác nhận, em sẽ cập nhật tiến độ cho anh khi có thông tin ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả, chưa biết bao giờ à. Thôi cũng được, loa tôi đang chạy tốt."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ loa anh đang online, pin đầy. SIM còn khoảng mười chín ngày nữa là hết hạn, anh nhớ gia hạn sớm để khỏi gián đoạn ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cảm ơn em nhắc. Tôi không rành app lắm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh không cần lo, anh cứ gọi tổng đài MoMo, em sẽ hỗ trợ anh từng bước ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Được rồi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Được bốn em ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh Hưng, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Đã kiểm tra trạng thái loa và ghi nhận sự cố chậm thông báo biến động số dư, chưa có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra hỏi thăm loa Y6W và ví. Merchant phản ánh thông báo biến động số dư chậm; sự cố đã ghi nhận, chưa có giờ khắc phục. Loa online, SIM còn khoảng 19 ngày. Merchant chấm 4/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-016",
+  "merchantId": "M-000007",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Linh bên Cà Phê An Nhiên ạ. Chị cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chào em, tôi vừa đăng ký hộ kinh doanh xong, giờ muốn cập nhật thông tin trên MoMo, làm sao vậy em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chúc mừng chị đã đăng ký hộ kinh doanh ạ. Em hướng dẫn chị cập nhật từng bước nhé, chị mở app MoMo trước giúp em."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ rồi, app mở rồi. Tôi thấy mục gì đó tên Tài khoản."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị vào mục Tài khoản, rồi chọn Thông tin doanh nghiệp ạ. Chị thấy mục đó chưa ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Có thấy rồi, nhưng nó đòi giấy tờ gì ấy em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị chuẩn bị giấy chứng nhận hộ kinh doanh, chụp rõ nét theo khung hiện trên màn hình ạ. Chị làm được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Được, để tôi chụp thử. Mà nếu bị lỗi thì sao?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ nếu app báo lỗi, chị chụp lại ở chỗ đủ sáng, không bị lóa là được ạ. Nếu vẫn không được, em sẽ chuyển chị sang nhân viên hỗ trợ ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chụp xong rồi, nó báo đang chờ duyệt rồi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vậy là chị đã gửi thông tin, chị theo dõi trạng thái hồ sơ trong mục Thông tin doanh nghiệp trên app ạ. Chị yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ năm điểm em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "search_kb",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Hướng dẫn chị Linh cập nhật thông tin hộ kinh doanh trên app, hồ sơ đã gửi và đang chờ duyệt.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Linh (Cà Phê An Nhiên, nhóm B) vừa đăng ký hộ kinh doanh, hỏi cập nhật thông tin trên MoMo. Em hướng dẫn từng bước trong app, chị đã chụp giấy tờ và gửi, trạng thái chờ duyệt. Không cần chuyển người.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-017",
+  "merchantId": "M-000007",
+  "direction": "outbound",
+  "trigger": "battery_low",
+  "reason": "Pin loa còn ≤ 20%",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc pin loa đang còn thấp, chị tiện nghe em nói vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, nói đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, để em xác thực giúp chị trước, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Hai bốn ba ba."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị đã xác thực xong. Loa đang còn pin mười hai phần trăm, loa vẫn kết nối bình thường ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ủa vậy hả, giờ phải làm sao em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị cắm sạc loa bằng cáp đi kèm, để khoảng ba mươi phút rồi kiểm tra lại. Nếu chị cần, em đọc từng bước cho chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ đọc đi em, tôi không rành lắm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị rút cáp, cắm đầu nhỏ vào loa, đầu còn lại vào ổ điện. Đèn đỏ sáng là loa đang sạc ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ok, cắm rồi nè. Đèn đỏ sáng rồi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ tốt quá chị. Chị để loa sạc thêm, nếu pin không lên hoặc loa tắt thì chị gọi lại tổng đài MoMo nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hôm nay chị yên tâm ở mức mấy trên năm ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "search_kb",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng CCCD, kiểm tra loa pin 12%, hướng dẫn chị cắm sạc loa.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi nhắc pin loa còn 12%, loa vẫn kết nối. Đã xác thực CCCD và hướng dẫn chị cắm sạc, chị đã cắm và đèn đỏ sáng. Chị chấm mức yên tâm 4 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-018",
+  "merchantId": "M-000007",
+  "direction": "outbound",
+  "trigger": "sim_expiring",
+  "reason": "SIM hết hạn sau 19 ngày",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc SIM loa sắp hết hạn sau mười chín ngày, chị tiện xác thực bằng bốn số cuối CCCD giúp em không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, bốn số cuối là hai bốn ba ba đó em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Loa hiện đang online bình thường, nhưng pin còn khoảng mười hai phần trăm chị nhớ sạc giúp em. Em gửi chị đường dẫn gia hạn SIM qua tin nhắn nhé?"
+   },
+   {
+    "role": "merchant",
+    "text": "Gửi đi em. Chị hơi ngại mấy cái app này, phải làm sao?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị chỉ cần bấm vào đường dẫn trong tin nhắn rồi làm theo từng bước, em gửi ngay bây giờ ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em gửi xong rồi ạ. Nếu chị bí chỗ nào thì gọi lại MoMo, bên em hỗ trợ tiếp."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, để chị coi thử. Cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Chị yên tâm ở mức mấy trên năm ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Cho bốn điểm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng bốn số cuối CCCD, kiểm tra loa, gửi đường dẫn gia hạn SIM cho merchant.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Gọi nhắc SIM loa hết hạn sau 19 ngày. Đã xác thực CCCD, loa online, pin 12%; merchant đồng ý nhận đường dẫn tự gia hạn SIM và đã gửi. Merchant chấm 4/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-019",
+  "merchantId": "M-000008",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Phở Gia Truyền ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em, anh vừa đăng ký hộ kinh doanh xong, giờ muốn cập nhật thông tin trên MoMo đó."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận rồi, em tra thủ tục cho anh ngay ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em, anh đợi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh vào mục Tài khoản, cập nhật tên hộ kinh doanh và mã số thuế, rồi tải ảnh giấy đăng ký lên ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Mã số thuế anh có rồi, mà chỗ tải ảnh là chỗ nào em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh chọn Thông tin doanh nghiệp, bấm Cập nhật rồi chọn Tải ảnh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy là xong hả em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ đúng rồi ạ, sau khi tải xong anh theo dõi trạng thái hồ sơ trong mục Thông tin doanh nghiệp trên app ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Được rồi, cảm ơn em nhiều."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "search_kb",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Hướng dẫn anh Phúc cập nhật thông tin hộ kinh doanh trên app, không gửi đường dẫn.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Merchant Trần Anh Phúc (Phở Gia Truyền, nhóm B) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin. Agent hướng dẫn vào Tài khoản, Thông tin doanh nghiệp, tải ảnh giấy đăng ký; anh theo dõi trạng thái hồ sơ trên app. Merchant chấm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-020",
+  "merchantId": "M-000008",
+  "direction": "outbound",
+  "trigger": "map_reminder",
+  "reason": "Chưa map loa sau 2 ngày",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi cho Phở Gia Truyền về loa chưa map được từ hôm kia ạ. Anh cho em hỏi vài câu được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ được. Cái loa nó cứ nháy đèn đỏ hoài, tôi bấm mãi không được."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để em xác thực anh trước nhé, anh đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Một ba năm hai."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh, em thấy loa đang chưa kết nối mạng dù pin còn đầy. Anh rút nguồn, chờ vài giây rồi cắm lại giúp em nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Rồi, cắm lại rồi, nó vẫn nháy đỏ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đề nghị reset loa từ xa, em đọc lại là loa sẽ khởi động lại và thử kết nối lại, anh đồng ý để em làm không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, làm đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi lệnh reset, anh chờ loa khởi động lại vài phút nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, để tôi xem."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba thôi, chưa thấy nó lên."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh, em sẽ theo dõi và gọi lại nếu cần. Em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "search_kb",
+   "remote_reset_device",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực, hướng dẫn rút nguồn cắm lại, gửi reset từ xa; loa vẫn chưa lên mạng.",
+  "selfServiceOutcome": "failed",
+  "needsHuman": false,
+  "summary": "Gọi ra về loa chưa map 2 ngày. Xác thực OK, loa chưa kết nối mạng dù pin đầy; hướng dẫn cắm lại không hiệu quả, đã gửi reset từ xa được merchant đồng ý. Loa vẫn chưa lên, merchant chấm 3/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-021",
+  "merchantId": "M-000008",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho quán Phở Gia Truyền ạ. Em gọi hỏi thăm anh xem loa thanh toán dùng có ổn không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cũng ổn em, khách quét tiền nghe rõ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vâng, em mừng quá. Anh thấy ví MoMo trên điện thoại dùng có thuận tiện không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Cũng được, mà tôi ít mở app lắm, chủ yếu nhân viên làm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, em xin nhắc một tính năng hữu ích cho quán ạ. Anh cứ mở mục Báo cáo trong app là xem được doanh thu theo ngày."
+   },
+   {
+    "role": "merchant",
+    "text": "Hay đó, để tôi bảo nhân viên xem thử."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vâng, nếu loa có gì trục trặc anh cứ gọi lại MoMo giúp em ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Được rồi, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm điểm em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "end_call"
+  ],
+  "issue": "none",
+  "actionTaken": "Hỏi thăm trải nghiệm loa và ví, nhắc tính năng báo cáo doanh thu theo ngày, không có sự cố.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra chăm sóc sau bán cho anh Phúc, quán Phở Gia Truyền. Loa và ví hoạt động ổn, không có sự cố. Đã nhắc tính năng báo cáo doanh thu theo ngày, anh chấm mức yên tâm 5 trên 5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-022",
+  "merchantId": "M-000009",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Tâm bên Bánh Mì Thanh Trúc ạ. Anh cho em biết anh cần hỗ trợ việc gì ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Loa tiệm tôi báo chậm sáng nay, khách đứng cãi nhau với tôi luôn. Tôi bực quá, tôi muốn khiếu nại."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi anh vì chuyện này làm anh và khách khó chịu. Hiện MoMo đã ghi nhận sự cố loa mất kết nối theo khu vực, chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, nhưng tôi cần người lo cho nhanh, tiệm đang đông."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu ạ. Em xin chuyển anh sang nhân viên hỗ trợ ngay để xử lý khiếu nại này, anh giữ máy giúp em một chút nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Được, em chuyển đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm anh chờ, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "handoff_human"
+  ],
+  "issue": "complaint",
+  "actionTaken": "Ghi nhận khiếu nại, thông báo sự cố đã duyệt và chuyển nhân viên xử lý.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Anh Tâm (Bánh Mì Thanh Trúc, nhóm B) gọi khiếu nại vì loa báo chậm sáng nay làm khách cãi nhau, rất bực. Đã báo sự cố nhà mạng đang mở, chưa có giờ khắc phục, và chuyển nhân viên.",
+  "sentiment": "negative",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-023",
+  "merchantId": "M-000009",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Loa mất kết nối do nhà mạng theo khu vực",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Lê Minh Tâm, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Bánh Mì Thanh Trúc ạ. Em gọi báo về sự cố loa mất kết nối do nhà mạng theo khu vực, anh tiện nghe vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được em, sao vậy, loa nhà anh hôm qua kêu vài tiếng rồi im luôn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ MoMo đã ghi nhận sự cố này. Em sẽ đọc thông tin giao dịch và cập nhật tiến độ giúp anh; hiện chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là chờ hả em? Tiền bán hàng có bị ảnh hưởng không?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để kiểm tra giao dịch cho anh, em cần xác thực trước. Anh đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chín hai bảy một."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh đã xác thực xong. Hiện em chưa có giờ khắc phục để báo, em không đoán trước ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy thôi, cứ chờ vậy đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "verify_caller",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD và thông báo sự cố loa mất kết nối đã ghi nhận, chưa có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra báo sự cố đang mở: loa mất kết nối do nhà mạng theo khu vực. Merchant đã xác thực, được thông báo chưa có giờ khắc phục, chấp nhận chờ. Mức yên tâm 3/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-024",
+  "merchantId": "M-000009",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Tâm, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Bánh Mì Thanh Trúc theo hẹn gọi lại hôm trước ạ. Anh có tiện nói chuyện vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo mật, anh cho em xin 4 số cuối CCCD của anh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chín hai bảy một."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực xong rồi ạ. Loa hiện đang kết nối bình thường, còn sự cố nhà mạng khu vực thì chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Sáng nay tôi bán xong mà chưa thấy tiền vô, có vậy không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đọc giao dịch gần đây cho anh. Khoản hai trăm nghìn đồng của anh đã về tài khoản rồi ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ đúng rồi, tôi thấy rồi. Cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Được, bốn điểm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_open_incident",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực bằng CCCD, kiểm tra loa và sự cố đang mở, đọc giao dịch gần đây và xác nhận khoản hai trăm nghìn đồng đã về.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi lại đúng hẹn. Merchant đã xác thực CCCD, loa đang kết nối, sự cố nhà mạng chưa có giờ khắc phục. Khoản hai trăm nghìn đồng sáng nay đã về, merchant hài lòng.",
+  "sentiment": "positive",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-025",
+  "merchantId": "M-000010",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Giang bên Cửa Hàng Hải Yến ạ. Chị cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chào em, khách vừa chuyển cho chị ba mươi lăm nghìn đồng, mà chị chưa chắc tiền về chưa em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để em kiểm tra cho chị. Chị đọc giúp em bốn số cuối căn cước công dân để xác thực nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám một chín không em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em đang xem giao dịch vừa rồi cho chị."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ có một giao dịch nhận ba mươi lăm nghìn đồng vừa rồi, trạng thái thành công, tiền đã về tài khoản của chị ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả em, chị tưởng khách chuyển nhầm đâu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ tiền đã về đủ ba mươi lăm nghìn đồng, chị yên tâm ạ. Chị còn thắc mắc gì không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Không có, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Chị thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã gọi MoMo, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực bằng CCCD, đọc giao dịch 35.000 đồng đã về thành công, kết thúc cuộc gọi.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Merchant Phạm Hương Giang (nhóm B) gọi hỏi tiền 35.000 đồng khách chuyển đã về chưa. Đã xác thực CCCD, đọc giao dịch: tiền đã về thành công, merchant hài lòng.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-026",
+  "merchantId": "M-000010",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Giang bên Cửa Hàng Hải Yến, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi theo hẹn gọi lại ạ. Chị tiện nói chuyện một chút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ tiện đó em, hôm qua tôi có nói là gọi lại mà."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hỏi thăm loa thanh toán và tiền về của mình. Trước khi đọc thông tin, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám, một, chín, không."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Loa bên mình đang kết nối bình thường, pin đầy ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ loa kêu bình thường, nhưng tiền thì tôi chưa chắc, hôm nay chưa thấy tiền về."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em kiểm tra giao dịch gần đây cho chị. Em thấy có khoản chưa về nên sẽ chuyển cho bộ phận thanh toán xử lý ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ vậy chị nhờ em, chừng nào có người gọi?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã chuyển thông tin kèm tóm tắt cho bộ phận thanh toán, họ sẽ gọi lại chị sớm ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_recent_transactions",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực CCCD, kiểm tra loa và giao dịch gần đây, chuyển bộ phận thanh toán vì tiền chưa về.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Ops gọi lại đúng hẹn cho chị Phạm Hương Giang (Cửa Hàng Hải Yến). Đã xác thực CCCD, loa online pin đầy. Chị báo chưa thấy tiền về hôm nay, đã chuyển CS_PAYMENT kèm tóm tắt.",
+  "sentiment": "neutral",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-027",
+  "merchantId": "M-000010",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Giang bên Cửa Hàng Hải Yến, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi để hỏi thăm chị dùng loa thanh toán thấy thế nào ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ ổn em, loa kêu rõ, khách nghe được."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vâng, em mừng quá ạ. Chị đã thử nhận tiền qua mã QR trên loa chưa ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Có rồi, mà chưa rành lắm, có gì chỉ thêm giùm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị mở ứng dụng MoMo, vào mục Cửa hàng rồi chọn Lịch sử để xem tiền về từng giao dịch ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cái đó tôi biết rồi. Mà cái ví tôi chưa xài gì hết."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị có thể dùng ví MoMo để thanh toán hóa đơn điện nước ngay trong app ạ, rất tiện cho chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, để tôi thử xem sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ nếu chị gặp gì khi dùng thì cứ gọi tổng đài MoMo, em luôn sẵn lòng hỗ trợ ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chắc bốn thôi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị Giang, em chúc cửa hàng buôn bán thuận lợi ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "end_call"
+  ],
+  "issue": "none",
+  "actionTaken": "Hỏi thăm trải nghiệm loa và ví, hướng dẫn xem lịch sử giao dịch và gợi ý dùng ví thanh toán hóa đơn.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi chăm sóc sau bán cho chị Phạm Hương Giang (Cửa Hàng Hải Yến, nhóm B). Loa hoạt động ổn, chị chưa rành tính năng QR; agent hướng dẫn xem lịch sử giao dịch và gợi ý dùng ví. Chị chấm mức yên tâm 4 trên 5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-028",
+  "merchantId": "M-000011",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Mai bên Shop An Phúc ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em, chị vừa đăng ký hộ kinh doanh xong, giờ muốn cập nhật thông tin trên MoMo thì làm sao em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chúc mừng chị. Để em hỗ trợ, chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bảy một không chín."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực chị xong rồi ạ. Em gửi hướng dẫn cập nhật hộ kinh doanh cho chị qua tin nhắn nhé."
+   },
+   {
+    "role": "agent",
+    "text": "Trong tin nhắn có đường dẫn, chị làm theo từng bước là được ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy có cần đem giấy tờ gì ra cửa hàng không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em không tiện đoán thêm, chị xem trong tin nhắn nhé. Nếu vướng chỗ nào chị cứ gọi lại tổng đài ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "search_kb",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực 4 số CCCD, gửi đường dẫn hướng dẫn cập nhật hộ kinh doanh qua tin nhắn.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Chủ Shop An Phúc (nhóm A) hỏi thủ tục cập nhật thông tin trên MoMo sau khi vừa đăng ký hộ kinh doanh. Đã xác thực 4 số CCCD và gửi đường dẫn hướng dẫn qua tin nhắn. Merchant chấm mức yên tâm 5 trên 5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-029",
+  "merchantId": "M-000013",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Phúc bên Tạp Hóa Ngọc Mai ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chị gọi hỏi cái loa nó báo SIM sắp hết hạn, còn mười chín ngày, làm sao gia hạn vậy em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu rồi ạ. Chị đọc giúp em bốn số cuối căn cước công dân để em xác thực nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn chín bốn bảy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị, em xác thực xong rồi ạ. Loa đang online, pin đầy, còn mười chín ngày là SIM hết hạn."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy chị tự gia hạn được không em, hay phải ra tiệm viễn thông?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em không gia hạn thay chị được ạ. Em gửi chị đường dẫn tự gia hạn qua tin nhắn, chị đồng ý để em gửi nha?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ gửi đi em, chị nhận tin nhắn được."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em gửi đường dẫn gia hạn SIM vào số đang đăng ký của chị rồi ạ. Chị làm theo đường dẫn để SIM không bị gián đoạn nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Ok, cảm ơn em nhiều."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị đã gọi, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực CCCD 4 số cuối, kiểm tra loa, gửi đường dẫn tự gia hạn SIM theo đồng ý của chị Phúc.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Phúc (nhóm C) gọi hỏi cách gia hạn SIM loa, còn 19 ngày. Đã xác thực CCCD, loa online, pin 100%. Đã gửi đường dẫn tự gia hạn SIM theo đồng ý, chị yên tâm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-030",
+  "merchantId": "M-000013",
+  "direction": "outbound",
+  "trigger": "txn_drop",
+  "reason": "Giao dịch 7 ngày giảm ≥ 40% so với thói quen",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về tiệm Tạp Hóa Ngọc Mai ạ. Em thấy giao dịch 7 ngày gần đây giảm khá nhiều so với thói quen, anh có tiện cho em kiểm tra không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, dạo này vắng khách thiệt. Mà sao vậy em, máy có trục trặc gì không?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo mật, anh cho em xin bốn số cuối CCCD để em xác thực trước khi xem giao dịch ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn số 4947 nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Loa thanh toán của anh đang online bình thường, không có sự cố nào đang mở ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả, mà tôi cũng thấy khách ít thiệt. Em coi giúp tôi có sao không?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xem giao dịch gần đây thì số lượng giảm rõ, nhưng hệ thống chưa ghi nhận lỗi nào ạ. Anh có muốn em hỗ trợ thêm gì không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi vậy cũng được, để tôi tự coi lại tiệm xem sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh cứ theo dõi, nếu thấy tiền về có chênh lệch thì anh gọi lại MoMo nha. Anh thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Khoảng ba đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh đã dành thời gian, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực 4 số CCCD, kiểm tra giao dịch 7 ngày và trạng thái loa, không có sự cố; merchant tự theo dõi.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Outbound: giao dịch 7 ngày tiệm Tạp Hóa Ngọc Mai giảm rõ so với thói quen. Đã xác thực CCCD, loa online, không có lỗi hệ thống; merchant tự theo dõi và chấm yên tâm 3/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-031",
+  "merchantId": "M-000013",
+  "direction": "outbound",
+  "trigger": "sim_expiring",
+  "reason": "SIM hết hạn sau 19 ngày",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa thanh toán của Tạp Hóa Ngọc Mai, em nhắc anh về SIM của loa. Anh cho em hỏi vài phút được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, được, anh nói nhanh nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ SIM loa nhà mình sẽ hết hạn trong khoảng mười chín ngày nữa. Để bảo mật, anh đọc giúp em bốn số cuối căn cước của anh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn chín bốn bảy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Em gửi đường dẫn gia hạn SIM qua tin nhắn cho anh nhé, anh đồng ý không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, gửi đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi đường dẫn gia hạn SIM rồi ạ, anh mở tin nhắn làm theo là xong. Anh yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực merchant bằng 4 số cuối CCCD rồi gửi đường dẫn gia hạn SIM loa qua tin nhắn.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Gọi ra nhắc SIM loa hết hạn sau 19 ngày. Đã xác thực bằng 4 số cuối CCCD và gửi đường dẫn tự gia hạn SIM, merchant đồng ý. Merchant chấm mức yên tâm 4/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-032",
+  "merchantId": "M-000014",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Linh bên Salon Tóc Khánh Linh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em ơi, chị vừa đăng ký hộ kinh doanh xong, giờ muốn hỏi cập nhật thông tin trên MoMo làm sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chúc mừng chị ạ. Để em xác thực trước nhé, chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ 3866."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em gửi chị đường dẫn hướng dẫn cập nhật hộ kinh doanh qua tin nhắn ngay bây giờ nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, vậy chị bấm vô đường dẫn rồi làm theo là được hả em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ đúng rồi chị. Đường dẫn đã gửi, chị làm theo từng bước trên màn hình ạ. Nếu vướng chỗ nào chị gọi lại mình hỗ trợ ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Hôm nay chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ năm điểm luôn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD rồi gửi đường dẫn tự cập nhật thông tin hộ kinh doanh cho merchant.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Linh (Salon Tóc Khánh Linh, nhóm A) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật trên MoMo. Đã xác thực CCCD, gửi đường dẫn tự xử lý và hướng dẫn; chị hài lòng, chấm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-033",
+  "merchantId": "M-000014",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Linh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi ạ. Em gọi về sự cố loa Y6W chậm thông báo biến động số dư của Salon Tóc Khánh Linh, chị tiện nghe em nói vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ tiện em. Mấy hôm nay loa báo tiền về chậm, khách hỏi mà chị không biết trả lời sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu ạ. Để em xác thực trước, chị cho em xin bốn số cuối CCCD được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba tám sáu sáu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. MoMo đã ghi nhận sự cố này, em sẽ đọc thông tin giao dịch và cập nhật tiến độ giúp chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy sửa xong chưa em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chưa có giờ khắc phục được xác nhận ạ. Em sẽ cập nhật tiến độ cho chị khi có thông tin."
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi được, chị chờ. Cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn điểm nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em xin lỗi đã làm phiền chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực bằng CCCD, đọc nội dung sự cố đang mở đã duyệt, chưa có giờ khắc phục nên hẹn cập nhật tiến độ.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra cho chị Linh (Salon Tóc Khánh Linh) về sự cố loa Y6W chậm thông báo biến động số dư. Đã xác thực CCCD, đọc thông báo sự cố đã duyệt; chưa có giờ khắc phục. Chị chấm mức yên tâm 4/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-034",
+  "merchantId": "M-000014",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Linh bên Salon Tóc Khánh Linh, em là Mai, trợ lý tổng đài tự động của MoMo gọi lại đúng hẹn theo yêu cầu của chị ạ. Chị nghe máy tiện không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ tiện, chị đang rảnh chút, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ trước khi đọc thông tin tiền về, em cần xác thực chị. Chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ba, tám, sáu, sáu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Loa hiện đang online và pin đầy ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy tiền về có chậm không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện MoMo đã ghi nhận sự cố chậm thông báo biến động số dư trên loa Y6W. Chưa có giờ khắc phục được xác nhận nên em chưa báo mốc cụ thể ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chậm vậy khách hỏi thì chị biết nói sao bây giờ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu ạ. Khi có tiến độ mới, MoMo sẽ cập nhật cho chị ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy được, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Được bốn em ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị đã dành thời gian, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "get_open_incident",
+   "verify_caller",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực chủ cửa hàng, kiểm tra loa và đọc thông tin sự cố chậm thông báo số dư đã duyệt, không có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra theo hẹn của merchant. Đã xác thực 4 số CCCD. Loa online, pin đầy. Sự cố chậm thông báo số dư loa Y6W đang mở, chưa có giờ khắc phục, merchant đã được thông báo.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-035",
+  "merchantId": "M-000015",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Tiệm Sửa Xe Minh Tâm ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Tôi gọi để khiếu nại đây, loa của tiệm báo tiền chậm, khách cãi nhau với nhân viên hoài."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi anh vì chuyện này làm khách cãi nhau. Em ghi nhận khiếu nại của anh ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện MoMo đã ghi nhận sự cố chậm thông báo biến động số dư loa Y6W. Chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chưa có giờ hả? Vậy tôi biết làm sao, tiệm đông khách mà mất uy tín hết."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu anh đang rất bực. Em xin chuyển anh sang nhân viên hỗ trợ để khiếu nại được xử lý trực tiếp ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, chuyển nhanh đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chuyển máy ngay cho anh, anh chờ một chút ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "complaint",
+  "actionTaken": "Đọc thông tin sự cố đang mở và chuyển nhân viên xử lý khiếu nại.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Anh Trần Anh Phúc (Tiệm Sửa Xe Minh Tâm, nhóm C) khiếu nại vì loa Y6W báo biến động số dư chậm khiến khách cãi nhau. Đã đọc sự cố đang mở (chưa có giờ khắc phục) và chuyển nhân viên hỗ trợ khiếu nại.",
+  "sentiment": "negative",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-036",
+  "merchantId": "M-000015",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo bên Tiệm Sửa Xe Minh Tâm. Em gọi về sự cố loa Y6W đang chậm thông báo biến động số dư, anh tiện nghe em nói vài câu không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, nghe nè. Chuyện gì vậy em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, MoMo đã ghi nhận loa của mình chậm báo biến động số dư. Hiện chưa có giờ khắc phục được xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hồi nãy có khách chuyển tiền mà loa không kêu, sao giờ vẫn chưa xong?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu anh đang bực, em xin lỗi anh. Trước khi đọc thông tin giao dịch, anh cho em xác thực bằng bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Hai bảy tám lăm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực xong rồi ạ. Sự cố vẫn đang mở, chưa có giờ khắc phục nên em không đoán thêm được ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy bao giờ mới xong? Tôi bán chạy mà không biết tiền có về không."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chưa có giờ xác nhận, em ghi nhận và chuyển tiến độ cho bộ phận liên quan. Anh có muốn em chuyển sang nhân viên hỗ trợ không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi khỏi, em cứ ghi nhận giúp tôi. Đừng gọi lại mỗi ngày nữa nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "verify_caller",
+   "add_to_do_not_call",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực CCCD, đọc lại tiến độ sự cố, ghi nhận yêu cầu không gọi lại và kết thúc cuộc gọi.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra về sự cố loa Y6W chậm thông báo biến động số dư, chưa có giờ khắc phục. Merchant đã xác thực CCCD, bực vì tiền chưa rõ, từ chối chuyển người và yêu cầu không gọi lại, đã thêm vào danh sách không gọi.",
+  "sentiment": "negative",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-037",
+  "merchantId": "M-000015",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo bên Tiệm Sửa Xe Minh Tâm ạ. Em gọi hỏi thăm anh xíu về trải nghiệm dùng loa và ví MoMo ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ chào em, loa cũng ổn. Mà hôm qua loa báo tiền về hơi chậm, khách đứng chờ nữa."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em nghe anh nói rồi, em xin lỗi anh ạ. Để em kiểm tra thông tin sự cố ngay cho anh."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ MoMo đã ghi nhận sự cố chậm thông báo biến động số dư loa rồi anh. Hiện chưa có giờ khắc phục xác nhận, em sẽ cập nhật tiến độ giúp anh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy để tới khi có thông báo đi em. Mà loa anh xài được, đèn với tiếng kêu rõ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vậy em mừng anh. Anh có dùng thử tiện ích nào khác trên ví MoMo chưa ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chưa, mình bận quá, em nói sơ đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh cứ dùng loa như bình thường, có gì khó thì gọi tổng đài MoMo, em luôn sẵn sàng hỗ trợ anh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, được rồi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Khoảng bốn đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Đã đọc thông tin sự cố loa chậm báo biến động số dư và hẹn cập nhật tiến độ.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra hỏi thăm sau bán. Anh Phúc (nhóm C) cho biết loa báo biến động số dư hơi chậm hôm qua; đã đọc sự cố đang mở, chưa có giờ khắc phục. Anh chấm yên tâm 4/5, không cần chuyển người.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-038",
+  "merchantId": "M-000016",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Tâm bên Cà Phê Mộc ạ. Anh cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Alo em, loa nhà anh hình như báo tiền chậm, khách hỏi mà anh không biết tiền về chưa. Bao giờ mới hết vậy em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận, MoMo đã ghi nhận sự cố chậm thông báo biến động số dư trên loa Y6W. Hiện chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là chưa biết bao giờ xong hả em? Anh muốn biết tiền hôm qua về chưa."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để xem giao dịch cho anh, em cần xác thực anh trước. Anh đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Một bảy không bốn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực xong rồi ạ. Em kiểm tra giao dịch hôm qua, anh chờ em chút."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hệ thống đang chậm nên em chưa thấy đủ giao dịch để đọc chính xác, em không đoán số tiền cho anh được ạ. Anh có muốn em chuyển nhân viên kiểm tra tiền về chưa không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ thôi, chuyển giúp anh đi em, anh đang đứng bán."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chuyển anh sang nhân viên ngay, em đã tóm tắt sẵn cho họ ạ. Anh giữ máy giúp em."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "verify_caller",
+   "get_recent_transactions",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Đọc thông tin sự cố đang mở, xác thực merchant, không đọc được giao dịch hôm qua nên chuyển nhân viên tiền.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Chủ Cà Phê Mộc (Lê Minh Tâm, nhóm A) gọi hỏi tiền hôm qua về chưa do loa Y6W chậm báo biến động số dư, đang có sự cố mở chưa có giờ khắc phục. Đã xác thực CCCD, chưa đọc được giao dịch nên chuyển nhân viên tiền.",
+  "sentiment": "neutral",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-039",
+  "merchantId": "M-000016",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Tâm, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cà Phê Mộc ạ. Em gọi báo anh về sự cố chậm thông báo biến động số dư trên loa Y6W, anh có tiện nghe em nói vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ tiện, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, trước khi đọc thông tin giao dịch, anh cho em xin 4 số cuối CCCD để xác thực ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Một, bảy, không, bốn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực xong rồi. MoMo đã ghi nhận sự cố chậm thông báo biến động số dư, em sẽ cập nhật tiến độ giúp anh; hiện chưa có giờ khắc phục được xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ủa vậy hôm qua bán đông lắm, loa không báo tiền gì hết. Giờ chưa biết khi nào sửa à?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu anh đang lo, nhưng hiện em chỉ có thông tin là chưa có giờ khắc phục xác nhận. Khi có tiến độ, MoMo sẽ cập nhật cho anh."
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi được, vậy chờ tin."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, em xin lỗi vì sự bất tiện này. Anh cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Mức bốn đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "verify_caller",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD, thông báo tiến độ sự cố đang mở và hẹn cập nhật khi có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra báo sự cố chậm thông báo biến động số dư loa Y6W, đã xác thực merchant. Chưa có giờ khắc phục xác nhận, merchant chờ tin và chấm mức yên tâm 4 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-040",
+  "merchantId": "M-000016",
+  "direction": "outbound",
+  "trigger": "sim_expiring",
+  "reason": "SIM hết hạn sau 19 ngày",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa thanh toán của Cà Phê Mộc vì SIM còn mười chín ngày nữa là hết hạn ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, bốn số cuối là một bảy không bốn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Em vừa gửi đường dẫn gia hạn SIM vào điện thoại của anh, anh bấm vào làm theo là xong ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, gửi rồi hả, để tôi xem thử."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh làm theo hướng dẫn trong tin nhắn nha. Nếu có chỗ nào vướng thì anh gọi lại MoMo ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, được rồi, cảm ơn em nhiều."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm điểm luôn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD rồi gửi đường dẫn tự gia hạn SIM loa cho merchant.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Gọi ra nhắc gia hạn SIM loa còn 19 ngày. Merchant Lê Minh Tâm xác thực đúng 4 số CCCD, agent đã gửi đường dẫn tự gia hạn SIM, merchant xác nhận sẽ làm và chấm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-041",
+  "merchantId": "M-000017",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Giang bên Nhà Hàng Hương Quê ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em chào em. Chị vừa đăng ký hộ kinh doanh xong, giờ muốn hỏi cập nhật thông tin trên MoMo làm sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chúc mừng chị đã đăng ký hộ kinh doanh ạ. Chị đọc giúp em bốn số cuối CCCD để em xác thực trước ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, bốn số cuối là chín sáu hai ba."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực chị xong rồi ạ. Phần cập nhật hộ kinh doanh em chuyển chị sang nhân viên hỗ trợ trực tiếp để làm đúng ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ vậy cũng được, chị đang bận bếp nên nhờ bạn ấy giúp chị nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chuyển chị sang nhân viên ngay bây giờ ạ, chị giữ máy giúp em nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD rồi chuyển chị Giang sang nhân viên hỗ trợ về cập nhật hộ kinh doanh.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Chủ Nhà Hàng Hương Quê (nhóm C) gọi hỏi thủ tục cập nhật thông tin hộ kinh doanh vừa đăng ký trên MoMo. Đã xác thực bằng 4 số cuối CCCD; thuộc nhóm C nên chuyển nhân viên hỗ trợ trực tiếp.",
+  "sentiment": "neutral",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-042",
+  "merchantId": "M-000017",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về sự cố chậm thông báo biến động số dư trên loa của Nhà Hàng Hương Quê ạ. Chị cho em hỏi chị có tiện nói chuyện một chút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ tiện, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cần xác thực chị trước, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chín sáu hai ba."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em đọc tiến độ sự cố cho chị nhé."
+   },
+   {
+    "role": "agent",
+    "text": "Sự cố đang mở là loa Y6W chậm thông báo biến động số dư. MoMo đã ghi nhận, và hiện chưa có giờ khắc phục được xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy chị phải đợi tới bao giờ? Tiền về chậm quá mà chị không biết xem ở đâu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu ạ, hiện em chưa có giờ cụ thể nên không dám đoán. Khi có giờ khắc phục, MoMo sẽ cập nhật cho chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, thôi được, chị chờ vậy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị đã kiên nhẫn ạ. Chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba thôi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị ạ. Em chào chị, chúc quán đông khách."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng bốn số cuối CCCD, đọc thông tin sự cố đang mở và chưa có giờ khắc phục, rồi kết thúc cuộc gọi.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra cho chị Phạm Hương Giang (Nhà Hàng Hương Quê, nhóm C) về sự cố loa Y6W chậm thông báo biến động số dư. Đã xác thực, đọc tiến độ sự cố, chưa có giờ khắc phục; chị chờ và chấm mức yên tâm 3 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-043",
+  "merchantId": "M-000017",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Giang, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi ạ, bên Nhà Hàng Hương Quê. Em gọi lại đúng hẹn hôm trước để hỏi thăm tình hình loa và tiền về của chị ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em, chị đang bận bưng đồ, em nói nhanh nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, để em xác thực trước nha chị. Chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Chín, sáu, hai, ba."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em kiểm tra loa và giao dịch cho chị liền."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em. Loa nhà chị hôm qua nó im luôn, tiền về chậm ghê."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em thấy loa đang báo mất kết nối. Sự cố chậm thông báo biến động số dư đang mở, hiện chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả em? Chưa có giờ hả, tui chờ dữ quá."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu chị đang chờ. Em đọc giúp chị các giao dịch gần đây nha, em không đoán gì thêm ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em đọc đi, tui ghi lại."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã đọc xong. Chị chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_open_incident",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực chị Giang bằng 4 số CCCD, kiểm tra trạng thái loa, xem sự cố đang mở và đọc giao dịch gần đây.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Em gọi ra nhắc lịch hẹn lại cho chị Giang sau khi xác thực bằng 4 số CCCD. Loa báo mất kết nối, sự cố chậm thông báo biến động số dư đang mở, chưa có giờ khắc phục; đã đọc giao dịch gần đây. Chị yên tâm mức 3 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-044",
+  "merchantId": "M-000018",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Đến kỳ hỏi thăm (7 ngày)",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Mai bên Shop Quần Áo Hương Giang ạ, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi hỏi thăm chị sau bảy ngày dùng loa thanh toán. Chị cho em hỏi loa dạo này vẫn kêu và nhận tiền bình thường chứ ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, loa vẫn ổn em, không có gì."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em mừng quá. Chị có gặp khó khăn gì khi dùng app hay khi khách quét mã không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Hồi trước chị làm theo hướng dẫn hoài mà không được, nên giờ chị ít đụng tới app. Mà bây giờ vẫn xài được hết."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vâng, chị cứ dùng bình thường, loa đang kết nối tốt ạ. Nếu sau này có vấn đề gì chị cứ gọi tổng đài MoMo, em rất sẵn lòng hỗ trợ chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Chị cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm điểm em ơi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã dành thời gian, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "end_call"
+  ],
+  "issue": "none",
+  "actionTaken": "Kiểm tra trạng thái loa, xác nhận loa hoạt động bình thường và hỏi thăm sau 7 ngày, không thao tác thay merchant.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi hỏi thăm định kỳ chị Mai, Shop Quần Áo Hương Giang (nhóm C). Loa đang online, không có sự cố; chị cho biết dùng bình thường nhưng ít dùng app do hướng dẫn trước đây không thành công. Chị chấm mức yên tâm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-045",
+  "merchantId": "M-000018",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Mai, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Shop Quần Áo Hương Giang ạ. Em gọi hỏi thăm chị xem loa và ví dùng có ổn không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cũng được. Mà loa nó hay im im sao ấy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, để em kiểm tra loa của chị một chút nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện loa của chị đang chưa kết nối với hệ thống ạ. Để em xác nhận thông tin, chị đọc giúp em bốn số cuối CCCD nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám năm bốn hai."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác nhận chị rồi, cảm ơn chị ạ. Em đề nghị reset loa từ xa để thử kết nối lại, chị đồng ý cho em làm không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, reset đi. Chị không rành lắm, em nói chậm nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em sẽ làm từ xa, chị không cần thao tác gì ạ. Em đã gửi lệnh reset rồi, chị chờ vài phút xem loa có sáng lại không nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ rồi, để coi. Giờ chị bận, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ nếu loa vẫn im thì chị cứ gọi tổng đài MoMo, em rất sẵn lòng hỗ trợ. Chị thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chắc ba đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "verify_caller",
+   "remote_reset_device",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD, reset loa từ xa theo đồng ý của chị Mai, hẹn chị kiểm tra lại loa.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra chăm sóc sau bán. Loa đang chưa kết nối; đã xác thực bằng 4 số CCCD, chị Mai đồng ý và agent đã gửi lệnh reset từ xa, hẹn chị kiểm tra lại loa. Chị bận, đánh giá 3 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-046",
+  "merchantId": "M-000019",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Hà bên Cửa Hàng Bảo Ngọc ạ. Chị cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em ơi, chị vừa đăng ký hộ kinh doanh xong, giờ muốn cập nhật thông tin trên MoMo thì làm sao em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chúc mừng chị. Để em hỗ trợ, chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bảy bốn sáu một."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em gửi đường dẫn tự cập nhật thông tin hộ kinh doanh vào điện thoại chị ngay nhé."
+   },
+   {
+    "role": "agent",
+    "text": "Em vừa gửi đường dẫn qua tin nhắn cho chị rồi ạ. Chị mở đường dẫn và làm theo các bước trên màn hình là được."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, để chị nhận tin nhắn đã. Mà nếu đổi tên cửa hàng thì có cần giấy gì thêm không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ phần đó trong đường dẫn có hướng dẫn chi tiết, chị làm theo từng bước ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ ok em, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "search_kb",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD, gửi đường dẫn tự cập nhật thông tin hộ kinh doanh cho chị Hà.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chủ Cửa Hàng Bảo Ngọc (nhóm A) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin trên MoMo. Đã xác thực CCCD, gửi đường dẫn tự xử lý qua tin nhắn. Merchant chấm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-047",
+  "merchantId": "M-000020",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Bánh Ngọt Mây Hồng ạ. Anh cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em ơi, anh vừa đăng ký hộ kinh doanh xong, muốn hỏi cập nhật thông tin trên MoMo làm sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chúc mừng anh. Để bảo mật, anh cho em xin 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ sáu, ba, tám, không."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực xong rồi ạ. Em gửi ngay đường dẫn và hướng dẫn cập nhật hộ kinh doanh vào tin nhắn cho anh."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được em, anh xem trên điện thoại luôn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh làm theo hướng dẫn trong tin nhắn. Có chỗ nào vướng thì anh gọi lại tổng đài nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ rồi, cảm ơn em nhiều."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ năm trên năm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD và gửi đường dẫn hướng dẫn cập nhật thông tin hộ kinh doanh.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Merchant Đặng Hạnh Phúc (Bánh Ngọt Mây Hồng) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin trên MoMo. Đã xác thực CCCD, gửi đường dẫn và hướng dẫn tự xử lý qua tin nhắn; merchant đồng ý và không cần hỗ trợ thêm.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-048",
+  "merchantId": "M-000021",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Linh bên Điện Thoại Hoàng Gia ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ chị đây, loa nhà chị báo sắp hết hạn SIM hả em, còn bao nhiêu ngày vậy?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để em xác thực giúp chị trước nha, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Năm hai chín chín ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực đúng rồi ạ. Loa của chị còn mười chín ngày nữa là hết hạn SIM, hiện vẫn kết nối bình thường."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy làm sao gia hạn hả em, chị không rành lắm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em gửi chị đường dẫn tự gia hạn SIM ngay bây giờ, chị làm theo đường dẫn đó là xong ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ gửi đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi đường dẫn gia hạn SIM cho chị rồi ạ. Chị kiểm tra tin nhắn rồi làm theo, nếu vướng chị gọi lại tổng đài mình nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được rồi, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị yên tâm ở mức mấy trên năm ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn chị đã gọi, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực CCCD, kiểm tra thiết bị và gửi đường dẫn tự gia hạn SIM cho merchant.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Chị Linh (Điện Thoại Hoàng Gia, nhóm B) gọi hỏi cách gia hạn SIM vì loa báo còn 19 ngày nữa hết hạn. Đã xác thực bằng 4 số cuối CCCD, kiểm tra loa đang online pin 100%, và gửi đường dẫn gia hạn SIM (renew_sim).",
+  "sentiment": "positive",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-049",
+  "merchantId": "M-000022",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Siêu Thị Mini Phương Nam ạ. Anh cho em xin 4 số cuối CCCD để xác thực trước khi hỗ trợ anh nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, bốn hai một tám."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực xong rồi ạ. Anh cho em biết loa đang báo gì giúp em nha?"
+   },
+   {
+    "role": "merchant",
+    "text": "Cái loa nó báo SIM sắp hết hạn, còn mười chín ngày gì đó. Làm sao để gia hạn vậy em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ loa báo SIM còn mười chín ngày nữa là hết hạn ạ. Em gửi ngay đường dẫn tự gia hạn SIM cho anh, anh làm theo các bước là xong."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, gửi đi em, tôi làm liền."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi đường dẫn gia hạn SIM rồi ạ. Anh mở đường dẫn và làm theo hướng dẫn trên màn hình là được."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được rồi, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm đi em, nhanh quá."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh Phúc đã gọi MoMo, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực bằng 4 số cuối CCCD, rồi gửi đường dẫn tự gia hạn SIM cho merchant nhóm A.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Anh Phúc (Siêu Thị Mini Phương Nam, nhóm A) gọi hỏi cách gia hạn SIM vì loa báo SIM còn 19 ngày. Đã xác thực CCCD và gửi đường dẫn tự gia hạn SIM. Không cần chuyển người.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-050",
+  "merchantId": "M-000023",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Tâm bên Tiệm May Thanh Hà ạ. Anh cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ em, tôi vừa đăng ký hộ kinh doanh xong, giờ muốn cập nhật thông tin trên MoMo mà không biết làm sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hỗ trợ được ạ. Để bảo mật, anh đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ba một ba bảy ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực anh rồi ạ. Em vừa gửi đường dẫn hướng dẫn cập nhật hộ kinh doanh qua tin nhắn cho anh."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, tôi thấy tin nhắn rồi, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh mở đường dẫn làm theo từng bước, vướng chỗ nào anh cứ gọi lại tổng đài. Anh thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm á em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh Tâm ạ. Em chào anh, chúc cửa hàng buôn bán thuận lợi ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "send_self_service_link",
+   "end_call"
+  ],
+  "issue": "account_hkd",
+  "actionTaken": "Xác thực CCCD và gửi đường dẫn hướng dẫn cập nhật thông tin hộ kinh doanh.",
+  "selfServiceOutcome": "succeeded",
+  "needsHuman": false,
+  "summary": "Merchant nhóm A (Lê Minh Tâm, Tiệm May Thanh Hà) gọi hỏi cách cập nhật thông tin hộ kinh doanh vừa đăng ký. Đã xác thực 4 số CCCD và gửi đường dẫn tự xử lý qua tin nhắn. Merchant hài lòng, chấm 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-051",
+  "merchantId": "M-000025",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Mai bên Hoa Tươi An Nhiên ạ. Chị cho em biết chị đang gặp chuyện gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Loa nhà em không báo tiền nữa, chị làm sao cho nó kêu lại đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, chín chín bảy năm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị đã xác thực xong ạ. Loa đang mất kết nối từ sáng nay, chị rút dây nguồn loa, đợi khoảng năm giây rồi cắm lại giúp em ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ cắm lại rồi, nhưng nó vẫn không có đèn gì hết em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vậy em sẽ khởi động lại loa từ xa giúp chị, chị không phải làm gì thêm. Chị đồng ý cho em làm không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ được, chị đồng ý, em làm đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã gửi lệnh khởi động lại nhưng loa vẫn chưa lên mạng. Em đề nghị đặt lịch nhân viên đến kiểm tra trực tiếp, chị thấy được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ vậy cũng được em, mà đặt mai nha vì hôm nay tiệm đông quá."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã đặt lịch nhân viên đến kiểm tra loa cho chị vào ngày mai ạ. Chị yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ chắc được bốn điểm em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_device_status",
+   "remote_reset_device",
+   "schedule_fo",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Hướng dẫn rút nguồn cắm lại loa, reset từ xa không thành công, đã đặt lịch nhân viên đến kiểm tra ngày mai.",
+  "selfServiceOutcome": "failed",
+  "needsHuman": false,
+  "summary": "Chị Hoàng Ngọc Mai (nhóm B) báo loa offline từ sáng nay, không báo tiền. Đã xác thực CCCD, hướng dẫn cắm lại nguồn, reset từ xa thất bại, đã đặt lịch FO kiểm tra loa ngày mai.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-052",
+  "merchantId": "M-000026",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Hà bên Tạp Hóa Hạnh Phúc ạ. Chị đọc giúp em 4 số cuối CCCD để em xác thực nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Dạ, tám tám chín bốn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác thực chị xong rồi ạ. Chị cho em biết chị cần hỏi việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Mấy bữa nay loa nó báo tiền về chậm quá, khách hỏi mà mình không biết nói sao. Bao giờ mới ổn hả em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi chị vì bất tiện ạ. Hiện MoMo đã ghi nhận sự cố chậm thông báo biến động số dư trên loa Y6W."
+   },
+   {
+    "role": "agent",
+    "text": "Hiện chưa có giờ khắc phục được xác nhận ạ, em sẽ theo dõi và cập nhật tiến độ cho chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là chưa biết bao giờ hả em? Thôi chị nói với khách là đang sửa vậy."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ đúng là chưa có giờ xác nhận ạ, em không dám đoán để chị khỏi trả lời sai. Chị cần em hỗ trợ thêm gì không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi hỏi vậy đủ rồi. Cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba điểm đi em, chưa yên tâm lắm."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã góp ý, em sẽ báo lại bộ phận liên quan ạ. Em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực CCCD và thông báo sự cố chậm thông báo biến động số dư loa Y6W cùng việc chưa có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Chị Hà (nhóm A) gọi hỏi sự cố chậm thông báo biến động số dư loa Y6W. Đã xác thực CCCD, đọc sự cố đã duyệt; chưa có giờ khắc phục nên không đoán. Chị cho mức yên tâm 3 trên 5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-053",
+  "merchantId": "M-000026",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Hà, em là Mai, trợ lý tổng đài tự động của MoMo ạ. Em gọi về cửa hàng Tạp Hóa Hạnh Phúc bên Cầu Giấy."
+   },
+   {
+    "role": "agent",
+    "text": "Hiện có sự cố chậm thông báo biến động số dư loa Y6W, em muốn báo anh để anh yên tâm ạ. Anh có đang bị ảnh hưởng không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, có. Mấy hôm nay tiền vô rồi mà loa không kêu liền, phải mở app coi mới biết."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu, em xin lỗi anh vì bất tiện này. Để em đọc thông tin giao dịch cho anh, anh cho em xác nhận 4 số cuối CCCD được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Tám, tám, chín, bốn."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh đã xác thực xong. Hiện em ghi nhận sự cố đang mở, chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là bao giờ sửa? Tôi cần biết để còn báo khách."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện em chưa có giờ khắc phục xác nhận, em không muốn đoán để anh khỏi bị sai ạ. Em sẽ cập nhật tiến độ cho anh khi có thông tin."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, thôi được. Nhớ báo tôi nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận, em sẽ báo anh khi có cập nhật ạ. Anh chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh đã dành thời gian cho em. Em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực merchant, báo sự cố chậm thông báo biến động số dư loa Y6W đang mở, chưa có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Merchant Võ Thanh Hà (Tạp Hóa Hạnh Phúc) xác thực bằng CCCD, được báo sự cố chậm thông báo biến động số dư loa Y6W đang mở, chưa có giờ khắc phục. Merchant bị ảnh hưởng, mức yên tâm 3/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-054",
+  "merchantId": "M-000026",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Tạp Hóa Hạnh Phúc theo hẹn gọi lại của mình ạ. Chị tiện nói chuyện vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ tiện em, chị đang rảnh chút. Em nói nhanh nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ, trước khi nói về loa và tiền, chị đọc giúp em bốn số cuối CCCD để xác thực nha."
+   },
+   {
+    "role": "merchant",
+    "text": "Tám tám chín tư."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em kiểm tra loa của mình trước nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ loa đang kết nối bình thường, pin đầy, còn SIM khoảng mười chín ngày nữa mới hết hạn ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là ổn rồi hả em, còn chuyện tiền về chậm thì sao rồi?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ sự cố chậm thông báo biến động số dư trên loa Y6W đang được ghi nhận ạ. Hiện chưa có giờ khắc phục được xác nhận, em xin lỗi chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy tiền của em hôm nay có vô chưa, em coi giùm đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu chị đang lo, em chuyển chị sang bộ phận thanh toán kiểm tra kỹ các khoản chưa về, kèm tóm tắt để chị khỏi phải kể lại, được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ được, chuyển đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị, cảm ơn chị đã chờ ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_open_incident",
+   "handoff_human",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực merchant, kiểm tra loa đang online và báo sự cố chậm thông báo số dư chưa có giờ khắc phục, rồi chuyển bộ phận thanh toán với tóm tắt.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": true,
+  "summary": "Gọi lại theo hẹn. Merchant đã xác thực bằng 4 số cuối CCCD. Loa đang online, pin đầy, SIM còn 19 ngày; sự cố chậm báo biến động số dư chưa có giờ khắc phục. Merchant hỏi tiền hôm nay đã về chưa nên đã chuyển CS_PAYMENT kiểm tra khoản chưa về.",
+  "sentiment": "neutral",
+  "satisfaction1to5": null
+ },
+ {
+  "id": "T-055",
+  "merchantId": "M-000027",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Phúc bên Siêu Thị Mini Gia Hân ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, loa nhà tôi báo sim sắp hết hạn, tôi hỏi làm sao gia hạn đây em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để em xác thực giúp chị trước nha, chị đọc giúp em bốn số cuối căn cước công dân ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Bảy tám một ba."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Em kiểm tra thì loa đang kết nối bình thường, sim còn khoảng mười chín ngày mới hết hạn."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy là chưa gấp hả em. Mà tôi già rồi, app cũng không rành, làm sao gia hạn được."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị không cần tự làm đâu ạ. Em xin đặt lịch để nhân viên MoMo ghé cửa hàng hỗ trợ chị gia hạn sim, chị đồng ý cho em đặt không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ đồng ý đi em, càng sớm càng tốt."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em đã đặt lịch, nhân viên sẽ gọi chị trước khi ghé ạ. Chị thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Cho bốn điểm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "schedule_fo",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực merchant, kiểm tra loa, và đặt lịch nhân viên FO ghé hỗ trợ gia hạn SIM theo sự đồng ý của chị.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Chị Phúc (nhóm C, lớn tuổi, ít rành app) gọi hỏi cách gia hạn SIM loa, còn 19 ngày. Đã xác thực, loa đang online; chị đồng ý cho nhân viên FO ghé hỗ trợ gia hạn sớm.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-056",
+  "merchantId": "M-000027",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Chậm thông báo biến động số dư loa Y6W",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về cửa hàng Siêu Thị Mini Gia Hân về sự cố loa Y6W chậm thông báo biến động số dư ạ. Anh tiện nghe em nói vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, tiện, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ MoMo đã ghi nhận sự cố này. Em sẽ đọc thông tin giao dịch và cập nhật tiến độ giúp anh, hiện chưa có giờ khắc phục được xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Hả, lại chậm nữa hả em? Khách chuyển tiền rồi mà loa không kêu, tụi anh đứng chờ mà không biết đâu."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu anh bực lắm ạ. Em đã ghi nhận ý kiến của anh, còn giờ khắc phục thì hiện chưa có xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ thôi, biết rồi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ba điểm thôi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xin lỗi đã làm phiền anh, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Đọc nội dung sự cố đang mở đã duyệt, ghi nhận ý kiến merchant, chưa có giờ khắc phục nên kết thúc cuộc gọi.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra báo về sự cố đang mở: loa Y6W chậm thông báo biến động số dư. Đã đọc nội dung đã duyệt, chưa có giờ khắc phục; merchant nhóm C khá bực, chấm 3/5. Không xác thực, không thao tác từ xa.",
+  "sentiment": "negative",
+  "satisfaction1to5": 3
+ },
+ {
+  "id": "T-057",
+  "merchantId": "M-000027",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Phúc bên Siêu Thị Mini Gia Hân, em là Mai, trợ lý tổng đài tự động của MoMo ạ. Em gọi hỏi thăm chị dùng loa thanh toán và ví MoMo thấy ổn không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, loa kêu bình thường. Mà mấy bữa nay tiền về báo chậm lắm em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em ghi nhận ạ. MoMo đã ghi nhận sự cố chậm thông báo biến động số dư, em sẽ đọc thông tin giao dịch và cập nhật tiến độ giúp chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả? Có biết khi nào xong không em?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện chưa có giờ khắc phục được xác nhận ạ. Khi có thông tin, em sẽ báo lại cho chị."
+   },
+   {
+    "role": "merchant",
+    "text": "Thôi chờ vậy em, cũng hơi bực."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em hiểu, chị đợi giúp em nha. Chị nhớ xem mục báo cáo trong app để đối soát cho tiện ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Chắc bốn thôi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "get_device_status",
+   "get_open_incident",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Kiểm tra loa đang online, đọc nội dung sự cố đã duyệt, hỏi mức hài lòng và kết thúc cuộc gọi.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra hỏi thăm trải nghiệm loa và ví. Loa đang online. Chị Phúc báo tiền về chậm thông báo; agent đọc sự cố đã duyệt, chưa có giờ khắc phục. Chị chấm 4/5, không cần chuyển người.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-058",
+  "merchantId": "M-000028",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Linh bên Bếp Nhà Thu Hà ạ. Chị cần em hỗ trợ việc gì ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Em ơi, chị vừa có khách chuyển 35 nghìn, mà chị chưa chắc tiền về chưa."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để xác thực cho chị, chị đọc giúp em 4 số cuối CCCD ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Sáu bảy ba hai."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ, em kiểm tra giao dịch cho chị ngay."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, em xem giùm chị nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em thấy khoản ba mươi lăm nghìn đồng đã về tài khoản của chị rồi ạ. Chị yên tâm nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy là được rồi, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ không có gì ạ. Chị chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực bằng CCCD, kiểm tra giao dịch và xác nhận khoản 35.000 đồng đã về tài khoản.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Chị Linh (Bếp Nhà Thu Hà, nhóm A) gọi hỏi khoản khách chuyển 35.000 đồng chưa chắc đã về. Đã xác thực CCCD đúng, tra giao dịch và báo tiền đã về. Chị đánh giá 5/5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-059",
+  "merchantId": "M-000028",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Linh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi theo hẹn gọi lại của tiệm Bếp Nhà Thu Hà ạ. Chị tiện nói chuyện một chút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em, đúng rồi. Hôm qua loa nhà chị hay rớt mạng, giờ không biết sao rồi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em kiểm tra cho chị ngay. Chị đọc giúp em bốn số cuối căn cước công dân để xác thực ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Sáu, bảy, ba, hai."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị xác thực xong rồi ạ. Loa nhà chị hiện đang online và pin đầy, không có sự cố nào đang mở."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy còn tiền về chưa em? Chị đang chờ khoản hôm qua."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ khoản hai trăm nghìn đồng hôm qua đã về tài khoản của chị đầy đủ ạ. Chị kiểm tra lại trong app cũng thấy ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ vậy yên tâm rồi. Cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ chị cho em xin điểm hài lòng, thang 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm nha em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã dành thời gian, em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "payment_status",
+  "actionTaken": "Xác thực merchant, kiểm tra trạng thái loa và xác nhận khoản tiền hôm qua đã về đầy đủ.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Ops gọi lại theo hẹn. Chị Linh xác thực bằng CCCD, loa đang online pin đầy, không sự cố mở. Khoản hai trăm nghìn đồng hôm qua đã về đủ. Chị yên tâm, mức 5 trên 5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-060",
+  "merchantId": "M-000028",
+  "direction": "outbound",
+  "trigger": "nurturing",
+  "reason": "Hỏi thăm trải nghiệm loa và ví",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào chị Linh, em là Mai, trợ lý tổng đài tự động của MoMo bên Bếp Nhà Thu Hà ạ. Em gọi hỏi thăm chị xem loa thanh toán và ví dùng có ổn không ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ em, dạo này ổn rồi, tiền về nhanh, loa kêu rõ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em mừng quá. Chị có biết trong ứng dụng ví MoMo có mục xem lại lịch sử thu tiền theo ngày không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Biết rồi em, tôi xem mỗi tối."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ vậy là chị đang dùng rất tốt rồi ạ. Nếu sau này có gì chưa rõ, chị cứ gọi tổng đài MoMo ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cảm ơn em nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị đã dành thời gian nghe máy. Chị thấy ổn ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Năm điểm đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn chị. Em chào chị ạ."
+   }
+  ],
+  "tools": [
+   "end_call"
+  ],
+  "issue": "none",
+  "actionTaken": "Hỏi thăm trải nghiệm loa và ví, không có vấn đề phát sinh nên không xử lý gì thêm.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra chăm sóc Bếp Nhà Thu Hà, chị Nguyễn Khánh Linh (nhóm A). Chị cho biết loa và ví dùng ổn, tiền về nhanh, không có vấn đề. Chị chấm mức yên tâm 5 trên 5.",
+  "sentiment": "positive",
+  "satisfaction1to5": 5
+ },
+ {
+  "id": "T-061",
+  "merchantId": "M-000029",
+  "direction": "inbound",
+  "trigger": "inbound",
+  "reason": "Merchant gọi tổng đài",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Tiệm Giặt Xanh ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, cho tôi hỏi, sáng giờ cái loa nhà tôi không kêu, bao giờ mới xài lại được vậy?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện MoMo đã ghi nhận sự cố loa mất kết nối do nhà mạng theo khu vực, chưa có giờ khắc phục xác nhận ạ. Em sẽ cập nhật tiến độ giúp anh."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy tiền khách trả hôm nay có bị mất không?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ để em kiểm tra, anh đọc giúp em 4 số cuối CCCD để xác thực trước nhé."
+   },
+   {
+    "role": "merchant",
+    "text": "Năm sáu năm một."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh đã xác thực xong, em thấy loa hiện đang kết nối lại bình thường ạ. Anh không cần thao tác gì trên loa."
+   },
+   {
+    "role": "merchant",
+    "text": "Bình thường hả? Tôi lớn tuổi, không rành app, đừng bắt tôi bấm gì nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh không cần bấm gì cả. Em sẽ tiếp tục theo dõi sự cố và báo anh khi có giờ khắc phục."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy cũng được."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh yên tâm ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn điểm nha."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh Phúc, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "get_open_incident",
+   "verify_caller",
+   "get_device_status",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Đã báo sự cố loa mất kết nối do nhà mạng, xác thực CCCD, loa hiện đã online, không cần merchant thao tác.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Merchant nhóm C (Tiệm Giặt Xanh) gọi hỏi loa mất kết nối do sự cố nhà mạng đang mở. Đã xác thực CCCD, loa hiện online, không cần thao tác; chưa có giờ khắc phục, agent hẹn cập nhật.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-062",
+  "merchantId": "M-000029",
+  "direction": "outbound",
+  "trigger": "incident",
+  "reason": "Sự cố đang mở: Loa mất kết nối do nhà mạng theo khu vực",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, gọi cho Tiệm Giặt Xanh về sự cố loa thanh toán ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, năm sáu năm một."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em xác nhận đúng rồi anh. Hiện có sự cố loa mất kết nối do nhà mạng theo khu vực, MoMo đã ghi nhận, nhưng chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hôm nay loa không kêu hả? Sao tôi thấy nó vẫn bình thường."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ hiện loa đang kết nối bình thường anh ạ. Em không suy đoán thêm, và sẽ không có thông tin giờ khắc phục cho đến khi MoMo xác nhận."
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ, vậy để đó chờ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh cứ dùng bình thường. Nếu loa có báo lỗi, anh gọi lại tổng đài MoMo giúp em ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Được rồi, cảm ơn em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh. Anh hài lòng ở mức mấy trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Được bốn em ạ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cảm ơn anh đã dành thời gian, em chào anh ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_open_incident",
+   "get_device_status",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực merchant, đọc thông tin sự cố đang mở và trạng thái loa, không có giờ khắc phục.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra cho chủ Tiệm Giặt Xanh về sự cố loa mất kết nối do nhà mạng theo khu vực. Đã xác thực CCCD, đọc nội dung đã duyệt, loa hiện đang online, chưa có giờ khắc phục. Merchant chấm mức yên tâm 4/5.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ },
+ {
+  "id": "T-063",
+  "merchantId": "M-000029",
+  "direction": "outbound",
+  "trigger": "scheduled",
+  "reason": "Ops hẹn gọi lại theo yêu cầu của merchant",
+  "lines": [
+   {
+    "role": "agent",
+    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi đúng hẹn với Tiệm Giặt Xanh ạ. Anh tiện nói chuyện vài phút không ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Ừ được, em nói đi."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ em cần xác thực anh trước rồi mới nói về tiền ạ. Anh đọc giúp em bốn số cuối căn cước công dân."
+   },
+   {
+    "role": "merchant",
+    "text": "Năm sáu năm một."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh xác thực xong rồi, cảm ơn anh. Em kiểm tra tình trạng loa của tiệm ngay bây giờ ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Cái loa đó hả, hôm trước nó im re, tôi cũng không biết sao."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ loa hiện đang kết nối lại bình thường ạ. Có sự cố nhà mạng theo khu vực, MoMo đã ghi nhận, nhưng chưa có giờ khắc phục xác nhận ạ."
+   },
+   {
+    "role": "merchant",
+    "text": "Vậy hả, bao giờ xong thì ai báo tôi?"
+   },
+   {
+    "role": "agent",
+    "text": "Dạ khi có thông tin xác nhận, em sẽ gọi lại báo anh ạ. Phần tiền về em lấy dữ liệu giao dịch nhưng hệ thống chưa trả về, nên em hẹn gọi lại anh."
+   },
+   {
+    "role": "merchant",
+    "text": "Ờ, vậy được, tôi chờ."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ anh chấm cuộc gọi này mấy điểm trên 5 ạ?"
+   },
+   {
+    "role": "merchant",
+    "text": "Bốn đi em."
+   },
+   {
+    "role": "agent",
+    "text": "Dạ cảm ơn anh ạ, em chào anh, chúc anh buôn bán thuận lợi ạ."
+   }
+  ],
+  "tools": [
+   "verify_caller",
+   "get_device_status",
+   "get_open_incident",
+   "get_recent_transactions",
+   "end_call"
+  ],
+  "issue": "soundbox",
+  "actionTaken": "Xác thực merchant bằng 4 số cuối CCCD, kiểm tra loa và sự cố đang mở, lấy giao dịch lỗi nên hẹn gọi lại.",
+  "selfServiceOutcome": "not_attempted",
+  "needsHuman": false,
+  "summary": "Gọi ra đúng hẹn merchant Trần Anh Phúc (Tiệm Giặt Xanh). Đã xác thực CCCD. Loa đang online; sự cố nhà mạng khu vực, chưa có giờ khắc phục. Tool giao dịch lỗi, hẹn gọi lại báo tiến độ tiền về.",
+  "sentiment": "neutral",
+  "satisfaction1to5": 4
+ }
+]

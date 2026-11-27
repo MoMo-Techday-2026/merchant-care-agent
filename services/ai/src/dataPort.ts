@@ -1,13 +1,14 @@
-import type { CallFinished, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
+import type { AgentWrite, CallFinished, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
+import type { CallGuards } from "./tools.js";
 
 export interface AgentContext { profile: MerchantProfile; plan: Touch | null; skipped?: string; rules: RuleConfig; now: string }
-export type AgentState = { profile: MerchantProfile; rules: RuleConfig; now: string; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; handoff?: Handoff };
+export type AgentState = { profile: MerchantProfile; rules: RuleConfig; now: string; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; handoff?: Handoff; guards?: CallGuards };
 /** direction/trigger/reason/startedAt: stored with the call so later turns rebuild the prompt (extends the brief's shape). */
 export interface StoredCall { merchantId: string; seq: number; ended: boolean; agentState: AgentState; finished?: CallFinished;
   direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string }
 export interface TurnCommit { expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
-  agentState: AgentState; lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; handoff?: Handoff; patch: { deviceReset?: true; doNotCall?: { reason: string } } }
+  agentState: AgentState; lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; handoff?: Handoff; patch: { deviceReset?: true; doNotCall?: { reason: string }; writes?: AgentWrite[] } }
 
 export class CallError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
 
@@ -18,8 +19,10 @@ export interface DataPort {
   getCall(id: string): Promise<StoredCall | null>;
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
   finish(id: string, f: { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }): Promise<CallFinished>;
-  claimSchedule(): Promise<{ id: number; callId: string; merchantId: string } | null>;
+  claimSchedule(hold?: string): Promise<{ id: number; callId: string; merchantId: string } | null>;
   scheduleResult(id: number, callId: string, status: "done" | "failed", note: string | null): Promise<ScheduleRow | null>;
+  claimTraffic(hold: boolean): Promise<{ callId: string; merchantId: string; direction: "outbound" | "inbound" } | null>;
+  closeCall(id: string, note: string): Promise<void>;
   transcript(id: string): Promise<{ transcript: CallRecord["transcript"]; actions: ToolAction[]; trigger: string; direction: "outbound" | "inbound"; startedAt: string } | null>;
 }
 
@@ -50,8 +53,10 @@ export function httpPort(baseUrl: string, token: string): DataPort {
       if (!r) throw new CallError(404, "not_found");
       return r as CallFinished;
     },
-    claimSchedule: async () => ((await call("POST", "/schedules/claim", {})) as { claimed: { id: number; callId: string; merchantId: string } | null }).claimed,
+    claimSchedule: async hold => ((await call("POST", "/schedules/claim", { hold })) as { claimed: { id: number; callId: string; merchantId: string } | null }).claimed,
     scheduleResult: (id, callId, status, note) => call("POST", `/schedules/${id}/result`, { callId, status, note }) as Promise<ScheduleRow | null>,
+    claimTraffic: async hold => ((await call("POST", "/traffic/claim", { hold })) as { claimed: { callId: string; merchantId: string; direction: "outbound" | "inbound" } | null }).claimed,
+    closeCall: async (id, note) => { await call("POST", `/calls/${enc(id)}/close`, { note }); },
     transcript: async id => {
       const c = await call("GET", `/calls/${enc(id)}`) as StoredCall & { transcript: CallRecord["transcript"]; actions: ToolAction[] } | null;
       return c && { transcript: c.transcript, actions: c.actions, trigger: c.trigger, direction: c.direction, startedAt: c.startedAt };

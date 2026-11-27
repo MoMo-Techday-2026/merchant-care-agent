@@ -34,7 +34,7 @@ export default function Dashboard() {
       <Kpi title="Churn sau incident" value={<>{pct(churn.cared)} <Badge>minh họa</Badge></>} detail={`Holdout ${pct(churn.holdout)} · Kịch bản dựng sẵn`}/>
     </div>
     <div className="grid2 section-gap">
-      <Card title="Phân bố nhóm A/B/C" description="Theo khả năng tự xử lý · Luật S1–S5"><div className="card-body stack">
+      <Card title="Phân bố nhóm A/B/C" description="Theo khả năng tự xử lý · Chấm điểm 29 tín hiệu"><div className="card-body stack">
         {careTypes.map(group => <Link key={group} className="group-distribution" to={'/merchants?careType=' + group}>
           <div className="spread"><strong>{group} · {careLabels[group]}</strong><span>{groups[group]} / {total}</span></div>
           <Progress value={groups[group]} max={total} color={careColors[group]}/>

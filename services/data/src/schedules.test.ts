@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "@mca/http";
 import { demoNow } from "@mca/shared";
@@ -25,6 +25,7 @@ describe("schedules (FR-20/US-09)", () => {
     const bulk = (await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000003", "M-000004", "M-000003"], dueAt, reason: "Nhắc gia hạn SIM", by }).expect(200)).body.items;
     expect(bulk.map((s: { merchantId: string }) => s.merchantId)).toEqual(["M-000003", "M-000004"]);
     await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: [], by }).expect(400);
+    await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: Array.from({ length: 21 }, (_, i) => `M-${String(i + 1).padStart(6, "0")}`), by }).expect(400); // bulk max 20
     await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002"], reason: "x", by }).expect(400);
     await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002"], dueAt: "mai", by }).expect(400);
     expect((await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002", "M-NOPE"], by }).expect(404)).body).toEqual({ error: "not_found", missing: ["M-NOPE"] });
@@ -65,12 +66,26 @@ describe("schedules (FR-20/US-09)", () => {
     expect(byId.get(cap!.id)).toMatchObject({ status: "skipped", note: expect.stringContaining("30 ngày") });
     expect(byId.get(busy!.id)).toMatchObject({ status: "pending" });
   });
+  it("runner hết hạn mức (hold): lịch chạy được giữ pending kèm lý do; có lại hạn mức thì bỏ lý do cũ", () => {
+    const { db } = mk(); clearSeeded(db);
+    const { schedules } = db.repos;
+    schedules.create(["M-000002", "M-000003"], NOW.toISOString(), "Hỏi thăm", by);
+    expect(schedules.claim("Hết hạn mức gọi tự động hôm nay")).toBeNull();
+    expect(schedules.list().map(s => [s.status, s.note, s.callId])).toEqual([["pending", "Hết hạn mức gọi tự động hôm nay", null], ["pending", "Hết hạn mức gọi tự động hôm nay", null]]);
+    expect(schedules.claim()).not.toBeNull();
+    expect(schedules.list().map(s => s.note)).toEqual([null, null]);
+  });
   it("ngoài 08–21 giờ VN: giữ pending, due = 0", async () => {
     const late = new Date(NOW.getTime() + 10 * 3600_000); // 22:00 VN
     const { db, app } = mk(() => late);
     expect(db.repos.schedules.claim()).toBeNull();
     expect(db.repos.schedules.list().filter(s => s.status === "pending")).toHaveLength(4);
-    expect((await request(app).get("/api/v1/schedules").set(H)).body.due).toBe(0);
+    expect((await request(app).get("/api/v1/schedules").set(H)).body).toMatchObject({ due: 0, callWindowOff: false });
+    vi.stubEnv("CALL_WINDOW", "off"); // demo switch: judges can run schedules at any hour
+    try {
+      expect((await request(app).get("/api/v1/schedules").set(H)).body).toMatchObject({ due: 2, callWindowOff: true });
+      expect(db.repos.schedules.claim()).not.toBeNull();
+    } finally { vi.unstubAllEnvs(); }
   });
   it("bỏ qua merchant đang bị đánh dấu nghi gian lận", () => {
     const { db } = mk(); clearSeeded(db);

@@ -1,6 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { planTouch, proactiveCalls30d, nextNurtureAt } from "./journey.js";
-import { makeMerchant } from "./testing.js";
+import { MASTER_A, MASTER_B, makeMerchant } from "./testing.js";
+import type { MasterData, MasterValues } from "./master.js";
+import type { SegmentResult } from "./types.js";
 
 const NOON = new Date("2026-11-27T05:00:00Z"); // 12:00 giờ VN
 const NIGHT = new Date("2026-11-27T15:00:00Z"); // 22:00 giờ VN
@@ -12,12 +14,12 @@ describe("planTouch", () => {
     expect(planTouch(makeMerchant({ flags: { doNotCall: false, holdout: false, suspectedFraud: true } }), NOON).touch).toBeNull();
   });
   it("loa offline mà vẫn có GD → AI gọi (nhóm B)", () => {
-    const m = makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(1), sale(0)], selfServe: { success180: 1, fail180: 1, foVisits180: 0 } });
+    const m = makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(1), sale(0)], master: MASTER_B });
     const t = planTouch(m, NOON).touch!;
     expect(t.trigger).toBe("soundbox_offline_while_selling"); expect(t.channel).toBe("ai_call");
   });
   it("nhóm A luôn nhận in-app", () => {
-    const m = makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(1)], selfServe: { success180: 3, fail180: 0, foVisits180: 0 } });
+    const m = makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(1)], master: MASTER_A });
     expect(planTouch(m, NOON).touch!.channel).toBe("in_app");
   });
   it("sự cố đang mở ưu tiên, không tính trần", () => {
@@ -25,9 +27,10 @@ describe("planTouch", () => {
     const t = planTouch(m, NOON).touch!;
     expect(t.trigger).toBe("incident"); expect(t.countsTowardCap).toBe(false);
   });
-  it("không gọi / holdout: chỉ nhận báo sự cố qua in-app", () => {
+  it("không gọi: vẫn chạm nhưng chỉ qua in-app; sự cố cũng in-app", () => {
     const flags = { doNotCall: true, holdout: false, suspectedFraud: false };
-    expect(planTouch(makeMerchant({ flags, transactions: [sale(1)], device: { soundboxOnline: false, offlineSinceDays: 3, simExpiresInDays: 90, batteryPct: 80 } }), NOON).touch).toBeNull();
+    expect(planTouch(makeMerchant({ flags, transactions: [sale(1)], device: { soundboxOnline: false, offlineSinceDays: 3, simExpiresInDays: 90, batteryPct: 80 } }), NOON).touch)
+      .toMatchObject({ trigger: "soundbox_offline_while_selling", channel: "in_app", countsTowardCap: false });
     const withInc = planTouch(makeMerchant({ flags, openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "e" } }), NOON).touch!;
     expect(withInc.channel).toBe("in_app");
   });
@@ -35,6 +38,8 @@ describe("planTouch", () => {
     const m = makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(0)] });
     const d = planTouch(m, NIGHT);
     expect(d.touch).toBeNull(); expect(d.skipped).toBe("outside_call_window");
+    vi.stubEnv("CALL_WINDOW", "off"); // demo switch: same merchant is called at 22:00
+    try { expect(planTouch(m, NIGHT).touch!.channel).toBe("ai_call"); } finally { vi.unstubAllEnvs(); }
   });
   it("đủ 2 cuộc gọi chủ động/30 ngày → hạ xuống in-app", () => {
     const call = (d: number) => ({ id: `c${d}`, direction: "outbound" as const, startedAt: daysAgo(d), trigger: "nurturing", transcript: [], actions: [] });
@@ -42,15 +47,20 @@ describe("planTouch", () => {
     expect(planTouch(m, NOON).touch!.channel).toBe("in_app");
   });
   it("chưa map sau 2 ngày → map_reminder", () => {
-    const m = makeMerchant({ lifecycle: { purchasedAt: daysAgo(3) }, selfServe: { success180: 0, fail180: 0, foVisits180: 0 } });
+    const m = makeMerchant({ lifecycle: { purchasedAt: daysAgo(3) } });
     expect(planTouch(m, NOON).touch!.trigger).toBe("map_reminder");
+  });
+  it("đăng ký chưa có loa (REGISTERED): cùng nhịp welcome/map_reminder, lời là chào mừng + đặt loa", () => {
+    expect(planTouch(makeMerchant({ lifecycle: { purchasedAt: daysAgo(0) } }), NOON).touch).toMatchObject({ trigger: "welcome", reason: "Mới đăng ký, chưa có loa" });
+    expect(planTouch(makeMerchant({ lifecycle: { purchasedAt: daysAgo(3) } }), NOON).touch).toMatchObject({ trigger: "map_reminder", reason: "Chưa có loa sau 2 ngày đăng ký" });
+    expect(planTouch(makeMerchant({ lifecycle: { purchasedAt: daysAgo(0), deliveredAt: daysAgo(0) } }), NOON).touch).toMatchObject({ trigger: "welcome", reason: "Vừa nhận loa" });
   });
   it("sentiment tiêu cực, chạm cuối 8 ngày trước → nurturing", () => {
     const m = makeMerchant({ sentimentHistory: "negative", lastProactiveTouchAt: daysAgo(8) });
     expect(planTouch(m, NOON).touch!.trigger).toBe("nurturing");
   });
   it("sentiment tích cực → nurturing qua in-app (G1)", () => {
-    const m = makeMerchant({ sentimentHistory: "positive", lastProactiveTouchAt: daysAgo(61), selfServe: { success180: 1, fail180: 1, foVisits180: 0 } });
+    const m = makeMerchant({ sentimentHistory: "positive", lastProactiveTouchAt: daysAgo(61), master: MASTER_B });
     expect(planTouch(m, NOON).touch!.channel).toBe("in_app");
   });
   it("sentiment trung tính: 31 ngày → nurturing, 29 ngày → không", () => {
@@ -81,8 +91,9 @@ describe("guardrails (FR-14)", () => {
   it("suspected_fraud → skipped suspected_fraud", () => {
     expect(planTouch(flagged({ suspectedFraud: true }), NOON).skipped).toBe("suspected_fraud");
   });
-  it("doNotCall → skipped do_not_call", () => {
-    expect(planTouch(flagged({ doNotCall: true }), NOON).skipped).toBe("do_not_call");
+  it("doNotCall → in_app, không gọi, không tính trần (docx guardrail)", () => {
+    const d = planTouch(flagged({ doNotCall: true }), NOON);
+    expect(d.skipped).toBeUndefined(); expect(d.touch).toMatchObject({ trigger: "nurturing", channel: "in_app", countsTowardCap: false });
   });
   it("holdout → skipped holdout", () => {
     expect(planTouch(flagged({ holdout: true }), NOON).skipped).toBe("holdout");
@@ -96,14 +107,14 @@ describe("guardrails (FR-14)", () => {
     expect(proactiveCalls30d(m, NOON)).toBe(1);
   });
   it("gọi được tới 20:59, 21:00 thì ngoài khung", () => {
-    const m = makeMerchant({ selfServe: { success180: 1, fail180: 0, foVisits180: 0 } });
+    const m = makeMerchant({ master: MASTER_B });
     expect(planTouch(m, VN_0800).touch!.channel).toBe("ai_call");
     expect(planTouch(m, VN_2000).touch!.channel).toBe("ai_call");
     const d = planTouch(m, VN_2100);
     expect(d.touch).toBeNull(); expect(d.skipped).toBe("outside_call_window");
   });
   it("in_app lúc 22:00 không bị chặn", () => {
-    const m = makeMerchant({ selfServe: { success180: 3, fail180: 0, foVisits180: 0 } });
+    const m = makeMerchant({ master: MASTER_A });
     const d = planTouch(m, NIGHT);
     expect(d.skipped).toBeUndefined(); expect(d.touch!.channel).toBe("in_app");
   });
@@ -144,5 +155,59 @@ describe("nextNurtureAt", () => {
   it("lastProactiveTouchAt + cadence theo sentiment", () => {
     const m = makeMerchant({ lastProactiveTouchAt: NOON.toISOString(), sentimentHistory: "neutral" });
     expect(nextNurtureAt(m).toISOString()).toBe("2026-12-27T05:00:00.000Z");
+  });
+});
+
+describe("D6: luật chăm sóc theo tài liệu team", () => {
+  const off = { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 };
+  const seg = (band?: "B+" | "B-"): SegmentResult => ({ group: "B", rule: "SCORE", ...(band ? { band } : {}), reasons: [], confidence: 0.8, insufficientData: false });
+  const unmapped = { lifecycle: { purchasedAt: daysAgo(3), deliveredAt: daysAgo(3) } }; // → map_reminder
+  const vn = (hhmm: string) => new Date(`2026-11-27T${hhmm}:00+07:00`);
+  const master = (data: MasterValues, profile: MasterValues = {}): { master: MasterData } => ({ master: { source: "Minh họa", profile, stores: [{ code: "CH-1", data }] } });
+
+  it("SC15/HB8: DNC → in-app, không tính trần; holdout → không chạm; DNC + sự cố → in-app", () => {
+    const flags = (f: object) => ({ flags: { doNotCall: false, holdout: false, suspectedFraud: false, ...f } });
+    expect(planTouch(makeMerchant({ ...unmapped, ...flags({ doNotCall: true }), segment: seg() }), NOON))
+      .toEqual({ touch: { trigger: "map_reminder", reason: "Chưa map loa sau 2 ngày", channel: "in_app", countsTowardCap: false } });
+    expect(planTouch(makeMerchant({ ...unmapped, ...flags({ holdout: true }) }), NOON)).toEqual({ touch: null, skipped: "holdout" });
+    expect(planTouch(makeMerchant({ ...unmapped, ...flags({ doNotCall: true, holdout: true }) }), NOON)).toEqual({ touch: null, skipped: "holdout" });
+    expect(planTouch(makeMerchant({ ...flags({ doNotCall: true }), openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "e" } }), NOON).touch)
+      .toMatchObject({ trigger: "incident", channel: "in_app" });
+  });
+  it("SC16: B+ thử in-app trước; B− và B thường → AI gọi", () => {
+    const m = (band?: "B+" | "B-") => makeMerchant({ device: off, transactions: [sale(1)], segment: seg(band) });
+    expect(planTouch(m("B+"), NOON).touch).toMatchObject({ trigger: "soundbox_offline_while_selling", channel: "in_app", countsTowardCap: false });
+    expect(planTouch(m("B-"), NOON).touch!.channel).toBe("ai_call");
+    expect(planTouch(m(), NOON).touch!.channel).toBe("ai_call");
+  });
+  it("MF2: GD đầu 7–13 ngày trước, chưa chạm từ đó → first_txn_followup", () => {
+    const m = (first: number, lastTouch?: number) => makeMerchant({ segment: seg(), lifecycle: { purchasedAt: daysAgo(first + 2), mappedAt: daysAgo(first + 1), firstTxnAt: daysAgo(first) },
+      ...(lastTouch === undefined ? {} : { lastProactiveTouchAt: daysAgo(lastTouch) }) });
+    expect(planTouch(m(8), NOON).touch).toMatchObject({ trigger: "first_txn_followup", reason: "Hỏi thăm sau giao dịch đầu tiên", channel: "ai_call" });
+    expect(planTouch(m(8, 9), NOON).touch!.trigger).toBe("first_txn_followup"); // the welcome touch came before the first txn
+    expect(planTouch(m(8, 2), NOON).touch).toBeNull();
+    expect(planTouch(m(6), NOON).touch!.trigger).toBe("nurturing");
+    expect(planTouch(m(15), NOON).touch!.trigger).toBe("nurturing");
+  });
+  it("MF4: hỏi thăm định kỳ tạm dừng 14 ngày sau cuộc gọi sau sự cố", () => {
+    expect(planTouch(makeMerchant({ lastRecoveryAt: daysAgo(5) }), NOON).touch).toBeNull();
+    expect(planTouch(makeMerchant({ lastRecoveryAt: daysAgo(15) }), NOON).touch!.trigger).toBe("nurturing");
+  });
+  it("CG44: chạm không khẩn chỉ gọi trong khung bắt máy, tránh giờ cao điểm; chạm khẩn vẫn gọi", () => {
+    const win = makeMerchant({ segment: seg(), ...master({ bestCallTime: "14:00–16:00" }) });
+    expect(planTouch(win, vn("12:00"))).toEqual({ touch: null, skipped: "outside_merchant_window" });
+    expect(planTouch(win, vn("15:00")).touch).toMatchObject({ trigger: "nurturing", channel: "ai_call" });
+    expect(planTouch(win, vn("16:00")).skipped).toBe("outside_merchant_window");
+    const peak = master({ peakHours: "07:00–09:00, 11:00–13:00" });
+    expect(planTouch(makeMerchant({ ...unmapped, segment: seg(), ...peak }), vn("11:30"))).toEqual({ touch: null, skipped: "peak_hours" });
+    expect(planTouch(makeMerchant({ ...unmapped, segment: seg(), ...peak }), vn("13:00")).touch!.channel).toBe("ai_call");
+    expect(planTouch(makeMerchant({ device: off, transactions: [sale(0)], segment: seg(), ...peak }), vn("12:00")).touch)
+      .toMatchObject({ trigger: "soundbox_offline_while_selling", channel: "ai_call" });
+    expect(planTouch(makeMerchant({ segment: seg(), ...master({}, { bestCallTime: "14:00-16:00" }) }), vn("12:00")).skipped).toBe("outside_merchant_window"); // profile fallback, hyphen
+    expect(planTouch(makeMerchant({ segment: seg(), ...master({ bestCallTime: "buổi chiều" }) }), vn("12:00")).touch!.channel).toBe("ai_call"); // unparseable → no limit
+    expect(planTouch(makeMerchant({ segment: seg(), ...master({ peakHours: "20:00–09:00" }) }), vn("08:30")).skipped).toBe("peak_hours"); // across midnight
+    expect(planTouch(makeMerchant({ segment: { ...seg(), group: "A" }, ...master({ bestCallTime: "14:00–16:00" }) }), vn("12:00")).touch!.channel).toBe("in_app"); // in-app never waits
+    vi.stubEnv("CALL_WINDOW", "off"); // demo switch lifts every hour limit
+    try { expect(planTouch(win, vn("12:00")).touch!.channel).toBe("ai_call"); } finally { vi.unstubAllEnvs(); }
   });
 });

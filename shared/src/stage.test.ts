@@ -7,7 +7,7 @@ const ago = (d: number) => new Date(NOW.getTime() - d * 86400000).toISOString();
 const sale = (d: number) => ({ at: ago(d), amount: 1, status: "success" as const });
 const lc = (o: object) => ({ purchasedAt: ago(100), deliveredAt: ago(99), mappedAt: ago(98), firstTxnAt: ago(60), ...o });
 describe("stageOf", () => {
-  it("ORDERED", () => expect(stageOf(makeMerchant({ lifecycle: { purchasedAt: ago(1) } }), NOW)).toBe("ORDERED"));
+  it("REGISTERED (no speaker delivered)", () => expect(stageOf(makeMerchant({ lifecycle: { purchasedAt: ago(1) } }), NOW)).toBe("REGISTERED"));
   it("UNMAPPED", () => expect(stageOf(makeMerchant({ lifecycle: { purchasedAt: ago(5), deliveredAt: ago(4) } }), NOW)).toBe("UNMAPPED"));
   it("MAPPED_NO_TXN", () => expect(stageOf(makeMerchant({ lifecycle: { purchasedAt: ago(5), deliveredAt: ago(4), mappedAt: ago(3) } }), NOW)).toBe("MAPPED_NO_TXN"));
   it("ACTIVATED", () => expect(stageOf(makeMerchant({ lifecycle: lc({ firstTxnAt: ago(3) }), transactions: [sale(1)] }), NOW)).toBe("ACTIVATED"));

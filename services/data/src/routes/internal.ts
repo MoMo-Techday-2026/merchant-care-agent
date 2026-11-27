@@ -5,19 +5,32 @@ import type { Db } from "../db.js";
 import { HttpErr } from "../repos/ctx.js";
 
 const Line = z.object({ role: z.enum(["agent", "merchant"]), text: z.string().max(4000) });
+const Text = (max: number) => z.string().trim().min(1).max(max);
+// flow-contract.md: the call side fills these four; the data-service stamps merchant, label and call id
+const Dossier = z.object({ issue: Text(300), tried: z.array(Text(200)).max(10), whyFailed: Text(300), nextStep: Text(300), contact: Text(120).optional() });
+const Priority = z.enum(["urgent", "normal"]);
 const Handoff = z.object({ to: z.enum(["CS", "CS_PAYMENT", "RETENTION", "RISK", "TELESALE", "FO"]),
-  reason: z.string().max(500), summary: z.string().max(2000).optional(), slaMinutes: z.number().int().min(1).max(10_080).optional() });
+  reason: z.string().max(500), summary: z.string().max(2000).optional(), slaMinutes: z.number().int().min(1).max(10_080).optional(), priority: Priority.optional(), dossier: Dossier.optional() });
 const DncReason = z.string().trim().min(1).max(300);
+const Action = z.number().int().min(0).max(49);
+const Write = z.discriminatedUnion("kind", [ // F6: writes of successful agent tools (AgentWrite)
+  z.object({ kind: z.literal("sim_renewal"), action: Action, months: z.number().int().min(1).max(36), price: z.number().int().min(0).max(10_000_000) }),
+  z.object({ kind: z.literal("inapp_link"), action: Action, screen: z.string().min(1).max(40) }),
+  z.object({ kind: z.literal("ticket"), action: Action, to: Handoff.shape.to, reason: z.string().min(3).max(300), summary: z.string().min(1).max(2000), priority: Priority.optional(), dossier: Dossier.optional() }),
+]);
 const TurnBody = z.object({
   expectedSeq: z.number().int().min(0), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]),
   trigger: z.string().max(100), reason: z.string().max(500), startedAt: z.string().max(40),
   agentState: z.record(z.string(), z.unknown()), lines: z.array(Line).max(50),
   actions: z.array(z.object({ tool: z.string().max(100), input: z.unknown(), result: z.unknown() })).max(50), ended: z.boolean(), handoff: Handoff.optional(),
-  patch: z.object({ deviceReset: z.literal(true).optional(), doNotCall: z.object({ reason: z.string().max(300) }).optional() }),
+  patch: z.object({ deviceReset: z.literal(true).optional(), doNotCall: z.object({ reason: z.string().max(300) }).optional(), writes: z.array(Write).max(20).optional() }),
 });
 const Enrich = z.object({
   issue: z.enum(["payment_status", "soundbox", "account_hkd", "complaint", "none"]), actionTaken: z.string().max(2000), selfResolved: z.boolean(), selfServiceOutcome: z.enum(["not_attempted", "succeeded", "failed"]).optional(), needsHuman: z.boolean(),
   summary: z.string().max(2000), sentiment: z.enum(["positive", "neutral", "negative"]), satisfaction1to5: z.number().int().min(1).max(5).nullable(), doNotCallRequested: z.boolean(),
+  // §13 scoring fields (A6): applyEnrich writes them into master_data (K6, H10, H11, H12)
+  listener: z.enum(["owner", "family", "staff", "unknown"]).optional(), stepsDone: z.number().int().min(0).max(50).optional(), stepsTotal: z.number().int().min(0).max(50).optional(),
+  helpPhrase: z.enum(["self", "guided", "cannot"]).optional(), issueDescription: z.enum(["specific", "symptom", "vague"]).optional(),
 });
 const FinishBody = z.object({
   enrich: Enrich, enrichFailed: z.boolean(),
@@ -26,7 +39,7 @@ const FinishBody = z.object({
 
 /** Data writes for the AI service, authenticated with x-internal-token. */
 export function registerInternal(r: Router, db: Db) {
-  const { profile, settings, calls, merchants, schedules } = db.repos;
+  const { profile, settings, calls, merchants, schedules, handoffs, audit } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
@@ -58,12 +71,44 @@ export function registerInternal(r: Router, db: Db) {
   });
 
   // FR-20: the ai-service's run-due tick. claim = one tx (guardrails + call row + running); result closes a running row.
-  r.post("/schedules/claim", (_q, res) => res.json({ claimed: schedules.claim() }));
+  r.post("/schedules/claim", (req, res) => {
+    const p = z.object({ hold: z.string().min(3).max(300).optional() }).safeParse(req.body);
+    if (!p.success) return bad(res);
+    res.json({ claimed: schedules.claim(p.data.hold) });
+  });
   r.post("/schedules/:id/result", (req, res) => {
     const p = z.object({ callId: z.uuid(), status: z.enum(["done", "failed"]), note: z.string().max(300).nullable() }).safeParse(req.body);
     if (!p.success) return bad(res);
     const s = schedules.result(Number(req.params.id), p.data.callId, p.data.status, p.data.note);
     return s ? res.json(s) : notFound(res);
+  });
+
+  // F7: background traffic on the same tick. claim = one tx (when + who + call row); close = a run that could not finish.
+  r.post("/traffic/claim", (req, res) => {
+    const p = z.object({ hold: z.boolean() }).safeParse(req.body);
+    if (!p.success) return bad(res);
+    res.json({ claimed: schedules.claimTraffic(p.data.hold) });
+  });
+  r.post("/calls/:id/close", (req, res) => {
+    const p = z.object({ note: z.string().trim().min(3).max(300) }).safeParse(req.body);
+    if (!p.success) return bad(res);
+    if (!calls.get(req.params.id)) return notFound(res);
+    calls.closeIncomplete(req.params.id, p.data.note);
+    res.json({ closed: true });
+  });
+
+  // flow v2: a ticket outside a call turn (e.g. an unresolved call after it ended). The call, when given, must belong to the merchant.
+  r.post("/handoffs", (req, res) => {
+    const p = Handoff.extend({ merchantId: z.string().min(1).max(40), callId: z.string().min(1).max(64).optional(), reason: z.string().trim().min(3).max(300), summary: z.string().trim().min(1).max(2000) }).safeParse(req.body);
+    if (!p.success) return bad(res);
+    if (!merchants.exists(p.data.merchantId)) return notFound(res);
+    if (p.data.callId && calls.get(p.data.callId)?.merchantId !== p.data.merchantId) return bad(res);
+    const h = db.tx(() => {
+      const t = handoffs.add(p.data);
+      audit.add({ actor: "agent", entity: "handoff", entityId: String(t.id), action: "ticket_created", after: t.to, reason: t.reason });
+      return t;
+    });
+    return res.status(201).json(h);
   });
 
   r.post("/calls/:id/finish", (req, res) => {

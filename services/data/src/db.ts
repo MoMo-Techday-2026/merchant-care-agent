@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -7,46 +8,80 @@ import { clearAll, seed } from "../seed/seed.js";
 import { auditRepo } from "./repos/audit.js";
 import { callsRepo } from "./repos/calls.js";
 import type { Ctx } from "./repos/ctx.js";
+import { insightRepo } from "./repos/insight.js";
 import { handoffsRepo } from "./repos/handoffs.js";
 import { incidentsRepo } from "./repos/incidents.js";
+import { masterRepo } from "./repos/master.js";
 import { merchantsRepo } from "./repos/merchants.js";
 import { profileRepo } from "./repos/profile.js";
+import { replayRepo } from "./repos/replay.js";
 import { schedulesRepo } from "./repos/schedules.js";
 import { settingsRepo } from "./repos/settings.js";
+import { orchestrationsRepo } from "./repos/orchestrations.js";
 import { viewsRepo } from "./repos/views.js";
 
 // vitest 2 (vite 5) strips the node: prefix of a static import → "Failed to load url sqlite"; getBuiltinModule bypasses the bundler.
 const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 
+/** Turso returns unquoted keyword names upper-cased (`replay AS key` → "KEY", `max(at) AS last` → "LAST"; local SQLite keeps "key"); no column or alias here is upper-case, so lower-case those back. Also drops libsql's `_metadata`. */
+export function remoteRow<T>(r: T): T {
+  if (!r || typeof r !== "object") return r;
+  const o = r as Record<string, unknown>;
+  if (!("_metadata" in o) && !Object.keys(o).some(k => /^[A-Z][A-Z_]+$/.test(k))) return r;
+  return Object.fromEntries(Object.entries(o).filter(([k]) => k !== "_metadata").map(([k, v]) => [/^[A-Z][A-Z_]+$/.test(k) ? k.toLowerCase() : k, v])) as T;
+}
+function normalizeRows(db: DatabaseSync) {
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql: string) => {
+    const s = prepare(sql) as unknown as Record<"get" | "all", (...a: unknown[]) => unknown>, get = s.get.bind(s), all = s.all.bind(s);
+    s.get = (...a) => remoteRow(get(...a));
+    s.all = (...a) => (all(...a) as unknown[]).map(remoteRow);
+    return s as unknown as ReturnType<typeof prepare>;
+  };
+}
+
 // shortcut: one file per instance (Cloud Run /tmp is memory-backed); state lives as long as the instance, move to Cloud SQL for anything durable.
 export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db"), now: () => Date = () => new Date()) {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true }); // DB_PATH may point into a dir that does not exist yet
-  const db: DatabaseSync = new Sqlite(path);
+  // Opt-in only: production already carries TURSO_* vars, so the URL alone must never switch drivers.
+  const libsql = process.env.DB_DRIVER === "libsql", url = libsql ? process.env.TURSO_DATABASE_URL : undefined; // libsql + URL → one shared Turso DB, DB_PATH ignored
+  // a Vercel instance asked for the shared DB must never fall back to its own file (that is the per-instance bug the shared DB fixes)
+  if (libsql && !url && process.env.VERCEL) throw new Error("DB_DRIVER=libsql needs TURSO_DATABASE_URL");
+  if (process.env.VERCEL) console.log(JSON.stringify({ db: libsql ? "turso" : "node:sqlite", host: url ? new URL(url).hostname.split(".").slice(-3).join(".") : null })); // which store this instance uses (region suffix only)
+  if (!url && path !== ":memory:") mkdirSync(dirname(path), { recursive: true }); // DB_PATH may point into a dir that does not exist yet
+  // shortcut: the sync `libsql` driver is cast to DatabaseSync (same prepare/get/all/run/exec/close API); every statement is a blocking round trip remotely, go async if latency hurts.
+  // Loaded lazily so node:sqlite runs never touch the native module; DB_DRIVER=libsql without a URL runs it on the local file (parity tests, offline).
+  const db: DatabaseSync = libsql
+    ? new (createRequire(import.meta.url)("libsql"))(url || path, { authToken: process.env.TURSO_AUTH_TOKEN }) as DatabaseSync
+    : new Sqlite(path);
+  if (libsql) normalizeRows(db);
   db.exec("PRAGMA foreign_keys = ON"); // per connection; a no-op inside a transaction, so before any BEGIN
   let depth = 0;
   /** BEGIN/COMMIT around fn, ROLLBACK if it throws. Re-entrant: a nested call just joins the outer transaction. */
   function tx<T>(fn: () => T): T {
     if (depth++ > 0) try { return fn(); } finally { depth--; }
-    db.exec("BEGIN");
+    db.exec("BEGIN IMMEDIATE"); // take the write lock up front: claims stay read-then-write atomic across instances on a shared DB
     try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; } finally { depth--; }
   }
   migrate(db, tx);
 
   const ctx: Ctx = { db, now, tx };
   const audit = auditRepo(ctx), settings = settingsRepo(ctx, audit), profile = profileRepo(ctx, settings.get);
-  const handoffs = handoffsRepo(ctx, audit, id => profile.get(id)?.segment?.group ?? null, settings.get);
+  const insight = insightRepo(ctx, profile, audit);
+  const handoffs = handoffsRepo(ctx, audit, ids => new Map(profile.many(ids).map(p => [p.id, p.segment?.group ?? null])), settings.get, insight);
   const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs);
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
-  const views = viewsRepo(ctx, merchants, handoffs, incidents), schedules = schedulesRepo(ctx, profile, calls, settings.get);
+  const master = masterRepo(ctx, profile.list);
+  const views = viewsRepo(ctx, merchants, handoffs, incidents), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight);
+  const orchestrations = orchestrationsRepo(ctx, profile, schedules, audit, settings.get);
 
   const day = () => now().toISOString().slice(0, 10);
   /** Re-seeds merchants and everything under them; settings (and their audit) survive. Returns the merchant count. */
   function reset(): number {
-    return tx(() => { clearAll(db); const n = seed(db, now()); db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?)").run(day()); return n; });
+    return tx(() => { clearAll(db); const n = seed(db, now()); db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?), ('seedAt', ?)").run(day(), now().toISOString()); return n; });
   }
-  // Keep future appointments (and DNC flags) when an existing DB is reopened on another day.
-  if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) reset();
+  // Seed once per DB, never again automatically: reopening keeps judges' writes, future appointments and DNC flags. Re-checked under the write lock so concurrent cold starts seed once.
+  tx(() => { if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) reset(); });
 
-  return { tx, reset, now, raw: db, repos: { merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules }, close: () => db.close() };
+  return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight }, close: () => db.close() };
 }
 export type Db = ReturnType<typeof openDb>;

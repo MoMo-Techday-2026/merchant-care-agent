@@ -6,17 +6,17 @@ import type { AuditRepo } from "./audit.js";
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
 const sla = int(1, 10_080);
 export const RuleConfigSchema = z.object({
-  useAgeRule: z.boolean(), ageThreshold: int(40, 100), rareAppDays: int(0, 30), failureThreshold: int(1, 10), foThreshold: int(1, 10), successThreshold: int(1, 10),
-  frequentAppDays: int(1, 30), historyDays: int(30, 365),
+  historyDays: int(30, 365),
   callWindow: z.object({ startHour: int(0, 23), endHour: int(0, 23) }).refine(w => w.startHour < w.endHour, "startHour < endHour"),
   maxProactiveCalls30d: int(1, CONFIG.maxProactiveCalls30d),
   cadenceDays: z.object({ positive: int(1, 365), neutral: int(1, 365), negative: int(1, 365) }), negativeRetryDays: int(1, 365),
   sentiment: z.object({ windowDays: int(1, 365), latest: int(1, 10) }),
   amountHandoffThreshold: int(100_000, 50_000_000), maxCallMinutes: int(1, 30), lowConfidence: z.number().min(0).max(1),
-  lifecycle: z.object({ mapReminderDays: int(0, 30), firstTxnCheckDays: int(0, 30) }),
+  lifecycle: z.object({ mapReminderDays: int(0, 30), firstTxnCheckDays: int(0, 30), firstTxnFollowupDays: int(1, 30) }), recoveryPauseDays: int(0, 60), inAppFollowupMinutes: int(1, 10_080),
   recoveryWindowHours: z.object({ min: int(0, 720), max: int(0, 720) }).refine(w => w.min <= w.max, "min <= max"),
   anomaly: z.object({ simExpiringDays: int(0, 90), txnDropPct: int(1, 100), batteryLowPct: int(0, 100) }),
   slaMinutes: z.object({ CS_PAYMENT: sla, RISK: sla, CS: sla, RETENTION: sla, FO: sla, TELESALE: sla, INCIDENT_P1: sla }),
+  urgentSlaMinutes: sla,
 }) satisfies z.ZodType<RuleConfig>;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

@@ -47,22 +47,29 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
       (!scope.providers?.length || m.providers.some(provider=>scope.providers!.includes(provider)))
     ).map(m=>m.id);
   }
-  function view({scope,inappTitle,inappBody,...r}:IRow):IncidentView {
-    const ids=rows<{id:string}>(db,"SELECT merchant_id AS id FROM incident_merchants WHERE incident_id = ? ORDER BY merchant_id",r.id).map(m=>m.id);
-    const stats=row<{called:number;connected:number;inappSent:number;avgSatisfaction:number|null}>(db,`SELECT
+  type Stats={called:number;connected:number;inappSent:number;avgSatisfaction:number|null};
+  /** Three queries for any number of incidents (affected merchants, progress, timeline). */
+  function views(rs:IRow[]):IncidentView[] {
+    if (!rs.length) return [];
+    const j=JSON.stringify(rs.map(r=>r.id)),group=<T,>(xs:(T&{iid:string})[])=>{const m=new Map<string,T[]>();for (const {iid,...x} of xs) m.set(iid,[...m.get(iid)??[],x as T]);return m;};
+    const ids=group(rows<{iid:string;id:string}>(db,"SELECT incident_id AS iid, merchant_id AS id FROM incident_merchants WHERE incident_id IN (SELECT value FROM json_each(?)) ORDER BY incident_id, merchant_id",j));
+    const stats=new Map(rows<Stats&{iid:string}>(db,`SELECT t.incident_id AS iid,
       count(DISTINCT CASE WHEN t.channel = 'ai_call' THEN t.merchant_id END) AS called,
       count(DISTINCT CASE WHEN t.channel = 'ai_call' AND t.outcome IN ('completed','escalated','connected') THEN t.merchant_id END) AS connected,
       count(DISTINCT CASE WHEN t.channel = 'in_app' AND t.outcome IN ('sent','opened') THEN t.merchant_id END) AS inappSent,
       avg(c.satisfaction) AS avgSatisfaction
-      FROM touchpoints t LEFT JOIN calls c ON c.id = t.call_id WHERE t.incident_id = ?`,r.id)!;
-    const timeline=rows<{at:string;by:string|null;action:string;status:string|null;reason:string|null}>(db,
-      'SELECT at, "by", action, to_status AS status, reason FROM incident_events WHERE incident_id = ? ORDER BY id',r.id)
-      .map(({at,by,reason,action,status})=>({at,by,reason,label:labels[action==="status"?status??"":action]??action}));
-    return {...r,scope:JSON.parse(scope),inapp:{title:inappTitle,body:inappBody},
-      affected:ids.length,affectedCount:ids.length,affectedMerchantIds:ids,timeline,
-      progress:{...stats,soundboxPlayed:null,inappOpened:null}};
+      FROM touchpoints t LEFT JOIN calls c ON c.id = t.call_id WHERE t.incident_id IN (SELECT value FROM json_each(?)) GROUP BY t.incident_id`,j).map(({iid,...x})=>[iid,x as Stats]));
+    const timelines=group(rows<{iid:string;at:string;by:string|null;action:string;status:string|null;reason:string|null}>(db,
+      'SELECT incident_id AS iid, at, "by", action, to_status AS status, reason FROM incident_events WHERE incident_id IN (SELECT value FROM json_each(?)) ORDER BY id',j));
+    return rs.map(({scope,inappTitle,inappBody,...r})=>{
+      const affected=(ids.get(r.id)??[]).map(m=>m.id);
+      const timeline=(timelines.get(r.id)??[]).map(({at,by,reason,action,status})=>({at,by,reason,label:labels[action==="status"?status??"":action]??action}));
+      return {...r,scope:JSON.parse(scope),inapp:{title:inappTitle,body:inappBody},
+        affected:affected.length,affectedCount:affected.length,affectedMerchantIds:affected,timeline,
+        progress:{...(stats.get(r.id)??{called:0,connected:0,inappSent:0,avgSatisfaction:null}),soundboxPlayed:null,inappOpened:null}};
+    });
   }
-  const get=(id:string)=>{const r=row<IRow>(db,SELECT+" WHERE id = ?",id);return r&&view(r);};
+  const get=(id:string)=>views(rows<IRow>(db,SELECT+" WHERE id = ?",id))[0];
   function current(id:string,version:number) {
     const incident=get(id);
     if (!incident) throw new HttpErr(404,"not_found");
@@ -76,8 +83,8 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
 
   return {
     catalog,get,
-    list: ():IncidentView[]=>rows<IRow>(db,SELECT+" ORDER BY created_at DESC, rowid DESC").map(view),
-    forMerchant:(id:string):IncidentView[]=>rows<IRow>(db,SELECT+" WHERE id IN (SELECT incident_id FROM incident_merchants WHERE merchant_id = ?) ORDER BY created_at DESC, rowid DESC",id).map(view),
+    list: ():IncidentView[]=>views(rows<IRow>(db,SELECT+" ORDER BY created_at DESC, rowid DESC")),
+    forMerchant:(id:string):IncidentView[]=>views(rows<IRow>(db,SELECT+" WHERE id IN (SELECT incident_id FROM incident_merchants WHERE merchant_id = ?) ORDER BY created_at DESC, rowid DESC",id)),
     active:()=>row<{n:number}>(db,"SELECT count(*) AS n FROM incidents WHERE status IN ('NOTIFYING','MITIGATED')")!.n,
     create(input:IncidentInput,key:string):IncidentView {
       const scope=Object.fromEntries(scopeKeys.map(k=>[k,distinct(input.scope[k]??[])])) as IncidentScope;
@@ -112,7 +119,7 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
           if (!message.approvedMessage) throw new HttpErr(400,"bad_request");
           run(db,`UPDATE incidents SET started_at=coalesce(started_at,?), approved_message=?, soundbox_text=?, inapp_title=?, inapp_body=? WHERE id=?`,
             at,message.approvedMessage,message.soundboxText,message.inapp.title,message.inapp.body,id);
-          for (const merchantId of ids) run(db,"INSERT INTO incident_merchants(incident_id,merchant_id) VALUES(?,?)",id,merchantId);
+          run(db,"INSERT INTO incident_merchants(incident_id,merchant_id) SELECT ?, value FROM json_each(?) ORDER BY key",id,JSON.stringify(ids));
           if (inc.severity==="P1") handoffs.add({merchantId:ids[0]!,incidentId:id,to:"INCIDENT_P1",reason:inc.title,summary:message.approvedMessage});
         }
         run(db,"UPDATE incidents SET status=?, updated_at=?, version=version+1 WHERE id=?",status,at,id);

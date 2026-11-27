@@ -16,8 +16,8 @@ Hub dùng HTTP và SSE. Data-service sở hữu SQLite, seed, lịch sử, rule 
 | Service | Cổng local | Biến môi trường |
 | --- | --- | --- |
 | Hub | 8080, Vite 5173 | `DATA_URL`, `AI_URL` cho nginx |
-| Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`) |
-| AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `TTS_DISABLED` |
+| Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`), `CALL_WINDOW`, `SIM_TRAFFIC`, `SIM_MAX_ACTIVE`, `SIM_INTERVAL_SEC`, `REPLAY_ACTIVE` |
+| AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `SIM_MODEL`, `SCHEDULE_DAILY_CAP`, `GOOGLE_API_KEY`, `TTS_VOICE`, `TTS_DAILY_CHARS`, `TTS_DISABLED`, `STT_DAILY_SECONDS` |
 
 ## Dữ liệu demo
 
@@ -38,7 +38,7 @@ export INTERNAL_TOKEN="$(openssl rand -hex 24)"
 docker compose --env-file ../.env up --build
 ```
 
-Mở `http://localhost:8080` và nhập `demo`. Compose dùng Haiku và tắt Google TTS mặc định. Chế độ CHAT và Auto-play dùng được khi máy thiếu micro hoặc giọng đọc tiếng Việt.
+Mở `http://localhost:8080` và nhập `demo`. Compose dùng Haiku và tắt Google TTS mặc định. Chế độ CHAT dùng được khi máy thiếu micro hoặc giọng đọc tiếng Việt.
 
 Để sửa code với Vite, nạp `ANTHROPIC_API_KEY` và export cùng `ACCESS_CODE` và `INTERNAL_TOKEN` trong các terminal. Chạy từng service:
 
@@ -48,7 +48,7 @@ CLAUDE_MODEL=claude-haiku-5-5 TTS_DISABLED=1 npm run dev -w @mca/ai
 npm run dev -w @mca/hub
 ```
 
-Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx. Đồng hồ data-service bắt đầu ở 12:00 giờ Việt Nam khi service khởi động rồi chạy theo thời gian thực, nên cuộc gọi chủ động luôn nằm trong khung 08:00–21:00 dù rehearsal lúc nào, và handoff vẫn quá SLA được. Eval cố định đồng hồ ở 12:00 để dùng cùng một bộ ca kiểm thử.
+Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx. Data-service chạy theo giờ thật: cuộc gọi chủ động, cả gọi trực tiếp lẫn theo lịch, chỉ chạy trong 08:00–21:00 giờ Việt Nam. Đặt `CALL_WINDOW=off` cho data-service để bỏ khung giờ khi demo ngoài giờ; Hub hiện ghi chú “Bản demo: bỏ khung giờ 08–21…” trong AI Call Center. Eval và test cố định đồng hồ ở 12:00 để dùng cùng một bộ ca kiểm thử.
 
 ## Luật chăm sóc
 
@@ -59,7 +59,7 @@ Sửa các giá trị trong **Cấu hình chung → Luật chăm sóc** với va
 | S2 | Bật. Từ 65 tuổi và mở app tối đa 1 ngày trong 30 ngày |
 | S4 | Mở app từ 14 ngày trong 30 ngày, cùng các điều kiện S4 khác |
 | Chuyển CS thanh toán | Vượt 1.000.000 đồng |
-| Giờ gọi chủ động | 08:00–21:00 giờ Việt Nam |
+| Giờ gọi chủ động | 08:00–21:00 giờ Việt Nam (`CALL_WINDOW=off` bỏ khung giờ cho bản demo) |
 | Giới hạn gọi chủ động | Tối đa 2 lượt trong 30 ngày (FR-14), tính từ lúc bắt đầu gọi |
 | Nhịp theo cảm xúc | Tích cực 60 ngày, trung tính 30 ngày, tiêu cực 7 ngày |
 | SLA CS thanh toán / Incident P1 | 30 phút / 15 phút |
@@ -104,7 +104,7 @@ gcloud run deploy mca-hub --image "$AR/mca-hub:$TAG" --region "$REGION" \
 
 - SQLite trên `/tmp` giữ trạng thái đến khi instance khởi động lại. Giữ data và AI mỗi service một instance trong giờ demo để SQLite, khóa lượt gọi và hạn mức có hiệu lực xuyên suốt.
 - nginx chuyển tiếp `X-Forwarded-For` của load balancer. Kiểm tra IP ứng dụng nhìn thấy qua gateway và khi gọi thẳng service với cấu hình proxy thực tế. Data/AI hỗ trợ `TRUST_PROXY_HOPS=2` cho tuyến có hai hop đáng tin cậy. Mặc định là một hop.
-- Nếu dùng Google TTS, cấp quyền Text-to-Speech cho service account AI và kiểm tra `POST /api/ai/tts` trả `200 audio/mpeg`. Thử Auto-play trên laptop trình diễn.
+- Google TTS và STT chỉ dùng `GOOGLE_API_KEY` (khóa giới hạn cho Cloud Text-to-Speech API và Cloud Speech-to-Text API, cả hai API phải được bật trong project của khóa; nạp từ Secret Manager vào mca-ai). Không có khóa thì `/tts` trả 204 và Hub đọc bằng giọng trình duyệt, `/stt` trả 503 và giám khảo nhập câu trả lời; service không dùng credentials của service account hay gcloud. Kiểm tra `POST /api/ai/tts` trả `200 audio/mpeg`, rồi thử **Lắng nghe** một cuộc gọi trên laptop trình diễn.
 - Bản demo trước khi tích hợp Hub nằm tại tag Git `p2/final`.
 
 ## Deploy lên Vercel
@@ -122,31 +122,46 @@ Biến môi trường (Production và Preview):
 | `ADMIN_CODE` | không | Mã quản trị cho Reset. Không đặt thì Reset bị tắt ở server |
 | `VITE_ADMIN_RESET` | không | Đặt `1` lúc build để Hub hiện nút Reset (vai trò Admin). Nút hỏi `ADMIN_CODE` |
 | `INTERNAL_TOKEN` | không | Token cho `/internal/v1` trong instance. Không đặt thì mỗi instance tự sinh |
-| `DAILY_CAP` | không | Mặc định 1000 request Claude/ngày **mỗi instance** (~10 giám khảo × 10 cuộc gọi × 10 lượt) |
+| `DAILY_CAP` | không | Mặc định 1000 lượt gọi Claude/ngày theo giờ Việt Nam, mỗi instance, cho cuộc gọi trực tiếp và các nút AI. Lịch tự động không tính vào đây |
+| `SCHEDULE_DAILY_CAP` | không | Mặc định 300 lượt gọi Claude/ngày, mỗi instance, riêng cho cuộc gọi theo lịch và luồng cuộc gọi nền (mỗi cuộc khoảng 15–40 lượt, tính cả lượt agent và lượt merchant; 300 lượt ≈ 10 cuộc). Hết hạn mức thì lịch giữ `pending` kèm lý do “Hết hạn mức gọi tự động hôm nay” và không phát sinh cuộc gọi nền mới |
+| `SIM_TRAFFIC` | không | `off` tắt luồng cuộc gọi nền trên tab **Đang diễn ra**. Mặc định bật |
+| `SIM_MAX_ACTIVE` | không | Mặc định 1: chỉ phát sinh cuộc gọi nền khi số cuộc gọi đang mở (kể cả cuộc gọi trực tiếp của giám khảo) ít hơn mức này |
+| `SIM_INTERVAL_SEC` | không | Mặc định 120 giây, tính từ lúc cuộc gọi nền trước kết thúc. Cuộc gọi nền và cuộc gọi theo lịch chạy theo tốc độ nói (merchant trả lời sau thời gian đọc các câu của AI), khoảng 1,5–2 phút mỗi cuộc |
+| `SIM_MODEL` | không | Model đóng vai merchant, mặc định `claude-haiku-5-5`. Agent vẫn dùng `CLAUDE_MODEL` |
+| `REPLAY_ACTIVE` | không | Mặc định 8: số cuộc gọi phát lại cùng lúc trên tab **Đang diễn ra** (thư viện transcript có sẵn, không gọi LLM). `0` tắt |
+| `CALL_WINDOW` | không | `off` bỏ khung 08–21 giờ Việt Nam cho cả gọi trực tiếp và theo lịch để giám khảo thử bất kỳ lúc nào. Mặc định bật |
 | `PER_MINUTE` | không | Mặc định 60 request ghi/phút **mỗi IP** (GET không tính) |
-| `TTS_DISABLED` | không | `1` để tắt Google TTS (Vercel không có service account Google) |
+| `GOOGLE_API_KEY` | có (Production) | Khóa server chỉ có quyền Cloud Text-to-Speech API và Cloud Speech-to-Text API (bật cả hai API trong project của khóa). Thiếu khóa thì Hub đọc bằng giọng trình duyệt và không nhận giọng nói |
+| `TTS_VOICE` | không | Mặc định `vi-VN-Chirp3-HD-Aoede`, thử lại với `vi-VN-Wavenet-A` nếu Google từ chối cấu hình giọng |
+| `TTS_DAILY_CHARS` | không | Mặc định 200000 ký tự/ngày, mỗi instance. Vượt thì `/tts` trả 204 và Hub đọc bằng giọng trình duyệt |
+| `TTS_DISABLED` | không | **Không đặt ở Production.** `1` tắt Google TTS |
+| `STT_DAILY_SECONDS` | không | Mặc định 3600 giây audio/ngày, mỗi instance, cho Google Speech-to-Text (`/stt`). Vượt thì `/stt` trả 429 `stt_budget` và Hub nhắc nhập câu trả lời |
 | `DB_PATH` | không | Mặc định `/tmp/mca.db` |
 
 Lệnh cho chủ project (chạy ở thư mục gốc repo, đã `vercel login`):
 
 ```bash
 vercel link
-for k in ANTHROPIC_API_KEY ACCESS_CODE ADMIN_CODE; do vercel env add "$k" production; vercel env add "$k" preview; done
+for k in ANTHROPIC_API_KEY ACCESS_CODE ADMIN_CODE GOOGLE_API_KEY; do vercel env add "$k" production; vercel env add "$k" preview; done
 printf mock | vercel env add KB_MODE production; printf mock | vercel env add KB_MODE preview
-printf 1 | vercel env add TTS_DISABLED production; printf 1 | vercel env add TTS_DISABLED preview
 printf 1 | vercel env add VITE_ADMIN_RESET production   # chỉ khi muốn hiện nút Reset
-vercel deploy            # preview: thử Hub, một cuộc gọi Auto-play, Reset
-vercel deploy --prod     # khi preview ổn
+vercel deploy  # preview: thử voice, lịch gọi và nhật ký
+vercel deploy --prod  # khi preview ổn
 ```
 
+- **Voice ở Production**: Production phải có `GOOGLE_API_KEY` và không có `TTS_DISABLED` (xóa biến cũ bằng `vercel env rm TTS_DISABLED production`). Thiếu khóa thì AI im lặng trên máy không có giọng đọc tiếng Việt.
+
 - **Deployment Protection**: URL preview mặc định yêu cầu đăng nhập Vercel. Giám khảo dùng URL production, hoặc tắt Vercel Authentication cho preview trong Settings → Deployment Protection. Mã `ACCESS_CODE` vẫn chặn mọi request `/api`.
-- **Giới hạn đã biết**: trạng thái (SQLite, khóa lượt gọi, hạn mức) nằm trong từng instance. Instance mới khởi động lại từ seed, nên incident, DNC, handoff hay Reset có thể biến mất sau một lúc không dùng, và hai giám khảo có thể thấy dữ liệu khác nhau nếu rơi vào hai instance. Nếu một lượt gọi rơi vào instance khác, Hub báo "Máy chủ demo vừa khởi động lại hoặc chuyển phiên…" và giám khảo bấm "Cuộc gọi mới" để gọi lại. Mỗi request tối đa 300 giây (`maxDuration`).
+- **Giới hạn đã biết**: trạng thái (SQLite, khóa lượt gọi, hạn mức) nằm trong từng instance. Instance mới khởi động lại từ seed, nên incident, DNC, handoff hay Reset có thể biến mất sau một lúc không dùng, và hai giám khảo có thể thấy dữ liệu khác nhau nếu rơi vào hai instance. Nếu một lượt gọi rơi vào instance khác, Hub báo "Hệ thống vừa đồng bộ lại nên cuộc gọi này không còn…" và giám khảo bấm "Cuộc gọi mới" để gọi lại. Mỗi request tối đa 300 giây (`maxDuration`).
 - AI dùng bộ kịch bản giả lập (`KB_MODE=mock`), không phải KB nội bộ. Câu trả lời ít bám tài liệu hơn bản nội bộ.
+- Lịch dùng giờ Việt Nam và chỉ chạy trong khung giờ cho phép (trừ khi `CALL_WINDOW=off`) khi Hub đang mở. Hub kiểm lịch mỗi 15 giây. Mỗi lần hẹn tối đa 20 merchant. Từng cuộc gọi theo lịch chạy mô phỏng với hạn mức riêng `SCHEDULE_DAILY_CAP`, kết quả và transcript xuất hiện trong **Nhật ký cuộc gọi**.
+- Luồng cuộc gọi nền (tab **Đang diễn ra**) cũng chạy theo nhịp 15 giây đó khi không có lịch đến hạn. Server tự phát sinh cuộc gọi, lần lượt gọi đến rồi gọi ra, chọn merchant ít được gọi gần đây nhất, không bao giờ gọi 3 hero. Gọi ra phải có kế hoạch AI gọi và qua đủ rào chắn; gọi đến thì merchant mô phỏng (LLM, `SIM_MODEL`) nêu vấn đề đúng với dữ liệu của chính họ (sự cố, loa offline, SIM sắp hết hạn, khoản tiền vừa nhận, hoặc hỏi hộ kinh doanh). Agent trả lời theo đường gọi thường (tool, xác thực, chuyển người, Enrich), nên dữ liệu merchant thường thay đổi theo cuộc gọi; Reset đưa về seed. Cuộc gọi nằm trong instance đang chạy nó: người nghe ở instance khác thấy “Đang đồng bộ cuộc gọi…”.
+- Tab **Đang diễn ra** chia hai cột **Cuộc gọi đến** | **Cuộc gọi ra**, mỗi cột có bộ đếm. Ngoài cuộc gọi thật (trực tiếp, theo lịch, cuộc gọi nền), bảng phát lại khoảng `REPLAY_ACTIVE` cuộc gọi từ thư viện `services/data/seed/transcripts.json` (63 cuộc, khoảng 40% gọi đến, viết một lần bằng `services/data/seed/gen-transcripts.ts` với Haiku theo dữ liệu từng merchant). Lịch phát lại là hàm thuần của giờ hệ thống nên mọi instance hiện cùng một bảng, không có tiến trình nền. Không bao giờ phát lại 3 hero; mỗi merchant chỉ một cuộc một lúc; merchant đang có cuộc gọi thật thì chỉ hiện cuộc thật; gọi ra phát lại bỏ merchant DNC, holdout, nghi gian lận và theo khung giờ gọi. **Lắng nghe** dùng chung cách nghe. Khi cuộc gọi phát lại kết thúc, nó vào **Nhật ký cuộc gọi** một lần (chỉ dòng cuộc gọi, lời thoại và tóm tắt, không đổi dữ liệu merchant), chỉ từ lúc seed và giữ tối đa 1 ngày.
 
 ## Thứ tự trình diễn
 
-1. Reset dữ liệu và mở **Thống kê**. Kiểm tra tổng 32 merchant và thẻ churn minh họa.
+1. Reset dữ liệu và mở **Thống kê**. Kiểm tra tổng 62 merchant và thẻ churn minh họa.
 2. Mở **Cơm Tấm Cô Ba** trong Merchant 360. Xem nhóm B, tình trạng loa và lý do AI gọi. Thử đổi nhóm, xem nhật ký rồi đưa về theo luật.
-3. Trong **AI Call Center**, cho Claude gọi ra hero 1 với Auto-play. Kiểm tra Enrich và nhật ký cuộc gọi.
-4. Gọi đến với hero 2 bằng cách tìm `802`. Hỏi khoản 200.000 đồng, đọc 4 số cuối CCCD giả lập khi được yêu cầu. Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca.
+3. Mở **AI Call Center → Đang diễn ra**. Đợi thẻ cuộc gọi xuất hiện (tối đa khoảng 15 giây sau khi mở Hub), bấm **Lắng nghe**: nghe giọng AI, lời merchant hiện dạng chữ sau dấu đang gõ; có thể tắt tiếng hoặc **Dừng nghe**, kết quả Enrich hiện khi cuộc gọi kết thúc. Sau đó mở **Lịch gọi** trong giờ làm việc. Xem lịch mẫu chuyển trạng thái và mở transcript cuộc gọi mô phỏng từ nhật ký.
+4. Trong **Gọi trực tiếp**, chọn **VOICE**, tìm hero 2 theo 3 số cuối `802` và bấm **Bắt đầu cuộc gọi**. Cấp quyền micro và nói khi thấy **Đang nghe** (Hub ghi âm và nhận dạng bằng Google Speech-to-Text ở server; trình duyệt không ghi được Opus, như Safari bản cũ, thì dùng nhận dạng của trình duyệt). Ngừng nói khoảng 0,8 giây thì Hub hiện **Đang nhận dạng…** rồi gửi câu. Muốn ngắt lời thì cứ nói chen khi AI đang nói (**Cho phép ngắt lời bằng giọng**, bật sẵn; nên đeo tai nghe), hoặc bấm **Ngắt lời**. Hỏi khoản 200.000 đồng, đọc 4 số cuối CCCD giả lập khi được yêu cầu. Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca.
 5. Tạo incident cho hero 1. Chọn PIC khác người tạo, duyệt nội dung, gọi ra theo kế hoạch incident rồi đánh dấu đã xử lý.

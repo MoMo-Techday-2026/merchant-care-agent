@@ -1,15 +1,40 @@
-import type { CallRecord } from "@mca/shared";
+import { vnTime, type CallRecord, type MerchantProfile } from "@mca/shared";
 import type { Llm } from "../llm.js";
 
 export class EmptyUtteranceError extends Error { constructor() { super("empty_utterance"); } }
 
 export interface Persona { style: string; facts: string[]; goal: string }
 
+export interface InboundIssue { kind: "incident" | "soundbox" | "sim" | "payment" | "hkd" | "info"; fact: string; goal: string }
+/** No problem in the data: rotate among plain questions so background calls don't all become HKD (TELESALE) tickets. */
+const NO_ISSUE: InboundIssue[] = [
+  { kind: "hkd", fact: "Bạn vừa đăng ký hộ kinh doanh và muốn cập nhật thông tin trên MoMo", goal: "Gọi lên hỏi thủ tục cập nhật thông tin hộ kinh doanh." },
+  { kind: "info", fact: "Bạn không rõ dùng loa có mất phí hằng tháng không", goal: "Gọi lên hỏi loa có phí duy trì không." },
+  { kind: "info", fact: "Bạn muốn xem lại các khoản khách đã chuyển trong tuần", goal: "Gọi lên hỏi cách xem lịch sử giao dịch trên app." },
+  { kind: "info", fact: "Bạn muốn biết loa có đổi được giọng đọc thông báo không", goal: "Gọi lên hỏi loa có đổi giọng đọc được không." }, // no QR/fraud words: those open a RISK ticket
+];
+/** Background traffic only (not scheduled or hero calls): the simulated merchant never pays, so no background call charges a wallet. */
+export const DECLINE_PAID = "Bạn không muốn trả tiền hay bị trừ ví cho việc gì trong cuộc gọi này (như gia hạn SIM): nếu được hỏi thì từ chối, nói để tự làm sau";
+export const backgroundPersona = (p: Persona, issue?: InboundIssue): Persona =>
+  ({ ...p, facts: [...p.facts, ...(issue ? [issue.fact] : []), DECLINE_PAID], goal: issue?.goal ?? p.goal });
+const DAY = 86_400_000;
+/** F7: why a simulated merchant calls the hotline, read from their own data (the LLM only phrases it). `seed` rotates among the issues that apply. */
+export function inboundIssue(m: MerchantProfile, now: Date, seed: number): InboundIssue {
+  const issues: InboundIssue[] = [];
+  if (m.openIncident) issues.push({ kind: "incident", fact: `Cửa hàng đang bị ảnh hưởng bởi sự cố: ${m.openIncident.title}`, goal: "Gọi lên hỏi bao giờ hệ thống ổn lại và cửa hàng cần làm gì." });
+  if (!m.device.soundboxOnline) issues.push({ kind: "soundbox", fact: m.device.offlineSinceDays > 0 ? `Loa không báo tiền ${m.device.offlineSinceDays} ngày nay` : "Loa không báo tiền từ sáng", goal: "Gọi lên nhờ làm cho loa kêu lại." });
+  if (m.device.simExpiresInDays <= 7) issues.push({ kind: "sim", fact: `Loa báo SIM sắp hết hạn (còn ${Math.max(0, m.device.simExpiresInDays)} ngày)`, goal: "Gọi lên hỏi cách gia hạn SIM cho loa." });
+  const paid = m.transactions.filter(t => t.status === "success" && now.getTime() - Date.parse(t.at) <= 2 * DAY).at(-1);
+  if (paid) issues.push({ kind: "payment", fact: `Khách chuyển ${String(paid.amount).replace(/\B(?=(\d{3})+$)/g, ".")} đồng lúc ${vnTime(paid.at)} mà bạn chưa chắc tiền đã về`, goal: "Gọi lên hỏi khoản tiền đó đã về tài khoản chưa." });
+  const pool = issues.length ? issues : NO_ISSUE;
+  return pool[Math.abs(Math.trunc(seed)) % pool.length]!;
+}
+
 export async function merchantReply(llm: Llm, p: Persona, call: CallRecord, signal?: AbortSignal): Promise<string> {
   const transcript = call.transcript.map(t => `${t.role === "agent" ? "Nhân viên MoMo" : "Bạn"}: ${t.text}`).join("\n");
   const out = await llm.text({
     effort: "low", maxTokens: 2000, signal, // thinking counts toward max_tokens
-    system: `Bạn đóng vai chủ cửa hàng Việt Nam đang nghe điện thoại từ MoMo. Tính cách: ${p.style}
+    system: `Bạn đóng vai chủ cửa hàng Việt Nam ${call.direction === "inbound" ? "đang gọi lên tổng đài MoMo" : "đang nghe điện thoại từ MoMo"}. Tính cách: ${p.style}
 Sự thật về cửa hàng: ${p.facts.join("; ")}. Mong muốn: ${p.goal}
 Trả lời đúng MỘT câu nói tự nhiên, ngắn, văn nói, không giải thích, không ngoặc kép. Khi được hỏi 4 số cuối CCCD thì đọc 4 số trong hồ sơ được cung cấp. Đồng ý khi được xin phép làm thay nếu điều đó giúp được bạn. Khi được hỏi mức yên tâm trên 5 thì trả lời bằng một con số.`,
     user: `${transcript}\n\nCâu tiếp theo của bạn:`,

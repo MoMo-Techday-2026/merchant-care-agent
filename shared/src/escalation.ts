@@ -34,17 +34,22 @@ export function reportedPaymentAmount(text: string): number | undefined {
   return values.size === 1 ? values.values().next().value : undefined;
 }
 
-const RULES: { to: Handoff["to"]; reason: string; re: RegExp }[] = [
-  { to: "RISK", reason: "Nghi gian lận", re: /\b(lua dao|dan de (ma )?qr|qr (bi )?dan de|ma qr la|bi hack|gian lan)\b/ },
+// Tiến 28/11: fraud and lost money are urgent tickets (short SLA, top of the queue); every other escalation is normal.
+const RULES: { to: Handoff["to"]; reason: string; re: RegExp; urgent?: true }[] = [
+  { to: "RISK", reason: "Nghi gian lận", urgent: true, re: /\b((?<!\bphai )lua dao(?! (khong|ko|hong|ha)\b)|dan de (ma )?qr|qr (bi )?dan de|ma qr la|bi hack|gian lan)\b/ },
+  { to: "CS_PAYMENT", reason: "Mất tiền / tranh chấp / lỗi rút tiền", urgent: true, re: /(?<!\b(muon|so|lo|nho|neu|lieu|ngai) )\b(bi mat tien|mat tien (roi|oan)|tien (cua \w+ )?bi mat|mat (het|sach) tien|tranh chap|rut tien( ve [a-z ]{1,25}?)? (bi )?loi|loi rut tien|rut (tien )?khong duoc|khong rut (tien )?duoc)\b(?! (gi )?(khong|ko|hong|ha)\b(?! ro\b))/ }, // never on cost/what-if questions ("có mất tiền không", "lỡ bị mất tiền thì sao"); "cô" folds to "co", so no "co" lookbehind
+  { to: "CS", reason: "Lỗi xác thực tài khoản", re: /\b((ekyc|e kyc|xac thuc( tai khoan| danh tinh| can cuoc)?) (bi )?(loi|khong duoc|that bai)|loi (xac thuc|ekyc))\b/ },
   { to: "RETENTION", reason: "Merchant muốn rời", re: /\b(khong (muon )?dung (loa|momo)( momo)? nua|huy (loa|dich vu)|tra (lai )?loa|bo momo|chuyen sang (dung )?loa (cua )?ngan hang)\b/ },
   { to: "CS", reason: "Khiếu nại", re: /\b(khieu nai|kien (momo|cong ty)|bao cong an|len bao|boc phot)\b/ },
   { to: "CS", reason: "Merchant xin gặp người", re: /\b(gap (nhan vien|nguoi that|nguoi ho tro|tong dai)|noi chuyen voi (nguoi that|nhan vien)|tong dai vien|ai do goi lai|chuyen (cho |sang )?(nguoi|nhan vien|tong dai))\b/ },
 ];
 
+/** Every match is a ticket for `to` and the call ends (Tiến 28/11: no live transfer). */
 export function checkEscalation(i: { text: string; misunderstandCount: number; amount?: number }, cfg: RuleConfig = CONFIG): Handoff | null {
-  const t = normalizeVi(i.text);
-  for (const r of RULES) if (r.re.test(t)) return { to: r.to, reason: r.reason };
-  if (i.misunderstandCount >= 2) return { to: "CS", reason: "Agent không hiểu 2 lần liên tiếp" };
-  if (i.amount !== undefined && i.amount > cfg.amountHandoffThreshold) return { to: "CS_PAYMENT", reason: "Số tiền vượt ngưỡng" };
+  const t = normalizeVi(i.text), over = i.amount !== undefined && i.amount > cfg.amountHandoffThreshold;
+  // an amount over the threshold beats the generic CS reasons ("tôi khiếu nại vì bị trừ 2 triệu" → CS_PAYMENT)
+  for (const r of RULES) if (r.re.test(t) && !(over && r.to === "CS")) return { to: r.to, reason: r.reason, priority: r.urgent ? "urgent" : "normal" };
+  if (over) return { to: "CS_PAYMENT", reason: "Số tiền vượt ngưỡng", priority: "normal" };
+  if (i.misunderstandCount >= 2) return { to: "CS", reason: "Agent không hiểu 2 lần liên tiếp", priority: "normal" };
   return null;
 }

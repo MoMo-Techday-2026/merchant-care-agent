@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import App from './App';
 import IncidentConsole from './pages/IncidentConsole';
+import Register from './m4b/Register';
 import { Button, Card, Field, Skeleton } from './components/ui';
 import { get, HttpError, setCode } from './services/http';
 import './style.css';
@@ -55,7 +56,8 @@ function Root() {
       <Button type="submit" variant="primary" disabled={busy}>Truy cập</Button>
     </form></Card>
   </main>;
-  return pathname.replace(/\/$/, '') === '/incident-console' ? <IncidentConsole/> : <App/>;
+  const path = pathname.replace(/\/$/, '');
+  return path === '/incident-console' ? <IncidentConsole/> : path === '/m4b/register' ? <Register/> : <App/>;
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>

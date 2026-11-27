@@ -1,4 +1,4 @@
-import { isExplicitDoNotCall, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, type AgentWrite, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -6,6 +6,7 @@ import type { KbEntry } from "./kb/search.js";
 import { runCallTurn, type CallEvent } from "./agents/call.js";
 import { enrichCall } from "./agents/enrich.js";
 import { merchantReply, type Persona } from "./agents/merchantSim.js";
+import { voiceCard } from "./voiceCard.js";
 
 export { CallError };
 /** What a turn needs. The agent state is server-held (replaces the client-held R15 shortcut, so verified/verifyFails can't be forged) and frozen at call start (R20b/R31). */
@@ -13,8 +14,9 @@ export interface CallState {
   merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   seq: number; ended: boolean; agentState: AgentState;
 }
-export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq: number; ended: boolean } | ({ type: "enriched" } & CallFinished);
-export interface CallDeps { port: DataPort; llm: Llm; kb: KbEntry[] }
+export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq: number; ended: boolean } | ({ type: "enriched" } & CallFinished) | { type: "voice"; rate: number };
+/** `background`: F7 traffic call; its agent can never charge (guards.noCharge, kept in AgentState). */
+export interface CallDeps { port: DataPort; llm: Llm; kb: KbEntry[]; background?: boolean }
 
 const locks = new Set<string>();
 // shortcut: in-process lock, correct only with --max-instances 1 (same as the DB); one request per call at a time
@@ -48,22 +50,24 @@ export async function openTurn(port: DataPort, b: { callId: string; merchantId: 
 export async function runTurn(d: CallDeps, callId: string, c: CallState, utterance: string | null, emit: (e: WireEvent) => void, deadline?: AbortSignal): Promise<void> {
   deadline?.throwIfAborted();
   const a = c.agentState;
+  emit({ type: "voice", rate: voiceCard(a.profile, c.direction, c.trigger, new Date(a.now)).ttsRate }); // frozen profile → same rate every turn (R31)
   const ctx = await d.port.context(c.merchantId, c.direction);
   if (!ctx) throw new CallError(404, "not_found");
   if (utterance && isExplicitDoNotCall(utterance)) await d.port.markDoNotCall(c.merchantId, utterance.slice(0, 300));
   const remaining = Date.parse(c.startedAt) + a.rules.maxCallMinutes * 60_000 - Date.parse(ctx.now);
   const callLimit = remaining <= 0 ? AbortSignal.abort() : AbortSignal.timeout(remaining);
   const signal = deadline ? AbortSignal.any([deadline, callLimit]) : callLimit;
-  const spoken: string[] = [], actions: ToolAction[] = [], handoffEvents: WireEvent[] = [];
+  const spoken: string[] = [], actions: ToolAction[] = [], handoffEvents: WireEvent[] = [], writes: AgentWrite[] = [];
   let end: Extract<CallEvent, { type: "end" }> | undefined;
   let handoff: Handoff | undefined, doNotCallReason: string | undefined, busy = false, capped = false, agentFailed = false;
-  await runCallTurn(d.llm, d.kb, { merchant: ctx.profile, profile: a.profile, rules: a.rules, direction: c.direction, trigger: c.reason,
+  await runCallTurn(d.llm, d.kb, { merchant: ctx.profile, profile: a.profile, rules: a.rules, direction: c.direction, trigger: c.trigger,
     now: new Date(a.now), signal, llmMessages: a.llmMessages, merchantUtterance: remaining > 0 ? utterance : null,
-    verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount }, e => {
+    verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount, guards: d.background ? { ...a.guards, noCharge: true } : a.guards }, e => {
     if (e.type === "end") { end = e; return; } // replaced by the slim wire end below
     if (e.type === "say") spoken.push(e.text);
     if (e.type === "tool") {
       actions.push({ tool: e.name, input: e.input, result: e.result });
+      if (e.write) writes.push({ ...e.write, action: actions.length - 1 });
       if (e.name === "add_to_do_not_call" && !e.isError) doNotCallReason = (e.input as { reason: string }).reason;
     }
     if (e.type === "error") {
@@ -83,10 +87,10 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
   if (busy || !end) return emit({ type: "end", seq: c.seq, ended: false });
   const { seq } = await d.port.commitTurn(callId, {
     expectedSeq: c.seq, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt,
-    agentState: { ...a, llmMessages: end.llmMessages, verified: end.verified, verifyFails: end.verifyFails, misunderstandCount: end.misunderstandCount, handoff: a.handoff ?? handoff },
+    agentState: { ...a, llmMessages: end.llmMessages, verified: end.verified, verifyFails: end.verifyFails, misunderstandCount: end.misunderstandCount, handoff: a.handoff ?? handoff, guards: end.guards },
     lines: [...(utterance && remaining > 0 ? [{ role: "merchant" as const, text: utterance }] : []), ...spoken.map(text => ({ role: "agent" as const, text }))],
     actions, ended: end.ended, handoff,
-    patch: { deviceReset: end.patch.device ? true : undefined },
+    patch: { deviceReset: end.patch.device ? true : undefined, ...(writes.length ? { writes } : {}) },
   });
   for (const event of handoffEvents) emit(event);
   emit({ type: "end", seq, ended: end.ended });
@@ -113,14 +117,20 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
   return d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });
 }
 
-/** FR-20 uses the same call turn as live, with a synthetic merchant and a deadline shared by both agents and Enrich. */
-export async function autoPlay(d: CallDeps, callId: string, merchantId: string, persona: Persona, deadline: AbortSignal): Promise<void> {
+/** F7 pacing: the merchant answers after the agent's new lines could have been spoken (800 ms + 70 ms/char), never past `left` ms (time kept for Enrich). */
+export const paceMs = (agentChars: number, left: number) => Math.max(0, Math.min(800 + agentChars * 70, left));
+
+/** FR-20/F7 use the same call turn as live, with a synthetic merchant (`sim` model) and a deadline shared by both agents and Enrich.
+ * `paceUntil` (epoch ms, 0 = off): each merchant reply also waits `paceMs`, so the call runs at speaking speed for listeners. */
+export async function autoPlay(d: CallDeps, callId: string, merchantId: string, persona: Persona, deadline: AbortSignal,
+  o: { direction?: "outbound" | "inbound"; sim?: Llm; paceUntil?: number } = {}): Promise<void> {
+  const { direction = "outbound", sim = d.llm, paceUntil = 0 } = o;
   const maxMerchantTurns = 6;
   let seq = 0, utt: string | null = null, retries = 0;
   for (let replies = 0; replies <= maxMerchantTurns;) {
     deadline.throwIfAborted();
     const ev: WireEvent[] = [];
-    await withLock(callId, async () => runTurn(d, callId, await openTurn(d.port, { callId, merchantId, direction: "outbound", seq }), utt, e => ev.push(e), deadline));
+    await withLock(callId, async () => runTurn(d, callId, await openTurn(d.port, { callId, merchantId, direction, seq }), utt, e => ev.push(e), deadline));
     const end = ev.find(e => e.type === "end"), err = ev.find(e => e.type === "error" && e.code !== "busy");
     if (!end || err) throw new Error("agent_" + (err?.type === "error" ? err.code : "no_end"));
     if (end.ended) return;
@@ -133,7 +143,9 @@ export async function autoPlay(d: CallDeps, callId: string, merchantId: string, 
     seq = end.seq;
     if (++replies > maxMerchantTurns) break;
     const t = await d.port.transcript(callId); if (!t) throw new CallError(404, "not_found");
-    utt = await merchantReply(d.llm, persona, { id: callId, ...t }, deadline);
+    const said = ev.reduce((n, e) => n + (e.type === "say" ? e.text.length : 0), 0);
+    [utt] = await Promise.all([merchantReply(sim, persona, { id: callId, ...t }, deadline),
+      paceUntil && wait(paceMs(said, paceUntil - Date.now()), undefined, { signal: deadline })]);
   }
   await withLock(callId, () => finishCall(d, callId, deadline));
 }

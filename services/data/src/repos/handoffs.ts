@@ -1,22 +1,23 @@
-import { slaFor, type Group, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
+import { HANDOFF_RESULT_LABEL, slaFor, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
 import { row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
+import type { InsightRepo } from "./insight.js";
 
 interface HRow { id: number; merchantId: string; storeName: string; callId: string | null; to: HandoffTeam; reason: string; summary: string; createdAt: string; slaDueAt: string; escalateTo: string;
-  escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done" }
+  escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done"; priority: HandoffPriority; dossier: string | null; doneResult: HandoffResult | null; doneNote: string | null }
 const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
-  h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
+  h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
 
-export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupOf: (merchantId: string) => Group | null, cfg: () => RuleConfig) {
-  const toRows = (rs: HRow[], at: Date): HandoffRow[] => {
-    const groups = new Map<string, Group | null>(), c = cfg();
-    return rs.map(({ status, ...r }) => {
-      if (!groups.has(r.merchantId)) groups.set(r.merchantId, groupOf(r.merchantId));
-      const notifications = rows<{ at: string; recipients: string; message: string }>(db, "SELECT at, recipients, message FROM handoff_notifications WHERE handoff_id = ? ORDER BY id", r.id)
-        .map(n => ({ at: n.at, recipients: JSON.parse(n.recipients) as string[], message: n.message }));
+export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (merchantIds: string[]) => Map<string, Group | null>, cfg: () => RuleConfig, insight?: InsightRepo) {
+  const groupOf = (merchantId: string) => groupsOf([merchantId]).get(merchantId) ?? null;
+  const toRows = (rs: HRow[], at: Date, known?: Map<string, Group | null>): HandoffRow[] => {
+    if (!rs.length) return [];
+    const groups = known ?? groupsOf([...new Set(rs.map(r => r.merchantId))]), c = cfg(), notes = new Map<number, HandoffRow["notifications"]>();
+    for (const n of rows<{ hid: number; at: string; recipients: string; message: string }>(db, "SELECT handoff_id AS hid, at, recipients, message FROM handoff_notifications WHERE handoff_id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(rs.map(r => r.id))))
+      notes.set(n.hid, [...notes.get(n.hid) ?? [], { at: n.at, recipients: JSON.parse(n.recipients) as string[], message: n.message }]);
+    return rs.map(({ status, dossier, ...r }) =>
       // overdue = still unclaimed past its SLA (a taken case is somebody's job; "done" never is)
-      return { ...r, group: groups.get(r.merchantId)!, team: slaFor(r.to, c).team, overdue: status === "open" && r.slaDueAt < at.toISOString(), notifications };
-    });
+      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status === "open" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null }));
   };
   const get = (id: number) => toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, id), now())[0];
 
@@ -31,33 +32,51 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupOf: (m
   }
   return {
     get,
-    updateCallSummary(callId: string, summary: string): boolean {
-      return Number(run(db, "UPDATE handoffs SET summary = ? WHERE call_id = ?", summary, callId).changes) > 0;
+    /** The call's transfer: its newest handoff to that team (F6 tickets of the call commit before it and keep their own summary). */
+    updateCallSummary(callId: string, to: HandoffTeam, summary: string): boolean {
+      return Number(run(db, "UPDATE handoffs SET summary = ? WHERE id = (SELECT max(id) FROM handoffs WHERE call_id = ? AND to_team = ?)", summary, callId, to).changes) > 0;
     },
-    /** sla_due_at = created + slaMinutes[to] (settings), escalate_to from the PIC table. */
-    add(h: { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number }): HandoffRow {
-      const at = now(), sla = slaFor(h.to, cfg());
-      const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to) VALUES(?,?,?,?,?,?,?,?,?)",
-        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, h.summary, at.toISOString(), new Date(at.getTime() + (h.slaMinutes ?? sla.minutes) * 60000).toISOString(), sla.escalateTo);
-      return get(Number(r.lastInsertRowid))!;
+    /** sla_due_at = created + slaMinutes[to] (settings), escalate_to from the PIC table. Urgent: the SLA is capped at urgentSlaMinutes. The dossier gets the merchant's name, label and the call id stamped here. */
+    add(h: { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput }): HandoffRow {
+      const at = now(), c = cfg(), sla = slaFor(h.to, c), priority = h.priority ?? "normal";
+      const minutes = priority === "urgent" ? Math.min(h.slaMinutes ?? sla.minutes, c.urgentSlaMinutes) : h.slaMinutes ?? sla.minutes;
+      const group = groupOf(h.merchantId); // once: the dossier label and the returned row share it
+      const dossier = h.dossier && JSON.stringify({ ...h.dossier, merchantId: h.merchantId, storeName: row<{ n: string }>(db, "SELECT store_name AS n FROM merchants WHERE id = ?", h.merchantId)?.n ?? "",
+        label: group ?? "", callId: h.callId ?? null } satisfies Dossier);
+      const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, priority, dossier) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, h.summary, at.toISOString(), new Date(at.getTime() + minutes * 60000).toISOString(), sla.escalateTo, priority, dossier ?? null);
+      return toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, Number(r.lastInsertRowid)), at, new Map([[h.merchantId, group]]))[0]!;
     },
-    /** Newest first; applies escalation before reading. `team` filters on the Handoff.to code. */
+    /** Unfinished urgent cases first, then newest first; applies escalation before reading. `team` filters on the Handoff.to code. */
     list(openOnly: boolean, team?: string, at: Date = now()): HandoffRow[] {
       escalateOverdue(at);
       const where = [openOnly ? "h.status = 'open'" : "", team ? "h.to_team = ?" : ""].filter(Boolean).join(" AND ");
-      return toRows(rows<HRow>(db, `${SELECT}${where ? ` WHERE ${where}` : ""} ORDER BY h.id DESC`, ...(team ? [team] : [])), at);
+      return toRows(rows<HRow>(db, `${SELECT}${where ? ` WHERE ${where}` : ""} ORDER BY (h.priority = 'urgent' AND h.status != 'done') DESC, h.id DESC`, ...(team ? [team] : [])), at);
     },
     forMerchant: (merchantId: string): HandoffRow[] => toRows(rows<HRow>(db, `${SELECT} WHERE h.merchant_id = ? ORDER BY h.id DESC`, merchantId), now()),
     take(id: number, by: string): HandoffRow | "taken" | undefined {
       const r = run(db, "UPDATE handoffs SET status = 'taken', taken_at = ?, taken_by = ? WHERE id = ? AND status = 'open'", now().toISOString(), by, id);
       return r.changes === 0 ? (get(id) ? "taken" : undefined) : get(id);
     },
-    done(id: number, by: string, note: string): HandoffRow | "not_taken" | undefined {
-      if (!get(id)) return undefined;
+    /** Close with the portal result: K1 ticketResult (+ K5 foGuideVisits and an FO visit for FO), a field/telesale touchpoint, then Agent Insight re-scores. One tx. */
+    done(id: number, by: string, note: string, result?: HandoffResult): HandoffRow | "not_taken" | undefined {
+      const h = get(id); if (!h) return undefined;
       return tx(() => {
-        const r = run(db, "UPDATE handoffs SET status = 'done', done_at = ?, done_by = ?, done_note = ? WHERE id = ? AND status = 'taken'", now().toISOString(), by, note, id);
+        const at = now().toISOString();
+        const r = run(db, "UPDATE handoffs SET status = 'done', done_at = ?, done_by = ?, done_note = ?, done_result = ? WHERE id = ? AND status = 'taken'", at, by, note, result ?? null, id);
         if (r.changes === 0) return "not_taken";
-        audit.add({ actor: by, entity: "handoff", entityId: String(id), action: "handoff_done", before: "taken", after: "done", reason: note });
+        audit.add({ actor: by, entity: "handoff", entityId: String(id), action: "handoff_done", before: "taken", after: result ? HANDOFF_RESULT_LABEL[result] : "done", reason: note });
+        // Only Sale/Telesale and FO closes write back (docx: K1 ticket result, K5 FO guidance visits); Risk/CS/CS_PAYMENT/RETENTION closes are logged (done_result + audit) only.
+        const fo = h.to === "FO";
+        if (result && (fo || h.to === "TELESALE")) {
+          const label = HANDOFF_RESULT_LABEL[result], visited = fo && result !== "not_done"; // an unfinished FO close is not a guidance visit (C1/C2/K5)
+          // the v13 K1 strings: "Cần FO" / "Làm thay từ xa" score −2, "Theo hướng dẫn" 0; an unfinished case measures nothing
+          const ticketResult = { fixed_on_site: fo ? "Cần FO" : "Làm thay từ xa", done_for_merchant: "Làm thay từ xa", merchant_guided: "Theo hướng dẫn", not_done: undefined }[result];
+          if (visited) run(db, "INSERT INTO care_events(merchant_id, at, kind, note) VALUES(?,?, 'fo_visit', ?)", h.merchantId, at, label);
+          run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", outcome, summary) VALUES(?,?,?, 'handoff', ?, ?)`,
+            h.merchantId, at, fo ? "field" : "telesale", result === "not_done" ? "ticket_not_done" : result, `${h.reason} · ${label}: ${note}`.slice(0, 500));
+          if (ticketResult || visited) insight?.write(h.merchantId, { ...(ticketResult && { set: { ticketResult } }), ...(visited && { inc: { foGuideVisits: 1 } }) }, `Đóng ca ${h.team} (${by}): ${label} · ${note}`);
+        }
         return get(id)!;
       });
     },

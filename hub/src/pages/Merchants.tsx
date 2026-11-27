@@ -1,5 +1,6 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import type { Group, MerchantRow, AuditRow } from '@mca/shared';
+import { LoaderCircle } from 'lucide-react';
+import type { Group, MerchantRow, AuditRow, TouchpointView } from '@mca/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMerchant, useMerchants } from '../services/api';
 import { useRoleStore } from '../stores';
@@ -11,18 +12,23 @@ import CareRouting from '../components/CareRouting';
 import CareSummary from '../components/CareSummary';
 import ScheduleCall from '../components/ScheduleCall';
 import Handoffs from '../components/Handoffs';
+import OrchestrationNote from '../components/OrchestrationNote';
 
 export const merchantColumns: ColumnDef<MerchantRow>[] = [
   { id:'merchant', accessorKey:'storeName', header:'Merchant', cell:({row})=><MerchantLink m={row.original}/> },
-  { accessorKey:'stage', header:'Chặng', cell:({row})=><Badge value={row.original.stage}/> },
-  { accessorKey:'group', header:'Nhóm', cell:({row:{original:m}})=><span title={careLabels[m.group]}><Badge value={m.group}/> {m.rule}</span> },
-  { accessorKey:'district', header:'Khu vực', cell:({row:{original:m}})=><>{[m.district,m.province].filter(Boolean).join(', ')}</> },
-  { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày' },
-  { accessorKey:'lastTouchAt', header:'Chăm sóc gần nhất', cell:({row})=>relative(row.original.lastTouchAt) },
+  { accessorKey:'group', header:'Nhóm', cell:({row:{original:m}})=><span className="inline wrap" title={careLabels[m.group]}><Badge value={m.group}>{m.band ?? m.group}</Badge>{m.provisional && <Badge tone="orange">tạm tính</Badge>} {label(m.rule)}</span> },
+  { id:'ai', accessorFn:m=>m.aiNote?.at ?? m.lastTouchAt ?? '', header:'AI đã xử lý', cell:({row:{original:m}})=>m.aiNote ? <div className="ai-note" style={{minWidth:240,maxWidth:360,whiteSpace:'normal',lineHeight:1.5}}><Badge tone="purple">{m.aiNote.agent}</Badge> <span>{m.aiNote.text}</span>{m.aiNote.at && <small className="muted"> · {relative(m.aiNote.at)}</small>}</div> : <span className="muted">Chưa có lượt chăm sóc</span> },
   { id:'touch', header:'Kế hoạch tiếp', cell:({row:{original:m}})=>m.touch?.channel==='ai_call'
     ? <Link className="link" to={'/ai-calls?merchantId='+encodeURIComponent(m.id)}>{m.touch.reason}</Link> : m.touch?.reason ?? label(m.skipped) },
+  { accessorKey:'stage', header:'Chặng', cell:({row})=><Badge value={row.original.stage}/> },
+  { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày' },
+  { accessorKey:'district', header:'Khu vực', cell:({row:{original:m}})=><>{[m.district,m.province].filter(Boolean).join(', ')}</> },
+  { id:'orchestration', header:'Điều phối', cell:({row:{original:m}})=>m.orchestration?.status==='pending' ? <span className="muted">Đang phân nhóm…</span> : null },
   { id:'flags', header:'Cờ', cell:({row})=><Flags items={row.original.flags} compact/> },
 ];
+
+/** Flow v2: which agent acted on each journey row. */
+const touchAgent = (t: TouchpointView) => t.channel==='ai_call' ? 'Cuộc gọi AI' : t.channel==='field'||t.channel==='telesale' ? 'Chuyển Sale/FO' : t.outcome==='self_done' ? 'Cập nhật hồ sơ' : t.outcome==='not_done' ? 'Lên kế hoạch chăm sóc' : 'AI thao tác hệ thống';
 
 export default function Merchants() {
   const [params, setParams] = useSearchParams();
@@ -46,6 +52,7 @@ export default function Merchants() {
       <label className="inline"><input type="checkbox" checked={review} onChange={e=>filter('review',e.target.checked?'1':'')}/> Cần duyệt</label>
     </div></Card>
     <div className="section-gap">{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> : <>
+      {items.some(m=>m.orchestration?.status==='pending') && <div className="notice info mb16" role="status"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</div>}
       <p className="muted mb16">{items.length} merchant</p><DataTable data={items} columns={merchantColumns}/>
     </>}</div>
   </>;
@@ -54,7 +61,7 @@ export default function Merchants() {
 const tabs = [['map','Bản đồ 360'],['journey','Hành trình'],['device','Thiết bị & dịch vụ'],['transactions','Giao dịch'],['care','Chăm sóc & cuộc gọi'],['incidents','Incidents'],['audit','Nhật ký']];
 export const auditColumns: ColumnDef<AuditRow>[] = [
   {accessorKey:'at',header:'Thời gian',cell:({row})=>date(row.original.at)}, {accessorKey:'actor',header:'Người thực hiện'},
-  {accessorKey:'kind',header:'Thao tác'}, {accessorKey:'before',header:'Trước'}, {accessorKey:'after',header:'Sau'}, {accessorKey:'reason',header:'Lý do'},
+  {accessorKey:'kind',header:'Thao tác',cell:({row})=>label(row.original.kind)}, {accessorKey:'before',header:'Trước'}, {accessorKey:'after',header:'Sau'}, {accessorKey:'reason',header:'Lý do'},
 ];
 
 export function Merchant360() {
@@ -85,18 +92,18 @@ export function Merchant360() {
   return <>
     <Link className="link" to="/merchants">← Danh sách merchant</Link>
     <PageTitle title={row.storeName} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
-    <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{row.industry}</span></div>
+    <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{label(row.industry)}</span></div>
     <Tabs items={tabs} value={tab}/>
     <div className="section-gap stack">
-      {tab==='map' && <><div className="grid2">{profile}{summary}</div>{deviceList}</>}
+      {tab==='map' && <><div className="grid2">{profile}{summary}</div>{row.orchestration && <OrchestrationNote o={row.orchestration}/>}{deviceList}</>}
       {tab==='device' && deviceList}
       {tab==='journey' && <Card title="Hành trình chăm sóc"><div className="card-body stack">{touchpoints.length ? touchpoints.map(t=>
-        <div key={t.id} className="feed-item"><Badge>{label(t.channel)}</Badge><div><strong>{label(t.trigger)}</strong><p>{date(t.at)} · {t.summary ?? label(t.outcome ?? undefined)}</p></div>
+        <div key={t.id} className="feed-item"><Badge>{label(t.channel)}</Badge><div><strong>{label(t.trigger)}</strong> <small className="muted">· {touchAgent(t)}</small><p>{date(t.at)} · {t.summary ?? '—'}</p>{t.outcome && <Badge tone={t.outcome==='not_done'||t.outcome==='no_answer'?'orange':'green'}>{label(t.outcome)}</Badge>}</div>
           {t.callId && <Button small onClick={()=>openCall(t.callId!)}>Xem cuộc gọi</Button>}</div>) : <EmptyState title="Chưa có lượt chăm sóc"/>}</div></Card>}
       {tab==='transactions' && <Card title="Giao dịch theo ngày" description={`7 ngày: ${row.stats.txn7d} giao dịch · Gần nhất ${date(row.stats.lastTxnAt)}`}>
         <DataTable data={txnDaily} columns={[{accessorKey:'date',header:'Ngày'},{accessorKey:'count',header:'Số giao dịch'},{accessorKey:'amount',header:'Số tiền',cell:({row:r})=>num(r.original.amount)+' đ'}]}/>
       </Card>}
-      {tab==='care' && <>{summary}<Card title="Lịch sử cuộc gọi"><div className="card-body stack">{calls.map(c=><div className="spread" key={c.id}><span>{date(c.startedAt)} · {c.reason || c.trigger}</span><Button small onClick={()=>openCall(c.id)}>Chi tiết</Button></div>)}
+      {tab==='care' && <>{summary}{row.orchestration && <OrchestrationNote o={row.orchestration}/>}<Card title="Lịch sử cuộc gọi"><div className="card-body stack">{calls.map(c=><div className="spread" key={c.id}><span>{date(c.startedAt)} · {c.reason || label(c.trigger)}</span><Button small onClick={()=>openCall(c.id)}>Chi tiết</Button></div>)}
         {!calls.length && <EmptyState title="Chưa có cuộc gọi"/>}</div></Card><Handoffs items={handoffs}/></>}
       {tab==='incidents' && <Card title="Incident ảnh hưởng"><div className="card-body stack">{incidents.map(i=><Link className="feed-item" key={i.id} to={'/incidents/'+i.id}><Badge value={i.severity}/>{i.title}<Badge value={i.status}/></Link>)}
         {!incidents.length && <EmptyState title="Chưa có incident"/>}</div></Card>}

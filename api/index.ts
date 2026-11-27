@@ -5,8 +5,11 @@ import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import express from "express";
+import { waitUntil } from "@vercel/functions";
 import { createApp } from "@mca/http";
-import { createDataApp } from "../services/data/src/app.js";
+import { envNum } from "@mca/shared";
+import { aiOrchestrator, createDataApp } from "../services/data/src/app.js";
 import { openDb } from "../services/data/src/db.js";
 import { registerRoutes } from "../services/ai/src/routes.js";
 import { httpPort } from "../services/ai/src/dataPort.js";
@@ -21,13 +24,21 @@ export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Pro
   const internalToken = env.INTERNAL_TOKEN || randomUUID(); // only this instance talks to its own /internal
   // trust proxy 1 (createApp default): Vercel overwrites x-forwarded-for with the client IP, so each judge gets their own rate-limit key.
   // Sized for ~10 judges: 60 writes/min per judge; 1000 Claude requests/day per instance (~10 judges × 10 calls × 10 requests).
-  const limits = { accessCode, dailyCap: Number(env.DAILY_CAP ?? 1000), perMinute: Number(env.PER_MINUTE ?? 60) };
-  const data = createDataApp({ db: openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db"), internalToken, adminCode: env.ADMIN_CODE || undefined, ...limits });
+  const limits = { accessCode, dailyCap: envNum(env.DAILY_CAP, 1000), perMinute: envNum(env.PER_MINUTE, 60) };
+  let aiUrl = ""; // bound below, once the ai app listens
+  const orchestrate = (id: string) => aiOrchestrator(aiUrl, internalToken)(id);
+  const data = createDataApp({ db: openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db"), internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, ...limits });
   const server = data.listen(0, "127.0.0.1");
   await once(server, "listening");
   server.unref();
   const port = httpPort(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, internalToken);
-  const ai = createApp({ ...limits, mount: "/api/ai", routes: r => registerRoutes(r, { llm: o.llm, port, dailyCap: limits.dailyCap }) });
+  const internal = express.Router({ strict: true, caseSensitive: true }); // the orchestrator agent: reached by the data app on localhost only
+  const ai = createApp({ ...limits, mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, port, dailyCap: limits.dailyCap,
+    scheduleCap: envNum(env.SCHEDULE_DAILY_CAP, 300), ttsDailyChars: envNum(env.TTS_DAILY_CHARS, 200_000), sttDailySeconds: envNum(env.STT_DAILY_SECONDS, 3600), internal }) });
+  const aiServer = ai.listen(0, "127.0.0.1");
+  await once(aiServer, "listening");
+  aiServer.unref();
+  aiUrl = `http://127.0.0.1:${(aiServer.address() as AddressInfo).port}`;
   return (req, res) => {
     const url = req.url ?? "";
     if (url.startsWith("/api/ai/")) return ai(req, res);
@@ -36,7 +47,8 @@ export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Pro
   };
 }
 
+
 let ready: Promise<Handler> | undefined;
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
-  (await (ready ??= createHandler()))(req, res);
+  (await (ready ??= createHandler().catch(e => { ready = undefined; throw e; })))(req, res); // a failed cold start (e.g. SQLITE_BUSY) retries on the next request
 }

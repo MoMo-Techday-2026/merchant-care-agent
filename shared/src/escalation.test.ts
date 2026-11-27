@@ -11,6 +11,26 @@ describe("checkEscalation", () => {
   it("khiếu nại → CS", () => { expect(checkEscalation({ ...base, text: "tôi muốn khiếu nại" })?.to).toBe("CS"); });
   it("muốn rời → Retention", () => { expect(checkEscalation({ ...base, text: "thôi tôi không dùng loa momo nữa" })?.to).toBe("RETENTION"); });
   it("nghi gian lận → Risk", () => { expect(checkEscalation({ ...base, text: "có ai dán đè mã QR của tôi" })?.to).toBe("RISK"); });
+  it.each([["tôi bị mất tiền rồi em", "CS_PAYMENT"], ["rút tiền về ngân hàng bị lỗi", "CS_PAYMENT"], ["tranh chấp giao dịch hôm qua", "CS_PAYMENT"], ["xác thực căn cước bị lỗi", "CS"]])
+    ("trigger mới chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
+  it.each(["tiền 200 nghìn lúc trưa về chưa em", "khách chuyển 2 triệu mà chưa thấy về", "em gia hạn SIM loa giùm chị"])
+    ("trigger mới không bắt nhầm: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
+  it.each([["tiền của chị bị mất rồi em", "CS_PAYMENT"], ["mất tiền oan rồi em ơi", "CS_PAYMENT"], ["rút tiền về tài khoản bị lỗi", "CS_PAYMENT"], ["chị rút không được tiền", "CS_PAYMENT"],
+    ["eKYC bị lỗi hoài em", "CS"], ["lỗi xác thực tài khoản", "CS"]])
+    ("C1: vẫn chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
+  it.each(["gia hạn SIM có mất tiền không em", "dùng loa có mất tiền hằng tháng không em", "làm vậy có bị mất tiền gì không", "chị không muốn mất tiền đâu em, để chị tự làm sau",
+    "chị đã eKYC rồi", "ekyc là gì vậy em"])
+    ("C1: hỏi phí / từ chối trả tiền / nhắc eKYC không chuyển người: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
+  it.each([["cô bị mất tiền con ơi", "CS_PAYMENT"], ["bị mất tiền không rõ lý do", "CS_PAYMENT"], ["nó lừa đảo tôi rồi em", "RISK"]])
+    ("review-A2 I3: vẫn chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
+  it.each(["lỡ bị mất tiền thì sao em", "nếu bị mất tiền thì sao em", "nhỡ bị mất tiền thì sao em", "em gọi có phải lừa đảo không đó"])
+    ("review-A2 I3: câu hỏi giả định không chuyển người: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
+  it("Tiến 28/11: gian lận và mất tiền → urgent; xin gặp người, khiếu nại, rời, vượt ngưỡng → normal", () => {
+    expect(checkEscalation({ ...base, text: "có ai dán đè mã QR của tôi" })?.priority).toBe("urgent");
+    expect(checkEscalation({ ...base, text: "tôi bị mất tiền rồi em" })?.priority).toBe("urgent");
+    for (const text of ["cho tôi gặp nhân viên", "tôi muốn khiếu nại", "thôi tôi không dùng loa momo nữa", "xác thực căn cước bị lỗi"]) expect(checkEscalation({ ...base, text })?.priority, text).toBe("normal");
+    expect(checkEscalation({ ...base, text: "ok", amount: 6_000_000 })?.priority).toBe("normal");
+  });
   it("không hiểu 2 lần → CS", () => { expect(checkEscalation({ text: "abc", misunderstandCount: 2 })?.reason).toMatch(/không hiểu/); });
   it("tiền vượt ngưỡng → CS thanh toán", () => { expect(checkEscalation({ ...base, text: "khoản 6 triệu chưa về", amount: 6_000_000 })?.to).toBe("CS_PAYMENT"); });
   it("bình thường → null", () => { expect(checkEscalation({ ...base, text: "loa nhà tôi không kêu" })).toBeNull(); });

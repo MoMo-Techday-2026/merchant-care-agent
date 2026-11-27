@@ -4,22 +4,46 @@ import { useInvalidate } from './api';
 import { get, HttpError, post, send } from './http';
 import { readSse } from './sse';
 import { callerVerified, finalizeStep, onRejected, settle } from './turn';
-import { speak } from './voice';
+import { bargeInSupported, createSpeechQueue, listenOnce, releaseMic, sttSupported, VoiceInputError, type AudioOutput } from './voice';
 
 export type Direction = 'inbound' | 'outbound';
+export const MAX_UTTERANCE_LENGTH = 1000;
 type Line = { role: 'agent' | 'merchant' | 'tool'; text: string };
-type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean };
+type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean; ending?: boolean; quotaExhausted?: boolean; rate?: number }; // rate: latest server voice event, sent with each TTS request
+type TurnOutcome = 'ok' | 'busy' | 'lost';
 const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
 const view = (id: string) => get<CallView>('/api/v1/calls/'+encodeURIComponent(id));
 const end = (id: string) => send<CallFinished>('POST','/api/ai/calls/'+encodeURIComponent(id)+'/end',{});
 /** The server answered 404 for this call: the demo backend restarted or the request reached another instance that never saw it. */
 const isGone = (e: unknown) => e instanceof HttpError && e.code==='not_found';
-const GONE = 'Máy chủ demo vừa khởi động lại hoặc chuyển phiên nên cuộc gọi này không còn. Bấm "Cuộc gọi mới" để gọi lại.';
+const GONE = 'Hệ thống vừa đồng bộ lại nên cuộc gọi này không còn. Vui lòng bấm "Cuộc gọi mới" để gọi lại.';
+const SILENCE_RETRIES = 2; // hands-free: re-listen twice on silence, then show the message
+const HEARING = 'Đang nghe…', RECOGNIZING = 'Đang nhận dạng…', GO_AHEAD = 'Chị/anh cứ nói, em đang nghe…';
+const OUTPUT_KEY = 'mca.audioOutput';
+/** Loa ngoài unless this browser chose Tai nghe before (storage may be blocked, e.g. a private window). */
+function savedOutput(): AudioOutput {
+  try { return localStorage.getItem(OUTPUT_KEY)==='headset' ? 'headset' : 'speaker'; } catch { return 'speaker'; }
+}
 
-export function useCall(voice: boolean) {
+export function useCall() {
   const invalidate = useInvalidate();
   const active = useRef<Session>();
   const running = useRef(false);
+  const mounted = useRef(false);
+  const voiceEnabled = useRef(false);
+  const playback = useRef<ReturnType<typeof createSpeechQueue>>();
+  const capture = useRef<AbortController>();
+  const watching = useRef<AbortController>(); // the capture that listens over the AI's voice, until the merchant barges in
+  const bargeInEnabled = useRef(true);
+  const output = useRef(savedOutput());
+  const queuedUtterance = useRef<string>();
+  const interruptedTurn = useRef(false);
+  const [voice, setVoice] = useState(false);
+  const [bargeIn, setBargeIn] = useState(true);
+  const [audioOutput, setAudioOutput] = useState(output.current);
+  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState(''); // '' or the status line while the mic is busy
+  const [voiceError, setVoiceError] = useState('');
   const [call, setCall] = useState<Session>();
   const [committed, setCommitted] = useState<Line[]>([]);
   const [pending, setPending] = useState<Line[]>([]);
@@ -29,12 +53,143 @@ export function useCall(voice: boolean) {
   const [finished, setFinished] = useState<CallFinished>();
   const [handoff, setHandoff] = useState<Handoff>();
   const [retry, setRetry] = useState<string | null>();
-  useEffect(()=>()=>{active.current=undefined;},[]);
+  useEffect(()=>{
+    mounted.current=true;
+    return ()=>{
+      mounted.current=false;
+      active.current=undefined;
+      playback.current?.cancel();
+      capture.current?.abort();
+      releaseMic();
+    };
+  },[]);
+
+  function stopPlayback() {
+    const queue=playback.current;
+    playback.current=undefined;
+    queue?.cancel();
+    setSpeaking(false);
+    stopWatching();
+  }
+
+  function stopWatching() {
+    const watch=watching.current;
+    watching.current=undefined;
+    watch?.abort();
+    if (watch && capture.current===watch) capture.current=undefined;
+  }
+
+  function stopListening() {
+    capture.current?.abort();
+    capture.current=undefined;
+    watching.current=undefined;
+    queuedUtterance.current=undefined;
+    setListening('');
+    setVoiceError('');
+  }
+
+  async function listen(s: Session, silenceRetries: number, delay = 0, overAi = false) {
+    if (capture.current || !voiceEnabled.current || s.ended || s.ending || s.quotaExhausted) return;
+    if (!sttSupported()) {
+      setVoiceError('Trình duyệt này chưa hỗ trợ nhận giọng nói. Bạn có thể nhập câu trả lời.');
+      return;
+    }
+    const controller=new AbortController();
+    const { signal }=controller;
+    capture.current=controller;
+    if (overAi) watching.current=controller; // the status keeps "AI đang nói…" until the merchant barges in
+    else setListening(HEARING);
+    setVoiceError('');
+    try {
+      if (delay) await sleep(delay);
+      const text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
+        output: output.current,
+        onCheck: checking=>{
+          if (signal.aborted || active.current!==s) return;
+          if (checking) {watching.current=undefined;return;} // may hold the merchant's words: the end of the AI's audio must not end it
+          if (playback.current && bargeInEnabled.current) {watching.current=controller;return;} // the AI's own echo: keep watching
+          controller.abort();
+          capture.current=undefined;
+          if (!playback.current) void listen(s,SILENCE_RETRIES); // the AI finished during the check: listen normally
+        },
+        onBargeIn: ()=>{
+          if (signal.aborted || active.current!==s) return;
+          watching.current=undefined;
+          interruptedTurn.current=true;
+          stopPlayback();
+          setListening(GO_AHEAD);
+        },
+      } : undefined);
+      if (signal.aborted || active.current!==s) return;
+      capture.current=undefined;
+      setListening('');
+      if (text.length>MAX_UTTERANCE_LENGTH) {
+        setVoiceError('Câu vừa nói quá dài. Hãy nói ngắn hơn hoặc nhập câu trả lời.');
+        return;
+      }
+      if (running.current) queuedUtterance.current=text;
+      else void say(text);
+    } catch (error) {
+      if (signal.aborted || active.current!==s) return;
+      capture.current=undefined;
+      if (silenceRetries>0 && error instanceof VoiceInputError && error.code==='silence') {
+        void listen(s,silenceRetries-1,350);
+        return;
+      }
+      setListening('');
+      setVoiceError(error instanceof VoiceInputError ? error.message : 'Chưa nhận được giọng nói. Bạn có thể nhập câu trả lời.');
+    }
+  }
+
+  function interrupt(s: Session) {
+    if (active.current!==s || !playback.current || s.ending) return;
+    interruptedTurn.current=true;
+    stopPlayback(); // also ends the listen over the AI's voice
+    void listen(s,SILENCE_RETRIES,250); // let the last sound leave the speakers
+  }
+
+  function changeBargeIn(enabled: boolean) {
+    bargeInEnabled.current=enabled;
+    setBargeIn(enabled);
+    if (!enabled) stopWatching();
+  }
+
+  function changeAudioOutput(next: AudioOutput) {
+    output.current=next;
+    setAudioOutput(next);
+    try { localStorage.setItem(OUTPUT_KEY,next); } catch { /* blocked storage: the choice lasts until reload */ }
+    stopWatching(); // the AI's next sentence listens with the new bar
+  }
+
+  function changeVoice(enabled: boolean) {
+    voiceEnabled.current=enabled;
+    setVoice(enabled);
+    if (!enabled) {
+      stopPlayback();
+      stopListening();
+      releaseMic();
+      return;
+    }
+    const s=active.current;
+    if (s && s.seq>0 && !running.current && retry===undefined) void listen(s,SILENCE_RETRIES);
+  }
 
   function update(s: Session, seq: number, ended: boolean) {
     s.seq=seq;
     s.ended=ended;
+    if (ended) {stopListening();releaseMic();}
     setCall({...s});
+  }
+
+  function quotaExhausted(s: Session, status: number) {
+    stopPlayback();
+    stopListening();
+    releaseMic();
+    s.quotaExhausted=true;
+    setPending([]);
+    setRetry(undefined);
+    setCall({...s});
+    setStatus(new HttpError(status,'daily_cap').message);
   }
 
   function finish(s: Session, result: CallFinished) {
@@ -91,20 +246,21 @@ export function useCall(voice: boolean) {
     return false;
   }
 
-  async function turn(s: Session, utterance: string | null): Promise<'ok'|'busy'|'lost'> {
+  async function turn(s: Session, utterance: string | null): Promise<TurnOutcome> {
     const lines: Line[]=[];
     const actions: ToolAction[]=[];
     let result: CallFinished | undefined, transfer: Handoff | undefined;
-    let audio=Promise.resolve();
     const add=(line: Line)=>{lines.push(line); if(active.current===s)setPending([...lines]);};
     if (utterance!==null) add({role:'merchant',text:utterance});
     setRetry(undefined);
-    setStatus('Agent đang trả lời…');
+    setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'Agent đang trả lời…');
     const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq}).catch(()=>null);
     if (active.current!==s) return 'lost';
     if (!response) {setPending([]);return await resync(s,utterance) ? 'ok' : 'lost';}
     if (!response.ok) {
       const body=await response.json().catch(()=>({})) as {error?:string};
+      if (active.current!==s) return 'lost';
+      if (body.error==='daily_cap') {quotaExhausted(s,response.status);return 'lost';}
       setPending([]);
       const action=onRejected(body.error);
       if (action==='resync') return await resync(s,utterance) ? 'ok' : 'lost';
@@ -116,15 +272,28 @@ export function useCall(voice: boolean) {
       }
       throw new HttpError(response.status,body.error??'http_'+response.status);
     }
+    const audio: ReturnType<typeof createSpeechQueue> | undefined=voiceEnabled.current && !s.ending ? createSpeechQueue(playing=>{
+      if (active.current!==s || playback.current!==audio) return;
+      setSpeaking(playing);
+      if (playing && bargeInEnabled.current && bargeInSupported()) void listen(s,SILENCE_RETRIES,0,true); // no-op while already listening
+    },()=>s.rate) : undefined;
+    playback.current=audio;
     const events: [string, Record<string,unknown>][]=[];
+    let capped=false;
     await readSse(response,(event,payload)=>{
-      if (active.current!==s) return;
+      if (active.current!==s || capped) return;
       const data=payload as Record<string,unknown>;
       events.push([event,data]);
+      if (event==='error' && data.code==='daily_cap') {
+        capped=true;
+        quotaExhausted(s,429);
+        return;
+      }
+      if (event==='voice' && typeof data.rate==='number') s.rate=data.rate;
       if (event==='say' && typeof data.text==='string') {
         const text=data.text;
         add({role:'agent',text});
-        if (voice) audio=audio.then(()=>active.current===s ? speak(text) : undefined);
+        audio?.enqueue(text);
       }
       if (event==='tool' && typeof data.name==='string') {
         actions.push({tool:data.name,input:data.input,result:data.result});
@@ -133,8 +302,9 @@ export function useCall(voice: boolean) {
       if (event==='handoff') transfer=data.handoff as Handoff;
       if (event==='enriched') result=data as unknown as CallFinished;
     }).catch(()=>undefined);
-    await audio;
-    if (active.current!==s) return 'lost';
+    await audio?.drain();
+    if (active.current!==s || capped) return 'lost';
+    if (audio && playback.current===audio) stopPlayback();
     const outcome=settle(events);
     setPending([]);
     if (outcome.kind==='busy') {setRetry(utterance);setStatus('Hệ thống bận, bấm Thử lại');return 'busy';}
@@ -152,22 +322,53 @@ export function useCall(voice: boolean) {
     return 'ok';
   }
 
-  async function run(s: Session, operation: ()=>Promise<unknown>) {
+  async function run(s: Session, operation: ()=>Promise<TurnOutcome | void>) {
     if (running.current) return;
     running.current=true;
+    interruptedTurn.current=false;
     setBusy(true);
-    try {await operation();}
+    stopListening();
+    let outcome: TurnOutcome | void = undefined;
+    try {
+      try { outcome=await operation(); }
+      finally {
+        if (active.current===s && s.ending && !s.ended) {
+          if (s.seq>0) finish(s,await end(s.id));
+          else reset();
+        }
+      }
+    }
     catch (e) {
       if (isGone(e)) gone(s); // /merchant-sim or /end on an instance that lost the call
+      else if (active.current===s && e instanceof HttpError && e.code==='daily_cap') quotaExhausted(s,e.status);
       else if (active.current===s) {
         setPending([]);
         setStatus(e instanceof Error ? e.message : 'Chưa thực hiện được cuộc gọi');
       }
-    } finally {running.current=false;setBusy(false);}
+    } finally {
+      running.current=false;
+      if (mounted.current) setBusy(false);
+      if (active.current===s) {
+        const ending=s.ending;
+        if (ending) {
+          s.ending=false;
+          setCall({...s});
+        }
+        if (outcome==='ok' && !ending && !s.ended && !s.quotaExhausted && voiceEnabled.current) {
+          const text=queuedUtterance.current;
+          queuedUtterance.current=undefined;
+          if (text) void say(text);
+          else if (!interruptedTurn.current) void listen(s,SILENCE_RETRIES);
+        } else stopListening();
+      }
+    }
   }
 
   function reset() {
     active.current=undefined;
+    stopPlayback();
+    stopListening();
+    releaseMic();
     setCall(undefined);setCommitted([]);setPending([]);setFinished(undefined);
     setHandoff(undefined);setRetry(undefined);setVerified(false);setStatus('Sẵn sàng');
   }
@@ -183,34 +384,32 @@ export function useCall(voice: boolean) {
 
   function say(text: string) {
     const s=active.current;
-    if (s && !s.ended && s.seq>0 && text.trim()) return run(s,()=>turn(s,text.trim()));
+    if (s && !s.ended && !s.ending && !s.quotaExhausted && s.seq>0 && text.trim()) {
+      return run(s,()=>turn(s,text.trim()));
+    }
   }
 
   function tryAgain() {
     const s=active.current;
-    if (s && !s.ended && retry!==undefined) return run(s,()=>turn(s,retry));
-  }
-
-  function autoplay() {
-    const s=active.current;
-    if (!s || s.ended || s.seq===0 || retry!==undefined) return;
-    return run(s,async()=>{
-      for (let i=0;i<8 && !s.ended && active.current===s;i++) {
-        const {utterance}=await send<{utterance:string}>('POST','/api/ai/merchant-sim',{callId:s.id});
-        if (active.current!==s) return;
-        let outcome=await turn(s,utterance);
-        if (outcome==='busy' && active.current===s) outcome=await turn(s,utterance);
-        if (outcome!=='ok') return;
-      }
-      if (!s.ended && active.current===s) finish(s,await end(s.id));
-    });
+    if (s && !s.ended && !s.ending && !s.quotaExhausted && retry!==undefined) return run(s,()=>turn(s,retry));
   }
 
   function stop() {
     const s=active.current;
-    if (s && !s.ended && s.seq>0) return run(s,async()=>finish(s,await end(s.id)));
-    if (!running.current) reset();
+    if (!s || s.ended || s.ending) return;
+    s.ending=true;
+    setCall({...s});
+    stopPlayback();
+    stopListening();
+    if (!running.current) return run(s,async()=>undefined);
   }
 
-  return { call, start, say, tryAgain, autoplay, stop, reset, lines:[...committed,...pending], status, busy, verified, handoff, finished, retry };
+  return {
+    call, start, say, tryAgain, stop, reset, voice, changeVoice, bargeIn, changeBargeIn, audioOutput, changeAudioOutput, speaking, listening: !!listening, stopListening, voiceError,
+    interrupt: ()=>{ if (active.current) interrupt(active.current); },
+    mic: ()=>{ if (active.current && !running.current && retry===undefined) void listen(active.current,0); },
+    lines:[...committed,...pending],
+    status: call?.ending ? 'Đang kết thúc…' : listening || (speaking ? 'AI đang nói…' : status),
+    busy, verified, handoff, finished, retry,
+  };
 }
