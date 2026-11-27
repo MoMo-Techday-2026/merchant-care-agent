@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "rootDir": "../.." }, "include": ["src", "seed", "../http/src", "../../shared/src"], "exclude": ["seed/export-hub.ts"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "rootDir": "../.." }, "include": ["src", "seed", "../http/src", "../../shared/src"] }

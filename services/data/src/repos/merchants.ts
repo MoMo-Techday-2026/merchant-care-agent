@@ -23,7 +23,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
     return { id: p.id, storeName: p.storeName, ownerName: m.owner_name, salutation: p.salutation ?? "anh/chị", phoneMasked: m.phone_masked ?? "", industry: p.industry ?? "", province: p.province ?? "", district: p.district,
       stage: stageOf(p, at), group: seg.group, rule: seg.rule, confidence: seg.confidence, needsReview: seg.confidence < c.lowConfidence && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
       flags: p.openIncident ? [...flags, "INCIDENT_AFFECTED"] : flags, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
-      lastTouchAt: row<{ at: string | null }>(db, "SELECT max(at) AS at FROM touchpoints WHERE merchant_id = ?", p.id)!.at,
+      lastTouchAt: row<{ at: string | null }>(db, "SELECT max(at) AS at FROM touchpoints WHERE merchant_id = ? AND \"trigger\" != 'sentiment_history'", p.id)!.at,
       stats: { txn7d: s.n7 ?? 0, txnAvg28d: Math.round((s.n28 ?? 0) / 4), lastTxnAt: s.last }, openIncidentId: p.openIncident?.id ?? null,
       openHandoffs: row<{ n: number }>(db, "SELECT count(*) AS n FROM handoffs WHERE merchant_id = ? AND status != 'done'", p.id)!.n };
   }

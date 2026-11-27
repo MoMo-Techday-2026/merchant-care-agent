@@ -1,4 +1,4 @@
-import { post } from "./api.js";
+import { post } from "./http";
 
 // Chrome fills getVoices() asynchronously; calling it early primes the list.
 if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
@@ -10,7 +10,7 @@ export const speak = (text: string) => withDeadline(speakNow(text), 8000 + text.
 
 async function speakNow(text: string): Promise<void> {
   try {
-    const res = await post("/tts", { text });
+    const res = await post("/api/ai/tts", { text });
     if (res.status === 200) {
       const url = URL.createObjectURL(await res.blob()); const a = new Audio(url);
       await new Promise<void>(r => { a.onended = () => r(); a.onerror = () => r(); a.play().catch(() => r()); });

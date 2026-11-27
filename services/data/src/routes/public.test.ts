@@ -130,4 +130,12 @@ describe("portal", () => {
     await request(app).post("/api/v1/reset").expect(401);
     await request(app).get("/api/v1/settings").expect(401);
   });
+  it("views/dashboard + incidents list; lookup q quá dài → 400", async () => {
+    const { app } = mk();
+    const v = (await request(app).get("/api/v1/views/dashboard").set(H).expect(200)).body;
+    expect(v.groups.A + v.groups.B + v.groups.C).toBe(32); expect(v.illustrative.churnCaredVsHoldout).toBeDefined();
+    const inc = (await request(app).get("/api/v1/incidents").set(H).expect(200)).body;
+    expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
+    await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
+  });
 });

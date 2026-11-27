@@ -12,11 +12,12 @@ const TakeBody = z.object({ by: By });
 const DoneBody = z.object({ by: By, note: Reason });
 const SettingsBody = z.object({ rules: RuleConfigSchema, reason: Reason, by: By });
 const Merchants = z.object({ review: z.literal("1").optional(), group: z.enum(["A", "B", "C"]).optional(), q: z.string().max(100).optional() });
+const Lookup = z.object({ q: z.string().max(40).default("") });
 const Calls = z.object({ merchantId: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
 const Handoffs = z.object({ status: z.enum(["open", "all"]).default("open"), team: z.enum(["CS", "CS_PAYMENT", "RETENTION", "RISK", "TELESALE", "FO", "INCIDENT_P1"]).optional() });
 
 export function registerPublic(r: Router, db: Db) {
-  const { merchants, calls, handoffs, incidents, settings } = db.repos;
+  const { merchants, calls, handoffs, incidents, settings, views } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
@@ -24,7 +25,7 @@ export function registerPublic(r: Router, db: Db) {
     const q = Merchants.safeParse(req.query); if (!q.success) return bad(res);
     res.json({ items: merchants.rows({ review: !!q.data.review, group: q.data.group, q: q.data.q }), serverNow: db.now().toISOString() });
   });
-  r.get("/merchants/lookup", (req, res) => res.json({ items: merchants.lookup(String(req.query.q ?? "").slice(0, 40)) })); // before /:id
+  r.get("/merchants/lookup", (req, res) => { const q = Lookup.safeParse(req.query); return q.success ? res.json({ items: merchants.lookup(q.data.q) }) : bad(res); }); // before /:id
   r.get("/merchants/:id", (req, res) => { const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
 
   r.patch("/merchants/:id/group", (req, res) => { // FR-04: override needs a reason; the reason is kept as a learning label
@@ -64,6 +65,8 @@ export function registerPublic(r: Router, db: Db) {
   r.put("/settings", (req, res) => { const b = SettingsBody.safeParse(req.body); if (!b.success) return bad(res); res.json(settings.put(b.data.rules, b.data.by, b.data.reason)); });
   r.get("/users", (_q, res) => res.json({ items: merchants.users() }));
 
+  r.get("/incidents", (_q, res) => res.json({ items: incidents.list(), serverNow: db.now().toISOString() }));
+  r.get("/views/dashboard", (_q, res) => res.json(views.dashboard()));
   r.post("/incident", (req, res) => { const b = IncidentBody.safeParse(req.body); return b.success ? res.json(incidents.openAll(b.data)) : bad(res); }); // legacy broadcast-all until T7
   r.delete("/incident", (_q, res) => res.json({ closed: incidents.closeAll() }));
   r.post("/reset", (_q, res) => res.json({ merchants: db.reset() }));

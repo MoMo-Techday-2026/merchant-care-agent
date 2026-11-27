@@ -13,6 +13,7 @@ import { incidentsRepo } from "./repos/incidents.js";
 import { merchantsRepo } from "./repos/merchants.js";
 import { profileRepo } from "./repos/profile.js";
 import { settingsRepo } from "./repos/settings.js";
+import { viewsRepo } from "./repos/views.js";
 
 // vitest 2 (vite 5) strips the node: prefix of a static import → "Failed to load url sqlite"; getBuiltinModule bypasses the bundler.
 const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -36,6 +37,7 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const handoffs = handoffsRepo(ctx, audit, id => profile.get(id)?.segment?.group ?? null, settings.get);
   const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx);
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
+  const views = viewsRepo(ctx, merchants, handoffs, incidents);
 
   const day = () => now().toISOString().slice(0, 10);
   /** Re-seeds merchants and everything under them; settings (and their audit) survive. Returns the merchant count. */
@@ -45,6 +47,6 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   // empty DB, or one seeded on another day (seed timestamps are relative to that day's demo clock)
   if ((db.prepare("SELECT v FROM meta WHERE k = 'seedDay'").get() as { v: string } | undefined)?.v !== day()) reset();
 
-  return { tx, reset, now, raw: db, repos: { merchants, profile, calls, handoffs, incidents, settings, audit }, close: () => db.close() };
+  return { tx, reset, now, raw: db, repos: { merchants, profile, calls, handoffs, incidents, settings, audit, views }, close: () => db.close() };
 }
 export type Db = ReturnType<typeof openDb>;

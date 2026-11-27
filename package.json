@@ -7,12 +7,11 @@
     "services/http",
     "services/data",
     "services/ai",
-    "web",
     "hub"
   ],
   "scripts": {
     "test": "vitest run",
-    "build": "npm run build -w hub && npm run build -w web",
+    "build": "npm run build -w hub",
     "seed": "tsx seed/write.ts",
     "kb": "tsx services/ai/src/kb/build-kb.ts",
     "eval": "tsx services/ai/eval/run.ts"
