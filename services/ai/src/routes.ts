@@ -2,7 +2,7 @@ import { mockKb } from "./kb/mock.js";
 import type { Response, Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { createLlm, type Llm } from "./llm.js";
+import { createLlm, DailyCapError, limitLlm, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { merchantReply, EmptyUtteranceError, type Persona } from "./agents/merchantSim.js";
@@ -18,12 +18,11 @@ const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().mi
 const CallRef = z.object({ callId: z.string().uuid() });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const DEFAULT_PERSONA: Persona = { style: "Chủ cửa hàng bình thường, trả lời ngắn.", facts: [], goal: "Được hỗ trợ nhanh." };
-/** Routes that spend Claude budget (daily cap). */
-export const LLM_ROUTES = /^\/(calls\/turn|merchant-sim|segment\/explain|incidents\/draft|calls\/[^/]+\/end|schedules\/run-due)$/;
+const SCHEDULE_RUN_MS = 240_000; // leave time for cleanup within the 300 s function
 const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
 
-export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string) => Promise<Buffer | null>; port?: DataPort } = {}) {
-  const llm = deps.llm ?? createLlm();
+export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string) => Promise<Buffer | null>; port?: DataPort; dailyCap?: number } = {}) {
+  const { llm, check: checkBudget } = limitLlm(deps.llm ?? createLlm(), deps.dailyCap ?? Infinity);
   const useMockKb = process.env.KB_MODE === "mock" && !deps.kbPath;
   const kb = deps.kb ?? (useMockKb ? mockKb : readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []));
   if (!deps.kb && kb.length === 0) throw new Error("kb.json missing: run npm run kb"); // R9: a silent empty KB would make the agent answer without grounding
@@ -34,6 +33,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
   const tts = deps.tts ?? synthesize;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const fail = (res: Response, e: unknown) => {
+    if (e instanceof DailyCapError) return res.status(429).json({ error: "daily_cap" });
     if (e instanceof CallError) return res.status(e.status).json({ error: e.code });
     console.error(e);
     // transient: client may retry the same request
@@ -47,11 +47,15 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
     const b = p.data;
     try {
       await withLock(b.callId, async () => {
+        if (b.seq === 0 && b.utterance === null) checkBudget();
         const c = await openTurn(port, b); // throws CallError before any SSE byte → plain JSON 4xx
         res.writeHead(200, SSE);
         const send = (e: WireEvent) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
         try { await runTurn(cd, b.callId, c, b.utterance, send); }
-        catch (e) { console.error(e); send({ type: "error", code: "api" }); } // no `end` → client resyncs from GET /calls/:id (CR-A#2)
+        catch (e) {
+          if (e instanceof DailyCapError) send({ type: "error", code: "daily_cap" });
+          else { console.error(e); send({ type: "error", code: "api" }); } // no `end` → client resyncs from GET /calls/:id
+        }
         res.end();
       });
     } catch (e) { fail(res, e); }
@@ -66,13 +70,23 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; kb?: KbEntry[]; kbP
   // FR-20: the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service).
   r.post("/schedules/run-due", async (_req, res) => {
     try {
+      checkBudget();
       const s = await port.claimSchedule(); if (!s) return res.json({ ran: null });
-      const m = (await port.context(s.merchantId, "outbound"))?.profile;
-      let status: "done" | "failed" = "done", note: string | null = null;
-      try { if (!m) throw new CallError(404, "not_found"); await autoPlay(cd, s.callId, s.merchantId, personaFor(m)); }
-      catch (e) { console.error("scheduled_call_failed", e); status = "failed"; note = "Cuộc gọi mô phỏng lỗi: " + (e instanceof Error ? e.message : String(e)).slice(0, 200); }
-      await port.scheduleResult(s.id, status, note);
-      res.json({ ran: { ...s, status } });
+      const deadline = AbortSignal.timeout(SCHEDULE_RUN_MS);
+      let note: string | null = null;
+      try {
+        const m = (await port.context(s.merchantId, "outbound"))?.profile;
+        if (!m) throw new CallError(404, "not_found");
+        await autoPlay(cd, s.callId, s.merchantId, personaFor(m), deadline);
+      } catch (e) {
+        console.error("scheduled_call_failed", e);
+        note = deadline.aborted ? "Quá thời gian chạy"
+          : e instanceof DailyCapError ? "Đã hết hạn mức Claude trong ngày"
+          : e instanceof CallError && e.code === "busy" ? "Claude đang bận, cuộc gọi chưa hoàn tất"
+          : "Cuộc gọi mô phỏng lỗi";
+      }
+      const result = await port.scheduleResult(s.id, s.callId, note ? "failed" : "done", note);
+      res.json({ ran: result ? { ...s, status: result.status } : null });
     } catch (e) { fail(res, e); }
   });
   r.post("/merchant-sim", async (req, res) => {

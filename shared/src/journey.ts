@@ -12,6 +12,11 @@ export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
 
 function vnHour(now: Date) { return (now.getUTCHours() + 7) % 24; }
 export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG) => { const h = vnHour(now); return h >= cfg.callWindow.startHour && h < cfg.callWindow.endHour; };
+export function outboundExclusion({ flags }: MerchantProfile) {
+  if (flags.suspectedFraud) return "suspected_fraud";
+  if (flags.doNotCall) return "do_not_call";
+  if (flags.holdout) return "holdout";
+}
 const days = (from: string | undefined, now: Date) => from ? (now.getTime() - new Date(from).getTime()) / DAY : Infinity;
 
 export function txnDropped(m: MerchantProfile, now: Date, cfg: RuleConfig = CONFIG): boolean {
@@ -48,12 +53,13 @@ function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger:
 export const nextNurtureAt = (m: MerchantProfile, cfg: RuleConfig = CONFIG) => new Date(new Date(m.lastProactiveTouchAt!).getTime() + cadenceFor(m, cfg) * DAY);
 
 export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleConfig = CONFIG): TouchDecision {
-  if (m.flags.suspectedFraud) return { touch: null, skipped: "suspected_fraud" };
+  const exclusion = outboundExclusion(m);
+  if (exclusion === "suspected_fraud") return { touch: null, skipped: exclusion };
   const picked = pickTrigger(m, now, cfg);
   if (!picked) return { touch: null };
   const group = (m.segment ?? segment(m, now, cfg)).group;
-  const muted = m.flags.doNotCall || m.flags.holdout;
-  if (muted && picked.trigger !== "incident") return { touch: null, skipped: m.flags.doNotCall ? "do_not_call" : "holdout" };
+  const muted = !!exclusion;
+  if (muted && picked.trigger !== "incident") return { touch: null, skipped: exclusion };
 
   const lightOnly = picked.trigger === "welcome"
     || (m.sentimentHistory === "positive" && picked.trigger === "nurturing"); // G1

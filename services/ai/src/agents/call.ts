@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { checkEscalation, isExplicitDoNotCall, reportedPaymentAmount, slaFor, slaText, type Handoff, type MerchantProfile, type RuleConfig } from "@mca/shared";
-import type { Llm, TurnMsg } from "../llm.js";
+import { DailyCapError, type Llm, type TurnMsg } from "../llm.js";
 import { TOOL_DEFS, runTool, type CallSession } from "../tools.js";
 import { staticSystem, dynamicSystem } from "../prompts.js";
 import { kbAsPromptText, type KbEntry } from "../kb/search.js";
@@ -15,7 +15,7 @@ export type CallEvent =
   | { type: "tool"; name: string; input: unknown; result: string; isError: boolean }
   | { type: "handoff"; handoff: Handoff }
   | { type: "end"; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; patch: Partial<MerchantProfile>; ended: boolean }
-  | { type: "error"; code: "busy" | "api" | "refusal"; retry?: string };
+  | { type: "error"; code: "busy" | "api" | "refusal" | "daily_cap"; retry?: string };
 
 const MAX_TOOL_ROUNDS = 6;
 const META = /câu em nói|danh sách không gọi|mình đã|tôi đã|\n/i; // farewell must be one plain sentence, not narration
@@ -117,7 +117,8 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     if (!settled) handoff({ to: "CS", reason: "Quá số vòng tool" });
   } catch (e) {
     if (req.signal?.aborted) return timeUp();
-    if (e instanceof Anthropic.RateLimitError) emit({ type: "error", code: "busy", retry: "resend previous llmMessages" }) // client must NOT adopt end.llmMessages;
+    if (e instanceof DailyCapError) emit({ type: "error", code: "daily_cap" });
+    else if (e instanceof Anthropic.RateLimitError) emit({ type: "error", code: "busy", retry: "resend previous llmMessages" }); // client must NOT adopt end.llmMessages
     else {
       if (!(e instanceof Anthropic.APIError)) console.error(e);
       if (!s.ended) handoff({ to: "CS", reason: "Lỗi hệ thống" });

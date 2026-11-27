@@ -5,7 +5,7 @@ import type {CallSummary,CallView,DashboardView,DncRow,Group,HandoffRow,HandoffT
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
 import {syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
-import {get,send} from './http';
+import {get,HttpError,send} from './http';
 
 const qs=(q:Record<string,string|boolean|undefined>)=>new URLSearchParams(Object.entries(q).flatMap(([k,v])=>v===undefined||v===false?[]:[[k,v===true?'1':v]])).toString();
 
@@ -49,15 +49,22 @@ export async function draftIncident(incident:{title:string;description:string;et
 }
 
 // FR-20/US-09: scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).
-export const useSchedules=()=>useQuery({queryKey:['schedules'],queryFn:()=>get<{items:ScheduleRow[];due:number;serverNow:string}>('/api/v1/schedules'),refetchInterval:15_000});
+const SCHEDULE_INTERVAL=15_000;
+export const useSchedules=()=>useQuery({queryKey:['schedules'],queryFn:()=>get<{items:ScheduleRow[];due:number;serverNow:string}>('/api/v1/schedules'),refetchInterval:SCHEDULE_INTERVAL,refetchIntervalInBackground:true});
 export const createSchedules=(merchantIds:string[],by:string,dueAt?:string,reason?:string)=>send<{items:ScheduleRow[]}>('POST','/api/v1/schedules',{merchantIds,dueAt,reason,by});
 export const cancelSchedule=(id:number,by:string)=>send<ScheduleRow>('POST',`/api/v1/schedules/${id}/cancel`,{by});
 /** No cron: while the Hub is open (any page) it asks the ai-service to run one due schedule per tick; the claim is atomic server-side. */
 export function useScheduleTicker(){
- const {data}=useSchedules(),qc=useQueryClient(),busy=useRef(false);
+ const {data,dataUpdatedAt}=useSchedules(),qc=useQueryClient(),busy=useRef(false),nextAttempt=useRef(0);
+ const due=data?.due??0;
  useEffect(()=>{
-  if(!data?.due||busy.current)return;
+  if(!due||busy.current||Date.now()<nextAttempt.current)return;
   busy.current=true;
-  void send('POST','/api/ai/schedules/run-due',{}).catch(()=>undefined).finally(()=>{busy.current=false;void qc.invalidateQueries();});
- },[data,qc]);
+  nextAttempt.current=Date.now()+SCHEDULE_INTERVAL;
+  void send<{ran:unknown}>('POST','/api/ai/schedules/run-due',{}).then(({ran})=>{
+   if(ran)void qc.invalidateQueries();
+  }).catch(error=>{
+   if(error instanceof HttpError&&error.status===429)nextAttempt.current=Date.now()+60_000;
+  }).finally(()=>{busy.current=false;});
+ },[due,dataUpdatedAt,qc]);
 }

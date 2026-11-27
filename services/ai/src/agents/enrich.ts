@@ -11,11 +11,11 @@ export const EnrichSchema = z.object({
   doNotCallRequested: z.boolean(),
 });
 
-export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord): Promise<EnrichResult> {
+export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord, signal?: AbortSignal): Promise<EnrichResult> {
   const transcript = call.transcript.map(t => `${t.role === "agent" ? "Agent" : "Merchant"}: ${t.text}`).join("\n");
   const actions = call.actions.map(a => `${a.tool} → ${JSON.stringify(a.result)}`).join("\n");
   const e = await llm.parse({
-    effort: "medium", schema: EnrichSchema,
+    effort: "medium", schema: EnrichSchema, signal,
     system: `Bạn ghi nhận kết quả cuộc gọi chăm sóc merchant MoMo. Quy tắc:
 - selfResolved = true CHỈ KHI merchant tự làm theo hướng dẫn/đường dẫn và vấn đề hết. Agent làm thay (reset từ xa), chuyển người, hay hẹn FO → false.
 - selfServiceOutcome là succeeded nếu merchant tự xử lý thành công, failed chỉ khi merchant thực sự đã thử và cách tự xử lý thất bại. Agent làm thay, chuyển người ngay hoặc không có bằng chứng merchant thử thì ghi not_attempted.

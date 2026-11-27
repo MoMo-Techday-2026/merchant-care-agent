@@ -112,7 +112,10 @@ export function registerPublic(r: Router, db: Db, adminCode?: string) {
     return b.success?write(res,()=>incidents.status(req.params.id,b.data.status,b.data.expectedVersion,b.data.by)):bad(res);
   });
   // FR-20/US-09: no dueAt = "Gọi ngay" (due now, runs on the Hub's next tick)
-  r.get("/schedules", (_q, res) => res.json({ items: schedules.list(), due: schedules.dueCount(), serverNow: db.now().toISOString() }));
+  r.get("/schedules", (_q, res) => {
+    schedules.recoverExpired();
+    res.json({ items: schedules.list(), due: schedules.dueCount(), serverNow: db.now().toISOString() });
+  });
   r.post("/schedules", (req, res) => {
     const b = ScheduleBody.safeParse(req.body); if (!b.success) return bad(res);
     try { res.json({ items: schedules.create(b.data.merchantIds, new Date(b.data.dueAt ?? db.now()).toISOString(), b.data.reason ?? DEFAULT_SCHEDULE_REASON, b.data.by) }); }

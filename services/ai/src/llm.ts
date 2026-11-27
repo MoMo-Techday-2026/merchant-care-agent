@@ -21,8 +21,31 @@ export interface TurnResult { stopReason: string; content: unknown[]; toolUses: 
 type Effort = "low" | "medium";
 export interface Llm {
   streamTurn(p: { system: unknown[]; tools: unknown[]; messages: TurnMsg[]; effort: Effort; signal?: AbortSignal }, onText: (t: string) => void): Promise<TurnResult>;
-  parse<T>(p: { system: string; user: string; schema: z.ZodType<T>; effort: Effort }): Promise<T>;
-  text(p: { system: string; user: string; effort: Effort; maxTokens?: number }): Promise<string>;
+  parse<T>(p: { system: string; user: string; schema: z.ZodType<T>; effort: Effort; signal?: AbortSignal }): Promise<T>;
+  text(p: { system: string; user: string; effort: Effort; maxTokens?: number; signal?: AbortSignal }): Promise<string>;
+}
+
+export class DailyCapError extends Error { constructor() { super("daily_cap"); } }
+
+/** One budget shared by live calls, scheduled calls, and one-shot routes in this instance. */
+export function limitLlm(llm: Llm, cap: number) {
+  let day = "", used = 0;
+  function check() {
+    const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    if (today !== day) { day = today; used = 0; }
+    if (used >= cap) throw new DailyCapError();
+  }
+  function spend(signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    check();
+    used++;
+  }
+  const limited: Llm = {
+    async streamTurn(p, onText) { spend(p.signal); return llm.streamTurn(p, onText); },
+    async parse(p) { spend(p.signal); return llm.parse(p); },
+    async text(p) { spend(p.signal); return llm.text(p); },
+  };
+  return { llm: limited, check };
 }
 
 type Block = { type: string; id?: string; name?: string; input?: unknown };
@@ -48,12 +71,12 @@ export function createLlm(client = new Anthropic({ timeout: 60_000, maxRetries: 
         toolUses: kept.filter(b => b.type === "tool_use").map(b => ({ id: b.id!, name: b.name!, input: b.input })),
       };
     },
-    async parse<T>(p: { system: string; user: string; schema: z.ZodType<T>; effort: Effort }): Promise<T> {
+    async parse<T>(p: { system: string; user: string; schema: z.ZodType<T>; effort: Effort; signal?: AbortSignal }): Promise<T> {
       const r = await client.messages.parse(forModel({
         model: MODEL, max_tokens: 4000, system: p.system,
         messages: [{ role: "user", content: p.user }],
         output_config: { format: zodOutputFormat(p.schema), effort: p.effort },
-      } as Anthropic.MessageCreateParamsNonStreaming));
+      } as Anthropic.MessageCreateParamsNonStreaming), { signal: p.signal });
       if (r.stop_reason === "refusal") throw new Error("refusal");
       if (r.parsed_output == null) throw new Error("parse_failed");
       return r.parsed_output as T;
@@ -62,7 +85,7 @@ export function createLlm(client = new Anthropic({ timeout: 60_000, maxRetries: 
       const r = await client.messages.create(forModel({
         model: MODEL, max_tokens: p.maxTokens ?? 2000, system: p.system,
         messages: [{ role: "user", content: p.user }], output_config: { effort: p.effort },
-      } as Anthropic.MessageCreateParamsNonStreaming));
+      } as Anthropic.MessageCreateParamsNonStreaming), { signal: p.signal });
       if (r.stop_reason === "refusal") throw new Error("refusal");
       const out = r.content.flatMap(b => b.type === "text" ? [b.text] : []).join("").trim();
       if (!out) throw new Error(`empty_text:${r.stop_reason}`);

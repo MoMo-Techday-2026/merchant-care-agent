@@ -5,6 +5,8 @@ import { Badge, Button, Card, DataTable, ErrorState, PageTitle, Simulated, Skele
 import ScheduleCall from '../components/ScheduleCall';
 import ConversationPanel from '../components/ConversationPanel';
 import Handoffs from '../components/Handoffs';
+import { can } from '../lib/permissions';
+import { useRoleStore } from '../stores';
 
 export default function AiCalls() {
   const [params]=useSearchParams();
@@ -54,6 +56,7 @@ function Schedules() {
   const {data,isPending,refetch}=useSchedules();
   const [params,setParams]=useSearchParams();
   const by=useActor(),{run,pending}=useAction();
+  const editable=useRoleStore(s=>can(s.role,'ai-calls','edit'));
   if (isPending)return <Skeleton/>;
   if (!data)return <ErrorState onRetry={()=>void refetch()}/>;
   return <Card title="Lịch gọi" description="Đến giờ, AI tự gọi mô phỏng khi Hub đang mở; kết quả vào Nhật ký cuộc gọi." action={<ScheduleCall/>}><DataTable data={data.items} columns={[
@@ -63,6 +66,6 @@ function Schedules() {
     {accessorKey:'status',header:'Trạng thái',cell:({row:{original:s}})=><><Badge tone={scheduleTone[s.status]}>{s.status}</Badge>{s.note&&<small className="muted"> {s.note}</small>}</>},
     {accessorKey:'createdBy',header:'Người tạo'},
     {id:'action',header:'',cell:({row:{original:s}})=>s.callId&&s.status!=='running'?<span className="inline"><Simulated/><Button small onClick={()=>{const next=new URLSearchParams(params);next.set('callId',s.callId!);setParams(next);}}>Xem</Button></span>
-      :s.status==='pending'?<Button small disabled={pending} onClick={()=>void run(()=>cancelSchedule(s.id,by),'Đã huỷ lịch')}>Huỷ</Button>:null},
+      :s.status==='pending'&&editable?<Button small disabled={pending} onClick={()=>void run(()=>cancelSchedule(s.id,by),'Đã huỷ lịch')}>Huỷ</Button>:null},
   ]}/></Card>;
 }

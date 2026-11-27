@@ -1,4 +1,4 @@
-// Browser clock shifted onto the server's demo clock (synced on portal reads), so "x ngày trước" and SLA countdowns agree with the server's `overdue`.
+// Sync browser and server clocks so countdowns agree with server-side SLA checks.
 let skew=0;
 export const syncClock=(serverNow:string)=>{const at=Date.parse(serverNow);if(Number.isFinite(at))skew=at-Date.now();};
 export const now=()=>new Date(Date.now()+skew);

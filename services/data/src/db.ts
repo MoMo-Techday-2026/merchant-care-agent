@@ -2,7 +2,6 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { demoNow } from "@mca/shared";
 import { migrate } from "./migrate.js";
 import { clearAll, seed } from "../seed/seed.js";
 import { auditRepo } from "./repos/audit.js";
@@ -20,7 +19,7 @@ import { viewsRepo } from "./repos/views.js";
 const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 
 // shortcut: one file per instance (Cloud Run /tmp is memory-backed); state lives as long as the instance, move to Cloud SQL for anything durable.
-export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db"), now: () => Date = demoNow) {
+export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db"), now: () => Date = () => new Date()) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true }); // DB_PATH may point into a dir that does not exist yet
   const db: DatabaseSync = new Sqlite(path);
   db.exec("PRAGMA foreign_keys = ON"); // per connection; a no-op inside a transaction, so before any BEGIN
@@ -45,8 +44,8 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   function reset(): number {
     return tx(() => { clearAll(db); const n = seed(db, now()); db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?)").run(day()); return n; });
   }
-  // empty DB, or one seeded on another day (seed timestamps are relative to that day's demo clock)
-  if ((db.prepare("SELECT v FROM meta WHERE k = 'seedDay'").get() as { v: string } | undefined)?.v !== day()) reset();
+  // Keep future appointments (and DNC flags) when an existing DB is reopened on another day.
+  if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) reset();
 
   return { tx, reset, now, raw: db, repos: { merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules }, close: () => db.close() };
 }

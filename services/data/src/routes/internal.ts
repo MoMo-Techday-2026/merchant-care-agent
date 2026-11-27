@@ -60,9 +60,9 @@ export function registerInternal(r: Router, db: Db) {
   // FR-20: the ai-service's run-due tick. claim = one tx (guardrails + call row + running); result closes a running row.
   r.post("/schedules/claim", (_q, res) => res.json({ claimed: schedules.claim() }));
   r.post("/schedules/:id/result", (req, res) => {
-    const p = z.object({ status: z.enum(["done", "failed"]), note: z.string().max(300).nullable() }).safeParse(req.body);
+    const p = z.object({ callId: z.uuid(), status: z.enum(["done", "failed"]), note: z.string().max(300).nullable() }).safeParse(req.body);
     if (!p.success) return bad(res);
-    const s = schedules.result(Number(req.params.id), p.data.status, p.data.note);
+    const s = schedules.result(Number(req.params.id), p.data.callId, p.data.status, p.data.note);
     return s ? res.json(s) : notFound(res);
   });
 

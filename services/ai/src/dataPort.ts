@@ -1,4 +1,4 @@
-import type { CallFinished, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ToolAction, Touch } from "@mca/shared";
+import type { CallFinished, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
 
 export interface AgentContext { profile: MerchantProfile; plan: Touch | null; skipped?: string; rules: RuleConfig; now: string }
@@ -19,13 +19,13 @@ export interface DataPort {
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
   finish(id: string, f: { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }): Promise<CallFinished>;
   claimSchedule(): Promise<{ id: number; callId: string; merchantId: string } | null>;
-  scheduleResult(id: number, status: "done" | "failed", note: string | null): Promise<void>;
+  scheduleResult(id: number, callId: string, status: "done" | "failed", note: string | null): Promise<ScheduleRow | null>;
   transcript(id: string): Promise<{ transcript: CallRecord["transcript"]; actions: ToolAction[]; trigger: string; direction: "outbound" | "inbound"; startedAt: string } | null>;
 }
 
 export function httpPort(baseUrl: string, token: string): DataPort {
   const call = async (method: string, path: string, body?: unknown): Promise<unknown | null> => {
-    const r = await fetch(`${baseUrl}/internal/v1${path}`, { method, headers: { "x-internal-token": token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(`${baseUrl}/internal/v1${path}`, { method, signal: AbortSignal.timeout(8000), headers: { "x-internal-token": token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({})) as { error?: string };
     if (r.status === 404 && j.error === "not_found") return null;
     if (r.status === 409) throw new CallError(409, j.error ?? "conflict");
@@ -51,7 +51,7 @@ export function httpPort(baseUrl: string, token: string): DataPort {
       return r as CallFinished;
     },
     claimSchedule: async () => ((await call("POST", "/schedules/claim", {})) as { claimed: { id: number; callId: string; merchantId: string } | null }).claimed,
-    scheduleResult: async (id, status, note) => { await call("POST", `/schedules/${id}/result`, { status, note }); },
+    scheduleResult: (id, callId, status, note) => call("POST", `/schedules/${id}/result`, { callId, status, note }) as Promise<ScheduleRow | null>,
     transcript: async id => {
       const c = await call("GET", `/calls/${enc(id)}`) as StoredCall & { transcript: CallRecord["transcript"]; actions: ToolAction[] } | null;
       return c && { transcript: c.transcript, actions: c.actions, trigger: c.trigger, direction: c.direction, startedAt: c.startedAt };

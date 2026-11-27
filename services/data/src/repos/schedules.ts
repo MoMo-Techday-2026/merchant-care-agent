@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { inCallWindow, proactiveCalls30d, type RuleConfig, type ScheduleRow } from "@mca/shared";
+import { inCallWindow, outboundExclusion, proactiveCalls30d, type RuleConfig, type ScheduleRow } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { CallsRepo } from "./calls.js";
 import type { ProfileRepo } from "./profile.js";
 
 const COLS = `s.id, s.merchant_id AS merchantId, m.store_name AS storeName, s.due_at AS dueAt, s.reason, s.status, s.note, s.call_id AS callId,
   s.created_by AS createdBy, s.created_at AS createdAt, s.updated_at AS updatedAt FROM schedules s JOIN merchants m ON m.id = s.merchant_id`;
-const STALE_MS = 10 * 60_000; // a run longer than this died with its function instance
+const STALE_MS = 5 * 60_000; // API function hard limit; the runner's own deadline is shorter
+const EXCLUSION_LABEL = { suspected_fraud: "Nghi gian lận", do_not_call: "Không gọi", holdout: "Nhóm đối chứng (holdout)" };
 export const SCHEDULED_TRIGGER = "scheduled";
 export const DEFAULT_SCHEDULE_REASON = "Ops hẹn gọi";
 
@@ -17,9 +18,26 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     run(db, "UPDATE schedules SET status = ?, note = ?, call_id = coalesce(?, call_id), updated_at = ? WHERE id = ?", status, note, callId ?? null, now().toISOString(), id);
   const dueRows = () => rows<{ id: number; merchantId: string; reason: string }>(db,
     "SELECT id, merchant_id AS merchantId, reason FROM schedules WHERE status = 'pending' AND due_at <= ? ORDER BY due_at, id", now().toISOString());
+  const failRun = (id: number, callId: string | null, note: string) => {
+    set(id, "failed", note);
+    if (callId) calls.closeIncomplete(callId, note);
+  };
+  function recoverExpired() {
+    const before = new Date(now().getTime() - STALE_MS).toISOString();
+    tx(() => {
+      const stale = rows<{ id: number; callId: string | null; finishedAt: string | null }>(db,
+        `SELECT s.id, s.call_id AS callId, c.finished_at AS finishedAt FROM schedules s LEFT JOIN calls c ON c.id = s.call_id
+         WHERE s.status = 'running' AND s.updated_at <= ?`, before);
+      for (const s of stale) {
+        if (s.finishedAt) set(s.id, "done", null);
+        else failRun(s.id, s.callId, "Quá thời gian chạy");
+      }
+    });
+  }
 
   return {
     list: (): ScheduleRow[] => rows(db, `SELECT ${COLS} ORDER BY s.due_at DESC, s.id DESC LIMIT 200`),
+    recoverExpired,
     /** Pending rows the next tick could run (0 outside the call window, so the Hub doesn't poll the ai-service for nothing). */
     dueCount: () => inCallWindow(now(), cfg()) ? dueRows().length : 0,
     /** All ids must exist (404 lists the missing ones). Duplicates collapse. */
@@ -40,17 +58,16 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         return get(id)!;
       });
     },
-    /** One tx: guardrails, then the call row + 'running' together, so two tabs/instances never run the same schedule. */
+    /** Reserve the call and claim the schedule in one SQLite transaction. */
     claim(): { id: number; callId: string; merchantId: string } | null {
       return tx(() => {
         const at = now(), rules = cfg();
-        run(db, "UPDATE schedules SET status = 'failed', note = 'Quá thời gian chạy', updated_at = ? WHERE status = 'running' AND updated_at < ?",
-          at.toISOString(), new Date(at.getTime() - STALE_MS).toISOString());
+        recoverExpired();
         if (!inCallWindow(at, rules)) return null; // stays pending until the window opens
         for (const s of dueRows()) {
           const m = profile.get(s.merchantId)!; // FK cascade: the merchant exists
-          const skip = m.flags.doNotCall ? "Không gọi"
-            : m.flags.holdout ? "Nhóm đối chứng (holdout)"
+          const exclusion = outboundExclusion(m);
+          const skip = exclusion ? EXCLUSION_LABEL[exclusion]
             : proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
           if (skip) { set(s.id, "skipped", skip); continue; }
           // merchant busy on another live call: leave pending, retry next tick
@@ -63,9 +80,15 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         return null;
       });
     },
-    /** Only a running row changes (a stale sweep may have failed it already). undefined = unknown id. */
-    result(id: number, status: "done" | "failed", note: string | null): ScheduleRow | undefined {
-      return tx(() => { if (get(id)?.status === "running") set(id, status, note); return get(id); });
+    result(id: number, callId: string, status: "done" | "failed", note: string | null): ScheduleRow | undefined {
+      return tx(() => {
+        const s = get(id);
+        if (!s || s.callId !== callId) return undefined;
+        if (s.status !== "running") return s; // expired or already finalized
+        if (status === "failed") failRun(id, callId, note ?? "Cuộc gọi mô phỏng lỗi");
+        else set(id, status, null);
+        return get(id);
+      });
     },
   };
 }

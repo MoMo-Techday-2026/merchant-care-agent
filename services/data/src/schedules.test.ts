@@ -45,8 +45,8 @@ describe("schedules (FR-20/US-09)", () => {
     expect(calls.get(c.callId)).toMatchObject({ direction: "outbound", trigger: "scheduled", reason: "Hỏi thăm", seq: 0, ended: false });
     expect(profile.get("M-000002")!.proactiveCalls30d).toBe(before! + 1);
     expect(schedules.list()[0]).toMatchObject({ status: "running", callId: c.callId });
-    expect(schedules.result(c.id, "done", null)).toMatchObject({ status: "done" });
-    expect(schedules.result(c.id, "failed", "x")).toMatchObject({ status: "done" }); // only a running row changes
+    expect(schedules.result(c.id, c.callId, "done", null)).toMatchObject({ status: "done" });
+    expect(schedules.result(c.id, c.callId, "failed", "x")).toMatchObject({ status: "done" }); // only a running row changes
   });
   it("guardrail: DNC → skipped 'Không gọi'; đủ trần 30 ngày → skipped; merchant đang gọi → giữ pending", () => {
     const { db } = mk(); clearSeeded(db);
@@ -71,5 +71,35 @@ describe("schedules (FR-20/US-09)", () => {
     expect(db.repos.schedules.claim()).toBeNull();
     expect(db.repos.schedules.list().filter(s => s.status === "pending")).toHaveLength(4);
     expect((await request(app).get("/api/v1/schedules").set(H)).body.due).toBe(0);
+  });
+  it("bỏ qua merchant đang bị đánh dấu nghi gian lận", () => {
+    const { db } = mk(); clearSeeded(db);
+    const id = "M-000002", { schedules } = db.repos;
+    db.raw.prepare("INSERT INTO merchant_flags(merchant_id, flag, set_at) VALUES (?, 'suspected_fraud', ?)").run(id, NOW.toISOString());
+    schedules.create([id], NOW.toISOString(), "Hỏi thăm", by);
+    expect(schedules.claim()).toBeNull();
+    expect(schedules.list()[0]).toMatchObject({ status: "skipped", note: "Nghi gian lận", callId: null });
+  });
+  it("đóng lịch cuối và cuộc gọi treo khi Hub đọc lịch", async () => {
+    let now = NOW;
+    const { db, app } = mk(() => now); clearSeeded(db);
+    const { schedules, calls } = db.repos;
+    schedules.create(["M-000002"], now.toISOString(), "Hỏi thăm", by);
+    const c = schedules.claim()!;
+    now = new Date(NOW.getTime() + 11 * 60_000);
+    const response = await request(app).get("/api/v1/schedules").set(H).expect(200);
+    expect(response.body).toMatchObject({ due: 0, items: [{ id: c.id, status: "failed" }] });
+    expect(calls.get(c.callId)).toMatchObject({ ended: true });
+  });
+  it("kết quả cuộc gọi trước Reset không cập nhật lịch mới trùng ID", () => {
+    const { db } = mk();
+    const { schedules } = db.repos;
+    const old = schedules.claim()!;
+    db.reset();
+    const current = schedules.claim()!;
+    expect(current.id).toBe(old.id);
+    expect(current.callId).not.toBe(old.callId);
+    expect(schedules.result(old.id, old.callId, "failed", "Lượt cũ")).toBeUndefined();
+    expect(schedules.list().find(s => s.id === current.id)).toMatchObject({ callId: current.callId, status: "running" });
   });
 });

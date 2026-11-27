@@ -68,6 +68,10 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       });
     },
     insertOutbound,
+    closeIncomplete(id: string, summary: string) {
+      const at = now().toISOString();
+      run(db, "UPDATE calls SET ended = 1, ended_at = coalesce(ended_at, ?), summary = coalesce(summary, ?) WHERE id = ? AND finished_at IS NULL", at, summary, id);
+    },
     view(id: string): CallView | undefined {
       const c = get(id); if (!c) return undefined;
       return { seq: c.seq, ended: c.ended, transcript: c.transcript, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich };
@@ -108,6 +112,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       const c = get(id); if (!c) return undefined;
       if (c.finished) return c.finished;
       return tx(() => {
+        if (c.trigger === "scheduled" && row(db, "SELECT 1 FROM schedules WHERE call_id = ? AND status = 'failed'", id)) return undefined;
         const e = f.enrich, h = (c.agentState.handoff as Handoff | undefined) ?? f.handoff, rules = cfg();
         const m = profile.get(c.merchantId); if (!m) throw new Error("merchant vanished");
         const call: CallRecord = { id, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, reason: c.reason, transcript: c.transcript, actions: c.actions, handedOff: h };

@@ -16,11 +16,17 @@ describe("db", () => {
     expect(ids).toHaveLength(32); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
     expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }]);
   });
-  it("file DB: mở lại cùng ngày giữ state; khác ngày → seed lại; mặc định không phải mca.db của Phase 2", () => {
+  it("file DB: mở lại qua ngày giữ DNC và lịch hẹn", () => {
     const p = join(mkdtempSync(join(tmpdir(), "mca-")), "a", "b", "t.db"); // R34: DB_PATH trong thư mục chưa có
-    const a = openDb(p, () => NOW); a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops"); a.close();
+    const a = openDb(p, () => NOW);
+    a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops");
+    const [schedule] = a.repos.schedules.create(["M-H00001"], "2026-11-28T06:00:00.000Z", "Hỏi thăm", "ops");
+    a.close();
     const b = openDb(p, () => NOW); expect(b.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); b.close();
-    const c = openDb(p, () => new Date("2026-11-28T05:00:00Z")); expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(false); c.close();
+    const c = openDb(p, () => new Date("2026-11-28T05:00:00Z"));
+    expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true);
+    expect(c.repos.schedules.list()).toContainEqual(schedule);
+    c.close();
   });
   it("tx: throw → rollback; lồng nhau chung một transaction", () => {
     const db = openDb(":memory:", () => NOW), { merchants, audit } = db.repos;
