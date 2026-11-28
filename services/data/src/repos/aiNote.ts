@@ -58,7 +58,7 @@ const lastPer = (cols: string, from: string, order: string) => `SELECT * FROM (S
 export function aiNotesFor(db: DatabaseSync, ids: string[], openIncident: (id: string) => boolean): Map<string, AiNote | null> {
   const j = JSON.stringify(ids);
   const pick = <T>(sql: string, ...a: string[]) => new Map(rows<T & { mid: string; rn?: number }>(db, sql, j, ...a).map(({ mid, rn: _, ...r }) => [mid, r as T]));
-  const touch = pick<NonNullable<NoteInputs["touch"]>>(lastPer(`merchant_id AS mid, at, channel, "trigger", outcome, summary, follow_up AS followUp`, `touchpoints WHERE merchant_id ${IN} AND "trigger" != 'sentiment_history'`, "at DESC, id DESC"));
+  const touch = pick<NonNullable<NoteInputs["touch"]>>(lastPer(`merchant_id AS mid, at, channel, "trigger", outcome, summary, follow_up AS followUp`, `touchpoints WHERE merchant_id ${IN} AND "trigger" NOT IN ('sentiment_history', 'verify_unlocked')`, "at DESC, id DESC"));
   const action = pick<NonNullable<NoteInputs["action"]>>(lastPer("entity_id AS mid, at, action AS kind, reason", `audit WHERE entity = 'merchant' AND entity_id ${IN} AND action IN ('device_reset','sim_renewed','device_test_sound','device_confirmed','shop_closed')`, "id DESC"));
   const handoff = pick<NonNullable<NoteInputs["handoff"]>>(lastPer(`merchant_id AS mid, created_at AS at, to_team AS "to", status, priority`, `handoffs WHERE merchant_id ${IN} AND status != 'done'`, "priority = 'urgent' DESC, id DESC"));
   const schedule = pick<NonNullable<NoteInputs["schedule"]>>(lastPer("merchant_id AS mid, created_at AS at, reason", `schedules WHERE merchant_id ${IN} AND status = 'pending' AND created_by IN ('Lên kế hoạch chăm sóc','AI 2 · Điều phối','Agent điều phối')`, "id DESC"));

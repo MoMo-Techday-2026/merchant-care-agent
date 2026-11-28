@@ -73,7 +73,8 @@ export const HANDOFF_RESULT_LABEL: Record<HandoffResult, string> = { fixed_on_si
 export interface HandoffRow { id: number; merchantId: string; storeName: string; group: Group | null; callId: string | null; to: HandoffTeam; team: string; reason: string; summary: string;
   createdAt: string; slaDueAt: string; escalateTo: string; overdue: boolean; escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null;
   notifications: { at: string; recipients: string[]; message: string }[]; priority: HandoffPriority; dossier: Dossier | null; doneResult: HandoffResult | null; doneNote: string | null;
-  insight?: TicketInsight | null } // chất lượng 29/11: insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)
+  insight?: TicketInsight | null; // chất lượng 29/11: insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)
+  forwardedToFo?: "created" | "already_open" } // only on the close response of a CS ca "Chưa xong": a new Sale/FO ca, or one was already open
 export interface TicketInsight { callId: string; at: string; text: string; outcome: CallOutcome; sentiment: Sentiment | null; rating: number; own: boolean } // own: the call that opened / joined this ticket
 export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group }
 /** `closed`: the call is over and no Enrich will come (closed incomplete: deadline, failure or budget; or abandoned open past the call time limit). */

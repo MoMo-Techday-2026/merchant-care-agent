@@ -215,7 +215,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           let fails = r.vf ?? 0, lockedUntil: string | null = null;
           for (const okCheck of checks) { fails = okCheck ? 0 : fails + 1; if (fails >= VERIFY_LOCK.fails) { fails = 0; lockedUntil = new Date(now().getTime() + VERIFY_LOCK.minutes * 60_000).toISOString(); } }
           run(db, "UPDATE merchants SET verify_fails = ?, verify_locked_until = CASE WHEN ? IS NOT NULL THEN ? WHEN ? THEN NULL ELSE verify_locked_until END WHERE id = ?", fails, lockedUntil, lockedUntil, checks.at(-1) ? 1 : 0, b.merchantId);
-          if (lockedUntil) audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "verify_locked", after: lockedUntil, reason: `Đọc sai 4 số cuối căn cước ${VERIFY_LOCK.fails} lần: tạm khoá xác thực qua điện thoại ${VERIFY_LOCK.minutes} phút` });
+          if (lockedUntil) audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "verify_locked", after: lockedUntil, reason: `Đọc sai 4 số cuối căn cước ${VERIFY_LOCK.fails} lần: tạm khoá xác minh qua điện thoại ${VERIFY_LOCK.minutes} phút` });
         }
         audit.addMany(audits);
         if (b.ended && b.handoff) handoffs.addOrLink({ ...b.handoff, merchantId: b.merchantId, callId: id, summary: b.handoff.summary || b.handoff.reason }); // QC B5: a repeat "xin gặp người" joins the open ticket

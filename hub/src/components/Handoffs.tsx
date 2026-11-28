@@ -49,7 +49,7 @@ export default function Handoffs({ items, queue }: { items: HandoffRow[]; queue?
   const canEdit = (h: HandoffRow) => can(role, h.to === 'FO' ? 'field' : h.to === 'TELESALE' ? 'telesale' : 'ai-calls', 'edit');
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (closing && result) void run(()=>completeHandoff(closing.id,by,note.trim(),result),closing.to==='TELESALE'&&result==='not_done'?'Đã đóng ca · Đã chuyển Sale/FO':'Đã đóng ca · đã cập nhật hồ sơ',()=>setClosing(undefined));
+    if (closing && result) void run(()=>completeHandoff(closing.id,by,note.trim(),result),h=>h.forwardedToFo==='created'?'Đã đóng ca · Đã chuyển Sale/FO':h.forwardedToFo==='already_open'?'Đã đóng ca · Đã có ca Sale/FO đang xử lý':'Đã đóng ca · đã cập nhật hồ sơ',()=>setClosing(undefined));
   }
   return <Card title="Chuyển người xử lý" description="Việc AI chuyển cho nhân viên, kèm hồ sơ cuộc gọi và hạn xử lý (SLA)."><div className="card-body stack">
     {!items.length && <EmptyState title="Chưa có ca trong hàng đợi" text="Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi."/>}

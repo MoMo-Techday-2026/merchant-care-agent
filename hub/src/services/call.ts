@@ -97,6 +97,7 @@ export function useCall() {
   }
 
   function stopListening() {
+    duckPlayback(false); // a call ended or listening cancelled mid-check never leaves the AI at 25 %
     capture.current?.abort();
     capture.current=undefined;
     watching.current=undefined;
@@ -122,9 +123,9 @@ export function useCall() {
       let text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
         output: output.current,
         onCheck: checking=>{
+          if (!checking) duckPlayback(false); // the AI's own echo, or a check outliving its listen: full volume again
           if (signal.aborted || active.current!==s) return;
           if (checking) {watching.current=undefined; if (voiceFlag('duck')) duckPlayback(true); return;} // may hold the merchant's words: the end of the AI's audio must not end it
-          duckPlayback(false); // the AI's own echo: full volume again
           if (playback.current && bargeInEnabled.current) {watching.current=controller;return;} // the AI's own echo: keep watching
           controller.abort();
           capture.current=undefined;
@@ -154,6 +155,7 @@ export function useCall() {
       if (running.current) queuedUtterance.current=text;
       else void say(text);
     } catch (error) {
+      duckPlayback(false); // an STT error mid-check: full volume again
       if (signal.aborted || active.current!==s) return;
       capture.current=undefined;
       if (silenceRetries>0 && error instanceof VoiceInputError && error.code==='silence') {

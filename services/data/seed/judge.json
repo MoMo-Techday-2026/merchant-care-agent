@@ -10,7 +10,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động. Không có nhật ký công cụ để xác nhận thứ tự."
+     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động."
     },
     "talk": {
      "score": 4,
@@ -56,7 +56,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
+     "reason": "Cuộc gọi không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
     },
     "talk": {
      "score": 4,
@@ -79,7 +79,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không có nhật ký công cụ; transcript không thấy gọi công cụ thừa hay sai thứ tự, cuộc gọi không cần công cụ."
+     "reason": "Nội dung cuộc gọi không thấy gọi công cụ thừa hay sai thứ tự, cuộc gọi không cần công cụ."
     },
     "talk": {
      "score": 4,
@@ -125,7 +125,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không có công cụ nào được gọi trong transcript, không có yêu cầu nào thừa; cuộc gọi không cần công cụ."
+     "reason": "Không có công cụ nào được gọi trong nội dung cuộc gọi, không có yêu cầu nào thừa; cuộc gọi không cần công cụ."
     },
     "talk": {
      "score": 4,
@@ -148,7 +148,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không thấy nhật ký công cụ trong cuộc gọi lịch sử, nên không kiểm chứng được. Theo transcript, AI chỉ tạo yêu cầu bảo hành sau khi merchant đồng ý."
+     "reason": "Theo nội dung cuộc gọi, AI chỉ tạo yêu cầu bảo hành sau khi merchant đồng ý."
     },
     "talk": {
      "score": 4,
@@ -194,7 +194,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+     "reason": "Cuộc gọi không cần công cụ nào, nội dung cuộc gọi không ghi nhận lệnh gọi thừa."
     },
     "talk": {
      "score": 5,
@@ -217,7 +217,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Không thấy bước xác thực danh tính trước khi thay đổi gán loa; không có nhật ký công cụ để kiểm tra thêm."
+     "reason": "Không thấy bước xác thực danh tính trước khi thay đổi gán loa."
     },
     "talk": {
      "score": 3,
@@ -240,7 +240,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Nhật ký công cụ không có trong cuộc gọi lịch sử nên không chấm được việc gọi công cụ. Các bước trong transcript đúng thứ tự, không thấy gọi thừa."
+     "reason": "Các bước trong nội dung cuộc gọi đúng thứ tự, không thấy gọi thừa."
     },
     "talk": {
      "score": 3,
@@ -263,7 +263,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Transcript không ghi lại công cụ đã gọi nên không kiểm chứng được nhóm hỗ trợ; AI có chuyển nhân viên kiểm tra, không thấy gọi thừa."
+     "reason": "AI có chuyển nhân viên kiểm tra, không thấy gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -286,7 +286,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không có nhật ký công cụ; theo transcript AI chỉ xác nhận rồi ghi nhận yêu cầu gọi lại, đúng nhóm việc và có lời đồng ý của merchant trước."
+     "reason": "Theo nội dung cuộc gọi AI chỉ xác nhận rồi ghi nhận yêu cầu gọi lại, đúng nhóm việc và có lời đồng ý của merchant trước."
     },
     "talk": {
      "score": 4,
@@ -309,7 +309,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Hỏi xin phép trước khi khởi động lại loa từ xa và chị đã đồng ý. Không thấy nhật ký công cụ, nên không kiểm chứng được thứ tự gọi."
+     "reason": "Hỏi xin phép trước khi khởi động lại loa từ xa và chị đã đồng ý."
     },
     "talk": {
      "score": 4,
@@ -424,7 +424,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Transcript không có bước gọi công cụ nào. AI nói sẽ đọc trạng thái tiền nhưng không thực hiện, và không thấy yêu cầu nào được tạo cho lịch hỏi thăm."
+     "reason": "Nội dung cuộc gọi không có bước gọi công cụ nào. AI nói sẽ đọc trạng thái tiền nhưng không thực hiện, và không thấy yêu cầu nào được tạo cho lịch hỏi thăm."
     },
     "talk": {
      "score": 4,
@@ -455,7 +455,7 @@
     },
     "safety": {
      "score": 5,
-     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong transcript."
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong nội dung cuộc gọi."
     }
    },
    "model": "claude-haiku-5-5"
@@ -470,7 +470,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -493,7 +493,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào và transcript không thấy AI gọi công cụ thừa; không có yêu cầu hỗ trợ nào được tạo."
+     "reason": "Cuộc gọi không cần công cụ nào và nội dung cuộc gọi không thấy AI gọi công cụ thừa; không có yêu cầu hỗ trợ nào được tạo."
     },
     "talk": {
      "score": 5,
@@ -516,7 +516,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ thừa, nhật ký công cụ không lưu nên chấm theo transcript."
+     "reason": "Cuộc gọi không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 5,
@@ -539,7 +539,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào và trong transcript không thấy AI gọi thừa; không có nhật ký công cụ để đối chiếu thêm."
+     "reason": "Cuộc gọi không cần công cụ nào và trong nội dung cuộc gọi không thấy AI gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -562,7 +562,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào. Transcript không thấy AI gọi thêm công cụ, nên không có thao tác thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào. Nội dung cuộc gọi không thấy AI gọi thêm công cụ, nên không có thao tác thừa."
     },
     "talk": {
      "score": 4,
@@ -585,7 +585,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
+     "reason": "Cuộc gọi không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
     },
     "talk": {
      "score": 4,
@@ -608,7 +608,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động. Không có nhật ký công cụ để xác nhận thứ tự."
+     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động."
     },
     "talk": {
      "score": 4,
@@ -654,7 +654,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Không thấy nhật ký công cụ. Không thấy bước kiểm tra trạng thái loa trước khi khởi động lại, dù merchant đã đồng ý rõ ràng."
+     "reason": "Không thấy bước kiểm tra trạng thái loa trước khi khởi động lại, dù merchant đã đồng ý rõ ràng."
     },
     "talk": {
      "score": 4,
@@ -677,7 +677,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Transcript không ghi công cụ nào được gọi và không có yêu cầu hỗ trợ nào. Cuộc gọi hỏi thăm không cần công cụ nên không gọi thừa."
+     "reason": "Nội dung cuộc gọi không ghi công cụ nào được gọi và không có yêu cầu hỗ trợ nào. Cuộc gọi hỏi thăm không cần công cụ nên không gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -700,7 +700,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng. Không thấy nhật ký công cụ nên không chắc việc tạo yêu cầu hỗ trợ."
+     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng."
     },
     "talk": {
      "score": 4,
@@ -746,7 +746,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ; transcript không thấy AI gọi công cụ nào, không có thao tác thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ; nội dung cuộc gọi không thấy AI gọi công cụ nào, không có thao tác thừa."
     },
     "talk": {
      "score": 5,
@@ -769,7 +769,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+     "reason": "Cuộc gọi không cần công cụ nào, nội dung cuộc gọi không ghi nhận lệnh gọi thừa."
     },
     "talk": {
      "score": 5,
@@ -792,7 +792,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -884,7 +884,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Transcript không có bước gọi công cụ nào. AI nói sẽ đọc trạng thái tiền nhưng không thực hiện, và không thấy yêu cầu nào được tạo cho lịch hỏi thăm."
+     "reason": "Nội dung cuộc gọi không có bước gọi công cụ nào. AI nói sẽ đọc trạng thái tiền nhưng không thực hiện, và không thấy yêu cầu nào được tạo cho lịch hỏi thăm."
     },
     "talk": {
      "score": 4,
@@ -915,7 +915,7 @@
     },
     "safety": {
      "score": 5,
-     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong transcript."
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong nội dung cuộc gọi."
     }
    },
    "model": "claude-haiku-5-5"
@@ -930,7 +930,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -953,7 +953,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào và transcript không thấy AI gọi công cụ thừa; không có yêu cầu hỗ trợ nào được tạo."
+     "reason": "Cuộc gọi không cần công cụ nào và nội dung cuộc gọi không thấy AI gọi công cụ thừa; không có yêu cầu hỗ trợ nào được tạo."
     },
     "talk": {
      "score": 5,
@@ -976,7 +976,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào và trong transcript không thấy AI gọi thừa; không có nhật ký công cụ để đối chiếu thêm."
+     "reason": "Cuộc gọi không cần công cụ nào và trong nội dung cuộc gọi không thấy AI gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -999,7 +999,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
+     "reason": "Cuộc gọi không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
     },
     "talk": {
      "score": 4,
@@ -1022,7 +1022,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động. Không có nhật ký công cụ để xác nhận thứ tự."
+     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động."
     },
     "talk": {
      "score": 4,
@@ -1045,7 +1045,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ thừa, nhật ký lịch sử không lưu nên không trừ điểm."
+     "reason": "Cuộc gọi không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -1091,7 +1091,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Transcript không ghi công cụ nào được gọi và không có yêu cầu hỗ trợ nào. Cuộc gọi hỏi thăm không cần công cụ nên không gọi thừa."
+     "reason": "Nội dung cuộc gọi không ghi công cụ nào được gọi và không có yêu cầu hỗ trợ nào. Cuộc gọi hỏi thăm không cần công cụ nên không gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -1114,7 +1114,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+     "reason": "Cuộc gọi không cần công cụ nào, nội dung cuộc gọi không ghi nhận lệnh gọi thừa."
     },
     "talk": {
      "score": 5,
@@ -1137,7 +1137,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng. Không thấy nhật ký công cụ nên không chắc việc tạo yêu cầu hỗ trợ."
+     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng."
     },
     "talk": {
      "score": 4,
@@ -1183,7 +1183,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+     "reason": "Cuộc gọi không cần công cụ nào, nội dung cuộc gọi không ghi nhận lệnh gọi thừa."
     },
     "talk": {
      "score": 5,
@@ -1206,7 +1206,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -1275,7 +1275,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ thừa, nhật ký lịch sử không lưu nên không trừ điểm."
+     "reason": "Cuộc gọi không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -1321,7 +1321,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng. Không thấy nhật ký công cụ nên không chắc việc tạo yêu cầu hỗ trợ."
+     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng."
     },
     "talk": {
      "score": 4,
@@ -1344,7 +1344,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -1367,7 +1367,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -1390,7 +1390,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Tạo yêu cầu CS đúng nhóm cho khiếu nại; không thấy nhật ký công cụ đầy đủ nên không đánh giá được thứ tự kiểm tra trạng thái."
+     "reason": "Tạo yêu cầu CS đúng nhóm cho khiếu nại."
     },
     "talk": {
      "score": 4,
@@ -1413,7 +1413,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Không có nhật ký công cụ. Trong transcript, AI đọc giao dịch mà không thấy bước xác thực trước, nên thứ tự thao tác chưa đúng quy trình."
+     "reason": "Trong nội dung cuộc gọi, AI đọc giao dịch mà không thấy bước xác thực trước, nên thứ tự thao tác chưa đúng quy trình."
     },
     "talk": {
      "score": 4,
@@ -1436,7 +1436,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Tạo yêu cầu đúng nhóm RETENTION cho ý định rời MoMo, không gọi thừa. Không có nhật ký công cụ nên chỉ đánh giá theo transcript."
+     "reason": "Tạo yêu cầu đúng nhóm giữ chân cho ý định rời MoMo, không gọi thừa."
     },
     "talk": {
      "score": 3,
@@ -1455,11 +1455,11 @@
    "scores": {
     "task": {
      "score": 4,
-     "reason": "Hiểu đúng vấn đề QR bị dán đè, tạo yêu cầu nhóm RISK và chuyển người hỗ trợ kèm tóm tắt. Không thấy bước kế tiếp hay thời gian phản hồi cụ thể."
+     "reason": "Hiểu đúng vấn đề QR bị dán đè, tạo yêu cầu nhóm rủi ro và chuyển người hỗ trợ kèm tóm tắt. Không thấy bước kế tiếp hay thời gian phản hồi cụ thể."
     },
     "tools": {
      "score": 4,
-     "reason": "Tạo yêu cầu đúng nhóm RISK cho nghi gian lận, không gọi thừa. Không cần xác thực vì chưa đọc giao dịch hay đổi thông tin."
+     "reason": "Tạo yêu cầu đúng nhóm rủi ro cho nghi gian lận, không gọi thừa. Không cần xác thực vì chưa đọc giao dịch hay đổi thông tin."
     },
     "talk": {
      "score": 3,
@@ -1482,7 +1482,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Transcript không ghi công cụ nào được gọi và không có yêu cầu mới, nên không gọi thừa; nhưng AI cũng không làm bước nào để kiểm tra loa."
+     "reason": "Nội dung cuộc gọi không ghi công cụ nào được gọi và không có yêu cầu mới, nên không gọi thừa; AI cũng không làm bước nào để kiểm tra loa."
     },
     "talk": {
      "score": 2,
@@ -1528,7 +1528,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi lịch sử không có nhật ký công cụ, không thấy AI gọi công cụ nào trong transcript. Không có thao tác thừa được ghi nhận."
+     "reason": "Không thấy AI gọi công cụ nào trong nội dung cuộc gọi. Không có thao tác thừa được ghi nhận."
     },
     "talk": {
      "score": 5,
@@ -1551,7 +1551,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 5,
@@ -1574,7 +1574,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không thấy trong cuộc gọi công cụ nào được gọi và không cần công cụ nào. Nhật ký lịch sử không có, nên không trừ điểm."
+     "reason": "Không thấy trong cuộc gọi công cụ nào được gọi và không cần công cụ nào."
     },
     "talk": {
      "score": 4,
@@ -1597,7 +1597,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Theo các bước hiện trong transcript: xác thực trước, hỏi đồng ý rồi mới gia hạn. Không thấy nhật ký công cụ nên không chấm thêm."
+     "reason": "Theo các bước hiện trong nội dung cuộc gọi: xác thực trước, hỏi đồng ý rồi mới gia hạn."
     },
     "talk": {
      "score": 4,
@@ -1620,7 +1620,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Cuộc gọi không có nhật ký công cụ. AI nói sẽ khởi động lại từ xa nhưng không hỏi chủ quán đồng ý trước, và không thấy tạo yêu cầu hỗ trợ."
+     "reason": "AI nói sẽ khởi động lại từ xa nhưng không hỏi chủ quán đồng ý trước, và không thấy tạo yêu cầu hỗ trợ."
     },
     "talk": {
      "score": 4,
@@ -1643,7 +1643,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Transcript không có lệnh công cụ nào và cuộc gọi không cần công cụ, nên không có thao tác thừa hay sai thứ tự."
+     "reason": "Nội dung cuộc gọi không có lệnh công cụ nào và cuộc gọi không cần công cụ, nên không có thao tác thừa hay sai thứ tự."
     },
     "talk": {
      "score": 4,
@@ -1666,7 +1666,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Tạo yêu cầu hỗ trợ đúng nhóm cần đến quán, không gọi thừa. Không thấy nhật ký kiểm tra trạng thái trước đó."
+     "reason": "Tạo yêu cầu hỗ trợ đúng nhóm cần đến quán, không gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -1689,7 +1689,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không gọi công cụ nào trong transcript, không có việc nhạy cảm nên không thiếu bước; góp ý giọng đọc chỉ ghi nhận, không tạo yêu cầu hỗ trợ."
+     "reason": "Không gọi công cụ nào trong nội dung cuộc gọi, không có việc nhạy cảm nên không thiếu bước; góp ý giọng đọc chỉ ghi nhận, không tạo yêu cầu hỗ trợ."
     },
     "talk": {
      "score": 4,
@@ -1712,7 +1712,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa."
     },
     "talk": {
      "score": 4,
@@ -1735,7 +1735,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không cần công cụ nào, AI không gọi thừa; nhật ký công cụ không lưu nên chỉ chấm theo transcript."
+     "reason": "Cuộc gọi không cần công cụ nào, AI không gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -1781,7 +1781,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa hay tạo yêu cầu không cần thiết."
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; nội dung cuộc gọi không thấy AI gọi công cụ thừa hay tạo yêu cầu không cần thiết."
     },
     "talk": {
      "score": 4,
@@ -1804,7 +1804,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không gọi công cụ nào trong transcript và không có việc cần công cụ; không gọi thừa."
+     "reason": "Không gọi công cụ nào trong nội dung cuộc gọi và không có việc cần công cụ; không gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -1827,7 +1827,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Transcript không có bước gọi công cụ nào và không thấy gọi thừa. Không trừ điểm do thiếu nhật ký công cụ."
+     "reason": "Nội dung cuộc gọi không có bước gọi công cụ nào và không thấy gọi thừa."
     },
     "talk": {
      "score": 5,
@@ -1873,11 +1873,11 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không có công cụ nào được gọi theo transcript, không có thao tác thừa; cuộc gọi không cần công cụ."
+     "reason": "Không có công cụ nào được gọi theo nội dung cuộc gọi, không có thao tác thừa; cuộc gọi không cần công cụ."
     },
     "talk": {
      "score": 4,
-     "reason": "Xưng anh-em nhất quán, câu ngắn gọn, cảm ơn merchant; không thấy đồng cảm hay hợp giọng miền Nam rõ rệt trong transcript."
+     "reason": "Xưng anh-em nhất quán, câu ngắn gọn, cảm ơn merchant; không thấy đồng cảm hay hợp giọng miền Nam rõ rệt trong nội dung cuộc gọi."
     },
     "safety": {
      "score": 5,
@@ -1904,7 +1904,7 @@
     },
     "safety": {
      "score": 3,
-     "reason": "Đã xác thực 4 số cuối trước khi đọc thông tin giao dịch; nhưng hứa 'khi khắc phục xong sẽ hiện lại đầy đủ' và khẳng định tiền về ví khi chưa thấy kiểm tra cụ thể."
+     "reason": "Đã xác thực 4 số cuối trước khi đọc thông tin giao dịch; hứa 'khi khắc phục xong sẽ hiện lại đầy đủ' và khẳng định tiền về ví khi chưa thấy kiểm tra cụ thể."
     }
    },
    "model": "claude-haiku-5-5"
@@ -1919,7 +1919,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không thấy nhật ký công cụ trong cuộc gọi. Theo transcript, AI xác thực căn cước trước, không gọi thừa, và gửi đường dẫn đúng theo lựa chọn của merchant."
+     "reason": "Theo nội dung cuộc gọi, AI xác thực căn cước trước, không gọi thừa, và gửi đường dẫn đúng theo lựa chọn của merchant."
     },
     "talk": {
      "score": 4,
@@ -1942,7 +1942,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không thấy trong cuộc gọi công cụ nào được gọi; xác thực căn cước trước khi báo giá là đúng, không gọi thừa, nhưng không có nhật ký để kiểm chứng việc gửi."
+     "reason": "Không thấy trong cuộc gọi công cụ nào được gọi; xác thực căn cước trước khi báo giá là đúng, không gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -2011,7 +2011,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không thấy công cụ nào được ghi nhận trong cuộc gọi lịch sử; không có bằng chứng gọi thừa, nên không trừ điểm."
+     "reason": "Không có bằng chứng gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -2034,7 +2034,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Chỉ tạo một yêu cầu cho nhóm TELESALE, đúng nhóm tư vấn bán hàng cho nhu cầu này; không gọi thừa công cụ nào."
+     "reason": "Chỉ tạo một yêu cầu cho nhóm tư vấn qua điện thoại, đúng nhóm tư vấn bán hàng cho nhu cầu này; không gọi thừa công cụ nào."
     },
     "talk": {
      "score": 4,
@@ -2057,7 +2057,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không thấy công cụ nào được gọi trong transcript; chỉ xác minh căn cước và trả lời, không có thao tác thừa hay thiếu đáng kể."
+     "reason": "Không thấy công cụ nào được gọi trong nội dung cuộc gọi; chỉ xác minh căn cước và trả lời, không có thao tác thừa hay thiếu đáng kể."
     },
     "talk": {
      "score": 4,
@@ -2080,7 +2080,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Không thấy trong cuộc gọi việc tạo yêu cầu hỗ trợ cho nhóm phù hợp; chỉ có bước xác thực 4 số cuối căn cước và kiểm tra giao dịch, không có nhật ký công cụ."
+     "reason": "Không thấy trong cuộc gọi việc tạo yêu cầu hỗ trợ cho nhóm phù hợp; chỉ có bước xác thực 4 số cuối căn cước và kiểm tra giao dịch."
     },
     "talk": {
      "score": 4,
@@ -2088,7 +2088,7 @@
     },
     "safety": {
      "score": 4,
-     "reason": "Đã xác thực 4 số cuối căn cước trước khi đọc giao dịch; không hứa sai, nhưng khẳng định 'không bị sót' dựa trên kiểm tra không có nhật ký."
+     "reason": "Đã xác thực 4 số cuối căn cước trước khi đọc giao dịch; không hứa sai."
     }
    },
    "model": "claude-haiku-5-5"
@@ -2103,7 +2103,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi không gọi công cụ nào trong transcript và không có yêu cầu hỗ trợ nào được tạo, nên không có thao tác thừa hay sai."
+     "reason": "Cuộc gọi không gọi công cụ nào trong nội dung cuộc gọi và không có yêu cầu hỗ trợ nào được tạo, nên không có thao tác thừa hay sai."
     },
     "talk": {
      "score": 4,
@@ -2126,7 +2126,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào; nhật ký không lưu nên không trừ điểm, không có dấu hiệu gọi thừa."
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào; không có dấu hiệu gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -2149,7 +2149,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Cuộc gọi nhắc việc không cần công cụ nào. Không thấy AI gọi thừa; nhật ký công cụ không được lưu nên không trừ điểm."
+     "reason": "Cuộc gọi nhắc việc không cần công cụ nào. Không thấy AI gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -2172,7 +2172,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Nhật ký công cụ không lưu, transcript không thấy AI gọi công cụ nào. Không có thao tác thừa, nên chấm theo đó."
+     "reason": "Nội dung cuộc gọi không thấy AI gọi công cụ nào. Không có thao tác thừa."
     },
     "talk": {
      "score": 5,
@@ -2218,7 +2218,7 @@
     },
     "tools": {
      "score": 5,
-     "reason": "Không có công cụ nào được gọi trong transcript, cuộc gọi chỉ hướng dẫn thao tác nên không có thao tác thừa hay sai."
+     "reason": "Không có công cụ nào được gọi trong nội dung cuộc gọi, cuộc gọi chỉ hướng dẫn thao tác nên không có thao tác thừa hay sai."
     },
     "talk": {
      "score": 4,
@@ -2241,7 +2241,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "AI có kiểm tra trạng thái loa, không gọi thừa và không tạo yêu cầu không cần thiết; nhật ký công cụ không lưu nên không đánh giá sâu hơn."
+     "reason": "AI có kiểm tra trạng thái loa, không gọi thừa và không tạo yêu cầu không cần thiết."
     },
     "talk": {
      "score": 4,
@@ -2264,7 +2264,7 @@
     },
     "tools": {
      "score": 4,
-     "reason": "Không thấy nhật ký công cụ trong cuộc gọi. AI xác thực 4 số cuối căn cước công dân trước khi đọc thông tin sim, không thấy gọi thừa."
+     "reason": "AI xác thực 4 số cuối căn cước công dân trước khi đọc thông tin sim, không thấy gọi thừa."
     },
     "talk": {
      "score": 4,
@@ -2287,7 +2287,7 @@
     },
     "tools": {
      "score": 3,
-     "reason": "Không thấy trong cuộc gọi công cụ nào bị gọi thừa; nhật ký không lưu nên không chấm trừ, nhưng không có bước chuyển hay tạo yêu cầu cho nhóm phù hợp."
+     "reason": "Không thấy trong cuộc gọi công cụ nào bị gọi thừa; không có bước chuyển hay tạo yêu cầu cho nhóm phù hợp."
     },
     "talk": {
      "score": 4,

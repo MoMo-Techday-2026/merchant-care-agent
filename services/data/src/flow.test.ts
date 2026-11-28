@@ -111,25 +111,25 @@ describe("Tiến 29/11: CS đóng 'Chưa xong' → tự mở ca Sale/FO", () => 
   const openFo = (db: ReturnType<typeof openDb>, id: string) => db.raw.prepare("SELECT id, reason, summary, dossier FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'").all(id) as { id: number; reason: string; summary: string; dossier: string }[];
   const close = async (app: ReturnType<typeof mk>["app"], h: { id: number }, result: string, note = "Gọi 2 lần, chị chưa làm được trên app") => {
     await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "LÂM GIA HÂN" }).expect(200);
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "LÂM GIA HÂN", note, result }).expect(200);
+    return (await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "LÂM GIA HÂN", note, result }).expect(200)).body as { forwardedToFo?: string };
   };
   const free = (db: ReturnType<typeof openDb>) => (db.raw.prepare("SELECT id FROM merchants m WHERE NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.merchant_id = m.id AND h.status != 'done') ORDER BY id LIMIT 3").all() as { id: string }[]).map(r => r.id);
   const dossier = { issue: "Cần nâng cấp tài khoản hộ kinh doanh", tried: ["AI gọi hướng dẫn"], whyFailed: "Chị không thao tác được", nextStep: "CS gọi lại", contact: "Gọi sau 14h" };
   it("Chưa xong → đúng 1 ca FO kèm hồ sơ cũ + 'CS đã gọi lại', lý do = ghi chú, bước tiếp đến quán; audit Lên kế hoạch chăm sóc; ca CS thứ 2 không mở trùng", async () => {
     const { db, app } = mk();
     const [id] = free(db);
-    await close(app, db.repos.handoffs.add({ merchantId: id!, to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "s", dossier }), "not_done");
+    expect((await close(app, db.repos.handoffs.add({ merchantId: id!, to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "s", dossier }), "not_done")).forwardedToFo).toBe("created");
     const [fo] = openFo(db, id!);
     expect(fo).toMatchObject({ reason: "Nâng cấp hộ kinh doanh", summary: "s | CS đã gọi lại: Gọi 2 lần, chị chưa làm được trên app" });
     expect(JSON.parse(fo!.dossier)).toMatchObject({ issue: dossier.issue, tried: ["AI gọi hướng dẫn", "CS đã gọi lại: Gọi 2 lần, chị chưa làm được trên app"], whyFailed: "Gọi 2 lần, chị chưa làm được trên app", nextStep: "Đến quán hỗ trợ trực tiếp", contact: "Gọi sau 14h" });
     expect(db.raw.prepare("SELECT actor, action, after FROM audit WHERE entity = 'handoff' AND entity_id = ?").get(String(fo!.id))).toEqual({ actor: "Lên kế hoạch chăm sóc", action: "ticket_created", after: "FO" });
-    await close(app, db.repos.handoffs.add({ merchantId: id!, to: "TELESALE", reason: "Đổi tài khoản nhận tiền", summary: "s2" }), "not_done");
+    expect((await close(app, db.repos.handoffs.add({ merchantId: id!, to: "TELESALE", reason: "Đổi tài khoản nhận tiền", summary: "s2" }), "not_done")).forwardedToFo).toBe("already_open"); // the Hub says "Đã có ca Sale/FO đang xử lý"
     expect(openFo(db, id!)).toHaveLength(1);
   });
   it("Đã xong (mọi kết quả khác) → không mở ca FO; ca FO / CS khác đóng Chưa xong → không mở", async () => {
     const { db, app } = mk();
     const [a, b] = free(db);
-    for (const result of ["merchant_guided", "done_for_merchant"]) await close(app, db.repos.handoffs.add({ merchantId: a!, to: "TELESALE", reason: `r ${result}`, summary: "s" }), result);
+    for (const result of ["merchant_guided", "done_for_merchant"]) expect(await close(app, db.repos.handoffs.add({ merchantId: a!, to: "TELESALE", reason: `r ${result}`, summary: "s" }), result)).not.toHaveProperty("forwardedToFo");
     expect(openFo(db, a!)).toHaveLength(0);
     const cs = db.repos.handoffs.add({ merchantId: b!, to: "CS", reason: "Khiếu nại", summary: "s" });
     await request(app).post(`/api/v1/handoffs/${cs.id}/take`).set(H).send({ by: "OPS_TEAM" }).expect(200);

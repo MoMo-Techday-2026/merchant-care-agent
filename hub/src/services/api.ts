@@ -4,7 +4,7 @@ import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
 import type {CallReview,CallReviewBody,InsightsView} from '@mca/shared';
-import {syncClock} from '../lib/format';
+import {now,syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
 import {get,HttpError,send} from './http';
 import {callOver} from './listen';
@@ -28,7 +28,14 @@ export const useNotifications=()=>useQuery({queryKey:['notifications'],queryFn:(
 export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'100'})}`),...poll(LIST_POLL_MS)});
 /** `poll`: Lắng nghe re-reads the call every second until it is over (Enrich or closed); a 404 (call on another server instance) keeps polling. */
 export const useCallView=(id:string,poll=false)=>useQuery({queryKey:['call',id],queryFn:()=>get<CallView>(`/api/v1/calls/${encodeURIComponent(id)}`),enabled:!!id,
- refetchInterval:poll?q=>callOver(q.state.data)?false:1000:false,refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
+ refetchInterval:q=>poll&&!callOver(q.state.data)?1000:judgePollMs(q.state.data),refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
+/** The AI score lands a few seconds after the call is stored: re-read every 5 s until it is there, for at most a minute after the last line (it may never come: model limit, no merchant line). */
+export const JUDGE_POLL_MS=5_000,JUDGE_WAIT_MS=60_000;
+export function judgePollMs(c?:Pick<CallView,'finished'|'judge'|'transcript'|'lineAt'>,nowMs=now().getTime()):number|false{
+ if(!c?.finished||c.judge||!c.transcript.some(l=>l.role==='merchant'))return false;
+ const last=c.lineAt?.filter(Boolean).at(-1);
+ return last&&nowMs-Date.parse(last)<JUDGE_WAIT_MS?JUDGE_POLL_MS:false;
+}
 export const useActiveCalls=()=>useQuery({queryKey:['calls','active'],queryFn:()=>get<{items:LiveCall[];serverNow:string}>('/api/v1/calls/active').then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:q=>activePollMs(q.state.data?.items)});
 export const useSettings=()=>useQuery({queryKey:['settings'],queryFn:()=>get<SettingsView>('/api/v1/settings')});
 export const useDashboard=()=>useQuery({queryKey:['dashboard'],queryFn:()=>get<DashboardView>('/api/v1/views/dashboard'),...poll(SUMMARY_POLL_MS)});

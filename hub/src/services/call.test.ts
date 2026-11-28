@@ -249,6 +249,28 @@ describe("hands-free voice call (useCall)", () => {
     expect(audios[1]!.pause).toHaveBeenCalled();
   });
 
+  it("review 29/11 (duck): the AI never stays at 25 % — listening stopped, the STT failing or a late check after the listen ended restore full volume", async () => {
+    let watch!: OverAi, fail!: (error: unknown) => void;
+    vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise((_ok, reject) => { watch = overAi!; fail = reject; }));
+    turns.push(sse(["say", { text: "Câu một." }], ["end", { seq: 1, ended: false }]));
+    await voiceCall();
+    const first = audios[0]! as FakeAudio & { volume?: number };
+    watch.onCheck(true);
+    expect(first.volume).toBe(0.25);
+    render().stopListening();
+    expect(first.volume).toBe(1);
+    watch.onCheck(true); // aborted: no duck any more
+    expect(first.volume).toBe(1);
+
+    first.volume = 0.25;
+    watch.onCheck(false); // the check outlived its listen
+    expect(first.volume).toBe(1);
+
+    first.volume = 0.25;
+    fail(new VoiceInputError("silence"));
+    await vi.waitFor(() => expect(first.volume).toBe(1));
+  });
+
   it("review 29/11 (duck): off in this browser with localStorage mca.voice.duck = 0", async () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.duck" ? "0" : null, setItem: () => {} });
     let watch!: OverAi;

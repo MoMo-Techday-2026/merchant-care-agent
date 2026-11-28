@@ -1,7 +1,7 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
 import type { Db } from "../db.js";
-import { HttpErr } from "../repos/ctx.js";
+import { HttpErr, rows } from "../repos/ctx.js";
 import { WAVES } from "../repos/noti.js";
 
 const By = z.string().trim().min(1).max(60);
@@ -23,5 +23,10 @@ export function registerNoti(r: Router, db: Db) {
   };
   r.get("/noti/log", (req, res) => { const q = z.object({ days: z.coerce.number().int().min(1).max(30).default(14) }).safeParse(req.query); return q.success ? write(res, () => noti.log(q.data.days)) : bad(res); });
   r.get("/noti/config", (_q, res) => res.json(noti.config()));
-  r.put("/noti/config", (req, res) => { const b = ConfigBody.safeParse(req.body); return b.success ? write(res, () => noti.putConfig(b.data.waves, b.data.by, b.data.reason)) : bad(res); });
+  r.put("/noti/config", (req, res) => {
+    const b = ConfigBody.safeParse(req.body); if (!b.success) return bad(res);
+    const role = b.data.by === "ADMIN" ? "ADMIN" : rows<{ role: string }>(db.raw, "SELECT role FROM users WHERE name = ? AND active = 1", b.data.by)[0]?.role;
+    if (role !== "ADMIN") return res.status(403).json({ error: "forbidden" }); // fail closed: only Admin edits what merchants receive
+    return write(res, () => noti.putConfig(b.data.waves, b.data.by, b.data.reason));
+  });
 }
