@@ -5,7 +5,7 @@ import { get, HttpError, leave, post, send } from './http';
 import { readSse } from './sse';
 import { toolLine } from '../lib/callActions';
 import { callerVerified, finalizeStep, onRejected, settle } from './turn';
-import { bargeInSupported, createSpeechQueue, duckPlayback, listenOnce, releaseMic, soundsUnfinished, sttSupported, voiceFlag, VoiceInputError, type AudioOutput } from './voice';
+import { bargeInSupported, createSpeechQueue, listenOnce, pausePlayback, releaseMic, soundsUnfinished, sttSupported, voiceFlag, VoiceInputError, type AudioOutput } from './voice';
 
 export type Direction = 'inbound' | 'outbound';
 export const MAX_UTTERANCE_LENGTH = 1000;
@@ -84,7 +84,7 @@ export function useCall() {
       mounted.current=false;
       active.current=undefined;
       playback.current?.cancel();
-      duckPlayback(false);
+      pausePlayback(false);
       capture.current?.abort();
       releaseMic();
     };
@@ -94,7 +94,7 @@ export function useCall() {
     const queue=playback.current;
     playback.current=undefined;
     queue?.cancel();
-    duckPlayback(false);
+    pausePlayback(false);
     setSpeaking(false);
     stopWatching();
   }
@@ -107,7 +107,7 @@ export function useCall() {
   }
 
   function stopListening() {
-    duckPlayback(false); // a call ended or listening cancelled mid-check never leaves the AI at 25 %
+    pausePlayback(false); // a call ended or listening cancelled mid-check never leaves the AI paused
     capture.current?.abort();
     capture.current=undefined;
     watching.current=undefined;
@@ -134,9 +134,9 @@ export function useCall() {
       let text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
         output: output.current,
         onCheck: checking=>{
-          if (!checking) duckPlayback(false); // the AI's own echo, or a check outliving its listen: full volume again
+          if (!checking) pausePlayback(false); // the AI's own echo, or a check outliving its listen: it plays on
           if (signal.aborted || active.current!==s) return;
-          if (checking) {watching.current=undefined; if (voiceFlag('duck')) duckPlayback(true); return;} // may hold the merchant's words: the end of the AI's audio must not end it
+          if (checking) {watching.current=undefined; if (voiceFlag('pause')) pausePlayback(true); return;} // may hold the merchant's words: the end of the AI's audio must not end it
           if (playback.current && bargeInEnabled.current) {watching.current=controller;return;} // the AI's own echo: keep watching
           controller.abort();
           capture.current=undefined;
@@ -166,7 +166,7 @@ export function useCall() {
       if (running.current) queuedUtterance.current=text;
       else void say(text);
     } catch (error) {
-      duckPlayback(false); // an STT error mid-check: full volume again
+      pausePlayback(false); // an STT error mid-check: the AI plays on
       if (signal.aborted || active.current!==s) return;
       capture.current=undefined;
       if (error instanceof VoiceInputError && error.code==='silence' && voiceFlag('nudge') && !running.current) {

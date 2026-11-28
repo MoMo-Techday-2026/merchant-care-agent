@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bargeInRun, createSpeechQueue, inEchoGuard, isEcho, listenOnce, releaseMic, soundsUnfinished, vadDecision } from "./voice.js";
+import { bargeInRun, createSpeechQueue, inEchoGuard, isEcho, listenOnce, pausePlayback, releaseMic, soundsUnfinished, vadDecision } from "./voice.js";
 import { post } from "./http.js";
 
 vi.mock("./http.js", () => ({ post: vi.fn() }));
@@ -230,10 +230,11 @@ describe("barge-in over the AI's voice (50 ms RMS frames)", () => {
 describe("self-echo check: what the mic heard over the AI vs what the AI is saying", () => {
   const ai = "Dạ loa đang mất kết nối do nhà mạng, chị chờ em kiểm tra nhé.";
 
-  it("the AI's own words coming back from the speaker are echo, whatever the case, tones or punctuation", () => {
+  it("the AI's own words coming back from the speaker are echo, whatever the case or punctuation; one misheard word or a number is still echo", () => {
     expect(isEcho("loa đang mất kết nối", ai)).toBe(true);
-    expect(isEcho("Loa đang mắc kết nối, do nhà", ai)).toBe(true); // STT misheard one word: 6 of 7 match
-    expect(isEcho("LOA DANG MAT KET NOI", ai)).toBe(true);
+    expect(isEcho("Loa đang mắc kết nối, do nhà", ai)).toBe(true); // STT misheard one word
+    expect(isEcho("LOA ĐANG MẤT KẾT NỐI", ai)).toBe(true);
+    expect(isEcho("Lúc 10 giờ của chị đã thành công.", "Dạ giao dịch lúc mười giờ của chị đã thành công ạ.")).toBe(true); // STT writes digits
   });
 
   it("the merchant's own words interrupt, even when they share a pronoun or a particle with the AI", () => {
@@ -242,11 +243,21 @@ describe("self-echo check: what the mic heard over the AI vs what the AI is sayi
     expect(isEcho("cho chị hỏi số dư", ai)).toBe(false);
   });
 
-  it("empty or one-word transcripts count as echo; otherwise ≥ 60% of the words heard must be the AI's", () => {
-    for (const heard of ["", " ", "...", "dạ", "Alo."]) expect(isEcho(heard, ai)).toBe(true);
-    expect(isEcho("loa đang mất mấy hôm", ai)).toBe(true); // 3 of 5
-    expect(isEcho("loa đang hư mấy hôm", ai)).toBe(false); // 2 of 5
+  it("empty transcripts and backchannels are echo; two words the AI is not saying, or one stop word, are the merchant", () => {
+    for (const heard of ["", " ", "...", "dạ", "Dạ vâng.", "ừ"]) expect(isEcho(heard, ai)).toBe(true);
+    for (const heard of ["Alo.", "Khoan!", "Dừng", "Thôi", "Sai rồi", "Ê"]) expect(isEcho(heard, ai)).toBe(false);
+    expect(isEcho("Không", "Chị còn cần em hỗ trợ gì nữa không ạ?")).toBe(true); // the AI is saying that word: its echo
+    expect(isEcho("loa đang mất mấy hôm", ai)).toBe(false); // "mấy hôm" is not the AI's
     expect(isEcho("loa đang mất kết nối", "")).toBe(false); // nothing played yet: never echo
+  });
+
+  it("barge-in fix 29/11: the snippet starts with the AI (pre-roll), and Vietnamese words differ by tone — the real interruptions Tiến made are not echo", () => {
+    // transcripts Google STT returned for the AI's voice + a merchant over it (mixed-audio test, 29/11)
+    expect(isEcho("Thấy giao dịch lúc Khoan đã.", "Dạ em kiểm tra thì thấy giao dịch lúc mười giờ của chị đã thành công.")).toBe(false);
+    expect(isEcho("Hàng đang chậm nên dở quá.", "Dạ do hệ thống ngân hàng đang chậm nên thông báo qua loa bị trễ, chị đợi giúp em nha.")).toBe(false);
+    // the old rule dropped tones: "đợi"≈"đổi", "dở"≈"do", "quá"≈"qua" made these 60 %+ "the AI's own words"
+    expect(isEcho("Alo đợi đợi", "Dạ em đã đổi lịch hẹn kỹ thuật cho chị rồi ạ.")).toBe(false);
+    expect(isEcho("Ê dở quá dở quá", "Dạ do hệ thống chuyển qua ngân hàng nên tiền về chậm quá ạ.")).toBe(false);
   });
 });
 
@@ -466,6 +477,53 @@ describe("server speech-to-text capture", () => {
     expect(second).not.toBe(first);
     await reply("nói lại giúp chị");
     await expect(heard).resolves.toBe("chị không nghe rõ em nói nói lại giúp chị");
+  });
+
+  it("barge-in fix 29/11: Loa ngoài, the AI is paused for the check and the merchant talks on → barge-in at once, before STT answers; the transcript is the turn", async () => {
+    vi.useFakeTimers({ now: Date.now() + 150_000 });
+    let level = 0.005;
+    const { checks, overAi } = overAiMic(() => level);
+    const { reply, sent } = stt();
+    await aiSays("Dạ loa đang mất kết nối do nhà mạng.");
+    const over = overAi("speaker"), onCheck = over.onCheck, onBargeIn = over.onBargeIn;
+    over.onCheck = checking => { pausePlayback(checking); onCheck(checking); }; // what useCall does
+    over.onBargeIn = () => { pausePlayback(false); onBargeIn(); };
+
+    const heard = listenOnce(new AbortController().signal, undefined, over);
+    await vi.advanceTimersByTimeAsync(1000);
+    level = 0.1; await vi.advanceTimersByTimeAsync(400); // "Alo đợi đợi." from 1050 ms
+    expect(checks()).toEqual(["held"]); // the AI pauses now
+    level = 0.002; await vi.advanceTimersByTimeAsync(700); // a breath
+    expect(checks()).toEqual(["held"]);
+    level = 0.1; await vi.advanceTimersByTimeAsync(100); // "Tôi trả lời…": 2 loud frames
+    expect(checks()).toEqual(["held"]);
+    await vi.advanceTimersByTimeAsync(50); // the 3rd: the merchant talks on while the AI is silent
+    expect(checks()).toEqual(["held", "barge-in"]);
+    expect(await sent()).toHaveLength(0); // no STT verdict needed
+    await vi.advanceTimersByTimeAsync(300); // 1.5 s after the onset: the snippet goes to STT, recording goes on
+    await reply("Dạ loa đang mất"); // STT kept only the AI's pre-roll: no matter, the merchant was heard talking on
+    level = 0.002; await vi.advanceTimersByTimeAsync(850);
+    await reply("tôi trả lời không có ngắt lời tôi");
+    await expect(heard).resolves.toBe("Dạ loa đang mất tôi trả lời không có ngắt lời tôi");
+    expect(checks()).toEqual(["held", "barge-in"]);
+  });
+
+  it("barge-in fix 29/11: Loa ngoài, the AI paused for the check and the mic goes quiet (it was the AI's echo) → no barge-in; STT says echo and the AI plays on", async () => {
+    vi.useFakeTimers({ now: Date.now() + 180_000 });
+    let level = 0.005;
+    const { checks, overAi } = overAiMic(() => level);
+    const { reply } = stt();
+    await aiSays("Dạ loa đang mất kết nối do nhà mạng.");
+    const over = overAi("speaker"), onCheck = over.onCheck;
+    over.onCheck = checking => { pausePlayback(checking); onCheck(checking); };
+
+    void listenOnce(new AbortController().signal, undefined, over).catch(() => {});
+    await vi.advanceTimersByTimeAsync(1000);
+    level = 0.2; await vi.advanceTimersByTimeAsync(400); // the speaker leaks the AI's voice
+    level = 0.002; await vi.advanceTimersByTimeAsync(900); // paused: the leak stops with it
+    expect(checks()).toEqual(["held"]);
+    await reply("loa đang mất kết nối");
+    expect(checks()).toEqual(["held", "echo"]);
   });
 
   it("over the AI's voice: the first 400 ms of each sentence the queue plays are ignored", async () => {
