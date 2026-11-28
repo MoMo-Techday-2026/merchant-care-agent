@@ -118,7 +118,7 @@ describe("Cấu hình › Tin nhắn chăm sóc", () => {
     expect(cfg0.defaultWaitMinutes).toBe(CONFIG.inAppFollowupMinutes);
     expect(cfg0.incidents).toHaveLength(5);
     const wave = (trigger: string, over: object) => ({ ...cfg0.waves.find(w => w.trigger === trigger)!, ...over });
-    const put = (waves: object[]) => request(app).put("/api/v1/noti/config").set(H).send({ waves: waves.map(({ trigger, enabled, waitMinutes, text, ask, yes, no }: any) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), reason: "Điều chỉnh đợt", by: "Admin" });
+    const put = (waves: object[]) => request(app).put("/api/v1/noti/config").set(H).send({ waves: waves.map(({ trigger, enabled, waitMinutes, text, ask, yes, no }: any) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), reason: "Điều chỉnh đợt", by: "ADMIN" });
     const id = "M4B-000015"; // A, delivered, not mapped → map_reminder in-app
     db.raw.prepare("UPDATE merchants SET delivered_at = purchased_at WHERE id = ?").run(id); // the seed no longer marks a merchant without a speaker as delivered (no speaker → the no-speaker text wins)
     db.repos.audit.add({ actor: "M4B", entity: "merchant", entityId: id, action: "merchant_created", reason: "test" }); // no simulated follow-through
@@ -126,7 +126,7 @@ describe("Cấu hình › Tin nhắn chăm sóc", () => {
     expect(db.repos.schedules.sendInApp(id, new Date(clock.t), db.repos.settings.get())).toBeNull();
     const body = (await put([wave("map_reminder", { enabled: true, text: "Gắn loa vào cửa hàng chỉ mất 2 phút", waitMinutes: 30 })]).expect(200)).body as NotiConfigView;
     expect(body.waves.find(w => w.trigger === "map_reminder")).toMatchObject({ enabled: true, waitMinutes: 30, text: "Gắn loa vào cửa hàng chỉ mất 2 phút" });
-    expect(body).toMatchObject({ updatedBy: "Admin" });
+    expect(body).toMatchObject({ updatedBy: "ADMIN" });
     expect(db.repos.schedules.sendInApp(id, new Date(clock.t), db.repos.settings.get())).toBe("Gắn loa vào cửa hàng chỉ mất 2 phút");
     clock.t += 29 * MIN; expect(db.repos.schedules.followUp()).toBe(0);
     clock.t += 2 * MIN; expect(db.repos.schedules.followUp()).toBe(1); // 30 minutes, not the global 24 h
@@ -138,8 +138,9 @@ describe("Cấu hình › Tin nhắn chăm sóc", () => {
     await put([wave("map_reminder", { waitMinutes: 0 })]).expect(400);
     await put([wave("map_reminder", { waitMinutes: 10_081 })]).expect(400);
     await put([wave("nurturing", {}), wave("nurturing", {})]).expect(400); // one entry per wave
-    await request(app).put("/api/v1/noti/config").set(H).send({ waves: [wave("nurturing", {})].map(({ trigger, enabled, waitMinutes, text, ask, yes, no }) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), by: "Admin" }).expect(400); // reason required
-    expect(db.repos.audit.list("settings").filter(a => a.entityId === "noti")).toMatchObject([{ actor: "Admin", reason: "Điều chỉnh đợt" }, { actor: "Admin" }]);
+    await request(app).put("/api/v1/noti/config").set(H).send({ waves: [wave("nurturing", {})].map(({ trigger, enabled, waitMinutes, text, ask, yes, no }) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), by: "OPS_TEAM", reason: "Thử quyền" }).expect(403); // Ops only views
+    await request(app).put("/api/v1/noti/config").set(H).send({ waves: [wave("nurturing", {})].map(({ trigger, enabled, waitMinutes, text, ask, yes, no }) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), by: "ADMIN" }).expect(400); // reason required
+    expect(db.repos.audit.list("settings").filter(a => a.entityId === "noti")).toMatchObject([{ actor: "ADMIN", reason: "Điều chỉnh đợt" }, { actor: "ADMIN" }]);
   });
 });
 
@@ -153,7 +154,7 @@ describe(`Thông báo: số câu lệnh DB (< ${BUDGET} mỗi request)`, () => {
     await measure("GET /noti/log", () => request(app).get("/api/v1/noti/log").set(H).expect(200));
     const cfg = (await request(app).get("/api/v1/noti/config").set(H)).body as NotiConfigView;
     await measure("GET /noti/config", () => request(app).get("/api/v1/noti/config").set(H).expect(200));
-    await measure("PUT /noti/config", () => request(app).put("/api/v1/noti/config").set(H).send({ waves: cfg.waves.map(({ trigger, enabled, waitMinutes, text, ask, yes, no }) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), reason: "Lưu", by: "Admin" }).expect(200));
+    await measure("PUT /noti/config", () => request(app).put("/api/v1/noti/config").set(H).send({ waves: cfg.waves.map(({ trigger, enabled, waitMinutes, text, ask, yes, no }) => ({ trigger, enabled, waitMinutes, text, ask, yes, no })), reason: "Lưu", by: "ADMIN" }).expect(200));
     const id = notice("M-000015", "nurturing", 5); clock.t += 1;
     await measure("merchant tap (app)", async () => db.repos.noti.respond(id, "yes"));
     console.log(JSON.stringify(seen));

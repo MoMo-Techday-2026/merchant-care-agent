@@ -59,8 +59,8 @@ export default function Dashboard() {
         {/* đánh giá độc lập 29/11: AI chấm so với người chấm lại, trên các cuộc gọi có cả hai */}
         {quality.agreement && (quality.agreement.samples < 1 ? <p className="muted">Chưa có cuộc gọi nào vừa được AI chấm độc lập vừa được người chấm lại, nên chưa so được độ khớp.</p> : <>
           <div className="grid2" style={{ gap: 12 }}>
-            <div className="context-block" title="Cùng kết quả cuối và mỗi tiêu chí lệch không quá 1 điểm"><small className="muted">Tỷ lệ AI khớp người</small><div className="kpi-value">{quality.agreement.matchRate}%</div></div>
-            <div className="context-block" title="Trung bình |điểm AI − điểm người| theo từng tiêu chí"><small className="muted">Độ lệch điểm trung bình</small><div className="kpi-value">{quality.agreement.avgGap === null ? '—' : `${num(quality.agreement.avgGap)} điểm`}</div></div>
+            <div className="context-block" title="Cùng kết quả cuối và mỗi tiêu chí lệch không quá 1 điểm"><div className="inline"><small className="muted">Tỷ lệ AI khớp người</small><Badge tone="gray">Minh họa</Badge></div><div className="kpi-value">{quality.agreement.matchRate}%</div></div>
+            <div className="context-block" title="Trung bình |điểm AI − điểm người| theo từng tiêu chí"><div className="inline"><small className="muted">Độ lệch điểm trung bình</small><Badge tone="gray">Minh họa</Badge></div><div className="kpi-value">{quality.agreement.avgGap === null ? '—' : `${num(quality.agreement.avgGap)} điểm`}</div></div>
           </div>
           <small className="muted">Trên {num(quality.agreement.samples)} cuộc gọi có cả AI chấm và người chấm lại. Khớp = cùng kết quả cuối và mỗi tiêu chí lệch không quá 1 điểm.</small>
         </>)}

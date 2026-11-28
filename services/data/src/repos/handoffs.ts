@@ -104,13 +104,14 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
           if (ticketResult || visited) insight?.write(h.merchantId, { ...(ticketResult && { set: { ticketResult } }), ...(visited && { inc: { foGuideVisits: 1 } }) }, `Đóng ca ${h.team} (${by}): ${label} · ${note}`);
         }
         // Tiến 29/11: CS (TELESALE) called back but could not finish → Sale/FO visits the shop, unless a Sale/FO ticket is already open for this merchant
-        if (h.to === "TELESALE" && result === "not_done" && !row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'", h.merchantId)) {
+        const toFo = h.to === "TELESALE" && result === "not_done" ? row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'", h.merchantId) ? "already_open" as const : "created" as const : undefined;
+        if (toFo === "created") {
           const d = h.dossier, called = `CS đã gọi lại: ${note}`;
           const fo = repo.add({ merchantId: h.merchantId, callId: h.callId ?? undefined, to: "FO", reason: h.reason, summary: `${h.summary} | ${called}`,
             dossier: { issue: d?.issue ?? h.summary, tried: [...d?.tried ?? [], called], whyFailed: note, nextStep: FO_NEXT_STEP, ...(d?.contact && { contact: d.contact }) } });
           audit.add({ actor: "Lên kế hoạch chăm sóc", entity: "handoff", entityId: String(fo.id), action: "ticket_created", after: "FO", reason: h.reason });
         }
-        return get(id)!;
+        return { ...get(id)!, ...(toFo && { forwardedToFo: toFo }) };
       });
     },
     escalateOverdue,

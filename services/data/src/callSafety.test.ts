@@ -100,6 +100,18 @@ describe("Tiến 29/11: Merchant 360 hiện khoá xác minh, Ops/Admin mở kho�
     expect(after.touchpoints[0]).toMatchObject({ trigger: "verify_unlocked", channel: "ai_call" });
     expect((await unlock(app, "ADMIN")).status).toBe(409);
   });
+  it("mở khoá chỉ ghi hành trình: cột 'AI đã xử lý' và 'lần liên lạc gần nhất' không coi đó là cuộc gọi AI", async () => {
+    const { app, db } = mk();
+    await request(app).put("/internal/v1/calls/u3/turn").set(I).send(turn("u3", 0, [false, false, false])).expect(200);
+    const rowNow = () => db.repos.merchants.rows().find(r => r.id === "M-H00001")!;
+    const before = rowNow();
+    clock.t += 60_000;
+    await unlock(app, "OPS_TEAM").expect(200);
+    const after = rowNow();
+    expect(after.lastTouchAt).toBe(before.lastTouchAt);
+    expect(after.aiNote).toEqual(before.aiNote);
+    expect((await detail(app)).touchpoints[0]).toMatchObject({ trigger: "verify_unlocked" });
+  });
   it("hết hạn khoá thì chi tiết tự trả null (không cần mở)", async () => {
     const { app } = mk();
     await request(app).put("/internal/v1/calls/u2/turn").set(I).send(turn("u2", 0, [false, false, false])).expect(200);

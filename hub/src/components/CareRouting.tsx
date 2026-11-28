@@ -61,9 +61,9 @@ export function VerifyLock({ id, lock }: { id: string; lock: Merchant360['verify
   }
   return <>
     <Badge tone="orange">Tạm khoá xác minh đến {until} (đọc sai căn cước {lock.fails} lần)</Badge>
-    <small className="muted">Chỉ khoá bước bot xác minh chủ quán; tài khoản và loa không bị khoá</small>
+    <small className="muted">Chỉ khoá bước AI xác minh chủ quán qua điện thoại; tài khoản và loa không bị khoá</small>
     {can(role, 'orchestrator', 'edit') && <Button small onClick={() => {setReason(''); setError(''); setOpen(true);}}>Mở khoá</Button>}
-    <Modal open={open} title="Mở khoá xác minh" description="Bot được hỏi lại 4 số cuối căn cước ngay ở cuộc gọi tiếp theo." onClose={() => {if (!pending) setOpen(false);}}>
+    <Modal open={open} title="Mở khoá xác minh" description="AI được hỏi lại 4 số cuối căn cước ngay ở cuộc gọi tiếp theo." onClose={() => {if (!pending) setOpen(false);}}>
       <form className="stack" onSubmit={submit}>
         <Field label="Lý do" hint="Bắt buộc, 3 đến 300 ký tự"><textarea value={reason} onChange={e => {setReason(e.target.value); setError('');}} maxLength={300}/></Field>
         {error && <p className="error-text" role="alert">{error}</p>}

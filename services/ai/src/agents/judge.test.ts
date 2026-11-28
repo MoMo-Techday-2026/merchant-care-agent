@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { JudgeSchema, judgeCall } from "./judge.js";
-import { judgeFinished } from "../callService.js";
+import { JudgeSchema, cleanReason, judgeCall } from "./judge.js";
+import { finishCall, judgeFinished, type CallDeps } from "../callService.js";
 import { DailyCapError, type Llm } from "../llm.js";
 import type { DataPort } from "../dataPort.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
@@ -32,6 +32,33 @@ describe("AI chấm độc lập (judge.ts)", () => {
     // seeded history keeps no tool log: the judge is told so instead of reading "(không có)"
     await judgeCall(fake(async p => { user = p.user; return p.schema.parse(out); }), makeMerchant(), { ...call, actions: [] }, undefined, true);
     expect(user).toMatch(/không lưu nhật ký công cụ/); expect(user).not.toContain("(không có)");
+  });
+
+  it("lý do viết chữ nghiệp vụ: không 'transcript', không mã nhóm; cuộc gọi lịch sử bỏ câu 'không có nhật ký công cụ'", () => {
+    expect(cleanReason("Transcript không thấy AI gọi thừa; tạo yêu cầu nhóm RISK theo transcript.")).toBe("Nội dung cuộc gọi không thấy AI gọi thừa; tạo yêu cầu nhóm rủi ro theo nội dung cuộc gọi.");
+    expect(cleanReason("Chuyển RISK đúng việc.")).toBe("Chuyển nhóm rủi ro đúng việc.");
+    expect(cleanReason("Hỏi xin phép trước khi khởi động lại. Không thấy nhật ký công cụ, nên không kiểm chứng được thứ tự gọi.", true)).toBe("Hỏi xin phép trước khi khởi động lại.");
+    expect(cleanReason("Không có nhật ký công cụ; transcript không thấy gọi thừa, cuộc gọi không cần công cụ.", true)).toBe("Nội dung cuộc gọi không thấy gọi thừa, cuộc gọi không cần công cụ.");
+    expect(cleanReason("Không thấy gọi công cụ; nhật ký không lưu nên không trừ điểm, nhưng không có bước chuyển nhóm.", true)).toBe("Không thấy gọi công cụ; không có bước chuyển nhóm.");
+    expect(cleanReason("Không thấy nhật ký công cụ trong cuộc gọi lịch sử, nên không kiểm chứng được.", true)).toBe("Chấm theo các bước AI làm trong cuộc gọi.");
+    expect(cleanReason("Không có nhật ký công cụ để đối chiếu.")).toBe("Không có nhật ký công cụ để đối chiếu."); // live call: kept as the model wrote it
+  });
+
+  it("cuộc gọi nền tự động không chấm; cuộc gọi trực tiếp và theo lịch thì có", async () => {
+    const enrichOut = { issue: "none", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Hỏi thăm.", sentiment: "neutral", satisfaction1to5: null,
+      doNotCallRequested: false, listener: "owner", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null,
+      quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "" } };
+    const llm = fake(async p => p.schema.parse((p.schema as unknown) === JudgeSchema ? out : enrichOut));
+    const run = async (background: boolean) => {
+      const saveJudge = vi.fn(async () => {}), waits: Promise<unknown>[] = [];
+      const port = { saveJudge, getCall: async () => ({ merchantId: "M-H00001", direction: "inbound", reason: "r", agentState: {} }), transcript: async () => ({ ...call }),
+        context: async () => ({ profile: makeMerchant() }), finish: async () => ({}) } as unknown as DataPort;
+      await finishCall({ port, llm, kb: [], judgeLlm: llm, background, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as CallDeps, "c1");
+      await Promise.all(waits);
+      return saveJudge.mock.calls.length;
+    };
+    expect(await run(true)).toBe(0);
+    expect(await run(false)).toBe(1);
   });
 
   it("hết hạn mức / model lỗi → bỏ qua, không lưu, không ném lỗi; chạy được → lưu kèm tên model", async () => {

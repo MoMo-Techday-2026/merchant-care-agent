@@ -51,7 +51,7 @@ function History() {
     {accessorKey:'channel',header:'Kênh',cell:({row:{original:c}})=><span className="inline"><Badge tone={c.callId?'purple':'blue'}>{c.channel}</Badge><small className="muted">{c.agent}</small></span>},
     {accessorKey:'content',header:'Nội dung',cell:({row:{original:c}})=><span style={{whiteSpace:'normal'}}>{c.content}{c.insight&&<><br/><small className="muted">Insight: {c.insight}</small></>}</span>},
     {accessorKey:'result',header:'Kết quả',cell:({row:{original:c}})=><span style={{whiteSpace:'normal'}}><OutcomeBadge outcome={c.outcome}/> {c.result}</span>},
-    {id:'quality',accessorFn:c=>c.rating??0,header:'Cảm xúc · Điểm',cell:({row:{original:c}})=>c.callId?<span className="inline wrap"><SentimentBadge value={c.sentiment}/>{(c.aiRating??c.rating)!=null&&<span title="Điểm tổng AI chấm và người chấm lại">AI {c.aiRating??c.rating}{c.humanRating!=null&&<> · Người {c.humanRating}</>}</span>}</span>:null},
+    {id:'quality',accessorFn:c=>c.rating??0,header:'Cảm xúc · Điểm',cell:({row:{original:c}})=>c.callId?<span className="inline wrap"><SentimentBadge value={c.sentiment}/>{(c.aiRating??c.rating)!=null&&<span title="Điểm tổng AI chấm và người chấm lại">AI {c.aiRating??c.rating}/5{c.humanRating!=null&&<> · Người {c.humanRating}/5</>}</span>}</span>:null},
     {id:'detail',header:'Chi tiết',cell:({row:{original:c}})=>c.callId?<Button small onClick={()=>{const next=new URLSearchParams(params);next.set('callId',c.callId!);setParams(next);}}>Xem</Button>:null},
   ]}/>}</Card>;
 }

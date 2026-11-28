@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {activePollMs,freshPending,LIST_POLL_MS,schedulePollMs,SUMMARY_POLL_MS} from './api';
+import {activePollMs,freshPending,judgePollMs,LIST_POLL_MS,schedulePollMs,SUMMARY_POLL_MS} from './api';
 describe('polling budget',()=>{
   it('live board slows down when no call is on the line; schedules slow down in a hidden tab',()=>{
     expect([activePollMs([{}]),activePollMs([]),activePollMs(undefined)]).toEqual([3_000,10_000,10_000]);
@@ -25,5 +25,17 @@ describe('freshPending',()=>{
 describe('outcome labels',()=>{
   it('maps seeded lowercase outcomes',()=>{
     for(const k of ['opened','played','visited','not_met','partial','pending','running','done','failed','skipped','cancelled']) expect(label(k)).not.toBe(k);
+  });
+});
+describe('judgePollMs',()=>{
+  const at='2026-11-29T03:00:00Z',t=Date.parse(at),merchant=[{role:'agent' as const,text:'Dạ'},{role:'merchant' as const,text:'Ừ'}];
+  const call={finished:{} as never,judge:null,transcript:merchant,lineAt:[at,null]};
+  it('re-reads every 5 s until the AI score lands, at most a minute after the last line',()=>{
+    expect(judgePollMs(call,t+10_000)).toBe(5_000);
+    expect(judgePollMs(call,t+61_000)).toBe(false);
+    expect(judgePollMs({...call,judge:{} as never},t+10_000)).toBe(false);
+    expect(judgePollMs({...call,finished:undefined},t+10_000)).toBe(false);
+    expect(judgePollMs({...call,transcript:merchant.slice(0,1)},t+10_000)).toBe(false); // never scored
+    expect(judgePollMs(undefined)).toBe(false);
   });
 });

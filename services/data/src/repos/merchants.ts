@@ -34,7 +34,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       `SELECT merchant_id AS mid, sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id ${IN} AND status = 'success' AND at <= ? GROUP BY merchant_id`, t(7), t(28), j, at.toISOString()).map(r => [r.mid, r]));
     const flags = new Map<string, MerchantFlag[]>();
     for (const r of rows<{ mid: string; flag: string }>(db, `SELECT merchant_id AS mid, flag FROM merchant_flags WHERE merchant_id ${IN} ORDER BY merchant_id, flag`, j)) flags.set(r.mid, [...flags.get(r.mid) ?? [], HUB_FLAG[r.flag]!]);
-    const lastTouch = new Map(rows<{ mid: string; at: string | null }>(db, `SELECT merchant_id AS mid, max(at) AS at FROM touchpoints WHERE merchant_id ${IN} AND "trigger" != 'sentiment_history' GROUP BY merchant_id`, j).map(r => [r.mid, r.at]));
+    const lastTouch = new Map(rows<{ mid: string; at: string | null }>(db, `SELECT merchant_id AS mid, max(at) AS at FROM touchpoints WHERE merchant_id ${IN} AND "trigger" NOT IN ('sentiment_history', 'verify_unlocked') GROUP BY merchant_id`, j).map(r => [r.mid, r.at]));
     const open = new Map<string, { n: number; teams: MerchantRow["openTeams"] }>();
     for (const r of rows<{ mid: string; to: string; n: number; due: string }>(db, `SELECT merchant_id AS mid, to_team AS "to", count(*) AS n, min(sla_due_at) AS due FROM handoffs
       WHERE merchant_id ${IN} AND status != 'done' GROUP BY merchant_id, to_team ORDER BY merchant_id, due`, j)) {

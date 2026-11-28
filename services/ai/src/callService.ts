@@ -124,7 +124,7 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
   });
   deadline?.throwIfAborted();
   const finished = await d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });
-  if (!failed && d.judgeLlm && d.port.saveJudge && call.transcript.some(l => l.role === "merchant")) {
+  if (!failed && !d.background && d.judgeLlm && d.port.saveJudge && call.transcript.some(l => l.role === "merchant")) {
     const job = judgeFinished(d.judgeLlm, d.port, before, call);
     if (d.waitUntil) d.waitUntil(job); else void job;
   }
