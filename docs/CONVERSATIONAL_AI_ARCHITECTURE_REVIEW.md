@@ -352,7 +352,7 @@ sequenceDiagram
 | P1 | Từ lệnh ngắn ngắt được (F5) | — | S | Trung bình | test `isEcho` | Không: cần thử trên loa thật |
 | P1 | Nhắc khi im lặng, nghe trong lúc xử lý (F7) | — | S–M | Trung bình | T3 | Không |
 | P1 | Backchannel "Dạ" dựng sẵn khi nói dài (F6) | cache audio, AEC | M | Trung bình | T1: ≤ 1 "Dạ"/6 s, không lọt vào STT | Không: lọt tiếng vọng vào bản ghi ở Loa ngoài |
-| P2 | STT streaming + partial transcript | host có WebSocket hoặc gRPC (Vercel function không hợp, [Giả định]) | L (1 tuần) | Cao: EOT nhanh | EOT p50 giảm (đo bằng P1) | Không |
+| P2 | STT streaming + partial transcript | function WebSocket trên Vercel (Fluid Compute giữ kết nối WebSocket, [docs](https://vercel.com/docs/functions/websockets)); kết nối đóng khi chạm thời lượng tối đa của function (Hobby 300 s = đúng trần cuộc gọi 5 phút, Pro 800 s) nên cần nối lại; Google STT streaming là gRPC (`stt.ts` đang gọi REST `recognize`), xác thực cần kiểm [Đã kiểm 29/11: Vercel hỗ trợ WebSocket; phần Google chưa kiểm] | L (1 tuần) | Cao: EOT nhanh | EOT p50 giảm (đo bằng P1) | Không |
 | P2 | Semantic EOT bằng mô hình (Smart Turn v3) | streaming audio | M | Cao | False EOT giảm ở T2 | Không |
 | P2 | TTS streaming, cache câu cố định | — | M | Trung bình | TTFA giảm | Không |
 | P3 | WebRTC/SIP (LiveKit hoặc Pipecat) cho kênh thoại thật | quyết định tổng đài | XL | Production | — | Không |
