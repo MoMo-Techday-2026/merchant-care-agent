@@ -62,12 +62,12 @@ describe("flow v2: A notification loop", () => {
     expect(o.find(r => r.outcome === "self_done")).toBeTruthy(); // the first follow-through maps the speaker, so later checks see it done
     expect(db.repos.profile.get("M4B-000015")!.lifecycle.mappedAt).toBeTruthy();
   });
-  it("hero không bao giờ bị kiểm tra / gọi nhắc", () => {
+  it("merchant demo (Cà phê Trạm Sáng) cũng được kiểm 'làm xong chưa', không bị gọi nhắc (merchant seed)", () => {
     const { db, at, advance } = mk();
     db.raw.prepare("INSERT INTO touchpoints(merchant_id, at, channel, \"trigger\", proactive, outcome, follow_up) VALUES('M4B-000009', ?, 'in_app', 'sim_expiring', 1, 'sent', 1)").run(at().toISOString());
     advance(CONFIG.inAppFollowupMinutes + 1);
     db.repos.schedules.followUp();
-    expect(tp(db, "M4B-000009").outcome).toBe("sent");
+    expect(["self_done", "not_done_no_call"]).toContain(tp(db, "M4B-000009").outcome); // QC 28/11: the video's A-group scene; a seeded merchant never gets the reminder call
   });
 });
 
@@ -76,10 +76,10 @@ describe("flow v2: Sale/FO close → write-back", () => {
     const { db, app } = mk();
     const id = "M4B-000003", before = store0(db, id);
     const h = db.repos.handoffs.add({ merchantId: id, to: "FO", reason: "Loa offline, reset từ xa không được", summary: "s" });
-    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "Tuấn FO" }).expect(200);
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "Tuấn FO", note: "Thay adapter, loa online" }).expect(400);
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "Tuấn FO", note: "Thay adapter, loa online", result: "nope" }).expect(400);
-    const done = (await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "Tuấn FO", note: "Thay adapter, loa online", result: "fixed_on_site" }).expect(200)).body;
+    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "BÙI MINH KHANG" }).expect(200);
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "BÙI MINH KHANG", note: "Thay adapter, loa online" }).expect(400);
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "BÙI MINH KHANG", note: "Thay adapter, loa online", result: "nope" }).expect(400);
+    const done = (await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "BÙI MINH KHANG", note: "Thay adapter, loa online", result: "fixed_on_site" }).expect(200)).body;
     expect(done).toMatchObject({ doneResult: "fixed_on_site", doneNote: "Thay adapter, loa online" });
     const after = store0(db, id);
     expect(after.ticketResult).toBe("Cần FO");
@@ -93,8 +93,8 @@ describe("flow v2: Sale/FO close → write-back", () => {
     const { db, app } = mk();
     const close = async (id: string, result: string) => {
       const h = db.repos.handoffs.add({ merchantId: id, to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "s" });
-      await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "Hà TS" }).expect(200);
-      await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "Hà TS", note: "Đã gọi hướng dẫn", result }).expect(200);
+      await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "LÂM GIA HÂN" }).expect(200);
+      await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "LÂM GIA HÂN", note: "Đã gọi hướng dẫn", result }).expect(200);
     };
     const fo = store0(db, "M4B-000002").foGuideVisits;
     await close("M4B-000002", "merchant_guided");
@@ -111,8 +111,9 @@ describe("review I4: chỉ Sale/Telesale và FO đóng ca mới ghi ngược", (
     const { db, app } = mk();
     const close = async (id: string, to: "RISK" | "CS" | "FO", result: string) => {
       const h = db.repos.handoffs.add({ merchantId: id, to, reason: "Kiểm tra", summary: "s" });
-      await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "Lan" }).expect(200);
-      return (await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "Lan", note: "Đã xử lý", result }).expect(200)).body;
+      const by = to === "FO" ? "BÙI MINH KHANG" : "ĐINH QUỐC BẢO"; // FO queue: Sale/FO; Risk/CS: Ops team
+      await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by }).expect(200);
+      return (await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by, note: "Đã xử lý", result }).expect(200)).body;
     };
     const insights = (id: string) => db.repos.audit.list("merchant", id).filter(a => a.kind === "insight_written").length;
     for (const to of ["RISK", "CS"] as const) {

@@ -6,7 +6,7 @@ import type { Llm } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
   async text() { return "Dạ ổn em"; },
 };
 const H = { "x-access-code": "judge" };

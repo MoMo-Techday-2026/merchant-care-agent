@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
-import { runCallTurn, splitSentences, type CallEvent } from "./call.js";
+import { addressOf, runCallTurn, splitSentences, type CallEvent } from "./call.js";
 import type { Llm, TurnResult } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
@@ -35,7 +35,7 @@ describe("runCallTurn", () => {
       { text: "Dạ em chào chị Ba. Loa nhà mình đang offline ạ.", result: { stopReason: "end_turn", content: [{ type: "text", text: "..." }], toolUses: [] } },
     ], seen);
     const ev: CallEvent[] = []; await runCallTurn(llm, [], req(null), e => ev.push(e));
-    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ em chào chị Ba.", "Loa nhà mình đang offline ạ."]); // P4-A4: no wait line on the first turn, the disclosure comes first
+    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ em chào chị Ba.", "Loa nhà mình đang mất mạng ạ."]); // QC D5: "offline" is said as "mất mạng". P4-A4: no wait line on the first turn, the disclosure comes first
     expect(ev.find(e => e.type === "tool")).toMatchObject({ name: "get_device_status", isError: false });
     const end = ev.at(-1) as Extract<CallEvent, { type: "end" }>;
     expect(end.type).toBe("end"); expect(end.llmMessages.length).toBe(4); // user, assistant(tool_use), user(tool_result), assistant
@@ -57,9 +57,41 @@ describe("runCallTurn", () => {
     expect(seen.length).toBe(0);
     expect(ev.some(e => e.type === "tool")).toBe(false); // the handoff is the ticket: no second RISK row
     expect(ev.find(e => e.type === "handoff")).toMatchObject({ handoff: { to: "RISK", priority: "urgent", slaMinutes: 15,
-      dossier: { issue: 'Merchant nói: "có ai dán đè mã QR của tôi"', tried: [], whyFailed: "Nghi gian lận", nextStep: expect.any(String) } } });
-    expect((ev.find(e => e.type === "say") as { text: string }).text).toMatch(/^Dạ em đã ghi nhận, bên kiểm soát giao dịch sẽ liên hệ .+ trong 15 phút ạ\. Em cảm ơn/);
+      dossier: { issue: 'Merchant nói: "có ai dán đè mã QR của tôi"', tried: [expect.stringMatching(/không bao giờ hỏi mã OTP/)], whyFailed: "Nghi gian lận", nextStep: expect.any(String) } } });
+    const says = ev.filter(e => e.type === "say").map(e => (e as { text: string }).text);
+    expect(says[0]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // QC TC-207: always said before the ticket line
+    expect(says[1]).toMatch(/^Dạ em đã ghi nhận, bên kiểm soát giao dịch sẽ liên hệ .+ trong 15 phút ạ\. Em cảm ơn/);
     expect((ev.at(-1) as Extract<CallEvent, { type: "end" }>).ended).toBe(true);
+  });
+  it("QC TC-207 / D3: model tạo ticket RISK không nói câu an toàn → hệ thống nói; hồ sơ chỉ ghi điều đã nói; đã nói rồi thì không lặp", async () => {
+    const use = { id: "r1", name: "create_ticket", input: { team: "RISK", category: "fraud", summary: "Người lạ đòi mã OTP", tried: ["Nhắc MoMo không bao giờ hỏi mã OTP"] } };
+    const round = (text: string) => ({ text, result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } });
+    const skipped: CallEvent[] = [];
+    await runCallTurn(fakeLlm([round("")]), [], req("có người xưng MoMo đòi mã OTP"), e => skipped.push(e));
+    const s1 = skipped.filter(e => e.type === "say").map(e => (e as { text: string }).text);
+    expect(s1[0]).toMatch(/đừng đọc mã OTP cho ai/); expect(s1).toHaveLength(2);
+    const d1 = (skipped.find(e => e.type === "tool") as Extract<CallEvent, { type: "tool" }>).write as { dossier: { tried: string[] } };
+    expect(d1.dossier.tried.filter(t => /OTP/.test(t))).toEqual(["Nhắc merchant: tiền vẫn an toàn, MoMo không bao giờ hỏi mã OTP, đừng đọc mã OTP cho ai"]);
+    const said: CallEvent[] = [];
+    await runCallTurn(fakeLlm([round("Dạ tiền của chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP. ")]), [], req("có người xưng MoMo đòi mã OTP"), e => said.push(e));
+    expect(said.filter(e => e.type === "say").map(e => (e as { text: string }).text).filter(t => /OTP/.test(t))).toHaveLength(1);
+    // a non-fraud ticket never claims an OTP reminder that was not said
+    const cs = { id: "c1", name: "create_ticket", input: { team: "CS", category: "complaint", summary: "Khiếu nại", tried: ["Nhắc MoMo không bao giờ hỏi mã OTP", "Xin lỗi merchant"] } };
+    const csEv: CallEvent[] = [];
+    await runCallTurn(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...cs }], toolUses: [cs] } }]), [], req("tôi muốn phản ánh"), e => csEv.push(e));
+    expect(((csEv.find(e => e.type === "tool") as Extract<CallEvent, { type: "tool" }>).write as { dossier: { tried: string[] } }).dossier.tried).toEqual(["Xin lỗi merchant"]);
+  });
+  it("QC B-10 / D28: cuộc gọi đến không nói 'em đang gọi về cửa hàng'", async () => {
+    const t = "Dạ em chào anh Trâm, em đang gọi về cửa hàng Trà sữa Nhà Mình ạ.";
+    const ev: CallEvent[] = [];
+    await runCallTurn(fakeLlm([{ text: t, result: { stopReason: "end_turn", content: [{ type: "text", text: t }], toolUses: [] } }]), [], { ...req(null), direction: "inbound" }, e => ev.push(e));
+    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ em chào anh Trâm, em đang hỗ trợ cửa hàng Trà sữa Nhà Mình ạ."]);
+  });
+  it("QC TC-229 / D5: lời model không có Telesale, reset, offline/online", async () => {
+    const t = "Reset xong rồi, loa đã online lại. Em nhờ nhân viên Telesale MoMo gọi chị, lúc nãy loa offline nên em reset lại.";
+    const ev: CallEvent[] = [];
+    await runCallTurn(fakeLlm([{ text: t, result: { stopReason: "end_turn", content: [{ type: "text", text: t }], toolUses: [] } }]), [], req("alo"), e => ev.push(e));
+    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Khởi động lại xong rồi, loa đã có mạng lại.", "Em nhờ nhân viên tư vấn MoMo gọi chị, lúc nãy loa mất mạng nên em khởi động lại."]);
   });
   it("Tiến 28/11: mọi từ khóa cần người → ticket đúng team + kết thúc (không còn giữ cuộc gọi cho khiếu nại)", async () => {
     for (const [utt, to, priority] of [["tôi muốn khiếu nại", "CS", "normal"], ["tôi khiếu nại, cho tôi gặp nhân viên", "CS", "normal"], ["có người dán đè mã QR, cho tôi gặp nhân viên", "RISK", "urgent"],
@@ -195,7 +227,7 @@ describe("runCallTurn", () => {
       { text: "Mình đã thêm cửa hàng vào danh sách không gọi.\n\nCâu em nói với anh/chị: \"Dạ em chào ạ\"", result: { stopReason: "end_turn", content: [{ type: "text", text: "Mình đã thêm cửa hàng vào danh sách không gọi.\n\nCâu em nói với anh/chị: \"Dạ em chào ạ\"" }], toolUses: [] } },
     ]);
     const says = (await run(llm, "chị muốn dừng nhận các cuộc chăm sóc")).filter(e => e.type === "say").map(e => (e as { text: string }).text);
-    expect(says).toEqual(["Dạ em xin lỗi đã làm phiền, em chào anh chị ạ."]);
+    expect(says).toEqual(["Dạ em xin lỗi đã làm phiền, em chào chị ạ."]); // QC B-09: the merchant said "chị muốn…", so the goodbye says "chị"
   });
 
   it("system giữ nguyên qua lượt verify thành công (preserved thinking)", async () => {
@@ -271,6 +303,54 @@ describe("runCallTurn", () => {
       }
       expect(all).toEqual(["Dạ anh chị chờ em một chút ạ.", "Dạ em kiểm tra ngay, anh chị giữ máy giúp em nha.", "Dạ anh chị đợi em vài giây ạ."]);
       expect(guards).toEqual({ waited: 3 });
+    });
+  });
+  describe("QC B-09 / TC-304: xưng hô nhất quán, giới thiệu một lần", () => {
+    it("addressOf: merchant tự xưng thắng xưng hô hồ sơ; cô/chú/bác → con; tên viết hoa không tính; không bao giờ có gạch chéo", () => {
+      expect(addressOf("chị Mây", ["loa nhà cô không kêu con ơi"])).toEqual({ who: "cô", me: "con" });
+      expect(addressOf("anh/chị", [])).toEqual({ who: "anh chị", me: "em" });
+      expect(addressOf("Chị", ["ừ anh đồng ý"])).toEqual({ who: "anh", me: "em" });
+      expect(addressOf("chị Minh Anh", ["tôi là Minh Anh nè"])).toEqual({ who: "chị Minh Anh", me: "em" });
+      expect(addressOf("chị Ba", ["Chị rút ra cắm lại rồi"])).toEqual({ who: "chị Ba", me: "em" });
+      expect(addressOf("chị Ba", ["thôi để con tôi làm", "cô ấy nói vậy", "chú ý giùm"])).toEqual({ who: "chị Ba", me: "em" });
+    });
+    it("câu chờ và câu ghi nhận theo cách xưng trong cuộc (cô/con), không theo hồ sơ", async () => {
+      const prior = [{ role: "user" as const, content: "loa nhà cô không kêu con ơi" }, { role: "assistant" as const, content: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo." }];
+      const tool = { id: "d1", name: "get_device_status", input: {} }, fo = { id: "f1", name: "schedule_fo", input: { reason: "Loa không kêu", preferredTime: "" } };
+      const ev: CallEvent[] = [];
+      await runCallTurn(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...tool }], toolUses: [tool] } },
+        { text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...fo }], toolUses: [fo] } }]), [],
+        { ...req("vẫn đỏ con"), llmMessages: prior, profile: { ...merchant, salutation: "chị Mây" } }, e => ev.push(e));
+      const says = ev.filter(e => e.type === "say").map(e => (e as { text: string }).text);
+      expect(says[0]).toBe("Dạ cô chờ con một chút ạ.");
+      expect(says.at(-1)).toMatch(/^Dạ con đã ghi nhận, bên nhân viên MoMo khu vực sẽ liên hệ cô trong 48 giờ ạ\. .* Con cảm ơn cô, con chào cô ạ\.$/);
+    });
+    it("lời model: \"anh/chị\" thành cách gọi trong cuộc; câu giới thiệu lặp lại bị bỏ (cùng lượt và lượt sau)", async () => {
+      const t = { id: "i1", name: "get_open_incident", input: {} };
+      const ev: CallEvent[] = [];
+      await runCallTurn(fakeLlm([{ text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. ", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...t }], toolUses: [t] } },
+        { text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em gọi báo sự cố ạ. Anh/chị yên tâm, tiền của anh/chị vẫn an toàn.", result: { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] } }]), [],
+        { ...req(null), profile: { ...merchant, salutation: "chị Ba" } }, e => ev.push(e));
+      expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ em là Mai, trợ lý tổng đài tự động của MoMo.", "Dạ em gọi báo sự cố ạ.", "Chị Ba yên tâm, tiền của chị Ba vẫn an toàn."]);
+      const next: CallEvent[] = [];
+      await runCallTurn(fakeLlm([{ text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Dạ chị cần gì ạ?", result: { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] } }]), [],
+        { ...req("alo"), llmMessages: [{ role: "user", content: "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." }, { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo." }] }] }, e => next.push(e));
+      expect(next.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ chị cần gì ạ?"]);
+    });
+    it("play_test_sound: vòng lặp gọi data phát âm thanh trước khi chạy tool; lỗi data → báo chưa phát được", async () => {
+      const u = { id: "s1", name: "play_test_sound", input: {} };
+      const round = { text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] } };
+      const done = { text: "Dạ chị nghe loa đọc câu thử chưa ạ?", result: { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] } };
+      let calls = 0; const ev: CallEvent[] = [];
+      await runCallTurn(fakeLlm([round, done]), [], { ...req("loa vẫn kêu mà em"), testSound: async () => { calls++; return { delivered: true, reason: "played" }; } }, e => ev.push(e));
+      expect(calls).toBe(1); expect(ev.find(e => e.type === "tool")).toMatchObject({ name: "play_test_sound", isError: false, result: expect.stringContaining('"delivered":true') });
+      const broken: CallEvent[] = [];
+      await runCallTurn(fakeLlm([round, done]), [], { ...req("loa vẫn kêu mà em"), testSound: async () => { throw new Error("down"); } }, e => broken.push(e));
+      expect(broken.find(e => e.type === "tool")).toMatchObject({ name: "play_test_sound", isError: true });
+    });
+    it("QC B-04: tóm tắt ticket theo từ khóa che 4 số CCCD merchant đọc", async () => {
+      const ev = await run(fakeLlm([]), "số cuối 1234 đây, cho tôi gặp nhân viên");
+      expect(ev.find(e => e.type === "handoff")).toMatchObject({ handoff: { summary: 'Merchant nói: "số cuối **** đây, cho tôi gặp nhân viên"' } });
     });
   });
   it("CR-B#4: system động có giờ VN hiện tại (now cố định theo cuộc gọi)", async () => {

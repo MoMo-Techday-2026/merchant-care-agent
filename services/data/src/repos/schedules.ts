@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, type MerchantProfile, type RuleConfig, type ScheduleRow } from "@mca/shared";
+import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger } from "@mca/shared";
 import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { CallsRepo } from "./calls.js";
@@ -45,14 +45,18 @@ const FIXES: Record<string, { sql: string; value?: (at: Date) => string; patch: 
 };
 const FIX_OF: Record<string, keyof typeof FIXES> = { welcome: "map", map_reminder: "map", sim_expiring: "sim", soundbox_offline_while_selling: "online", battery_low: "battery" };
 
+/** An Ops call is about the open incident first (unless the merchant already got that notice, QC D1), else what the plan would do now, else a routine check-in (qcfix-contract.md §4). */
+const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleConfig): CallPurpose => m.openIncident && !m.openIncident.notified
+  ? { source: "ops", trigger: "incident", reason, incidentId: m.openIncident.id } : { source: "ops", trigger: planTouch(m, at, rules).touch?.trigger ?? "nurturing", reason };
+
 /** FR-20/US-09: Ops-scheduled outbound calls. The ai-service claims one due row per tick and runs it as a simulated call. */
 export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls: CallsRepo, cfg: () => RuleConfig, onReplay: () => Set<string> = () => new Set(), insight?: InsightRepo) {
   const get = (id: number) => row<ScheduleRow>(db, `SELECT ${COLS} WHERE s.id = ?`, id);
   const setMany = (ids: number[], status: ScheduleRow["status"], note: string | null, callId?: string) =>
     run(db, `UPDATE schedules SET status = ?, note = ?, call_id = coalesce(?, call_id), updated_at = ? WHERE id ${IN}`, status, note, callId ?? null, now().toISOString(), JSON.stringify(ids));
   const set = (id: number, status: ScheduleRow["status"], note: string | null, callId?: string) => setMany([id], status, note, callId);
-  const dueRows = () => rows<{ id: number; merchantId: string; reason: string }>(db,
-    "SELECT id, merchant_id AS merchantId, reason FROM schedules WHERE status = 'pending' AND due_at <= ? ORDER BY due_at, id", now().toISOString());
+  const dueRows = () => rows<{ id: number; merchantId: string; reason: string; purpose: string | null }>(db,
+    "SELECT id, merchant_id AS merchantId, reason, purpose FROM schedules WHERE status = 'pending' AND due_at <= ? ORDER BY due_at, id", now().toISOString());
   const failRun = (ids: number[], callIds: string[], note: string) => {
     setMany(ids, "failed", note);
     if (callIds.length) calls.closeIncomplete(callIds, note);
@@ -68,19 +72,22 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     const last = [at, ended].filter(Boolean).sort().at(-1);
     return open < envNum(process.env.SIM_MAX_ACTIVE, 1) && (!last || now().getTime() - Date.parse(last) >= envNum(process.env.SIM_INTERVAL_SEC, 120) * 1000);
   }
-  /** D7: a merchant's planned in-app touch (planTouch → in_app), unless `sentBefore(trigger)` (one per trigger per neutral cadence). proactive = 1 restarts the cadence like a call. */
-  function inAppRow(p: MerchantProfile, at: Date, rules: RuleConfig, sentBefore: (trigger: string) => boolean): Param[] | null {
-    const touch = planTouch(p, at, rules).touch;
-    if (touch?.channel !== "in_app" || sentBefore(touch.trigger)) return null;
-    const text = (!p.lifecycle.deliveredAt && NO_SPEAKER_TEXT[touch.trigger]) || (IN_APP_TEXT[touch.trigger] ?? "Tin nhắn chăm sóc trong app MoMo");
-    return [p.id, at.toISOString(), touch.trigger, text, (FOLLOW_UP_TRIGGERS as readonly string[]).includes(touch.trigger) ? 1 : 0];
+  /** D7: a merchant's planned in-app touch (planTouch → in_app), unless `sentBefore(trigger)` (one per trigger per neutral cadence). proactive = 1 restarts the cadence like a call.
+   * QC B1/B2: an incident notice is one per incident (`sentBefore("incident:<id>")`), carries the PIC-approved in-app text and the incident id (its "Đã gửi in-app" counter), and like an incident call does not restart the cadence. */
+  function inAppRow(p: MerchantProfile, at: Date, rules: RuleConfig, sentBefore: (key: string) => boolean): Param[] | null {
+    const touch = planTouch(p, at, rules).touch, inc = touch?.trigger === "incident" ? p.openIncident : undefined;
+    if (touch?.channel !== "in_app" || sentBefore(inc ? `incident:${inc.id}` : touch.trigger)) return null;
+    const approved = inc && ([inc.inapp?.title, inc.inapp?.body].filter(Boolean).join(": ") || inc.approvedMessage);
+    const text = approved || (!p.lifecycle.deliveredAt && NO_SPEAKER_TEXT[touch.trigger]) || (IN_APP_TEXT[touch.trigger] ?? "Tin nhắn chăm sóc trong app MoMo");
+    return [p.id, at.toISOString(), touch.trigger, text, (FOLLOW_UP_TRIGGERS as readonly string[]).includes(touch.trigger) ? 1 : 0, inc?.id ?? null, touch.trigger === "incident" || touch.trigger === "recovery" ? 0 : 1];
   }
-  const insertInApp = (rs: Param[][]) => { if (rs.length) run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up)
-    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), 'in_app', json_extract(value, '$[2]'), 1, 0, 'sent', json_extract(value, '$[3]'), json_extract(value, '$[4]') FROM json_each(?) ORDER BY key`, JSON.stringify(rs)); };
+  const insertInApp = (rs: Param[][]) => { if (rs.length) run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up, incident_id)
+    SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), 'in_app', json_extract(value, '$[2]'), json_extract(value, '$[6]'), 0, 'sent', json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]') FROM json_each(?) ORDER BY key`, JSON.stringify(rs)); };
   const cadenceStart = (at: Date, rules: RuleConfig) => new Date(at.getTime() - rules.cadenceDays.neutral * DAY).toISOString();
   /** One merchant's planned in-app touch, unless already sent this cadence; returns the text sent (orchestrator: the welcome goes out at registration). */
   function sendInApp(id: string, at: Date, rules: RuleConfig, p: MerchantProfile = profile.get(id)!): string | null {
-    const r = inAppRow(p, at, rules, trigger => !!row(db, "SELECT 1 FROM touchpoints WHERE merchant_id = ? AND \"trigger\" = ? AND at >= ?", id, trigger, cadenceStart(at, rules)));
+    const r = inAppRow(p, at, rules, key => key.startsWith("incident:") ? !!row(db, "SELECT 1 FROM touchpoints WHERE merchant_id = ? AND channel = 'in_app' AND incident_id = ?", id, key.slice(9))
+      : !!row(db, "SELECT 1 FROM touchpoints WHERE merchant_id = ? AND \"trigger\" = ? AND at >= ?", id, key, cadenceStart(at, rules)));
     insertInApp(r ? [r] : []);
     return r ? String(r[3]) : null;
   }
@@ -93,8 +100,8 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     return tx(() => {
       const due = rows<{ id: number; merchantId: string; trigger: string; summary: string | null; at: string }>(db,
         `SELECT id, merchant_id AS merchantId, "trigger", summary, at FROM touchpoints WHERE follow_up = 1 AND outcome = 'sent' AND at <= ?
-         AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) AND merchant_id NOT IN (${[...HERO_IDS].map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // the live demo stays untouched
-        new Date(at.getTime() - rules.inAppFollowupMinutes * 60_000).toISOString(), ...FOLLOW_UP_TRIGGERS, ...HERO_IDS, FOLLOW_UP_PER_READ);
+         AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // QC 28/11: demo merchants too (the video's A-group scene); only background calls skip them
+        new Date(at.getTime() - rules.inAppFollowupMinutes * 60_000).toISOString(), ...FOLLOW_UP_TRIGGERS, FOLLOW_UP_PER_READ);
       if (!due.length) return 0;
       const mids = [...new Set(due.map(t => t.merchantId))], ps = new Map(profile.many(mids).map(p => [p.id, p]));
       const facts = new Map(rows<{ id: string; registered: number; queued: number; agentAt: string | null }>(db, `SELECT value AS id,
@@ -124,24 +131,26 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         outcome(call ? "not_done" : "not_done_no_call", t.id); // DNC / holdout / fraud hear only in-app (docx guardrail); seeded merchants get no unattended reminder call
         if (!call || queued.has(t.merchantId)) continue;
         queued.add(t.merchantId);
-        reminders.push([t.merchantId, `Gọi nhắc sau thông báo chưa làm: ${t.summary ?? t.trigger}`.slice(0, 300)]);
+        reminders.push([t.merchantId, `Gọi nhắc sau thông báo chưa làm: ${t.summary ?? t.trigger}`.slice(0, 300),
+          JSON.stringify({ source: "reminder", trigger: t.trigger as TouchTrigger, reason: t.summary ?? t.trigger } satisfies CallPurpose)]);
       }
       for (const [fix, ids] of fixes) { const f = FIXES[fix]!; run(db, f.sql, JSON.stringify([...ids]), ...(f.value ? [f.value(at)] : [])); }
       for (const [o, ids] of outcomes) run(db, `UPDATE touchpoints SET outcome = ? WHERE id ${IN}`, o, JSON.stringify(ids));
       insight?.save(writes);
-      if (reminders.length) run(db, "INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) SELECT json_extract(value, '$[0]'), ?1, json_extract(value, '$[1]'), ?2, ?1, ?1 FROM json_each(?3) ORDER BY key",
+      if (reminders.length) run(db, "INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT json_extract(value, '$[0]'), ?1, json_extract(value, '$[1]'), ?2, ?1, ?1, json_extract(value, '$[2]') FROM json_each(?3) ORDER BY key",
         iso, FOLLOW_UP_ACTOR, JSON.stringify(reminders));
       return due.length;
     });
   }
   /** Up to IN_APP_PER_TICK planned in-app touches, newest merchant first, never a hero. Returns the profiles read (fresh unless in `sent`). */
   function sendDueInApp(at: Date, rules: RuleConfig): { ps: Map<string, MerchantProfile>; sent: Set<string> } {
-    const ids = rows<{ id: string }>(db, "SELECT id FROM merchants ORDER BY created_at DESC, id").map(r => r.id).filter(id => !HERO_IDS.has(id)); // the live demo stays untouched
+    const ids = rows<{ id: string }>(db, "SELECT id FROM merchants ORDER BY created_at DESC, id").map(r => r.id); // QC 28/11: in-app reaches demo merchants too; only background calls skip them
     const all = profile.many(ids), ps = new Map(all.map(p => [p.id, p])), sent = new Set<string>(), out: Param[][] = [];
-    const before = new Set(rows<{ k: string }>(db, `SELECT DISTINCT merchant_id || char(9) || "trigger" AS k FROM touchpoints WHERE at >= ? AND merchant_id ${IN}`, cadenceStart(at, rules), JSON.stringify(ids)).map(r => r.k));
+    const before = new Set(rows<{ k: string }>(db, `SELECT DISTINCT merchant_id || char(9) || "trigger" AS k FROM touchpoints WHERE at >= ? AND merchant_id ${IN}
+      UNION SELECT DISTINCT merchant_id || char(9) || 'incident:' || incident_id FROM touchpoints WHERE channel = 'in_app' AND incident_id IS NOT NULL AND merchant_id ${IN}`, cadenceStart(at, rules), JSON.stringify(ids), JSON.stringify(ids)).map(r => r.k));
     for (const p of all) {
       if (out.length >= IN_APP_PER_TICK) break;
-      const r = inAppRow(p, at, rules, trigger => before.has(`${p.id}\t${trigger}`));
+      const r = inAppRow(p, at, rules, key => before.has(`${p.id}\t${key}`));
       if (r) { out.push(r); sent.add(p.id); }
     }
     insertInApp(out);
@@ -165,14 +174,15 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     /** Pending rows the next tick could run (0 outside the call window, so the Hub doesn't poll the ai-service for nothing). */
     dueCount: () => inCallWindow(now(), cfg()) ? dueRows().length : 0,
     /** All ids must exist (404 lists the missing ones). Duplicates collapse. */
-    create(merchantIds: string[], dueAt: string, reason: string, by: string): ScheduleRow[] {
+    /** `purpose`: set by the system's own calls (orchestrator); Ops calls get theirs at claim time (qcfix-contract.md §4). */
+    create(merchantIds: string[], dueAt: string, reason: string, by: string, purpose?: CallPurpose): ScheduleRow[] {
       return tx(() => {
         const ids = [...new Set(merchantIds)], j = JSON.stringify(ids);
         const known = new Set(rows<{ id: string }>(db, `SELECT id FROM merchants WHERE id ${IN}`, j).map(r => r.id)), missing = ids.filter(id => !known.has(id));
         if (missing.length) throw Object.assign(new HttpErr(404, "not_found"), { missing });
         const at = now().toISOString();
-        const made = rows<{ id: number }>(db, "INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) SELECT value, ?, ?, ?, ?, ? FROM json_each(?) ORDER BY key RETURNING id",
-          dueAt, reason, by, at, at, j).map(r => r.id).sort((a, b) => a - b); // ids grow in insert order = `ids` order
+        const made = rows<{ id: number }>(db, "INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT value, ?, ?, ?, ?, ?, ? FROM json_each(?) ORDER BY key RETURNING id",
+          dueAt, reason, by, at, at, purpose ? JSON.stringify(purpose) : null, j).map(r => r.id).sort((a, b) => a - b); // ids grow in insert order = `ids` order
         return rows<ScheduleRow>(db, `SELECT ${COLS} WHERE s.id ${IN} ORDER BY s.id`, JSON.stringify(made));
       });
     },
@@ -180,7 +190,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       return tx(() => {
         const s = get(id); if (!s) throw new HttpErr(404, "not_found");
         if (s.status !== "pending") throw new HttpErr(409, "not_pending");
-        set(id, "cancelled", `Huỷ bởi ${by}`);
+        set(id, "cancelled", `Hủy bởi ${by}`);
         return get(id)!;
       });
     },
@@ -208,7 +218,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           if (hold) { mark(s.id, "pending", hold); continue; }
           flush();
           const callId = randomUUID();
-          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, true);
+          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, true, s.purpose ? JSON.parse(s.purpose) as CallPurpose : opsPurpose(m, s.reason, at, rules));
           set(s.id, "running", null, callId);
           return { id: s.id, callId, merchantId: m.id };
         }
@@ -240,7 +250,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
             else {
               const plan = planTouch(m, at, rules).touch;
               if (plan?.channel !== "ai_call") continue;
-              calls.insertOutbound(callId, m, plan.trigger, plan.reason, plan.countsTowardCap);
+              calls.insertOutbound(callId, m, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
             }
             run(db, "INSERT OR REPLACE INTO meta(k, v) VALUES('trafficDir', ?), ('trafficCall', ?)", direction, callId);
             return { callId, merchantId: m.id, direction };

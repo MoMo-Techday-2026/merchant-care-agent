@@ -51,6 +51,7 @@ function Root() {
   if (allowed === undefined) return <main className="section-gap"><Skeleton/></main>;
   if (!allowed) return <main className="section-gap" style={{maxWidth: 440, margin: '10vh auto'}}>
     <Card title="Merchant Care Hub"><form className="card-body stack" onSubmit={enter}>
+      <p className="muted">Hệ thống chăm sóc merchant MoMo. Nhập mã được cấp để xem.</p>
       <Field label="Mã truy cập"><input type="password" autoFocus required value={value} onChange={e => setValue(e.target.value)}/></Field>
       {error && <p className="error-text" role="alert">{error}</p>}
       <Button type="submit" variant="primary" disabled={busy}>Truy cập</Button>

@@ -13,7 +13,7 @@ describe("replay transcripts", () => {
   it("every opening is an agent line that discloses the AI", () => {
     for (const t of items) {
       expect(t.lines[0]?.role, t.id).toBe("agent");
-      expect(t.lines[0]!.text, t.id).toContain("em là Mai, trợ lý tổng đài tự động của MoMo");
+      expect(t.lines[0]!.text, t.id).toMatch(/^Dạ em là Mai, trợ lý tổng đài tự động của MoMo[.,]/); // QC: disclosure first, like live calls
     }
   });
   it("no leftover old wording or doubled words", () => {

@@ -159,9 +159,9 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
       t.done?.note ?? null, t.done?.result ?? null, t.done ? "done" : t.taken ? "taken" : "open", t.priority ?? "normal", JSON.stringify(dossier));
   }
   // FR-20 demo: two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before the live demo.
-  const insS = run("INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) VALUES(?,?,?, 'Ops (seed)', ?, ?)");
+  const insS = run("INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) VALUES(?,?,?, 'Ops', ?, ?)");
   for (const [id, min, reason] of SEED_SCHEDULES) insS(id, iso({ offsetMin: min }), reason, iso({ offsetMin: -60 }), iso({ offsetMin: -60 }));
-  run("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'seed')")(JSON.stringify(cfg), now.toISOString());
+  run("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'Hệ thống')")(JSON.stringify(cfg), now.toISOString());
   for (const q of queue) {
     if (q === insHn.q) for (const r of q.rows) r[0] = insH.q.ids![r[0] as number]!;
     if (q.rows.length) q.ids = insertMany(db, q.head, q.tuple, q.rows);

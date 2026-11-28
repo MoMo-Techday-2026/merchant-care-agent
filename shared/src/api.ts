@@ -1,4 +1,4 @@
-import type { CallRecord, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, Stage, Touch, TouchDecision } from "./types.js";
+import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision } from "./types.js";
 import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 
@@ -11,6 +11,7 @@ export interface MerchantRow {
   stage: Stage; group: Group; band: "B+" | "B-" | null; provisional: boolean; score: number | null; rule: SegmentResult["rule"]; confidence: number; needsReview: boolean; overridden: boolean; careOverride: Group | null; flags: MerchantFlag[];
   sentiment: Sentiment; touch: Touch | null; skipped?: string; lastTouchAt: string | null; stats: { txn7d: number; txnAvg28d: number; lastTxnAt: string | null };
   openIncidentId: string | null; openHandoffs: number; orchestration: OrchestrationView | null; aiNote: AiNote | null;
+  deviceConfirmation: DeviceConfirmation | null; shopClosed: ShopClosed | null; // qcfix-contract.md §3
 }
 /** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the flow-v2 box (Agent Voice, Agent Action, Agent Insight, AI 2 · Điều phối, Giao Sale/FO). `at` empty = nothing done yet. */
 export interface AiNote { agent: string; text: string; at: string }
@@ -48,14 +49,15 @@ export interface IncidentView extends IncidentMessage {
   timeline: { at: string; label: string; by: string | null; reason: string | null }[];
   progress: { called: number; connected: number; inappSent: number; soundboxPlayed: number | null; inappOpened: number | null; avgSatisfaction: number | null };
 }
-export interface Merchant360 { merchant: MerchantProfile; row: MerchantRow; segment: SegmentResult; decision: TouchDecision; nextNurtureAt: string | null;
+/** Public API: the profile has no CCCD digits (verify_caller's secret) and masked phones. */
+export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: MerchantRow; segment: SegmentResult; decision: TouchDecision; nextNurtureAt: string | null;
   devices: DeviceView[]; txnDaily: { date: string; count: number; amount: number }[]; touchpoints: TouchpointView[]; calls: CallSummary[]; handoffs: HandoffRow[]; incidents: IncidentView[]; audit: AuditRow[] }
 
 export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: number; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
-export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written";
+export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed";
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
-export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null }
+export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null; by: string | null } // by: who set it (QC D14; null = before the system kept a log)
 /** Flow v2: the result Sale/FO/Telesale picks when closing a ticket on the portal; written back to master data (K1 ticketResult, K5 FO visits) by Agent Insight. */
 export const HANDOFF_RESULTS = ["fixed_on_site", "done_for_merchant", "merchant_guided", "not_done"] as const;
 export type HandoffResult = typeof HANDOFF_RESULTS[number];
@@ -93,4 +95,6 @@ export interface NewMerchantBody {
   storeName: string; industry: Opt<"industry">; businessType: Opt<"businessType">; segment: Opt<"segment">; ownerName: string; phone: string;
   province: string; district: string; ward: string; street: string; houseNumber: string; addressType: Opt<"addressType">; operator: Opt<"operator">;
   purchaseChannel: Opt<"purchaseChannel">; registeredBy: Opt<"registeredBy">; serial?: string; model?: Opt<"model">; acceptedTerms: true; by?: string;
+  cccdLast4?: string; // QC C2: 4 digits; what verify_caller asks for on this merchant's calls (absent → random). Stored only, never returned
+
 }

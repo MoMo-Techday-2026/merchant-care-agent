@@ -1,4 +1,4 @@
-import { isExplicitDoNotCall, type AgentWrite, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, type AgentWrite, type CallPurpose, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -12,7 +12,7 @@ export { CallError };
 /** What a turn needs. The agent state is server-held (replaces the client-held R15 shortcut, so verified/verifyFails can't be forged) and frozen at call start (R20b/R31). */
 export interface CallState {
   merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
-  seq: number; ended: boolean; agentState: AgentState;
+  seq: number; ended: boolean; agentState: AgentState; purpose?: CallPurpose | null;
 }
 export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq: number; ended: boolean } | ({ type: "enriched" } & CallFinished) | { type: "voice"; rate: number };
 /** `background`: F7 traffic call; its agent can never charge (guards.noCharge, kept in AgentState). */
@@ -50,7 +50,8 @@ export async function openTurn(port: DataPort, b: { callId: string; merchantId: 
 export async function runTurn(d: CallDeps, callId: string, c: CallState, utterance: string | null, emit: (e: WireEvent) => void, deadline?: AbortSignal): Promise<void> {
   deadline?.throwIfAborted();
   const a = c.agentState;
-  emit({ type: "voice", rate: voiceCard(a.profile, c.direction, c.trigger, new Date(a.now)).ttsRate }); // frozen profile → same rate every turn (R31)
+  const trigger = c.purpose?.trigger ?? c.trigger; // qcfix-contract.md §4: a reminder / Ops call ("scheduled") speaks about its care step
+  emit({ type: "voice", rate: voiceCard(a.profile, c.direction, trigger, new Date(a.now)).ttsRate }); // frozen profile → same rate every turn (R31)
   const ctx = await d.port.context(c.merchantId, c.direction);
   if (!ctx) throw new CallError(404, "not_found");
   if (utterance && isExplicitDoNotCall(utterance)) await d.port.markDoNotCall(c.merchantId, utterance.slice(0, 300));
@@ -60,7 +61,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
   const spoken: string[] = [], actions: ToolAction[] = [], handoffEvents: WireEvent[] = [], writes: AgentWrite[] = [];
   let end: Extract<CallEvent, { type: "end" }> | undefined;
   let handoff: Handoff | undefined, doNotCallReason: string | undefined, busy = false, capped = false, agentFailed = false;
-  await runCallTurn(d.llm, d.kb, { merchant: ctx.profile, profile: a.profile, rules: a.rules, direction: c.direction, trigger: c.trigger,
+  await runCallTurn(d.llm, d.kb, { merchant: ctx.profile, profile: a.profile, rules: a.rules, direction: c.direction, trigger, purpose: c.purpose, testSound: () => d.port.testSound(c.merchantId),
     now: new Date(a.now), signal, llmMessages: a.llmMessages, merchantUtterance: remaining > 0 ? utterance : null,
     verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount, guards: d.background ? { ...a.guards, noCharge: true } : a.guards }, e => {
     if (e.type === "end") { end = e; return; } // replaced by the slim wire end below

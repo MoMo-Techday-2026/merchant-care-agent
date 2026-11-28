@@ -30,8 +30,8 @@ export default function Dashboard() {
       <Kpi title="Giao ca chưa nhận" value={handoffs.open} detail={`${handoffs.overdue} quá SLA`} to="/ai-calls?tab=handoffs"/>
       <Kpi title="Incident đang xử lý" value={incidentsActive} to="/incidents"/>
       <Kpi title="Kế hoạch chăm sóc" value={touchesPlanned.ai_call + touchesPlanned.in_app}
-        detail={`${touchesPlanned.ai_call} AI gọi · ${touchesPlanned.in_app} in-app`} to="/orchestrator"/>
-      <Kpi title="Churn sau incident" value={<>{pct(churn.cared)} <Badge>minh họa</Badge></>} detail={`Holdout ${pct(churn.holdout)} · Kịch bản dựng sẵn`}/>
+        detail={`${touchesPlanned.ai_call} AI gọi · ${touchesPlanned.in_app} trong ứng dụng`} to="/orchestrator"/>
+      <Kpi title="Churn sau incident" value={<>{pct(churn.cared)} <Badge>minh họa</Badge></>} detail={`Tỉ lệ rời bỏ minh họa của nhóm đối chứng: ${pct(churn.holdout)}`}/>
     </div>
     <div className="grid2 section-gap">
       <Card title="Phân bố nhóm A/B/C" description="Theo khả năng tự xử lý · Chấm điểm 29 tín hiệu"><div className="card-body stack">

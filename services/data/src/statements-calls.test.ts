@@ -26,7 +26,7 @@ const turn = (seq: number, merchantId: string, o: Record<string, unknown> = {}) 
 const enrich = (needsHuman: boolean) => ({ issue: "soundbox", actionTaken: "Hướng dẫn cắm lại nguồn", selfResolved: !needsHuman, selfServiceOutcome: needsHuman ? "failed" : "succeeded", needsHuman,
   summary: "Loa kêu lại", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, stepsDone: 2, stepsTotal: 3 });
 const incident = (n: number) => ({ title: `Sự cố nhà mạng số ${n}`, description: "Đang kiểm tra", system: "TELCO_SIM", severity: n === 0 ? "P1" : "P3", scope: {},
-  etaText: "14:00", approvedMessage: "MoMo đang xử lý", soundboxText: "", inapp: { title: "", body: "" }, by: "Ops A" });
+  etaText: "14:00", approvedMessage: "MoMo đang xử lý", soundboxText: "Loa có thể báo chậm", inapp: { title: "Loa mất kết nối", body: "MoMo đang xử lý" }, by: "Ops A" });
 
 /** The whole worst-case run: returns statements per step plus every response body (the equivalence check compares those). */
 export async function scenario() {

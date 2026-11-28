@@ -6,6 +6,8 @@ const DAY = 86400000;
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
 /** Lifecycle + nurturing: these wait for the merchant's own hours (CG44); urgent triggers call anyway and the call asks for 30 s at peak. */
 const NON_URGENT: TouchTrigger[] = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing"];
+/** QC 28/11 (approved): a merchant-only "speaker still works" against offline telemetry pauses the offline trigger this long; still offline after MISMATCH_TICKET_DAYS → one technical ticket. */
+export const MISMATCH_PAUSE_DAYS = 7, MISMATCH_TICKET_DAYS = 3;
 
 export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
   return m.proactiveCalls30d ?? m.callLog.filter(c => c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger as TouchTrigger)
@@ -50,12 +52,15 @@ const cadenceFor = (m: MerchantProfile, cfg: RuleConfig) =>
     ? cfg.negativeRetryDays : cfg.cadenceDays[m.sentimentHistory];
 
 function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger: TouchTrigger; reason: string } | null {
-  if (m.openIncident) return { trigger: "incident", reason: `Sự cố đang mở: ${m.openIncident.title}` };
+  // QC D1 (owner 28/11): one notice per incident; once notified, normal care resumes and only that incident is never raised again
+  if (m.openIncident && !m.openIncident.notified) return { trigger: "incident", reason: `Sự cố đang mở: ${m.openIncident.title}` };
   const sinceClosed = days(m.lastIncidentClosedAt, now) * 24;
-  if (sinceClosed >= cfg.recoveryWindowHours.min && sinceClosed <= cfg.recoveryWindowHours.max)
+  // QC D2: one follow-up per resolved incident (a recovery touch after it was resolved ends the window)
+  if (sinceClosed >= cfg.recoveryWindowHours.min && sinceClosed <= cfg.recoveryWindowHours.max && !(m.lastRecoveryAt && m.lastRecoveryAt >= m.lastIncidentClosedAt!))
     return { trigger: "recovery", reason: "Hỏi lại sau sự cố" };
   const recentSale = m.transactions.some(t => t.status === "success" && days(t.at, now) <= 2);
-  if (!m.device.soundboxOnline && m.device.offlineSinceDays >= 1 && recentSale)
+  const confirmedWorking = m.deviceConfirmation?.mismatch && days(m.deviceConfirmation.at, now) < MISMATCH_PAUSE_DAYS;
+  if (!m.device.soundboxOnline && m.device.offlineSinceDays >= 1 && recentSale && !confirmedWorking)
     return { trigger: "soundbox_offline_while_selling", reason: `Loa offline ${m.device.offlineSinceDays} ngày nhưng vẫn có giao dịch` };
   if (m.device.simExpiresInDays <= cfg.anomaly.simExpiringDays)
     return { trigger: "sim_expiring", reason: `SIM hết hạn sau ${m.device.simExpiresInDays} ngày` };
@@ -92,8 +97,9 @@ export const nextNurtureAt = (m: MerchantProfile, cfg: RuleConfig = CONFIG) => n
 export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleConfig = CONFIG): TouchDecision {
   if (m.flags.suspectedFraud) return { touch: null, skipped: "suspected_fraud" };
   const picked = pickTrigger(m, now, cfg);
-  if (!picked) return { touch: null };
+  if (!picked) return m.openIncident?.notified ? { touch: null, skipped: "incident_notified" } : { touch: null };
   if (m.flags.holdout && picked.trigger !== "incident") return { touch: null, skipped: "holdout" };
+  if (m.shopClosed && m.shopClosed.until > now.toISOString() && picked.trigger !== "incident") return { touch: null, skipped: "shop_closed" }; // QC 28/11: closed shop → no touch until it reopens
   const seg = m.segment ?? segment(m, now, cfg);
 
   const lightOnly = picked.trigger === "welcome"

@@ -83,7 +83,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Sáu, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cơm Tấm Sườn Bà Sáu về việc loa đang mất kết nối ạ. Chị tiện nghe em nói vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Sáu, em gọi cho Cơm Tấm Sườn Bà Sáu về việc loa đang mất kết nối ạ. Chị tiện nghe em nói vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -157,7 +157,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Sáu, em là Mai, trợ lý tổng đài tự động của MoMo, gọi cho quán Cơm Tấm Sườn Bà Sáu. Em gọi để nhắc SIM của loa còn khoảng mười chín ngày nữa là hết hạn ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Sáu, em gọi cho quán Cơm Tấm Sườn Bà Sáu. Em gọi để nhắc SIM của loa còn khoảng mười chín ngày nữa là hết hạn ạ."
    },
    {
     "role": "merchant",
@@ -297,7 +297,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Châu ạ, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về Tạp Hóa Bảo Châu. Chị tiện nghe em nói vài câu về sự cố loa không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Châu ạ, em gọi về Tạp Hóa Bảo Châu. Chị tiện nghe em nói vài câu về sự cố loa không ạ?"
    },
    {
     "role": "merchant",
@@ -362,7 +362,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Châu, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Tạp Hóa Bảo Châu theo hẹn gọi lại hôm trước ạ. Chị cho em hỏi vài việc về loa và tiền về được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Châu, em gọi cho Tạp Hóa Bảo Châu theo hẹn gọi lại hôm trước ạ. Chị cho em hỏi vài việc về loa và tiền về được không ạ?"
    },
    {
     "role": "merchant",
@@ -501,7 +501,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Mai, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa thanh toán của Trà Sữa Nắng Mai ạ. Chị tiện nói chuyện vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai, em gọi về loa thanh toán của Trà Sữa Nắng Mai ạ. Chị tiện nói chuyện vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -576,7 +576,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Mai bên Trà Sữa Nắng Mai, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi để hỏi thăm chị. Dạo này loa và ví dùng có ổn không chị?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai bên Trà Sữa Nắng Mai, em gọi để hỏi thăm chị. Dạo này loa và ví dùng có ổn không chị?"
    },
    {
     "role": "merchant",
@@ -711,7 +711,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Hà, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Bún Bò Huế O Hà ạ. Em gọi về sự cố loa Y6W chậm thông báo biến động số dư, chị tiện nghe vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Hà, em gọi cho Bún Bò Huế O Hà ạ. Em gọi về sự cố loa Y6W chậm thông báo biến động số dư, chị tiện nghe vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -786,7 +786,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Hà, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa của Bún Bò Huế O Hà, SIM loa còn ba ngày nữa là hết hạn ạ. Chị có tiện nghe em nhắc vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Hà, em gọi về loa của Bún Bò Huế O Hà, SIM loa còn ba ngày nữa là hết hạn ạ. Chị có tiện nghe em nhắc vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -917,7 +917,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Hưng, em là Mai, trợ lý tổng đài tự động của MoMo gọi ạ. Em gọi về cửa hàng Siêu Thị Mini Hưng Phát của anh về sự cố loa thông báo biến động số dư chậm."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Hưng, em gọi ạ. Em gọi về cửa hàng Siêu Thị Mini Hưng Phát của anh về sự cố loa thông báo biến động số dư chậm."
    },
    {
     "role": "merchant",
@@ -984,7 +984,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Hưng, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi để hỏi thăm anh về loa thanh toán ở Siêu Thị Mini Hưng Phát. Anh dùng loa và ví thấy ổn không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Hưng, em gọi để hỏi thăm anh về loa thanh toán ở Siêu Thị Mini Hưng Phát. Anh dùng loa và ví thấy ổn không ạ?"
    },
    {
     "role": "merchant",
@@ -1125,7 +1125,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc pin loa đang còn thấp, chị tiện nghe em nói vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị, em gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc pin loa đang còn thấp, chị tiện nghe em nói vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -1207,7 +1207,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc SIM loa sắp hết hạn sau mười chín ngày, chị tiện xác thực bằng bốn số cuối CCCD giúp em không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị, em gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc SIM loa sắp hết hạn sau mười chín ngày, chị tiện xác thực bằng bốn số cuối CCCD giúp em không ạ?"
    },
    {
     "role": "merchant",
@@ -1328,7 +1328,7 @@
   "actionTaken": "Hướng dẫn anh Phúc cập nhật thông tin hộ kinh doanh trên app, không gửi đường dẫn.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Merchant Trần Anh Phúc (Phở Gia Truyền, nhóm B) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin. Agent hướng dẫn vào Tài khoản, Thông tin doanh nghiệp, tải ảnh giấy đăng ký; anh theo dõi trạng thái hồ sơ trên app. Merchant chấm 5/5.",
+  "summary": "Merchant Trần Anh Phúc (Phở Gia Truyền, nhóm B) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin. AI hướng dẫn vào Tài khoản, Thông tin doanh nghiệp, tải ảnh giấy đăng ký; anh theo dõi trạng thái hồ sơ trên app. Merchant chấm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -1341,7 +1341,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi cho Phở Gia Truyền về loa chưa map được từ hôm kia ạ. Anh cho em hỏi vài câu được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi cho Phở Gia Truyền về loa chưa map được từ hôm kia ạ. Anh cho em hỏi vài câu được không ạ?"
    },
    {
     "role": "merchant",
@@ -1416,7 +1416,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho quán Phở Gia Truyền ạ. Em gọi hỏi thăm anh xem loa thanh toán dùng có ổn không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Phúc, em gọi cho quán Phở Gia Truyền ạ. Em gọi hỏi thăm anh xem loa thanh toán dùng có ổn không ạ?"
    },
    {
     "role": "merchant",
@@ -1527,7 +1527,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Lê Minh Tâm, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Bánh Mì Thanh Trúc ạ. Em gọi báo về sự cố loa mất kết nối do nhà mạng theo khu vực, anh tiện nghe vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Lê Minh Tâm, em gọi cho Bánh Mì Thanh Trúc ạ. Em gọi báo về sự cố loa mất kết nối do nhà mạng theo khu vực, anh tiện nghe vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -1592,7 +1592,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Tâm, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Bánh Mì Thanh Trúc theo hẹn gọi lại hôm trước ạ. Anh có tiện nói chuyện vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Tâm, em gọi cho Bánh Mì Thanh Trúc theo hẹn gọi lại hôm trước ạ. Anh có tiện nói chuyện vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -1728,7 +1728,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Giang bên Cửa Hàng Hải Yến, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi theo hẹn gọi lại ạ. Chị tiện nói chuyện một chút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Giang bên Cửa Hàng Hải Yến, em gọi theo hẹn gọi lại ạ. Chị tiện nói chuyện một chút không ạ?"
    },
    {
     "role": "merchant",
@@ -1795,7 +1795,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Giang bên Cửa Hàng Hải Yến, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi để hỏi thăm chị dùng loa thanh toán thấy thế nào ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Giang bên Cửa Hàng Hải Yến, em gọi để hỏi thăm chị dùng loa thanh toán thấy thế nào ạ."
    },
    {
     "role": "merchant",
@@ -2014,7 +2014,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về tiệm Tạp Hóa Ngọc Mai ạ. Em thấy giao dịch 7 ngày gần đây giảm khá nhiều so với thói quen, anh có tiện cho em kiểm tra không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi về tiệm Tạp Hóa Ngọc Mai ạ. Em thấy giao dịch 7 ngày gần đây giảm khá nhiều so với thói quen, anh có tiện cho em kiểm tra không ạ?"
    },
    {
     "role": "merchant",
@@ -2080,7 +2080,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa thanh toán của Tạp Hóa Ngọc Mai, em nhắc anh về SIM của loa. Anh cho em hỏi vài phút được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Phúc, em gọi về loa thanh toán của Tạp Hóa Ngọc Mai, em nhắc anh về SIM của loa. Anh cho em hỏi vài phút được không ạ?"
    },
    {
     "role": "merchant",
@@ -2203,7 +2203,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Linh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi ạ. Em gọi về sự cố loa Y6W chậm thông báo biến động số dư của Salon Tóc Khánh Linh, chị tiện nghe em nói vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Linh, em gọi ạ. Em gọi về sự cố loa Y6W chậm thông báo biến động số dư của Salon Tóc Khánh Linh, chị tiện nghe em nói vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -2268,7 +2268,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Linh bên Salon Tóc Khánh Linh, em là Mai, trợ lý tổng đài tự động của MoMo gọi lại đúng hẹn theo yêu cầu của chị ạ. Chị nghe máy tiện không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Linh bên Salon Tóc Khánh Linh, em gọi lại đúng hẹn theo yêu cầu của chị ạ. Chị nghe máy tiện không ạ?"
    },
    {
     "role": "merchant",
@@ -2371,7 +2371,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em chuyển máy ngay cho anh, anh chờ một chút ạ."
+    "text": "Dạ em đã ghi nhận, nhân viên hỗ trợ sẽ gọi lại cho anh sớm ạ."
    },
    {
     "role": "merchant",
@@ -2404,7 +2404,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo bên Tiệm Sửa Xe Minh Tâm. Em gọi về sự cố loa Y6W đang chậm thông báo biến động số dư, anh tiện nghe em nói vài câu không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Phúc, bên Tiệm Sửa Xe Minh Tâm. Em gọi về sự cố loa Y6W đang chậm thông báo biến động số dư, anh tiện nghe em nói vài câu không ạ?"
    },
    {
     "role": "merchant",
@@ -2436,7 +2436,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em chưa có giờ xác nhận, em ghi nhận và chuyển tiến độ cho bộ phận liên quan. Anh có muốn em chuyển sang nhân viên hỗ trợ không ạ?"
+    "text": "Dạ em chưa có giờ xác nhận, em ghi nhận và chuyển tiến độ cho bộ phận liên quan. Anh có muốn em ghi nhận để nhân viên hỗ trợ gọi lại cho anh không ạ?"
    },
    {
     "role": "merchant",
@@ -2470,7 +2470,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo bên Tiệm Sửa Xe Minh Tâm ạ. Em gọi hỏi thăm anh xíu về trải nghiệm dùng loa và ví MoMo ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Phúc, bên Tiệm Sửa Xe Minh Tâm ạ. Em gọi hỏi thăm anh xíu về trải nghiệm dùng loa và ví MoMo ạ."
    },
    {
     "role": "merchant",
@@ -2609,7 +2609,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Tâm, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Cà Phê Mộc ạ. Em gọi báo anh về sự cố chậm thông báo biến động số dư trên loa Y6W, anh có tiện nghe em nói vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Tâm, em gọi cho Cà Phê Mộc ạ. Em gọi báo anh về sự cố chậm thông báo biến động số dư trên loa Y6W, anh có tiện nghe em nói vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -2674,7 +2674,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về loa thanh toán của Cà Phê Mộc vì SIM còn mười chín ngày nữa là hết hạn ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi về loa thanh toán của Cà Phê Mộc vì SIM còn mười chín ngày nữa là hết hạn ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
    },
    {
     "role": "merchant",
@@ -2788,7 +2788,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về sự cố chậm thông báo biến động số dư trên loa của Nhà Hàng Hương Quê ạ. Chị cho em hỏi chị có tiện nói chuyện một chút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị, em gọi về sự cố chậm thông báo biến động số dư trên loa của Nhà Hàng Hương Quê ạ. Chị cho em hỏi chị có tiện nói chuyện một chút không ạ?"
    },
    {
     "role": "merchant",
@@ -2857,7 +2857,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Giang, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi ạ, bên Nhà Hàng Hương Quê. Em gọi lại đúng hẹn hôm trước để hỏi thăm tình hình loa và tiền về của chị ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Giang, em gọi ạ, bên Nhà Hàng Hương Quê. Em gọi lại đúng hẹn hôm trước để hỏi thăm tình hình loa và tiền về của chị ạ."
    },
    {
     "role": "merchant",
@@ -2932,7 +2932,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Mai bên Shop Quần Áo Hương Giang ạ, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi hỏi thăm chị sau bảy ngày dùng loa thanh toán. Chị cho em hỏi loa dạo này vẫn kêu và nhận tiền bình thường chứ ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai bên Shop Quần Áo Hương Giang ạ, em gọi hỏi thăm chị sau bảy ngày dùng loa thanh toán. Chị cho em hỏi loa dạo này vẫn kêu và nhận tiền bình thường chứ ạ?"
    },
    {
     "role": "merchant",
@@ -2988,7 +2988,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Mai, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Shop Quần Áo Hương Giang ạ. Em gọi hỏi thăm chị xem loa và ví dùng có ổn không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai, em gọi cho Shop Quần Áo Hương Giang ạ. Em gọi hỏi thăm chị xem loa và ví dùng có ổn không ạ?"
    },
    {
     "role": "merchant",
@@ -3535,7 +3535,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Hà, em là Mai, trợ lý tổng đài tự động của MoMo ạ. Em gọi về cửa hàng Tạp Hóa Hạnh Phúc bên Cầu Giấy."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Hà, ạ. Em gọi về cửa hàng Tạp Hóa Hạnh Phúc bên Cầu Giấy."
    },
    {
     "role": "agent",
@@ -3605,7 +3605,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị, em là Mai, trợ lý tổng đài tự động của MoMo gọi cho Tạp Hóa Hạnh Phúc theo hẹn gọi lại của mình ạ. Chị tiện nói chuyện vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị, em gọi cho Tạp Hóa Hạnh Phúc theo hẹn gọi lại của mình ạ. Chị tiện nói chuyện vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -3742,7 +3742,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi về cửa hàng Siêu Thị Mini Gia Hân về sự cố loa Y6W chậm thông báo biến động số dư ạ. Anh tiện nghe em nói vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi về cửa hàng Siêu Thị Mini Gia Hân về sự cố loa Y6W chậm thông báo biến động số dư ạ. Anh tiện nghe em nói vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -3798,7 +3798,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Phúc bên Siêu Thị Mini Gia Hân, em là Mai, trợ lý tổng đài tự động của MoMo ạ. Em gọi hỏi thăm chị dùng loa thanh toán và ví MoMo thấy ổn không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Phúc bên Siêu Thị Mini Gia Hân, ạ. Em gọi hỏi thăm chị dùng loa thanh toán và ví MoMo thấy ổn không ạ?"
    },
    {
     "role": "merchant",
@@ -3928,7 +3928,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Linh, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi theo hẹn gọi lại của tiệm Bếp Nhà Thu Hà ạ. Chị tiện nói chuyện một chút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Linh, em gọi theo hẹn gọi lại của tiệm Bếp Nhà Thu Hà ạ. Chị tiện nói chuyện một chút không ạ?"
    },
    {
     "role": "merchant",
@@ -3994,7 +3994,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào chị Linh, em là Mai, trợ lý tổng đài tự động của MoMo bên Bếp Nhà Thu Hà ạ. Em gọi hỏi thăm chị xem loa thanh toán và ví dùng có ổn không ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Linh, bên Bếp Nhà Thu Hà ạ. Em gọi hỏi thăm chị xem loa thanh toán và ví dùng có ổn không ạ."
    },
    {
     "role": "merchant",
@@ -4123,7 +4123,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh, em là Mai, trợ lý tổng đài tự động của MoMo, gọi cho Tiệm Giặt Xanh về sự cố loa thanh toán ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi cho Tiệm Giặt Xanh về sự cố loa thanh toán ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
    },
    {
     "role": "merchant",
@@ -4189,7 +4189,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em chào anh Phúc, em là Mai, trợ lý tổng đài tự động của MoMo, em gọi đúng hẹn với Tiệm Giặt Xanh ạ. Anh tiện nói chuyện vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh Phúc, em gọi đúng hẹn với Tiệm Giặt Xanh ạ. Anh tiện nói chuyện vài phút không ạ?"
    },
    {
     "role": "merchant",

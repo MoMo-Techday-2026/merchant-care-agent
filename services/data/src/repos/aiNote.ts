@@ -10,7 +10,7 @@ const TEAM_AGENT = (to: string) => (to === "FO" || to === "TELESALE" ? "Chuyển
 export interface NoteInputs {
   touch?: { at: string; channel: string; trigger: string; outcome: string | null; summary: string | null; followUp: number } | undefined;
   action?: { at: string; kind: string; reason: string } | undefined;
-  handoff?: { at: string; to: string; status: string } | undefined;
+  handoff?: { at: string; to: string; status: string; priority?: string } | undefined;
   schedule?: { at: string; reason: string } | undefined;
   orchestration?: { at: string; headline: string } | undefined;
   openIncident?: boolean;
@@ -35,8 +35,12 @@ export function aiNoteOf(i: NoteInputs): AiNote | null {
   const a = i.action;
   if (a?.kind === "device_reset") c.push({ agent: "AI thao tác hệ thống", text: "AI đã reset loa từ xa · loa online lại", at: a.at });
   if (a?.kind === "sim_renewed") c.push({ agent: "AI thao tác hệ thống", text: `AI đã ${lower(a.reason.split(",")[0]!)}`, at: a.at });
+  if (a?.kind === "device_test_sound") c.push({ agent: "AI thao tác hệ thống", text: "AI phát âm thanh thử · loa đã nhận, đang kết nối", at: a.at });
+  if (a?.kind === "device_confirmed" || a?.kind === "shop_closed") c.push({ agent: "Cuộc gọi AI", text: a.reason, at: a.at }); // reason = the ready-to-show line (qcfix-contract.md §3)
   const h = i.handoff;
-  if (h) c.push({ agent: TEAM_AGENT(h.to), text: `Đã giao ${slaFor(h.to as Parameters<typeof slaFor>[0]).team} kèm hồ sơ · ${h.status === "taken" ? "đang xử lý" : "chờ nhận ca"}`, at: h.at });
+  const ticket = h && { agent: TEAM_AGENT(h.to), text: `Đã giao ${slaFor(h.to as Parameters<typeof slaFor>[0]).team} kèm hồ sơ · ${h.status === "taken" ? "đang xử lý" : "chờ nhận ca"}`, at: h.at };
+  if (ticket && h.priority === "urgent") return ticket; // QC D6: an unfinished urgent case is what Ops must see, whatever happened after it
+  if (ticket) c.push(ticket);
   if (i.schedule) c.push({ agent: "Lên kế hoạch chăm sóc", text: `Đã xếp cuộc gọi: ${short(i.schedule.reason, 70)}`, at: i.schedule.at });
   if (i.orchestration) c.push({ agent: "Lên kế hoạch chăm sóc", text: i.orchestration.headline, at: i.orchestration.at });
   const last = c.sort((x, y) => y.at.localeCompare(x.at))[0];
@@ -54,8 +58,8 @@ export function aiNotesFor(db: DatabaseSync, ids: string[], openIncident: (id: s
   const j = JSON.stringify(ids);
   const pick = <T>(sql: string, ...a: string[]) => new Map(rows<T & { mid: string; rn?: number }>(db, sql, j, ...a).map(({ mid, rn: _, ...r }) => [mid, r as T]));
   const touch = pick<NonNullable<NoteInputs["touch"]>>(lastPer(`merchant_id AS mid, at, channel, "trigger", outcome, summary, follow_up AS followUp`, `touchpoints WHERE merchant_id ${IN} AND "trigger" != 'sentiment_history'`, "at DESC, id DESC"));
-  const action = pick<NonNullable<NoteInputs["action"]>>(lastPer("entity_id AS mid, at, action AS kind, reason", `audit WHERE entity = 'merchant' AND entity_id ${IN} AND action IN ('device_reset','sim_renewed')`, "id DESC"));
-  const handoff = pick<NonNullable<NoteInputs["handoff"]>>(lastPer(`merchant_id AS mid, created_at AS at, to_team AS "to", status`, `handoffs WHERE merchant_id ${IN} AND status != 'done'`, "id DESC"));
+  const action = pick<NonNullable<NoteInputs["action"]>>(lastPer("entity_id AS mid, at, action AS kind, reason", `audit WHERE entity = 'merchant' AND entity_id ${IN} AND action IN ('device_reset','sim_renewed','device_test_sound','device_confirmed','shop_closed')`, "id DESC"));
+  const handoff = pick<NonNullable<NoteInputs["handoff"]>>(lastPer(`merchant_id AS mid, created_at AS at, to_team AS "to", status, priority`, `handoffs WHERE merchant_id ${IN} AND status != 'done'`, "priority = 'urgent' DESC, id DESC"));
   const schedule = pick<NonNullable<NoteInputs["schedule"]>>(lastPer("merchant_id AS mid, created_at AS at, reason", `schedules WHERE merchant_id ${IN} AND status = 'pending' AND created_by IN ('Lên kế hoạch chăm sóc','AI 2 · Điều phối','Agent điều phối')`, "id DESC"));
   const orchestration = pick<NonNullable<NoteInputs["orchestration"]>>(`SELECT merchant_id AS mid, finished_at AS at, headline FROM orchestrations WHERE merchant_id ${IN} AND finished_at IS NOT NULL AND headline IS NOT NULL`);
   return new Map(ids.map(id => [id, aiNoteOf({ touch: touch.get(id), action: action.get(id), handoff: handoff.get(id), schedule: schedule.get(id), orchestration: orchestration.get(id), openIncident: openIncident(id) })]));

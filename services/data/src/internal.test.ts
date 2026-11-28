@@ -23,7 +23,7 @@ describe("internal API", () => {
     expect((await request(app).put("/internal/v1/calls/c1/turn").set(I).send(turnBody).expect(200)).body.seq).toBe(1);
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send(turnBody).expect(409);
     const dnc = (await request(app).get("/api/v1/dnc").set("x-access-code", "x")).body.items.find((x: { id: string }) => x.id === "M-H00001");
-    expect(dnc).toMatchObject({ doNotCall: true, reason: "Agent: khách bận" });
+    expect(dnc).toMatchObject({ doNotCall: true, reason: "Cuộc gọi AI: khách bận" });
   });
   it("seq lệch (chưa ended) → 409 stale_seq; body sai → 400", async () => {
     const { app } = mk();

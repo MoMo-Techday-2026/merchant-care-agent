@@ -1,23 +1,28 @@
-import { HANDOFF_RESULT_LABEL, slaFor, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
+import { HANDOFF_RESULT_LABEL, slaFor, vnTime, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
 import { row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { InsightRepo } from "./insight.js";
+import { clean } from "../pii.js";
 
 interface HRow { id: number; merchantId: string; storeName: string; callId: string | null; to: HandoffTeam; reason: string; summary: string; createdAt: string; slaDueAt: string; escalateTo: string;
   escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done"; priority: HandoffPriority; dossier: string | null; doneResult: HandoffResult | null; doneNote: string | null }
 const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
   h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
 
+type AddInput = { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput };
+const SEGMENT = / \| Cuộc gọi \d{2}:\d{2} \d{2}\/\d{2}: /;
+
 export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (merchantIds: string[]) => Map<string, Group | null>, cfg: () => RuleConfig, insight?: InsightRepo) {
   const groupOf = (merchantId: string) => groupsOf([merchantId]).get(merchantId) ?? null;
+  const last4Of = (merchantId: string) => row<{ l: string }>(db, "SELECT id_last4 AS l FROM merchants WHERE id = ?", merchantId)?.l;
   const toRows = (rs: HRow[], at: Date, known?: Map<string, Group | null>): HandoffRow[] => {
     if (!rs.length) return [];
     const groups = known ?? groupsOf([...new Set(rs.map(r => r.merchantId))]), c = cfg(), notes = new Map<number, HandoffRow["notifications"]>();
     for (const n of rows<{ hid: number; at: string; recipients: string; message: string }>(db, "SELECT handoff_id AS hid, at, recipients, message FROM handoff_notifications WHERE handoff_id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(rs.map(r => r.id))))
       notes.set(n.hid, [...notes.get(n.hid) ?? [], { at: n.at, recipients: JSON.parse(n.recipients) as string[], message: n.message }]);
     return rs.map(({ status, dossier, ...r }) =>
-      // overdue = still unclaimed past its SLA (a taken case is somebody's job; "done" never is)
-      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status === "open" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null }));
+      // overdue = unfinished past its SLA (QC O7: a claimed case still runs late; "done" never is)
+      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status !== "done" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null }));
   };
   const get = (id: number) => toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, id), now())[0];
 
@@ -30,21 +35,38 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
       }
     });
   }
-  return {
+  const repo = {
     get,
-    /** The call's transfer: its newest handoff to that team (F6 tickets of the call commit before it and keep their own summary). */
+    /** The call's transfer: its newest handoff to that team (F6 tickets of the call commit before it and keep their own summary); a ticket this call was linked into gets its own segment replaced. */
     updateCallSummary(callId: string, to: HandoffTeam, summary: string): boolean {
-      return Number(run(db, "UPDATE handoffs SET summary = ? WHERE id = (SELECT max(id) FROM handoffs WHERE call_id = ? AND to_team = ?)", summary, callId, to).changes) > 0;
+      const s = (merchantId: string) => clean(summary, last4Of(merchantId));
+      const own = row<{ id: number; m: string }>(db, "SELECT id, merchant_id AS m FROM handoffs WHERE id = (SELECT max(id) FROM handoffs WHERE call_id = ? AND to_team = ?)", callId, to);
+      if (own) return run(db, "UPDATE handoffs SET summary = ? WHERE id = ?", s(own.m), own.id), true;
+      const linked = row<{ id: number; m: string; summary: string }>(db, "SELECT id, merchant_id AS m, summary FROM handoffs WHERE linked_call_id = ? AND to_team = ? ORDER BY id DESC LIMIT 1", callId, to);
+      if (!linked) return false;
+      run(db, "UPDATE handoffs SET summary = ? WHERE id = ?", linked.summary.replace(new RegExp(`(${SEGMENT.source})(?![\\s\\S]*${SEGMENT.source})[\\s\\S]*$`), (_, k: string) => k + s(linked.m)), linked.id);
+      return true;
+    },
+    /** QC B5: one unfinished ticket per merchant + team + reason. An open (or taken) one gets " | Cuộc gọi HH:MM: <summary>" appended (and an urgent upgrade) instead of a second ticket. */
+    addOrLink(h: AddInput): { ticket: HandoffRow; existing: boolean } {
+      const open = row<{ id: number }>(db, "SELECT id FROM handoffs WHERE merchant_id = ? AND to_team = ? AND reason = ? AND status != 'done' ORDER BY id DESC LIMIT 1", h.merchantId, h.to, h.reason);
+      if (!open) return { ticket: repo.add(h), existing: false };
+      const at = now();
+      // an upgrade to urgent also gets the urgent deadline (never a later one than it had)
+      run(db, "UPDATE handoffs SET summary = summary || ?1, priority = CASE WHEN ?2 = 'urgent' THEN 'urgent' ELSE priority END, sla_due_at = CASE WHEN ?2 = 'urgent' THEN min(sla_due_at, ?3) ELSE sla_due_at END, linked_call_id = coalesce(?4, linked_call_id) WHERE id = ?5",
+        ` | Cuộc gọi ${vnTime(at)}: ${clean(h.summary, last4Of(h.merchantId))}`, h.priority ?? "normal", new Date(at.getTime() + cfg().urgentSlaMinutes * 60_000).toISOString(), h.callId ?? null, open.id); // shortcut: grows per linked call; cap it if a ticket links many calls
+      return { ticket: get(open.id)!, existing: true };
     },
     /** sla_due_at = created + slaMinutes[to] (settings), escalate_to from the PIC table. Urgent: the SLA is capped at urgentSlaMinutes. The dossier gets the merchant's name, label and the call id stamped here. */
-    add(h: { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput }): HandoffRow {
+    add(h: AddInput): HandoffRow {
       const at = now(), c = cfg(), sla = slaFor(h.to, c), priority = h.priority ?? "normal";
       const minutes = priority === "urgent" ? Math.min(h.slaMinutes ?? sla.minutes, c.urgentSlaMinutes) : h.slaMinutes ?? sla.minutes;
       const group = groupOf(h.merchantId); // once: the dossier label and the returned row share it
-      const dossier = h.dossier && JSON.stringify({ ...h.dossier, merchantId: h.merchantId, storeName: row<{ n: string }>(db, "SELECT store_name AS n FROM merchants WHERE id = ?", h.merchantId)?.n ?? "",
-        label: group ?? "", callId: h.callId ?? null } satisfies Dossier);
+      const m = row<{ n: string; l: string }>(db, "SELECT store_name AS n, id_last4 AS l FROM merchants WHERE id = ?", h.merchantId), t = (x: string) => clean(x, m?.l);
+      const dossier = h.dossier && JSON.stringify({ issue: t(h.dossier.issue), tried: h.dossier.tried.map(t), whyFailed: t(h.dossier.whyFailed), nextStep: t(h.dossier.nextStep), ...(h.dossier.contact && { contact: t(h.dossier.contact) }),
+        merchantId: h.merchantId, storeName: m?.n ?? "", label: group ?? "", callId: h.callId ?? null } satisfies Dossier);
       const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, priority, dossier) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, h.summary, at.toISOString(), new Date(at.getTime() + minutes * 60000).toISOString(), sla.escalateTo, priority, dossier ?? null);
+        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, t(h.summary), at.toISOString(), new Date(at.getTime() + minutes * 60000).toISOString(), sla.escalateTo, priority, dossier ?? null);
       return toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, Number(r.lastInsertRowid)), at, new Map([[h.merchantId, group]]))[0]!;
     },
     /** Unfinished urgent cases first, then newest first; applies escalation before reading. `team` filters on the Handoff.to code. */
@@ -81,7 +103,8 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
       });
     },
     escalateOverdue,
-    counts: (at: Date = now()) => row<{ open: number; overdue: number }>(db, "SELECT count(*) AS open, coalesce(sum(sla_due_at < ?), 0) AS overdue FROM handoffs WHERE status = 'open'", at.toISOString())!,
+    counts: (at: Date = now()) => row<{ open: number; overdue: number }>(db, "SELECT coalesce(sum(status = 'open'), 0) AS open, coalesce(sum(sla_due_at < ?), 0) AS overdue FROM handoffs WHERE status != 'done'", at.toISOString())!,
   };
+  return repo;
 }
 export type HandoffsRepo = ReturnType<typeof handoffsRepo>;

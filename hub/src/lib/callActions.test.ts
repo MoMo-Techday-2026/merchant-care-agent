@@ -17,7 +17,7 @@ describe('F6 thẻ "Bot đã làm"', () => {
     ])).toEqual([
       { icon: '✅', text: 'Gia hạn SIM 12 tháng → hết hạn 03/12/2027 · trừ ví MoMo' },
       { icon: '🔄', text: 'Reset loa từ xa · loa online lại' },
-      { icon: '📩', text: 'Đã gửi link Cài Wi-Fi (in-app)' },
+      { icon: '📩', text: 'Đã gửi link Cài Wi-Fi (trong ứng dụng)' },
       { icon: '🎫', text: 'Ticket TELESALE #42 · SLA trong 4 giờ', to: '/queues/telesale' },
       { icon: '🎫', text: 'Ticket FO · SLA trong 48 giờ', to: '/queues/field' },
       { icon: '🎫', text: 'Ticket RISK #7 (đã mở trước) · SLA trong 15 phút', to: '/ai-calls?tab=handoffs' },
@@ -35,5 +35,14 @@ describe('F6 nhãn', () => {
     for (const f of ['../App.tsx', '../pages/IncidentConsole.tsx']) expect(src(f), f).not.toContain('Dữ liệu giả lập');
     const charts = src('../components/charts.tsx');
     expect(charts).toContain('bộ case mẫu'); expect(charts).not.toContain('bộ case demo');
+  });
+});
+
+describe('toolLine', () => {
+  it('shows the real verify_caller outcome in business words', async () => {
+    const { toolLine } = await import('./callActions');
+    expect(toolLine('verify_caller', false, '{"verified":true}')).toBe('Xác minh chủ cửa hàng: đã xác minh đúng');
+    expect(toolLine('verify_caller', false, '{"verified":false}')).toBe('Xác minh chủ cửa hàng: chưa xác minh được');
+    expect(toolLine('renew_sim', true, 'lỗi')).toBe('Gia hạn SIM: chưa thực hiện được');
   });
 });

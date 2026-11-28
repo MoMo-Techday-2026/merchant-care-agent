@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkEscalation, isExplicitDoNotCall, reportedPaymentAmount } from "./escalation.js";
+import { checkEscalation, durationVi, isExplicitDoNotCall, reportedPaymentAmount } from "./escalation.js";
 
 const base = { misunderstandCount: 0 };
 describe("checkEscalation", () => {
@@ -9,6 +9,12 @@ describe("checkEscalation", () => {
   ])("xin gặp người: %s", text => { expect(checkEscalation({ ...base, text })?.to).toBe("CS"); });
   it("hỏi có phải người thật không → không chuyển", () => { expect(checkEscalation({ ...base, text: "em là người thật hay máy vậy?" })).toBeNull(); });
   it("khiếu nại → CS", () => { expect(checkEscalation({ ...base, text: "tôi muốn khiếu nại" })?.to).toBe("CS"); });
+  it("QC B7: thời hạn nói tự nhiên, không \"1.5 giờ\"", () => {
+    expect([15, 45, 60, 90, 120, 150, 75, 1440, 2880, 10080].map(durationVi)).toEqual(["15 phút", "45 phút", "1 giờ", "1 tiếng rưỡi", "2 giờ", "2 tiếng rưỡi", "1 giờ 15 phút", "24 giờ", "48 giờ", "7 ngày"]);
+  });
+  it.each(["chị chuyển qua dùng loa của ngân hàng rồi em", "tôi đổi sang loa khác rồi", "giờ quán dùng loa bên ngân hàng"])
+    ("đổi sang loa khác → Retention: %s", text => { expect(checkEscalation({ ...base, text })?.to).toBe("RETENTION"); });
+  it("không hiểu 2 lần: lý do không lộ chữ Agent", () => { expect(checkEscalation({ ...base, text: "ờ", misunderstandCount: 2 })?.reason).not.toMatch(/agent/i); });
   it("muốn rời → Retention", () => { expect(checkEscalation({ ...base, text: "thôi tôi không dùng loa momo nữa" })?.to).toBe("RETENTION"); });
   it("nghi gian lận → Risk", () => { expect(checkEscalation({ ...base, text: "có ai dán đè mã QR của tôi" })?.to).toBe("RISK"); });
   it.each([["tôi bị mất tiền rồi em", "CS_PAYMENT"], ["rút tiền về ngân hàng bị lỗi", "CS_PAYMENT"], ["tranh chấp giao dịch hôm qua", "CS_PAYMENT"], ["xác thực căn cước bị lỗi", "CS"]])

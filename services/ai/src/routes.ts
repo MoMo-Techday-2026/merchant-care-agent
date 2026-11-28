@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createLlm, dailyBudget, DailyCapError, limitLlm, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
-import { backgroundPersona, inboundIssue, merchantReply, EmptyUtteranceError, type Persona } from "./agents/merchantSim.js";
+import { backgroundPersona, inboundIssue, type Persona } from "./agents/merchantSim.js";
 import { explainSegment } from "./agents/segmentExplain.js";
 import { draftIncident } from "./agents/incidentDraft.js";
 import { orchestrate } from "./agents/orchestrator.js";
@@ -17,7 +17,6 @@ import { autoPlay, CallError, finishCall, openTurn, runTurn, withLock, type Wire
 const readJson = <T>(rel: string, fallback: T): T => { try { return JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")); } catch { return fallback; } };
 
 const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]), utterance: z.string().trim().min(1).max(1000).nullable(), seq: z.number().int().min(0).max(200) });
-const CallRef = z.object({ callId: z.string().uuid() });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const DEFAULT_PERSONA: Persona = { style: "Chủ cửa hàng bình thường, trả lời ngắn.", facts: [], goal: "Được hỗ trợ nhanh." };
 const SCHEDULE_RUN_MS = 240_000; // leave time for cleanup within the 300 s function
@@ -34,7 +33,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   const live = dailyBudget(deps.dailyCap ?? Infinity), autoBudget = dailyBudget(deps.scheduleCap ?? Infinity);
   const { llm, check: checkBudget } = limitLlm(base, live);
   const auto = limitLlm(base, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
-  const simLive = limitLlm(simBase, live).llm, simAuto = limitLlm(simBase, autoBudget).llm;
+  const simAuto = limitLlm(simBase, autoBudget).llm;
   const ttsBudget = dailyBudget(deps.ttsDailyChars ?? Infinity);
   const sttBudget = dailyBudget(deps.sttDailySeconds ?? Infinity);
   const useMockKb = process.env.KB_MODE === "mock" && !deps.kbPath;
@@ -53,7 +52,6 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     if (e instanceof CallError) return res.status(e.status).json({ error: e.code });
     console.error(e);
     // transient: client may retry the same request
-    if (e instanceof EmptyUtteranceError) return res.status(502).json({ error: "empty_utterance", retryable: true });
     if (e instanceof Anthropic.RateLimitError) return res.status(503).json({ error: "busy", retryable: true });
     res.status(502).json({ error: "agent_failed" });
   };
@@ -117,15 +115,6 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
       }
       const result = await port.scheduleResult(s.id, s.callId, note ? "failed" : "done", note);
       res.json({ ran: result ? { ...s, status: result.status } : null });
-    } catch (e) { fail(res, e); }
-  });
-  r.post("/merchant-sim", async (req, res) => {
-    const p = CallRef.safeParse(req.body); if (!p.success) return bad(res);
-    try { // everything inside try: Express 4 doesn't catch async throws (CR-A#1)
-      const c = await port.transcript(p.data.callId), st = c && await port.getCall(p.data.callId);
-      const m = st && (await port.context(st.merchantId, st.direction))?.profile;
-      if (!c || !m) throw new CallError(404, "not_found");
-      res.json({ utterance: await merchantReply(simLive, personaFor(m), { id: p.data.callId, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, transcript: c.transcript, actions: c.actions }) });
     } catch (e) { fail(res, e); }
   });
   r.post("/segment/explain", async (req, res) => {

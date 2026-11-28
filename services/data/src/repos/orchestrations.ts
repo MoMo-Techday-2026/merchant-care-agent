@@ -50,7 +50,8 @@ export function orchestrationsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, s
           steps.push({ agent: "AI thao tác hệ thống", text: "Loa đọc lời chào và nhắc mở app MoMo để làm theo hướng dẫn" });
         }
         if (route === "call") {
-          schedules.create([merchantId], at.toISOString(), seg.group === "C" ? CALL_REASON_C : CALL_REASON, ACTOR);
+          const reason = seg.group === "C" ? CALL_REASON_C : CALL_REASON;
+          schedules.create([merchantId], at.toISOString(), reason, ACTOR, { source: "plan", trigger: "welcome", reason });
           steps.push({ agent: "Cuộc gọi AI", text: `Đã xếp cuộc gọi ${seg.group === "C" ? "hỗ trợ từ xa" : "hướng dẫn"}, gọi trong khung giờ ${rules.callWindow.startHour}:00–${rules.callWindow.endHour}:00; chưa xử lý được thì chuyển Sale/FO kèm hồ sơ` });
         }
         audit.add({ actor: ACTOR, entity: "merchant", entityId: merchantId, action: "orchestrated", after: `${seg.band ?? seg.group} · ${HEADLINE[route]}`, reason: note.slice(0, 300) });

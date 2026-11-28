@@ -7,7 +7,7 @@ import { openDb } from "../db.js";
 const input = {
   title: "Loa mất kết nối do nhà mạng", description: "Đang kiểm tra đường truyền",
   system: "TELCO_SIM", severity: "P1", scope: { merchantIds: ["M-H00001"] },
-  etaText: "14:00", approvedMessage: "MoMo đang xử lý", soundboxText: "", inapp: { title: "", body: "" }, by: "Ops A",
+  etaText: "14:00", approvedMessage: "MoMo đang xử lý", soundboxText: "Loa có thể báo chậm", inapp: { title: "Loa mất kết nối", body: "MoMo đang xử lý" }, by: "Ops A",
 };
 const access = { "x-access-code": "demo" };
 

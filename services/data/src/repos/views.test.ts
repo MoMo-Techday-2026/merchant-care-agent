@@ -24,7 +24,7 @@ describe("views.dashboard", () => {
     t = new Date(Date.parse(h.slaDueAt) + 60_000);
     const after = db.repos.views.dashboard().handoffs;
     expect(after.open).toBe(11); expect(after.overdue).toBeGreaterThan(before.overdue);
-    expect(after.overdue).toBe(db.repos.handoffs.list(true).filter(x => x.overdue).length);
+    expect(after.overdue).toBe(db.repos.handoffs.list(false).filter(x => x.overdue).length); // QC O7: claimed tickets run late too
   });
   it("statement budget: < 50 statements per dashboard (each is a round trip on a shared remote DB)", () => {
     const db = openDb(":memory:", demoNow), raw = db.raw as unknown as { prepare: (s: string) => Record<string, (...a: unknown[]) => unknown> }, prepare = raw.prepare.bind(raw);
@@ -42,7 +42,7 @@ it("dashboard đo lượt đầu tiên từ touchpoint đã hoàn thành và ph�
     const {incidents,views}=db.repos;
     const draft=incidents.create({title:"Mất kết nối loa", description:"", severity:"P2", system:"SOUNDBOX_NOTIFY",
       scope:{merchantIds:["M-H00001"]}, startedAt:new Date(at.getTime()-60*60000).toISOString(), approvedMessage:"Đang khắc phục",
-      soundboxText:"", inapp:{title:"",body:""}, by:"Ops"}, "dashboard-incident");
+      soundboxText:"Loa có thể báo chậm", inapp:{title:"Mất kết nối loa",body:"MoMo đang khắc phục"}, by:"Ops"}, "dashboard-incident");
     const inc=incidents.approve(draft.id,{action:"approve",expectedVersion:1,by:"PIC"});
     const baseline=views.dashboard().firstTouch;
     const put=db.raw.prepare("INSERT INTO touchpoints(merchant_id, at, channel, trigger, outcome, incident_id) VALUES('M-H00001',?,'ai_call','incident',?,?)");

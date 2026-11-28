@@ -117,6 +117,8 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
           if (!ids.length) throw new HttpErr(400,"bad_scope");
           const message=typeof b.message==="string"?{...inc,approvedMessage:b.message}:b.message??inc;
           if (!message.approvedMessage) throw new HttpErr(400,"bad_request");
+          // QC C6/O9: merchants hear and read exactly these texts (speaker + in-app), so none may be empty
+          if (![message.soundboxText,message.inapp.title,message.inapp.body].every(t=>t?.trim())) throw new HttpErr(400,"missing_message","Cần đủ nội dung loa đọc, tiêu đề và nội dung thông báo trong ứng dụng trước khi duyệt");
           run(db,`UPDATE incidents SET started_at=coalesce(started_at,?), approved_message=?, soundbox_text=?, inapp_title=?, inapp_body=? WHERE id=?`,
             at,message.approvedMessage,message.soundboxText,message.inapp.title,message.inapp.body,id);
           run(db,"INSERT INTO incident_merchants(incident_id,merchant_id) SELECT ?, value FROM json_each(?) ORDER BY key",id,JSON.stringify(ids));

@@ -31,7 +31,8 @@ describe("portal", () => {
   it("get = Merchant360; 404 với id lạ (kể cả tên prototype)", async () => {
     const { app } = mk();
     const d = (await request(app).get("/api/v1/merchants/M-H00001").set(H).expect(200)).body;
-    expect(d).toMatchObject({ merchant: { id: "M-H00001", idLast4: "1037" }, row: { id: "M-H00001" }, segment: { group: "B" }, decision: { touch: { trigger: "soundbox_offline_while_selling" } }, audit: [] });
+    expect(d).toMatchObject({ merchant: { id: "M-H00001", phone: "09xx xxx 801" }, row: { id: "M-H00001" }, segment: { group: "B" }, decision: { touch: { trigger: "soundbox_offline_while_selling" } }, audit: [] });
+    expect(d.merchant).not.toHaveProperty("idLast4"); // PII: verify_caller's secret stays on the internal route
     expect(d.devices[0]).toMatchObject({ online: false, model: "MD711" }); expect(d.txnDaily.length).toBeGreaterThan(10); expect(d.touchpoints[0]).toMatchObject({ channel: "ai_call" });
     await request(app).get("/api/v1/merchants/constructor").set(H).expect(404, { error: "not_found" });
   });
@@ -68,12 +69,15 @@ describe("portal", () => {
     const h = db.repos.handoffs.add({ merchantId: "M-H00002", callId: undefined, to: "CS_PAYMENT", reason: "Số tiền vượt ngưỡng", summary: "Chị hỏi khoản 6 triệu" });
     const open = (await request(app).get("/api/v1/handoffs").set(H)).body.items;
     expect(open.find((x: { id: number }) => x.id === h.id)).toMatchObject({ group: "A", team: "CS thanh toán", overdue: false, doneAt: null });
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...who, note: "chưa nhận mà", result: "merchant_guided" }).expect(409, { error: "not_taken" });
-    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send(who).expect(200);
-    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "Minh" }).expect(409, { error: "already_taken" });
+    const ops = { by: "ĐINH QUỐC BẢO" }; // CS_PAYMENT sits in Ops team's queue
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...ops, note: "chưa nhận mà", result: "merchant_guided" }).expect(409, { error: "not_taken" });
+    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "LÂM GIA HÂN" }).expect(403); // Telesale only views this queue
+    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send(ops).expect(200);
+    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "TRẦN NGỌC MAI" }).expect(409, { error: "already_taken" });
     expect((await request(app).get("/api/v1/handoffs?status=open").set(H)).body.items.some((x: { id: number }) => x.id === h.id)).toBe(false);
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: who.by }).expect(400);
-    expect((await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...who, note: "Đã gọi lại chị", result: "merchant_guided" }).expect(200)).body).toMatchObject({ takenBy: "Lan CS", doneAt: expect.any(String) });
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: ops.by }).expect(400);
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "TRẦN NGỌC MAI", note: "Tôi đóng thay", result: "merchant_guided" }).expect(403); // O7: not the claimer
+    expect((await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...ops, note: "Đã gọi lại chị", result: "merchant_guided" }).expect(200)).body).toMatchObject({ takenBy: "ĐINH QUỐC BẢO", doneAt: expect.any(String) });
     expect((await request(app).get("/api/v1/handoffs?status=all").set(H)).body.items.find((x: { id: number }) => x.id === h.id)).toMatchObject({ storeName: "Tạp Hóa Minh Anh" });
     await request(app).post("/api/v1/handoffs/9999/done").set(H).send({ ...who, note: "không có", result: "not_done" }).expect(404);
     await request(app).get("/api/v1/handoffs?team=NOPE").set(H).expect(400);
@@ -97,7 +101,7 @@ describe("portal", () => {
   });
   it("settings: GET mặc định R39; PUT cần lý do + hợp lệ, ghi audit; sai miền → 400", async () => {
     const { app, db } = mk();
-    expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2 }, updatedBy: "seed" });
+    expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2 }, updatedBy: "Hệ thống" });
     const put = (b: object) => request(app).put("/api/v1/settings").set(H).send(b);
     await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Thử 3 cuộc/30 ngày" }).expect(400); // no `by`
     await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Quá giới hạn", ...who }).expect(400);

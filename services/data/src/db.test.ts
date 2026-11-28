@@ -14,7 +14,7 @@ describe("db", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
     expect(ids).toHaveLength(62); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
-    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }, { version: "005" }, { version: "006" }, { version: "007" }, { version: "008" }, { version: "009" }]);
+    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }, { version: "005" }, { version: "006" }, { version: "007" }, { version: "008" }, { version: "009" }, { version: "010" }]);
   });
   it("driver: TURSO_DATABASE_URL thôi không đổi driver (prod đã có biến TURSO_*); chỉ DB_DRIVER=libsql mới bật libsql", () => {
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");

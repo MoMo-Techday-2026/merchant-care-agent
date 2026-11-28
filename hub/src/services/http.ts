@@ -4,12 +4,12 @@ const MSG: Record<string, string> = { no_call_planned: "Merchant hiện chưa c�
   access_code: "Sai mã truy cập", rate_limit: "Hệ thống đang bận, thử lại sau ít phút", daily_cap: "Đã hết lượt dùng hôm nay", version_conflict: "Dữ liệu vừa được người khác cập nhật, tải lại rồi thử lại",
   self_approval: "Người duyệt phải khác người tạo", bad_transition: "Trạng thái hiện tại không cho phép thao tác này", duplicate: "Yêu cầu trùng với incident đã gửi",
   admin_code: "Sai mã quản trị", reset_disabled: "Reset đang tắt" };
-export class HttpError extends Error { constructor(readonly status: number, readonly code: string) { super(MSG[code] ?? code); } }
+export class HttpError extends Error { constructor(readonly status: number, readonly code: string, serverMessage?: string) { super(serverMessage || MSG[code] || code); } }
 export async function http<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await fetch(path, { ...init, headers: { "Content-Type": "application/json", "x-access-code": code(), ...init.headers } });
   const body = r.status === 204 ? null : await r.json().catch(() => null);
   if (r.status === 401) window.dispatchEvent(new Event("mca:access-code")); // App shows the access-code prompt
-  if (!r.ok) throw new HttpError(r.status, body?.error ?? "http_" + r.status);
+  if (!r.ok) throw new HttpError(r.status, body?.error ?? "http_" + r.status, typeof body?.message === "string" ? body.message : undefined);
   return body as T;
 }
 export const get = <T>(p: string) => http<T>(p);

@@ -3,6 +3,7 @@ import type { CallFinished, CallView, Handoff, ToolAction } from '@mca/shared';
 import { useInvalidate } from './api';
 import { get, HttpError, post, send } from './http';
 import { readSse } from './sse';
+import { toolLine } from '../lib/callActions';
 import { callerVerified, finalizeStep, onRejected, settle } from './turn';
 import { bargeInSupported, createSpeechQueue, listenOnce, releaseMic, sttSupported, VoiceInputError, type AudioOutput } from './voice';
 
@@ -253,7 +254,7 @@ export function useCall() {
     const add=(line: Line)=>{lines.push(line); if(active.current===s)setPending([...lines]);};
     if (utterance!==null) add({role:'merchant',text:utterance});
     setRetry(undefined);
-    setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'Agent đang trả lời…');
+    setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'AI đang trả lời…');
     const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq}).catch(()=>null);
     if (active.current!==s) return 'lost';
     if (!response) {setPending([]);return await resync(s,utterance) ? 'ok' : 'lost';}
@@ -297,7 +298,7 @@ export function useCall() {
       }
       if (event==='tool' && typeof data.name==='string') {
         actions.push({tool:data.name,input:data.input,result:data.result});
-        add({role:'tool',text:data.name+(data.isError?' ✗':' ✓')});
+        add({role:'tool',text:toolLine(data.name,!!data.isError,data.result)});
       }
       if (event==='handoff') transfer=data.handoff as Handoff;
       if (event==='enriched') result=data as unknown as CallFinished;
@@ -339,7 +340,7 @@ export function useCall() {
       }
     }
     catch (e) {
-      if (isGone(e)) gone(s); // /merchant-sim or /end on an instance that lost the call
+      if (isGone(e)) gone(s); // /end on an instance that lost the call
       else if (active.current===s && e instanceof HttpError && e.code==='daily_cap') quotaExhausted(s,e.status);
       else if (active.current===s) {
         setPending([]);

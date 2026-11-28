@@ -113,7 +113,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           {call.lines.map((line,i)=>line.role==='tool'?<div key={i}><Badge tone="gray">{line.text}</Badge></div>:
             <div className={`context-block bubble-in ${line.role==='agent'?'notice info':''}`} key={i}><strong>{line.role==='agent'?'Cuộc gọi AI':'Merchant'}</strong><p>{line.text}</p></div>)}
         </div>
-        {(handoff||call.handoff)&&<div className="notice warning"><strong>Chuyển {handoff?.team??label(call.handoff?.to)}</strong>
+        {(handoff||call.handoff)&&<div className="notice warning"><strong>Chuyển {label(handoff?.team??call.handoff?.to)}</strong>
           <p>{handoff?.reason??call.handoff?.reason}{handoff&&' · Hạn '+date(handoff.slaDueAt)}</p></div>}
         {!call.call?.quotaExhausted&&!hasCall&&call.retry===undefined&&!call.busy&&<div><Button variant="primary" disabled={!m||blocked} onClick={()=>void call.start(merchantId,direction)}>Bắt đầu cuộc gọi</Button></div>}
         {call.retry!==undefined&&<div><Button disabled={call.busy} onClick={()=>void call.tryAgain()}>Thử lại</Button></div>}
