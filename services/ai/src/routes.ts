@@ -2,7 +2,7 @@ import { actionKb, mockKb } from "./kb/mock.js";
 import express, { type Response, type Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { createLlm, dailyBudget, DailyCapError, limitLlm, type Llm } from "./llm.js";
+import { createLlm, dailyBudget, DailyCapError, limitLlm, type Budget, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { backgroundPersona, inboundIssue, type Persona } from "./agents/merchantSim.js";
@@ -24,26 +24,40 @@ const ENRICH_RESERVE_MS = 30_000; // pacing never eats into the last 30 s of a r
 /** F7: background and scheduled runs speak at listening speed unless SIM_PACE=off (tests). */
 const paceUntil = () => process.env.SIM_PACE === "off" ? 0 : Date.now() + SCHEDULE_RUN_MS - ENRICH_RESERVE_MS;
 const AUTO_CAP_NOTE = "Hết hạn mức gọi tự động hôm nay";
+/** Routes that spend Claude or Google per request (call start + turns, call end/Enrich, unattended runs, voice out, voice in, one-shot AI text): the guard's per-IP cost window. */
+export const COSTLY_ROUTES = /^\/(calls\/turn|calls\/[^/]+\/end|schedules\/run-due|tts|stt|segment\/explain|incidents\/draft)$/;
 const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
 
 export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string, signal?: AbortSignal, rate?: number) => Promise<Buffer | null>; port?: DataPort; dailyCap?: number; scheduleCap?: number; ttsDailyChars?: number;
-  stt?: typeof transcribe; sttDailySeconds?: number; internal?: Router } = {}) {
+  stt?: typeof transcribe; sttDailySeconds?: number; internal?: Router; judgeLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void } = {}) {
   const base = deps.llm ?? createLlm();
   const simBase = deps.simLlm ?? deps.llm ?? createLlm(undefined, process.env.SIM_MODEL || "claude-haiku-5-5"); // F7: the merchant side runs on SIM_MODEL, the agent keeps CLAUDE_MODEL
-  const live = dailyBudget(deps.dailyCap ?? Infinity), autoBudget = dailyBudget(deps.scheduleCap ?? Infinity);
+  const port = deps.port ?? httpPort(process.env.DATA_URL ?? "http://127.0.0.1:8081", process.env.INTERNAL_TOKEN ?? "");
+  // budgets live in the data DB when the port offers it: one count for every instance, kept across cold starts (else per-instance memory)
+  // review 29/11: fail-open — a network/DB error on the counter is logged and the turn goes on; only an explicit "over the cap" (ok: false) refuses
+  const openOnError = <T>(kind: string, p: Promise<T>, fallback: T) => p.catch((e: unknown) => { console.error("budget_unavailable", kind, e instanceof Error ? e.message : e); return fallback; });
+  const budget = (kind: "live" | "auto" | "tts" | "stt", cap: number): Budget => port.spend ? {
+    left: async () => openOnError(kind, port.spend!(kind, 0, cap).then(r => r.left), cap),
+    take: async n => openOnError(kind, port.spend!(kind, n, cap).then(r => r.ok), true),
+    add: async n => { await openOnError(kind, port.spend!(kind, n), undefined); },
+  } : dailyBudget(cap);
+  const live = budget("live", deps.dailyCap ?? Infinity), autoBudget = budget("auto", deps.scheduleCap ?? Infinity);
   const { llm, check: checkBudget } = limitLlm(base, live);
   // Owner 28/11: unattended calls (schedules + background traffic) run the agent on Haiku; only live calls a person starts use CLAUDE_MODEL (Opus).
   const autoBase = deps.llm ?? createLlm(undefined, process.env.AUTO_MODEL || "claude-haiku-5-5");
   const auto = limitLlm(autoBase, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
   const simAuto = limitLlm(simBase, autoBudget).llm;
-  const ttsBudget = dailyBudget(deps.ttsDailyChars ?? Infinity);
-  const sttBudget = dailyBudget(deps.sttDailySeconds ?? Infinity);
+  const ttsBudget = budget("tts", deps.ttsDailyChars ?? Infinity);
+  const sttBudget = budget("stt", deps.sttDailySeconds ?? Infinity);
   const useMockKb = process.env.KB_MODE === "mock" && !deps.kbPath;
   const loaded = deps.kb ?? (useMockKb ? mockKb : readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []));
   if (!deps.kb && loaded.length === 0) throw new Error("kb.json missing: run npm run kb"); // R9: a silent empty KB would make the agent answer without grounding
   const kb = deps.kb ?? [...loaded, ...actionKb]; // F6: SIM renewal + HKD upgrade grounding
-  const port = deps.port ?? httpPort(process.env.DATA_URL ?? "http://127.0.0.1:8081", process.env.INTERNAL_TOKEN ?? "");
-  const cd = { port, llm, kb };
+  // đánh giá độc lập 29/11: the judge runs on JUDGE_MODEL (stronger than the auto agent) and draws on the auto budget
+  // an injected test llm gets no judge unless one is passed: the scripted fakes never see the extra call
+  const judgeBase = deps.judgeLlm ?? (deps.llm ? undefined : createLlm(undefined, process.env.JUDGE_MODEL || "claude-sonnet-5-5"));
+  const judgeLlm = judgeBase && limitLlm(judgeBase, autoBudget).llm;
+  const cd = { port, llm, kb, enrichLlm: auto.llm, judgeLlm, waitUntil: deps.waitUntil }; // chất lượng 29/11: Enrich + chấm điểm on AUTO_MODEL, auto budget
   const personas = readJson<Record<string, Persona>>("../../../seed/personas.json", {});
   if (Object.keys(personas).length === 0) throw new Error("seed/personas.json missing"); // same as the KB check: no silent default personas
   const tts = deps.tts ?? synthesize;
@@ -63,7 +77,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     const b = p.data;
     try {
       await withLock(b.callId, async () => {
-        if (b.seq === 0 && b.utterance === null) checkBudget();
+        if (b.seq === 0 && b.utterance === null) await checkBudget();
         const c = await openTurn(port, b); // throws CallError before any SSE byte → plain JSON 4xx
         res.writeHead(200, SSE);
         const send = (e: WireEvent) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
@@ -85,7 +99,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   };
   /** F7 background traffic, when the data-service says it is time (SIM_TRAFFIC / SIM_MAX_ACTIVE / SIM_INTERVAL_SEC). Budget exhausted → nothing starts. */
   async function traffic() {
-    const t = await port.claimTraffic(auto.exhausted()); if (!t) return null;
+    const t = await port.claimTraffic(await auto.exhausted()); if (!t) return null;
     try {
       const ctx = await port.context(t.merchantId, t.direction); if (!ctx) throw new CallError(404, "not_found");
       // inbound: the merchant raises an issue that fits their own data; every background merchant declines paid actions
@@ -101,7 +115,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   // FR-20: the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service), else one traffic step.
   r.post("/schedules/run-due", async (_req, res) => {
     try {
-      const s = await port.claimSchedule(auto.exhausted() ? AUTO_CAP_NOTE : undefined); if (!s) return res.json({ ran: await traffic() });
+      const s = await port.claimSchedule((await auto.exhausted()) ? AUTO_CAP_NOTE : undefined); if (!s) return res.json({ ran: await traffic() });
       const deadline = AbortSignal.timeout(SCHEDULE_RUN_MS);
       let note: string | null = null;
       try {
@@ -144,22 +158,21 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   });
   r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the per-minute limit (R26)
     const t = z.object({ text: z.string().min(1).max(600), rate: z.number().min(0.8).max(1.1).optional() }).safeParse(req.body); if (!t.success) return bad(res);
-    if (ttsBudget.left() < t.data.text.length) return res.status(204).end(); // daily Google spend bound: the browser voice reads it
-    ttsBudget.spend(t.data.text.length);
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // barge-in or hang-up: stop the Google request
-    const audio = await tts(t.data.text, closed.signal, t.data.rate);
-    if (!audio) return res.status(204).end();
+    // the budget count runs beside the synthesis (no extra round trip before the voice); over the daily Google bound → stop it, the browser voice reads it
+    const [allowed, audio] = await Promise.all([ttsBudget.take(t.data.text.length).then(ok => (ok || closed.abort(), ok)), tts(t.data.text, closed.signal, t.data.rate)]);
+    if (!allowed || !audio) return res.status(204).end();
     res.type("audio/mpeg").send(audio);
   });
   r.post("/stt", express.raw({ type: STT_TYPES, limit: "1mb" }), async (req, res) => { // ~60 s of 128 kbps Opus, Google's sync limit; the Hub stops at 15 s
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return bad(res);
-    if (sttBudget.left() <= 0) return res.status(429).json({ error: "stt_budget" }); // daily Google spend bound: the Hub falls back to typing
+    if ((await sttBudget.left()) <= 0) return res.status(429).json({ error: "stt_budget" }); // daily Google spend bound: the Hub falls back to typing
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // hang-up or Dừng nghe: stop the Google request
     const result = await stt(req.body, req.get("content-type") ?? "", closed.signal);
     if (!result) return res.status(503).json({ error: "stt_unavailable" });
-    sttBudget.spend(result.seconds);
+    await sttBudget.add(result.seconds);
     res.json({ text: result.text });
   });
 }

@@ -18,7 +18,8 @@ const SELECT = `SELECT id, title, description, severity, system, status, scope, 
   inapp_title AS inappTitle, inapp_body AS inappBody, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt, version,
   started_at AS startedAt, mitigated_at AS mitigatedAt, resolved_at AS resolvedAt, closed_at AS closedAt FROM incidents`;
 const labels:Record<string,string> = {created:"Tạo incident",approve:"PIC duyệt",reject:"PIC từ chối",changes:"PIC yêu cầu sửa",
-  MITIGATED:"Đã giảm ảnh hưởng",RESOLVED:"Đã xử lý",FOLLOWING_UP:"Đang theo dõi",CLOSED:"Đã đóng"};
+  MITIGATED:"Đã giảm ảnh hưởng",RESOLVED:"Đã xử lý",FOLLOWING_UP:"Đang theo dõi",CLOSED:"Đã đóng",
+  NOTIFYING:"Đang thông báo merchant",PENDING_APPROVAL:"Chờ PIC duyệt",REJECTED:"Đã từ chối"};
 const scopeKeys = ["provinces", "models", "providers", "merchantIds"] as const;
 const distinct = (values:string[])=>[...new Set(values.filter(Boolean))].sort();
 
@@ -39,15 +40,15 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
       merchants,
     };
   }
-  function resolve(scope:IncidentScope) {
-    return catalog().merchants.filter(m=>
+  function resolve(scope:IncidentScope,merchants=catalog().merchants) {
+    return merchants.filter(m=>
       (!scope.provinces?.length || scope.provinces.includes(m.province)) &&
       (!scope.merchantIds?.length || scope.merchantIds.includes(m.id)) &&
       (!scope.models?.length || m.models.some(model=>scope.models!.includes(model))) &&
       (!scope.providers?.length || m.providers.some(provider=>scope.providers!.includes(provider)))
     ).map(m=>m.id);
   }
-  type Stats={called:number;connected:number;inappSent:number;avgSatisfaction:number|null};
+  type Stats={called:number;connected:number;inappSent:number;soundboxPlayed:number;inappOpened:number;avgSatisfaction:number|null};
   /** Three queries for any number of incidents (affected merchants, progress, timeline). */
   function views(rs:IRow[]):IncidentView[] {
     if (!rs.length) return [];
@@ -57,16 +58,21 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
       count(DISTINCT CASE WHEN t.channel = 'ai_call' THEN t.merchant_id END) AS called,
       count(DISTINCT CASE WHEN t.channel = 'ai_call' AND t.outcome IN ('completed','escalated','connected') THEN t.merchant_id END) AS connected,
       count(DISTINCT CASE WHEN t.channel = 'in_app' AND t.outcome IN ('sent','opened') THEN t.merchant_id END) AS inappSent,
+      count(DISTINCT CASE WHEN t.channel = 'soundbox' AND t.outcome IN ('played','sent') THEN t.merchant_id END) AS soundboxPlayed,
+      count(DISTINCT CASE WHEN t.channel = 'in_app' AND t.outcome = 'opened' THEN t.merchant_id END) AS inappOpened,
       avg(c.satisfaction) AS avgSatisfaction
       FROM touchpoints t LEFT JOIN calls c ON c.id = t.call_id WHERE t.incident_id IN (SELECT value FROM json_each(?)) GROUP BY t.incident_id`,j).map(({iid,...x})=>[iid,x as Stats]));
     const timelines=group(rows<{iid:string;at:string;by:string|null;action:string;status:string|null;reason:string|null}>(db,
       'SELECT incident_id AS iid, at, "by", action, to_status AS status, reason FROM incident_events WHERE incident_id IN (SELECT value FROM json_each(?)) ORDER BY id',j));
+    let fleet:IncidentCatalog["merchants"]|undefined; // read once, only when an incident waits for approval
     return rs.map(({scope,inappTitle,inappBody,...r})=>{
-      const affected=(ids.get(r.id)??[]).map(m=>m.id);
-      const timeline=(timelines.get(r.id)??[]).map(({at,by,reason,action,status})=>({at,by,reason,label:labels[action==="status"?status??"":action]??action}));
+      // waiting for approval: nothing is attached yet, so show who the scope covers now (the approval attaches the same resolve)
+      const affected=r.status==="PENDING_APPROVAL"?resolve(JSON.parse(scope),fleet??=catalog().merchants):(ids.get(r.id)??[]).map(m=>m.id);
+      // seed events (action "status") carry their own step label in `reason`; live events are labelled by action
+      const timeline=(timelines.get(r.id)??[]).map(({at,by,reason,action,status})=>action==="status"&&reason?{at,by,reason:null,label:reason}:{at,by,reason,label:labels[action==="status"?status??"":action]??action});
       return {...r,scope:JSON.parse(scope),inapp:{title:inappTitle,body:inappBody},
         affected:affected.length,affectedCount:affected.length,affectedMerchantIds:affected,timeline,
-        progress:{...(stats.get(r.id)??{called:0,connected:0,inappSent:0,avgSatisfaction:null}),soundboxPlayed:null,inappOpened:null}};
+        progress:stats.get(r.id)??{called:0,connected:0,inappSent:0,soundboxPlayed:0,inappOpened:0,avgSatisfaction:null}};
     });
   }
   const get=(id:string)=>views(rows<IRow>(db,SELECT+" WHERE id = ?",id))[0];

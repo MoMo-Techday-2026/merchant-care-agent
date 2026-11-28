@@ -126,6 +126,10 @@ describe("D7 new-merchant autopilot", () => {
     expect((await post({ ...SELF, phone: "123" }).expect(400)).body.fields.phone).toBe("Số điện thoại gồm 10 chữ số, bắt đầu bằng 0");
     expect((await post({ ...SELF, model: undefined }).expect(400)).body.fields.serial).toBeDefined(); // serial and model together
     await post({ ...SELF, industry: "Khác" }).expect(400);
+    // feedback 29/11: province and district come from the standard list, never free text
+    expect((await post({ ...SELF, province: "TP HCM" }).expect(400)).body.fields).toEqual({ province: "Vui lòng chọn tỉnh / thành" });
+    expect((await post({ ...SELF, district: "Q.7" }).expect(400)).body.fields).toEqual({ district: "Vui lòng chọn quận / huyện trong danh sách" });
+    expect((await post({ ...SELF, province: "Hà Nội", district: "Quận 7" }).expect(400)).body.fields.district).toBeDefined();
     await request(app).post("/api/v1/merchants").send(SELF).expect(401);
     const { id } = (await post(SELF).expect(201)).body;
     expect((await post({ ...SELF, storeName: "Bánh Mì Cô Hoa 2" }).expect(409)).body).toEqual({ error: "exists", id });

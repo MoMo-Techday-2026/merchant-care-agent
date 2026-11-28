@@ -25,7 +25,7 @@ describe("F7 live board", () => {
     const live = async () => (await request(app).get("/api/v1/calls/active").set(H).expect(200)).body.items;
     expect(await live()).toEqual([]);
     const id = crypto.randomUUID(), done = crypto.randomUUID(), stale = crypto.randomUUID();
-    clock.t = START - 5 * 60_000; db.tx(() => calls.insertInbound(stale, profile.get("M-000004")!)); // older than maxCallMinutes (4): an abandoned tab
+    clock.t = START - 6 * 60_000; db.tx(() => calls.insertInbound(stale, profile.get("M-000004")!)); // older than maxCallMinutes (5): an abandoned tab
     clock.t = START; db.tx(() => { calls.insertInbound(id, profile.get("M-000002")!); calls.insertInbound(done, profile.get("M-000003")!); });
     calls.closeIncomplete(done, "Đã kết thúc");
     expect(await live()).toEqual([{ id, merchantId: "M-000002", storeName: expect.any(String), group: expect.stringMatching(/^[ABC]$/), direction: "inbound", trigger: "inbound",
@@ -36,7 +36,7 @@ describe("F7 live board", () => {
     clock.t += 800 + 20 * 70 - 1; expect((await live())[0].state).toBe("agent"); // both agent lines of the turn are read out
     clock.t += 1; expect((await live())[0].state).toBe("merchant");
     clock.t += 3000; expect((await live())[0].state).toBe("processing");
-    clock.t = START + 4 * 60_000 + 1; expect(await live()).toEqual([]); // past the call limit: no longer live
+    clock.t = START + 5 * 60_000 + 1; expect(await live()).toEqual([]); // past the call limit: no longer live
   });
 });
 
@@ -57,7 +57,7 @@ describe("F7 listen: closed = không còn gì để chờ", () => {
     clock.t += 1;
     expect(await view(ended)).toMatchObject({ closed: true });
     expect(await view(open)).toMatchObject({ ended: false, closed: false });
-    clock.t = START + 4 * 60_000 + 1;
+    clock.t = START + 5 * 60_000 + 1;
     expect(await view(open)).toMatchObject({ ended: false, closed: true }); // abandoned: past maxCallMinutes
   });
 });

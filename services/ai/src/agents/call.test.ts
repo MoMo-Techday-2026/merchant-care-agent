@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
-import { addressOf, runCallTurn, splitSentences, spokenAddress, type CallEvent } from "./call.js";
+import { addressOf, runCallTurn, splitSentences, spokenAddress, VERIFIED_NOTE, type CallEvent } from "./call.js";
 import type { Llm, TurnResult } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
@@ -67,13 +67,13 @@ describe("runCallTurn", () => {
     const use = { id: "r1", name: "create_ticket", input: { team: "RISK", category: "fraud", summary: "Người lạ đòi mã OTP", tried: ["Nhắc MoMo không bao giờ hỏi mã OTP"] } };
     const round = (text: string) => ({ text, result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } });
     const skipped: CallEvent[] = [];
-    await runCallTurn(fakeLlm([round("")]), [], req("có người xưng MoMo đòi mã OTP"), e => skipped.push(e));
+    await runCallTurn(fakeLlm([round("")]), [], req("có người lạ xưng MoMo gọi lúc sáng"), e => skipped.push(e));
     const s1 = skipped.filter(e => e.type === "say").map(e => (e as { text: string }).text);
     expect(s1[0]).toMatch(/đừng đọc mã OTP cho ai/); expect(s1).toHaveLength(2);
     const d1 = (skipped.find(e => e.type === "tool") as Extract<CallEvent, { type: "tool" }>).write as { dossier: { tried: string[] } };
     expect(d1.dossier.tried.filter(t => /OTP/.test(t))).toEqual(["Nhắc merchant: tiền vẫn an toàn, MoMo không bao giờ hỏi mã OTP, đừng đọc mã OTP cho ai"]);
     const said: CallEvent[] = [];
-    await runCallTurn(fakeLlm([round("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ. ")]), [], req("có người xưng MoMo đòi mã OTP"), e => said.push(e));
+    await runCallTurn(fakeLlm([round("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ. ")]), [], req("có người lạ xưng MoMo gọi lúc sáng"), e => said.push(e));
     const s2 = said.filter(e => e.type === "say").map(e => (e as { text: string }).text);
     expect(s2[0]).toBe("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ.");
     expect(s2[1]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // R-01: fixed line even after a partial one
@@ -157,7 +157,7 @@ describe("runCallTurn", () => {
   it("model gọi handoff_human → câu nói rõ ai gọi lại + khi nào, không có lượt chào tự do", async () => {
     const use = { id: "h1", name: "handoff_human", input: { to: "CS_PAYMENT", reason: "tiền chưa về", summary: "x" } };
     const seen: { system: unknown[]; effort: string; messages: unknown[] }[] = [];
-    const ev = await run(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } }], seen), "tiền chưa về");
+    const ev = await run(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } }], seen), "khoản hôm qua kiểm tra giúp chị");
     expect(seen.length).toBe(1);
     const say = (ev.find(e => e.type === "say") as { text: string }).text;
     expect(say).toContain("bên hỗ trợ thanh toán"); expect(say).toContain("trong 30 phút");
@@ -244,13 +244,31 @@ describe("runCallTurn", () => {
     expect(ev.at(-1)).toMatchObject({ type: "end", verified: true });
     expect(seen.length).toBe(2); expect(seen[1]!.system).toEqual(seen[0]!.system);
   });
-  it("verified ngay từ đầu (llmMessages rỗng) → thêm ghi chú hệ thống vào tin nhắn user, không đụng system", async () => {
-    const seenA: { system: unknown[]; effort: string; messages: unknown[] }[] = [], seenB: typeof seenA = [];
+  it("verified ngay từ đầu → trạng thái nằm ở system (không ở lời merchant), giữ nguyên qua các lượt, đọc giao dịch được", async () => {
+    const seenA: { system: unknown[]; effort: string; messages: unknown[] }[] = [], seenB: typeof seenA = [], seenC: typeof seenA = [];
+    const tx = { id: "t1", name: "get_recent_transactions", input: { limit: 3 } };
     const end = { text: "Dạ.", result: { stopReason: "end_turn", content: [{ type: "text", text: "Dạ." }], toolUses: [] } };
-    await runCallTurn(fakeLlm([end], seenA), [], { ...req("tiền về chưa"), verified: true }, () => {});
-    await runCallTurn(fakeLlm([end], seenB), [], req("tiền về chưa"), () => {});
-    expect((seenA[0]!.messages[0] as { content: string }).content).toBe("[Hệ thống] Người gọi ĐÃ được xác thực (verify_caller thành công): không hỏi lại 4 số cuối CCCD, làm ngay việc merchant nhờ.\ntiền về chưa");
-    expect(seenA[0]!.system).toEqual(seenB[0]!.system);
+    const evA: CallEvent[] = [];
+    await runCallTurn(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...tx }], toolUses: [tx] } }, end], seenA), [], { ...req("tiền về chưa"), verified: true }, e => evA.push(e));
+    expect((seenA[0]!.messages[0] as { content: string }).content).toBe("tiền về chưa"); // the caller's channel never carries "đã xác thực"
+    expect(seenA[0]!.system).toContainEqual({ type: "text", text: VERIFIED_NOTE });
+    expect(evA.some(e => e.type === "tool" && e.name === "get_recent_transactions" && !e.isError)).toBe(true);
+    const a = evA.find((e): e is Extract<CallEvent, { type: "end" }> => e.type === "end")!;
+    expect(a.verified).toBe(true);
+    await runCallTurn(fakeLlm([end], seenB), [], { ...req("còn khoản nào nữa không"), verified: a.verified, llmMessages: a.llmMessages }, () => {});
+    expect(seenB[0]!.system).toEqual(seenA[0]!.system); // turn 2 keeps the state and the same system
+    await runCallTurn(fakeLlm([end], seenC), [], req("tiền về chưa"), () => {});
+    expect(seenC[0]!.system).not.toContainEqual({ type: "text", text: VERIFIED_NOTE });
+  });
+  it("xác thực giữa cuộc (verify_caller trong lịch sử) → không thêm khối system, lượt sau system không đổi", async () => {
+    const use = { id: "v1", name: "verify_caller", input: { idLast4: "1234" } };
+    const seen: { system: unknown[]; effort: string; messages: unknown[] }[] = [], seen2: typeof seen = [];
+    const end = { text: "Dạ.", result: { stopReason: "end_turn", content: [{ type: "text", text: "Dạ." }], toolUses: [] } };
+    const ev: CallEvent[] = [];
+    await runCallTurn(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } }, end], seen), [], req("1234"), e => ev.push(e));
+    const a = ev.find((e): e is Extract<CallEvent, { type: "end" }> => e.type === "end")!;
+    await runCallTurn(fakeLlm([end], seen2), [], { ...req("tiền về chưa"), verified: a.verified, llmMessages: a.llmMessages }, () => {});
+    expect(a.verified).toBe(true); expect(seen2[0]!.system).toEqual(seen[0]!.system);
   });
   describe("P4-A6 câu xin chờ trước tool chậm (guideline §3)", () => {
     const use = (name: string, input: unknown = {}, id = name) => ({ id, name, input });

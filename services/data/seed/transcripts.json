@@ -36,7 +36,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ hiện chị chưa cần thao tác gì ạ. Muốn đọc giao dịch thì em cần xác thực chị trước, chị đọc giúp em 4 số cuối CCCD nha."
+    "text": "Dạ hiện chị chưa cần thao tác gì ạ. Muốn đọc giao dịch thì em cần xác thực chị trước, chị đọc giúp em 4 số cuối căn cước công dân nha."
    },
    {
     "role": "merchant",
@@ -67,10 +67,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Kiểm tra trạng thái loa, đọc thông báo sự cố đang mở, xác thực CCCD; tra giao dịch chưa được, chưa đọc được giao dịch cụ thể cho chị.",
+  "actionTaken": "Kiểm tra trạng thái loa, đọc thông báo sự cố đang mở, xác thực căn cước công dân; tra giao dịch chưa được, chưa đọc được giao dịch cụ thể cho chị.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Chị Sáu (nhóm B) gọi vì loa mất kết nối 2 ngày, sự cố đang mở chưa có giờ khắc phục. Đã đọc thông báo sự cố và xác thực CCCD; tra giao dịch chưa được, chưa đọc được giao dịch cụ thể cho chị. Chị đánh giá 3/5.",
+  "summary": "Chị Sáu (nhóm B) gọi vì loa mất kết nối 2 ngày, sự cố đang mở chưa có giờ khắc phục. Đã đọc thông báo sự cố và xác thực căn cước công dân; tra giao dịch chưa được, chưa đọc được giao dịch cụ thể cho chị. Chị đánh giá 3/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -91,7 +91,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để bảo mật, em cần xác thực trước ạ. Chị đọc giúp em bốn số cuối CCCD nha."
+    "text": "Dạ để bảo mật, em cần xác thực trước ạ. Chị đọc giúp em bốn số cuối căn cước công dân nha."
    },
    {
     "role": "merchant",
@@ -141,7 +141,7 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng CCCD, đọc thông tin sự cố mất kết nối nhà mạng, kiểm tra loa, merchant từ chối reset và chờ cập nhật.",
+  "actionTaken": "Xác thực bằng căn cước công dân, đọc thông tin sự cố mất kết nối nhà mạng, kiểm tra loa, merchant từ chối reset và chờ cập nhật.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
   "summary": "Chị Sáu (Cơm Tấm Sườn Bà Sáu, nhóm B) đã xác thực. Loa offline 2 ngày do sự cố nhà mạng theo khu vực, chưa có giờ khắc phục. Chị từ chối reset từ xa, chờ MoMo gọi lại khi có cập nhật.",
@@ -153,11 +153,11 @@
   "merchantId": "M-000001",
   "direction": "outbound",
   "trigger": "sim_expiring",
-  "reason": "SIM hết hạn sau 19 ngày",
+  "reason": "SIM hết hạn sau 5 ngày",
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Sáu, em gọi cho quán Cơm Tấm Sườn Bà Sáu. Em gọi để nhắc SIM của loa còn khoảng mười chín ngày nữa là hết hạn ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Sáu, em gọi cho quán Cơm Tấm Sườn Bà Sáu. Em gọi để nhắc SIM của loa còn khoảng năm ngày nữa là hết hạn ạ."
    },
    {
     "role": "merchant",
@@ -165,7 +165,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ loa hiện đang mất kết nối từ hôm kia, có thể do nhà mạng khu vực. Để gia hạn SIM, em cần xác thực chị trước, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ loa hiện đang mất kết nối từ hôm kia, có thể do nhà mạng khu vực. Để gia hạn SIM, em cần xác thực chị trước, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -207,10 +207,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực chị Sáu bằng bốn số cuối CCCD rồi gửi đường dẫn tự gia hạn SIM loa.",
+  "actionTaken": "Xác thực chị Sáu bằng bốn số cuối căn cước công dân rồi gửi đường dẫn tự gia hạn SIM loa.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Gọi ra nhắc SIM loa hết hạn sau 19 ngày. Loa đang offline 2 ngày, có sự cố nhà mạng khu vực chưa có giờ khắc phục. Đã xác thực CCCD và gửi đường dẫn tự gia hạn SIM, chị Sáu nói sẽ tự làm theo.",
+  "summary": "Gọi ra nhắc SIM loa hết hạn sau 5 ngày. Loa đang offline 2 ngày, có sự cố nhà mạng khu vực chưa có giờ khắc phục. Đã xác thực căn cước công dân và gửi đường dẫn tự gia hạn SIM, chị Sáu nói sẽ tự làm theo.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -231,7 +231,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -239,7 +239,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chị xác thực rồi ạ. Loa hiện vẫn kết nối bình thường, SIM còn mười chín ngày nữa mới hết hạn."
+    "text": "Dạ chị xác thực rồi ạ. Loa hiện vẫn kết nối bình thường, SIM còn năm ngày nữa mới hết hạn."
    },
    {
     "role": "merchant",
@@ -281,10 +281,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Sau xác thực bằng 4 số cuối CCCD, gửi đường dẫn tự gia hạn SIM (renew_sim) cho chị Châu qua tin nhắn.",
+  "actionTaken": "Sau xác thực bằng 4 số cuối căn cước công dân, gửi đường dẫn tự gia hạn SIM (renew_sim) cho chị Châu qua tin nhắn.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chị Châu (nhóm A, đã xác thực) hỏi gia hạn SIM vì loa báo còn 19 ngày hết hạn; loa đang online bình thường. Em đã gửi đường dẫn tự gia hạn SIM, chị xác nhận đã nhận và đánh giá 5/5.",
+  "summary": "Chị Châu (nhóm A, đã xác thực) hỏi gia hạn SIM vì loa báo còn 5 ngày hết hạn; loa đang online bình thường. Em đã gửi đường dẫn tự gia hạn SIM, chị xác nhận đã nhận và đánh giá 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -370,7 +370,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để bảo đảm an toàn, chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ để bảo đảm an toàn, chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -431,7 +431,7 @@
   "actionTaken": "Xác thực chủ cửa hàng, kiểm tra trạng thái loa và thông báo sự cố mạng khu vực đang mở, chưa có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra theo hẹn gọi lại. Đã xác thực CCCD, loa đang online pin 100 phần trăm; sự cố nhà mạng khu vực đang mở, chưa có giờ khắc phục. Chưa có thông tin xác nhận về tiền, hẹn báo lại khi có tiến độ.",
+  "summary": "Gọi ra theo hẹn gọi lại. Đã xác thực căn cước công dân, loa đang online pin 100 phần trăm; sự cố nhà mạng khu vực đang mở, chưa có giờ khắc phục. Chưa có thông tin xác nhận về tiền, hẹn báo lại khi có tiến độ.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -444,7 +444,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Mai bên Trà Sữa Nắng Mai ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Nhung bên Trà Sữa Nắng Mai ạ."
    },
    {
     "role": "merchant",
@@ -468,7 +468,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ SIM còn mười chín ngày mới hết hạn, chị gia hạn sớm cho yên tâm nhé. Chị hài lòng ở mức mấy trên 5 ạ?"
+    "text": "Dạ SIM còn năm ngày mới hết hạn, chị gia hạn sớm cho yên tâm nhé. Chị hài lòng ở mức mấy trên 5 ạ?"
    },
    {
     "role": "merchant",
@@ -485,10 +485,10 @@
    "end_call"
   ],
   "issue": "none",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD và gửi đường dẫn gia hạn SIM (renew_sim) qua tin nhắn.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân và gửi đường dẫn gia hạn SIM (renew_sim) qua tin nhắn.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chị Mai nhóm C gọi hỏi gia hạn SIM, loa còn 19 ngày mới hết hạn. Đã xác thực CCCD và gửi đường dẫn gia hạn SIM qua tin nhắn; chị xác nhận đã nhận.",
+  "summary": "Chị Nhung nhóm C gọi hỏi gia hạn SIM, loa còn 5 ngày mới hết hạn. Đã xác thực căn cước công dân và gửi đường dẫn gia hạn SIM qua tin nhắn; chị xác nhận đã nhận.",
   "sentiment": "positive",
   "satisfaction1to5": 4
  },
@@ -501,7 +501,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai, em gọi về loa thanh toán của Trà Sữa Nắng Mai ạ. Chị tiện nói chuyện vài phút không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Nhung, em gọi về loa thanh toán của Trà Sữa Nắng Mai ạ. Chị tiện nói chuyện vài phút không ạ?"
    },
    {
     "role": "merchant",
@@ -560,10 +560,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực chị Mai, đọc sự cố nhà mạng, reset loa từ xa đã đồng ý nhưng không thành công, chị từ chối nhân viên đến kiểm tra.",
+  "actionTaken": "Xác thực chị Nhung, đọc sự cố nhà mạng, reset loa từ xa đã đồng ý nhưng không thành công, chị từ chối nhân viên đến kiểm tra.",
   "selfServiceOutcome": "failed",
   "needsHuman": false,
-  "summary": "Loa Trà Sữa Nắng Mai mất kết nối do sự cố nhà mạng theo khu vực, chưa có giờ khắc phục. Đã xác thực chị Mai, reset từ xa không thành công; chị Mai từ chối đặt nhân viên đến kiểm tra và chọn chờ nhà mạng.",
+  "summary": "Loa Trà Sữa Nắng Mai mất kết nối do sự cố nhà mạng theo khu vực, chưa có giờ khắc phục. Đã xác thực chị Nhung, reset từ xa không thành công; chị Nhung từ chối đặt nhân viên đến kiểm tra và chọn chờ nhà mạng.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -576,7 +576,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai bên Trà Sữa Nắng Mai, em gọi để hỏi thăm chị. Dạo này loa và ví dùng có ổn không chị?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Nhung bên Trà Sữa Nắng Mai, em gọi để hỏi thăm chị. Dạo này loa và ví dùng có ổn không chị?"
    },
    {
     "role": "merchant",
@@ -625,10 +625,10 @@
    "end_call"
   ],
   "issue": "none",
-  "actionTaken": "Kiểm tra trạng thái loa và thông báo sự cố mất kết nối đang mở cho chị Mai.",
+  "actionTaken": "Kiểm tra trạng thái loa và thông báo sự cố mất kết nối đang mở cho chị Nhung.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra hỏi thăm chị Mai (Trà Sữa Nắng Mai, nhóm C). Loa đang mất kết nối do sự cố nhà mạng khu vực, chưa có giờ khắc phục; đã báo chị. Chị yên tâm mức 4 trên 5.",
+  "summary": "Gọi ra hỏi thăm chị Nhung (Trà Sữa Nắng Mai, nhóm C). Loa đang mất kết nối do sự cố nhà mạng khu vực, chưa có giờ khắc phục; đã báo chị. Chị yên tâm mức 4 trên 5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -649,7 +649,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chúc mừng chị. Chị đọc giúp em 4 số cuối CCCD để em xác thực trước ạ."
+    "text": "Dạ chúc mừng chị. Chị đọc giúp em 4 số cuối căn cước công dân để em xác thực trước ạ."
    },
    {
     "role": "merchant",
@@ -695,10 +695,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD, hướng dẫn cập nhật hộ kinh doanh, rồi chuyển nhân viên khi tải ảnh giấy đăng ký bị lỗi.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân, hướng dẫn cập nhật hộ kinh doanh, rồi chuyển nhân viên khi tải ảnh giấy đăng ký bị lỗi.",
   "selfServiceOutcome": "failed",
   "needsHuman": true,
-  "summary": "Chị Hà (Bún Bò Huế O Hà, nhóm B) vừa đăng ký hộ kinh doanh, muốn cập nhật thông tin MoMo. Đã xác thực CCCD và hướng dẫn; bước tải ảnh giấy đăng ký báo lỗi nên đã chuyển người hỗ trợ.",
+  "summary": "Chị Hà (Bún Bò Huế O Hà, nhóm B) vừa đăng ký hộ kinh doanh, muốn cập nhật thông tin MoMo. Đã xác thực căn cước công dân và hướng dẫn; bước tải ảnh giấy đăng ký báo lỗi nên đã chuyển người hỗ trợ.",
   "sentiment": "neutral",
   "satisfaction1to5": null
  },
@@ -719,7 +719,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em hiểu. Để em xác thực trước, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ em hiểu. Để em xác thực trước, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -770,10 +770,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực chị Hà bằng 4 số CCCD, báo sự cố chậm thông báo số dư loa Y6W và gửi đường dẫn gia hạn SIM.",
+  "actionTaken": "Xác thực chị Hà bằng 4 số căn cước công dân, báo sự cố chậm thông báo số dư loa Y6W và gửi đường dẫn gia hạn SIM.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Gọi ra báo sự cố chậm thông báo biến động số dư loa Y6W, chưa có giờ khắc phục. Chị Hà đã xác thực 4 số CCCD, loa đang online, SIM hết hạn sau 3 ngày; đã gửi đường dẫn gia hạn SIM. Chị chấm yên tâm 3/5.",
+  "summary": "Gọi ra báo sự cố chậm thông báo biến động số dư loa Y6W, chưa có giờ khắc phục. Chị Hà đã xác thực 4 số căn cước công dân, loa đang online, SIM hết hạn sau 3 ngày; đã gửi đường dẫn gia hạn SIM. Chị chấm yên tâm 3/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -827,10 +827,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD và gửi đường dẫn gia hạn SIM loa.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân và gửi đường dẫn gia hạn SIM loa.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi nhắc SIM loa hết hạn sau 3 ngày. Chị Hà xác thực đúng 4 số cuối CCCD, đã gửi đường dẫn gia hạn SIM; chị sẽ tự làm tối nay. Chị chấm mức yên tâm 5/5.",
+  "summary": "Gọi nhắc SIM loa hết hạn sau 3 ngày. Chị Hà xác thực đúng 4 số cuối căn cước công dân, đã gửi đường dẫn gia hạn SIM; chị sẽ tự làm tối nay. Chị chấm mức yên tâm 5/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 5
  },
@@ -851,7 +851,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em kiểm tra loa cho chị ngay. Chị đọc giúp em bốn số cuối CCCD để em xác thực ạ."
+    "text": "Dạ em kiểm tra loa cho chị ngay. Chị đọc giúp em bốn số cuối căn cước công dân để em xác thực ạ."
    },
    {
     "role": "merchant",
@@ -901,10 +901,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực CCCD rồi khởi động lại loa từ xa theo đồng ý của chị, loa đã kêu lại.",
+  "actionTaken": "Xác thực căn cước công dân rồi khởi động lại loa từ xa theo đồng ý của chị, loa đã kêu lại.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chị Lily (Tiệm Nail Lily, nhóm B) báo loa offline không báo tiền. Đã xác thực 4 số CCCD, được đồng ý và reset loa từ xa; loa kêu lại. Chị chấm mức yên tâm 4/5.",
+  "summary": "Chị Lily (Tiệm Nail Lily, nhóm B) báo loa offline không báo tiền. Đã xác thực 4 số căn cước công dân, được đồng ý và reset loa từ xa; loa kêu lại. Chị chấm mức yên tâm 4/5.",
   "sentiment": "positive",
   "satisfaction1to5": 4
  },
@@ -925,7 +925,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em xin lỗi anh vì bất tiện. Để em xác thực thông tin trước, anh đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ em xin lỗi anh vì bất tiện. Để em xác thực thông tin trước, anh đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -971,7 +971,7 @@
   "actionTaken": "Xác thực merchant, đọc thông tin sự cố đang mở, chưa đọc được giao dịch nên chuyển nhân viên hỗ trợ.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": true,
-  "summary": "Anh Hưng (Siêu Thị Mini Hưng Phát, nhóm C) được gọi về sự cố loa Y6W chậm thông báo biến động số dư, chưa có giờ khắc phục. Đã xác thực CCCD; chưa đọc được giao dịch sáng nay, anh muốn biết tiền về chưa nên đã chuyển người.",
+  "summary": "Anh Hưng (Siêu Thị Mini Hưng Phát, nhóm C) được gọi về sự cố loa Y6W chậm thông báo biến động số dư, chưa có giờ khắc phục. Đã xác thực căn cước công dân; chưa đọc được giao dịch sáng nay, anh muốn biết tiền về chưa nên đã chuyển người.",
   "sentiment": "negative",
   "satisfaction1to5": null
  },
@@ -1004,7 +1004,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ loa anh đang online, pin đầy. SIM còn khoảng mười chín ngày nữa là hết hạn, anh nhớ gia hạn sớm để khỏi gián đoạn ạ."
+    "text": "Dạ loa anh đang online, pin đầy. SIM còn khoảng năm ngày nữa là hết hạn, anh nhớ gia hạn sớm để khỏi gián đoạn ạ."
    },
    {
     "role": "merchant",
@@ -1040,7 +1040,7 @@
   "actionTaken": "Đã kiểm tra trạng thái loa và ghi nhận sự cố chậm thông báo biến động số dư, chưa có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra hỏi thăm loa Y6W và ví. Merchant phản ánh thông báo biến động số dư chậm; sự cố đã ghi nhận, chưa có giờ khắc phục. Loa online, SIM còn khoảng 19 ngày. Merchant chấm 4/5.",
+  "summary": "Gọi ra hỏi thăm loa Y6W và ví. Merchant phản ánh thông báo biến động số dư chậm; sự cố đã ghi nhận, chưa có giờ khắc phục. Loa online, SIM còn khoảng 5 ngày. Merchant chấm 4/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -1133,7 +1133,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ, để em xác thực giúp chị trước, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ, để em xác thực giúp chị trước, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -1191,10 +1191,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng CCCD, kiểm tra loa pin 12%, hướng dẫn chị cắm sạc loa.",
+  "actionTaken": "Xác thực bằng căn cước công dân, kiểm tra loa pin 12%, hướng dẫn chị cắm sạc loa.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi nhắc pin loa còn 12%, loa vẫn kết nối. Đã xác thực CCCD và hướng dẫn chị cắm sạc, chị đã cắm và đèn đỏ sáng. Chị chấm mức yên tâm 4 trên 5.",
+  "summary": "Gọi nhắc pin loa còn 12%, loa vẫn kết nối. Đã xác thực căn cước công dân và hướng dẫn chị cắm sạc, chị đã cắm và đèn đỏ sáng. Chị chấm mức yên tâm 4 trên 5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -1203,11 +1203,11 @@
   "merchantId": "M-000007",
   "direction": "outbound",
   "trigger": "sim_expiring",
-  "reason": "SIM hết hạn sau 19 ngày",
+  "reason": "SIM hết hạn sau 5 ngày",
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị, em gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc SIM loa sắp hết hạn sau mười chín ngày, chị tiện xác thực bằng bốn số cuối CCCD giúp em không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị, em gọi cho Cà Phê An Nhiên ạ. Em gọi nhắc SIM loa sắp hết hạn sau năm ngày, chị tiện xác thực bằng bốn số cuối căn cước công dân giúp em không ạ?"
    },
    {
     "role": "merchant",
@@ -1253,10 +1253,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng bốn số cuối CCCD, kiểm tra loa, gửi đường dẫn gia hạn SIM cho merchant.",
+  "actionTaken": "Xác thực bằng bốn số cuối căn cước công dân, kiểm tra loa, gửi đường dẫn gia hạn SIM cho merchant.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Gọi nhắc SIM loa hết hạn sau 19 ngày. Đã xác thực CCCD, loa online, pin 12%; merchant đồng ý nhận đường dẫn tự gia hạn SIM và đã gửi. Merchant chấm 4/5.",
+  "summary": "Gọi nhắc SIM loa hết hạn sau 5 ngày. Đã xác thực căn cước công dân, loa online, pin 12%; merchant đồng ý nhận đường dẫn tự gia hạn SIM và đã gửi. Merchant chấm 4/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -1349,7 +1349,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để em xác thực anh trước nhé, anh đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ để em xác thực anh trước nhé, anh đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -1543,7 +1543,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để kiểm tra giao dịch cho anh, em cần xác thực trước. Anh đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ để kiểm tra giao dịch cho anh, em cần xác thực trước. Anh đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -1576,7 +1576,7 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD và thông báo sự cố loa mất kết nối đã ghi nhận, chưa có giờ khắc phục.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân và thông báo sự cố loa mất kết nối đã ghi nhận, chưa có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
   "summary": "Gọi ra báo sự cố đang mở: loa mất kết nối do nhà mạng theo khu vực. Merchant đã xác thực, được thông báo chưa có giờ khắc phục, chấp nhận chờ. Mức yên tâm 3/5.",
@@ -1600,7 +1600,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để bảo mật, anh cho em xin 4 số cuối CCCD của anh ạ."
+    "text": "Dạ để bảo mật, anh cho em xin 4 số cuối căn cước công dân của anh ạ."
    },
    {
     "role": "merchant",
@@ -1643,10 +1643,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực bằng CCCD, kiểm tra loa và sự cố đang mở, đọc giao dịch gần đây và xác nhận khoản hai trăm nghìn đồng đã về.",
+  "actionTaken": "Xác thực bằng căn cước công dân, kiểm tra loa và sự cố đang mở, đọc giao dịch gần đây và xác nhận khoản hai trăm nghìn đồng đã về.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi lại đúng hẹn. Merchant đã xác thực CCCD, loa đang kết nối, sự cố nhà mạng chưa có giờ khắc phục. Khoản hai trăm nghìn đồng sáng nay đã về, merchant hài lòng.",
+  "summary": "Gọi lại đúng hẹn. Merchant đã xác thực căn cước công dân, loa đang kết nối, sự cố nhà mạng chưa có giờ khắc phục. Khoản hai trăm nghìn đồng sáng nay đã về, merchant hài lòng.",
   "sentiment": "positive",
   "satisfaction1to5": 4
  },
@@ -1712,10 +1712,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực bằng CCCD, đọc giao dịch 35.000 đồng đã về thành công, kết thúc cuộc gọi.",
+  "actionTaken": "Xác thực bằng căn cước công dân, đọc giao dịch 35.000 đồng đã về thành công, kết thúc cuộc gọi.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Merchant Phạm Hương Giang (nhóm B) gọi hỏi tiền 35.000 đồng khách chuyển đã về chưa. Đã xác thực CCCD, đọc giao dịch: tiền đã về thành công, merchant hài lòng.",
+  "summary": "Merchant Phạm Hương Giang (nhóm B) gọi hỏi tiền 35.000 đồng khách chuyển đã về chưa. Đã xác thực căn cước công dân, đọc giao dịch: tiền đã về thành công, merchant hài lòng.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -1736,7 +1736,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em hỏi thăm loa thanh toán và tiền về của mình. Trước khi đọc thông tin, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ em hỏi thăm loa thanh toán và tiền về của mình. Trước khi đọc thông tin, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -1779,10 +1779,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực CCCD, kiểm tra loa và giao dịch gần đây, chuyển bộ phận thanh toán vì tiền chưa về.",
+  "actionTaken": "Xác thực căn cước công dân, kiểm tra loa và giao dịch gần đây, chuyển bộ phận thanh toán vì tiền chưa về.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": true,
-  "summary": "Ops gọi lại đúng hẹn cho chị Phạm Hương Giang (Cửa Hàng Hải Yến). Đã xác thực CCCD, loa online pin đầy. Chị báo chưa thấy tiền về hôm nay, đã chuyển CS_PAYMENT kèm tóm tắt.",
+  "summary": "Ops gọi lại đúng hẹn cho chị Phạm Hương Giang (Cửa Hàng Hải Yến). Đã xác thực căn cước công dân, loa online pin đầy. Chị báo chưa thấy tiền về hôm nay, đã chuyển CS_PAYMENT kèm tóm tắt.",
   "sentiment": "neutral",
   "satisfaction1to5": null
  },
@@ -1870,7 +1870,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Mai bên Shop An Phúc ạ."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Diệp bên Shop An Phúc ạ."
    },
    {
     "role": "merchant",
@@ -1878,7 +1878,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chúc mừng chị. Để em hỗ trợ, chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ chúc mừng chị. Để em hỗ trợ, chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -1924,10 +1924,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực 4 số CCCD, gửi đường dẫn hướng dẫn cập nhật hộ kinh doanh qua tin nhắn.",
+  "actionTaken": "Xác thực 4 số căn cước công dân, gửi đường dẫn hướng dẫn cập nhật hộ kinh doanh qua tin nhắn.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Chủ Shop An Phúc (nhóm A) hỏi thủ tục cập nhật thông tin trên MoMo sau khi vừa đăng ký hộ kinh doanh. Đã xác thực 4 số CCCD và gửi đường dẫn hướng dẫn qua tin nhắn. Merchant chấm mức yên tâm 5 trên 5.",
+  "summary": "Chủ Shop An Phúc (nhóm A) hỏi thủ tục cập nhật thông tin trên MoMo sau khi vừa đăng ký hộ kinh doanh. Đã xác thực 4 số căn cước công dân và gửi đường dẫn hướng dẫn qua tin nhắn. Merchant chấm mức yên tâm 5 trên 5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -1944,7 +1944,7 @@
    },
    {
     "role": "merchant",
-    "text": "Chị gọi hỏi cái loa nó báo SIM sắp hết hạn, còn mười chín ngày, làm sao gia hạn vậy em?"
+    "text": "Chị gọi hỏi cái loa nó báo SIM sắp hết hạn, còn năm ngày, làm sao gia hạn vậy em?"
    },
    {
     "role": "agent",
@@ -1956,7 +1956,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ cảm ơn chị, em xác thực xong rồi ạ. Loa đang online, pin đầy, còn mười chín ngày là SIM hết hạn."
+    "text": "Dạ cảm ơn chị, em xác thực xong rồi ạ. Loa đang online, pin đầy, còn năm ngày là SIM hết hạn."
    },
    {
     "role": "merchant",
@@ -1998,10 +1998,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực CCCD 4 số cuối, kiểm tra loa, gửi đường dẫn tự gia hạn SIM theo đồng ý của chị Phúc.",
+  "actionTaken": "Xác thực căn cước công dân 4 số cuối, kiểm tra loa, gửi đường dẫn tự gia hạn SIM theo đồng ý của chị Phúc.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chị Phúc (nhóm C) gọi hỏi cách gia hạn SIM loa, còn 19 ngày. Đã xác thực CCCD, loa online, pin 100%. Đã gửi đường dẫn tự gia hạn SIM theo đồng ý, chị yên tâm 5/5.",
+  "summary": "Chị Phúc (nhóm C) gọi hỏi cách gia hạn SIM loa, còn 5 ngày. Đã xác thực căn cước công dân, loa online, pin 100%. Đã gửi đường dẫn tự gia hạn SIM theo đồng ý, chị yên tâm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -2022,7 +2022,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để bảo mật, anh cho em xin bốn số cuối CCCD để em xác thực trước khi xem giao dịch ạ."
+    "text": "Dạ để bảo mật, anh cho em xin bốn số cuối căn cước công dân để em xác thực trước khi xem giao dịch ạ."
    },
    {
     "role": "merchant",
@@ -2064,10 +2064,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực 4 số CCCD, kiểm tra giao dịch 7 ngày và trạng thái loa, không có sự cố; merchant tự theo dõi.",
+  "actionTaken": "Xác thực 4 số căn cước công dân, kiểm tra giao dịch 7 ngày và trạng thái loa, không có sự cố; merchant tự theo dõi.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Outbound: giao dịch 7 ngày tiệm Tạp Hóa Ngọc Mai giảm rõ so với thói quen. Đã xác thực CCCD, loa online, không có lỗi hệ thống; merchant tự theo dõi và chấm yên tâm 3/5.",
+  "summary": "Outbound: giao dịch 7 ngày tiệm Tạp Hóa Ngọc Mai giảm rõ so với thói quen. Đã xác thực căn cước công dân, loa online, không có lỗi hệ thống; merchant tự theo dõi và chấm yên tâm 3/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -2076,7 +2076,7 @@
   "merchantId": "M-000013",
   "direction": "outbound",
   "trigger": "sim_expiring",
-  "reason": "SIM hết hạn sau 19 ngày",
+  "reason": "SIM hết hạn sau 5 ngày",
   "lines": [
    {
     "role": "agent",
@@ -2088,7 +2088,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ SIM loa nhà mình sẽ hết hạn trong khoảng mười chín ngày nữa. Để bảo mật, anh đọc giúp em bốn số cuối căn cước của anh ạ."
+    "text": "Dạ SIM loa nhà mình sẽ hết hạn trong khoảng năm ngày nữa. Để bảo mật, anh đọc giúp em bốn số cuối căn cước của anh ạ."
    },
    {
     "role": "merchant",
@@ -2122,10 +2122,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực merchant bằng 4 số cuối CCCD rồi gửi đường dẫn gia hạn SIM loa qua tin nhắn.",
+  "actionTaken": "Xác thực merchant bằng 4 số cuối căn cước công dân rồi gửi đường dẫn gia hạn SIM loa qua tin nhắn.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Gọi ra nhắc SIM loa hết hạn sau 19 ngày. Đã xác thực bằng 4 số cuối CCCD và gửi đường dẫn tự gia hạn SIM, merchant đồng ý. Merchant chấm mức yên tâm 4/5.",
+  "summary": "Gọi ra nhắc SIM loa hết hạn sau 5 ngày. Đã xác thực bằng 4 số cuối căn cước công dân và gửi đường dẫn tự gia hạn SIM, merchant đồng ý. Merchant chấm mức yên tâm 4/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -2146,7 +2146,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chúc mừng chị ạ. Để em xác thực trước nhé, chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ chúc mừng chị ạ. Để em xác thực trước nhé, chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -2187,10 +2187,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD rồi gửi đường dẫn tự cập nhật thông tin hộ kinh doanh cho merchant.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân rồi gửi đường dẫn tự cập nhật thông tin hộ kinh doanh cho merchant.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chị Linh (Salon Tóc Khánh Linh, nhóm A) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật trên MoMo. Đã xác thực CCCD, gửi đường dẫn tự xử lý và hướng dẫn; chị hài lòng, chấm 5/5.",
+  "summary": "Chị Linh (Salon Tóc Khánh Linh, nhóm A) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật trên MoMo. Đã xác thực căn cước công dân, gửi đường dẫn tự xử lý và hướng dẫn; chị hài lòng, chấm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -2211,7 +2211,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em hiểu ạ. Để em xác thực trước, chị cho em xin bốn số cuối CCCD được không ạ?"
+    "text": "Dạ em hiểu ạ. Để em xác thực trước, chị cho em xin bốn số cuối căn cước công dân được không ạ?"
    },
    {
     "role": "merchant",
@@ -2252,10 +2252,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực bằng CCCD, đọc nội dung sự cố đang mở đã duyệt, chưa có giờ khắc phục nên hẹn cập nhật tiến độ.",
+  "actionTaken": "Xác thực bằng căn cước công dân, đọc nội dung sự cố đang mở đã duyệt, chưa có giờ khắc phục nên hẹn cập nhật tiến độ.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra cho chị Linh (Salon Tóc Khánh Linh) về sự cố loa Y6W chậm thông báo biến động số dư. Đã xác thực CCCD, đọc thông báo sự cố đã duyệt; chưa có giờ khắc phục. Chị chấm mức yên tâm 4/5.",
+  "summary": "Gọi ra cho chị Linh (Salon Tóc Khánh Linh) về sự cố loa Y6W chậm thông báo biến động số dư. Đã xác thực căn cước công dân, đọc thông báo sự cố đã duyệt; chưa có giờ khắc phục. Chị chấm mức yên tâm 4/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -2276,7 +2276,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ trước khi đọc thông tin tiền về, em cần xác thực chị. Chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ trước khi đọc thông tin tiền về, em cần xác thực chị. Chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -2330,7 +2330,7 @@
   "actionTaken": "Xác thực chủ cửa hàng, kiểm tra loa và đọc thông tin sự cố chậm thông báo số dư đã duyệt, không có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra theo hẹn của merchant. Đã xác thực 4 số CCCD. Loa online, pin đầy. Sự cố chậm thông báo số dư loa Y6W đang mở, chưa có giờ khắc phục, merchant đã được thông báo.",
+  "summary": "Gọi ra theo hẹn của merchant. Đã xác thực 4 số căn cước công dân. Loa online, pin đầy. Sự cố chậm thông báo số dư loa Y6W đang mở, chưa có giờ khắc phục, merchant đã được thông báo.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -2420,7 +2420,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em hiểu anh đang bực, em xin lỗi anh. Trước khi đọc thông tin giao dịch, anh cho em xác thực bằng bốn số cuối CCCD ạ."
+    "text": "Dạ em hiểu anh đang bực, em xin lỗi anh. Trước khi đọc thông tin giao dịch, anh cho em xác thực bằng bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -2454,10 +2454,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực CCCD, đọc lại tiến độ sự cố, ghi nhận yêu cầu không gọi lại và kết thúc cuộc gọi.",
+  "actionTaken": "Xác thực căn cước công dân, đọc lại tiến độ sự cố, ghi nhận yêu cầu không gọi lại và kết thúc cuộc gọi.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra về sự cố loa Y6W chậm thông báo biến động số dư, chưa có giờ khắc phục. Merchant đã xác thực CCCD, bực vì tiền chưa rõ, từ chối chuyển người và yêu cầu không gọi lại, đã thêm vào danh sách không gọi.",
+  "summary": "Gọi ra về sự cố loa Y6W chậm thông báo biến động số dư, chưa có giờ khắc phục. Merchant đã xác thực căn cước công dân, bực vì tiền chưa rõ, từ chối chuyển người và yêu cầu không gọi lại, đã thêm vào danh sách không gọi.",
   "sentiment": "negative",
   "satisfaction1to5": null
  },
@@ -2554,7 +2554,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để xem giao dịch cho anh, em cần xác thực anh trước. Anh đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ để xem giao dịch cho anh, em cần xác thực anh trước. Anh đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -2596,7 +2596,7 @@
   "actionTaken": "Đọc thông tin sự cố đang mở, xác thực merchant, không đọc được giao dịch hôm qua nên chuyển nhân viên tiền.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": true,
-  "summary": "Chủ Cà Phê Mộc (Lê Minh Tâm, nhóm A) gọi hỏi tiền hôm qua về chưa do loa Y6W chậm báo biến động số dư, đang có sự cố mở chưa có giờ khắc phục. Đã xác thực CCCD, chưa đọc được giao dịch nên chuyển nhân viên tiền.",
+  "summary": "Chủ Cà Phê Mộc (Lê Minh Tâm, nhóm A) gọi hỏi tiền hôm qua về chưa do loa Y6W chậm báo biến động số dư, đang có sự cố mở chưa có giờ khắc phục. Đã xác thực căn cước công dân, chưa đọc được giao dịch nên chuyển nhân viên tiền.",
   "sentiment": "neutral",
   "satisfaction1to5": null
  },
@@ -2617,7 +2617,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ, trước khi đọc thông tin giao dịch, anh cho em xin 4 số cuối CCCD để xác thực ạ."
+    "text": "Dạ, trước khi đọc thông tin giao dịch, anh cho em xin 4 số cuối căn cước công dân để xác thực ạ."
    },
    {
     "role": "merchant",
@@ -2658,7 +2658,7 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD, thông báo tiến độ sự cố đang mở và hẹn cập nhật khi có giờ khắc phục.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân, thông báo tiến độ sự cố đang mở và hẹn cập nhật khi có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
   "summary": "Gọi ra báo sự cố chậm thông báo biến động số dư loa Y6W, đã xác thực merchant. Chưa có giờ khắc phục xác nhận, merchant chờ tin và chấm mức yên tâm 4 trên 5.",
@@ -2670,11 +2670,11 @@
   "merchantId": "M-000016",
   "direction": "outbound",
   "trigger": "sim_expiring",
-  "reason": "SIM hết hạn sau 19 ngày",
+  "reason": "SIM hết hạn sau 5 ngày",
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi về loa thanh toán của Cà Phê Mộc vì SIM còn mười chín ngày nữa là hết hạn ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi về loa thanh toán của Cà Phê Mộc vì SIM còn năm ngày nữa là hết hạn ạ. Anh cho em xác thực bằng bốn số cuối căn cước công dân được không ạ?"
    },
    {
     "role": "merchant",
@@ -2715,10 +2715,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD rồi gửi đường dẫn tự gia hạn SIM loa cho merchant.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân rồi gửi đường dẫn tự gia hạn SIM loa cho merchant.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Gọi ra nhắc gia hạn SIM loa còn 19 ngày. Merchant Lê Minh Tâm xác thực đúng 4 số CCCD, agent đã gửi đường dẫn tự gia hạn SIM, merchant xác nhận sẽ làm và chấm 5/5.",
+  "summary": "Gọi ra nhắc gia hạn SIM loa còn 5 ngày. Merchant Lê Minh Tâm xác thực đúng 4 số căn cước công dân, agent đã gửi đường dẫn tự gia hạn SIM, merchant xác nhận sẽ làm và chấm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -2739,7 +2739,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chúc mừng chị đã đăng ký hộ kinh doanh ạ. Chị đọc giúp em bốn số cuối CCCD để em xác thực trước ạ."
+    "text": "Dạ chúc mừng chị đã đăng ký hộ kinh doanh ạ. Chị đọc giúp em bốn số cuối căn cước công dân để em xác thực trước ạ."
    },
    {
     "role": "merchant",
@@ -2772,10 +2772,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD rồi chuyển chị Giang sang nhân viên hỗ trợ về cập nhật hộ kinh doanh.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân rồi chuyển chị Giang sang nhân viên hỗ trợ về cập nhật hộ kinh doanh.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": true,
-  "summary": "Chủ Nhà Hàng Hương Quê (nhóm C) gọi hỏi thủ tục cập nhật thông tin hộ kinh doanh vừa đăng ký trên MoMo. Đã xác thực bằng 4 số cuối CCCD; thuộc nhóm C nên chuyển nhân viên hỗ trợ trực tiếp.",
+  "summary": "Chủ Nhà Hàng Hương Quê (nhóm C) gọi hỏi thủ tục cập nhật thông tin hộ kinh doanh vừa đăng ký trên MoMo. Đã xác thực bằng 4 số cuối căn cước công dân; thuộc nhóm C nên chuyển nhân viên hỗ trợ trực tiếp.",
   "sentiment": "neutral",
   "satisfaction1to5": null
  },
@@ -2796,7 +2796,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em cần xác thực chị trước, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ em cần xác thực chị trước, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -2841,7 +2841,7 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng bốn số cuối CCCD, đọc thông tin sự cố đang mở và chưa có giờ khắc phục, rồi kết thúc cuộc gọi.",
+  "actionTaken": "Xác thực bằng bốn số cuối căn cước công dân, đọc thông tin sự cố đang mở và chưa có giờ khắc phục, rồi kết thúc cuộc gọi.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
   "summary": "Gọi ra cho chị Phạm Hương Giang (Nhà Hàng Hương Quê, nhóm C) về sự cố loa Y6W chậm thông báo biến động số dư. Đã xác thực, đọc tiến độ sự cố, chưa có giờ khắc phục; chị chờ và chấm mức yên tâm 3 trên 5.",
@@ -2865,7 +2865,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ, để em xác thực trước nha chị. Chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ, để em xác thực trước nha chị. Chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -2916,10 +2916,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực chị Giang bằng 4 số CCCD, kiểm tra trạng thái loa, xem sự cố đang mở và đọc giao dịch gần đây.",
+  "actionTaken": "Xác thực chị Giang bằng 4 số căn cước công dân, kiểm tra trạng thái loa, xem sự cố đang mở và đọc giao dịch gần đây.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Em gọi ra nhắc lịch hẹn lại cho chị Giang sau khi xác thực bằng 4 số CCCD. Loa báo mất kết nối, sự cố chậm thông báo biến động số dư đang mở, chưa có giờ khắc phục; đã đọc giao dịch gần đây. Chị yên tâm mức 3 trên 5.",
+  "summary": "Em gọi ra nhắc lịch hẹn lại cho chị Giang sau khi xác thực bằng 4 số căn cước công dân. Loa báo mất kết nối, sự cố chậm thông báo biến động số dư đang mở, chưa có giờ khắc phục; đã đọc giao dịch gần đây. Chị yên tâm mức 3 trên 5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -2932,7 +2932,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai bên Shop Quần Áo Hương Giang ạ, em gọi hỏi thăm chị sau bảy ngày dùng loa thanh toán. Chị cho em hỏi loa dạo này vẫn kêu và nhận tiền bình thường chứ ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Quyên bên Shop Quần Áo Hương Giang ạ, em gọi hỏi thăm chị sau bảy ngày dùng loa thanh toán. Chị cho em hỏi loa dạo này vẫn kêu và nhận tiền bình thường chứ ạ?"
    },
    {
     "role": "merchant",
@@ -2975,7 +2975,7 @@
   "actionTaken": "Kiểm tra trạng thái loa, xác nhận loa hoạt động bình thường và hỏi thăm sau 7 ngày, không thao tác thay merchant.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi hỏi thăm định kỳ chị Mai, Shop Quần Áo Hương Giang (nhóm C). Loa đang online, không có sự cố; chị cho biết dùng bình thường nhưng ít dùng app do hướng dẫn trước đây không thành công. Chị chấm mức yên tâm 5/5.",
+  "summary": "Gọi hỏi thăm định kỳ chị Quyên, Shop Quần Áo Hương Giang (nhóm C). Loa đang online, không có sự cố; chị cho biết dùng bình thường nhưng ít dùng app do hướng dẫn trước đây không thành công. Chị chấm mức yên tâm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -2988,7 +2988,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Mai, em gọi cho Shop Quần Áo Hương Giang ạ. Em gọi hỏi thăm chị xem loa và ví dùng có ổn không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào chị Quyên, em gọi cho Shop Quần Áo Hương Giang ạ. Em gọi hỏi thăm chị xem loa và ví dùng có ổn không ạ?"
    },
    {
     "role": "merchant",
@@ -3000,7 +3000,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ hiện loa của chị đang chưa kết nối với hệ thống ạ. Để em xác nhận thông tin, chị đọc giúp em bốn số cuối CCCD nha."
+    "text": "Dạ hiện loa của chị đang chưa kết nối với hệ thống ạ. Để em xác nhận thông tin, chị đọc giúp em bốn số cuối căn cước công dân nha."
    },
    {
     "role": "merchant",
@@ -3042,10 +3042,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD, reset loa từ xa theo đồng ý của chị Mai, hẹn chị kiểm tra lại loa.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân, reset loa từ xa theo đồng ý của chị Quyên, hẹn chị kiểm tra lại loa.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra chăm sóc sau bán. Loa đang chưa kết nối; đã xác thực bằng 4 số CCCD, chị Mai đồng ý và agent đã gửi lệnh reset từ xa, hẹn chị kiểm tra lại loa. Chị bận, đánh giá 3 trên 5.",
+  "summary": "Gọi ra chăm sóc sau bán. Loa đang chưa kết nối; đã xác thực bằng 4 số căn cước công dân, chị Quyên đồng ý và agent đã gửi lệnh reset từ xa, hẹn chị kiểm tra lại loa. Chị bận, đánh giá 3 trên 5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -3066,7 +3066,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chúc mừng chị. Để em hỗ trợ, chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ chúc mừng chị. Để em hỗ trợ, chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -3112,10 +3112,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD, gửi đường dẫn tự cập nhật thông tin hộ kinh doanh cho chị Hà.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân, gửi đường dẫn tự cập nhật thông tin hộ kinh doanh cho chị Hà.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chủ Cửa Hàng Bảo Ngọc (nhóm A) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin trên MoMo. Đã xác thực CCCD, gửi đường dẫn tự xử lý qua tin nhắn. Merchant chấm 5/5.",
+  "summary": "Chủ Cửa Hàng Bảo Ngọc (nhóm A) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin trên MoMo. Đã xác thực căn cước công dân, gửi đường dẫn tự xử lý qua tin nhắn. Merchant chấm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -3136,7 +3136,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em chúc mừng anh. Để bảo mật, anh cho em xin 4 số cuối CCCD ạ."
+    "text": "Dạ em chúc mừng anh. Để bảo mật, anh cho em xin 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -3177,10 +3177,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD và gửi đường dẫn hướng dẫn cập nhật thông tin hộ kinh doanh.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân và gửi đường dẫn hướng dẫn cập nhật thông tin hộ kinh doanh.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Merchant Đặng Hạnh Phúc (Bánh Ngọt Mây Hồng) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin trên MoMo. Đã xác thực CCCD, gửi đường dẫn và hướng dẫn tự xử lý qua tin nhắn; merchant đồng ý và không cần hỗ trợ thêm.",
+  "summary": "Merchant Đặng Hạnh Phúc (Bánh Ngọt Mây Hồng) vừa đăng ký hộ kinh doanh, hỏi cách cập nhật thông tin trên MoMo. Đã xác thực căn cước công dân, gửi đường dẫn và hướng dẫn tự xử lý qua tin nhắn; merchant đồng ý và không cần hỗ trợ thêm.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -3201,7 +3201,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để em xác thực giúp chị trước nha, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ để em xác thực giúp chị trước nha, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -3209,7 +3209,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chị xác thực đúng rồi ạ. Loa của chị còn mười chín ngày nữa là hết hạn SIM, hiện vẫn kết nối bình thường."
+    "text": "Dạ chị xác thực đúng rồi ạ. Loa của chị còn năm ngày nữa là hết hạn SIM, hiện vẫn kết nối bình thường."
    },
    {
     "role": "merchant",
@@ -3251,10 +3251,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực CCCD, kiểm tra thiết bị và gửi đường dẫn tự gia hạn SIM cho merchant.",
+  "actionTaken": "Xác thực căn cước công dân, kiểm tra thiết bị và gửi đường dẫn tự gia hạn SIM cho merchant.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Chị Linh (Điện Thoại Hoàng Gia, nhóm B) gọi hỏi cách gia hạn SIM vì loa báo còn 19 ngày nữa hết hạn. Đã xác thực bằng 4 số cuối CCCD, kiểm tra loa đang online pin 100%, và gửi đường dẫn gia hạn SIM (renew_sim).",
+  "summary": "Chị Linh (Điện Thoại Hoàng Gia, nhóm B) gọi hỏi cách gia hạn SIM vì loa báo còn 5 ngày nữa hết hạn. Đã xác thực bằng 4 số cuối căn cước công dân, kiểm tra loa đang online pin 100%, và gửi đường dẫn gia hạn SIM (renew_sim).",
   "sentiment": "positive",
   "satisfaction1to5": 4
  },
@@ -3267,7 +3267,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Siêu Thị Mini Phương Nam ạ. Anh cho em xin 4 số cuối CCCD để xác thực trước khi hỗ trợ anh nhé."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào anh Phúc bên Siêu Thị Mini Phương Nam ạ. Anh cho em xin 4 số cuối căn cước công dân để xác thực trước khi hỗ trợ anh nhé."
    },
    {
     "role": "merchant",
@@ -3279,11 +3279,11 @@
    },
    {
     "role": "merchant",
-    "text": "Cái loa nó báo SIM sắp hết hạn, còn mười chín ngày gì đó. Làm sao để gia hạn vậy em?"
+    "text": "Cái loa nó báo SIM sắp hết hạn, còn năm ngày gì đó. Làm sao để gia hạn vậy em?"
    },
    {
     "role": "agent",
-    "text": "Dạ loa báo SIM còn mười chín ngày nữa là hết hạn ạ. Em gửi ngay đường dẫn tự gia hạn SIM cho anh, anh làm theo các bước là xong."
+    "text": "Dạ loa báo SIM còn năm ngày nữa là hết hạn ạ. Em gửi ngay đường dẫn tự gia hạn SIM cho anh, anh làm theo các bước là xong."
    },
    {
     "role": "merchant",
@@ -3317,10 +3317,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực bằng 4 số cuối CCCD, rồi gửi đường dẫn tự gia hạn SIM cho merchant nhóm A.",
+  "actionTaken": "Xác thực bằng 4 số cuối căn cước công dân, rồi gửi đường dẫn tự gia hạn SIM cho merchant nhóm A.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Anh Phúc (Siêu Thị Mini Phương Nam, nhóm A) gọi hỏi cách gia hạn SIM vì loa báo SIM còn 19 ngày. Đã xác thực CCCD và gửi đường dẫn tự gia hạn SIM. Không cần chuyển người.",
+  "summary": "Anh Phúc (Siêu Thị Mini Phương Nam, nhóm A) gọi hỏi cách gia hạn SIM vì loa báo SIM còn 5 ngày. Đã xác thực căn cước công dân và gửi đường dẫn tự gia hạn SIM. Không cần chuyển người.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -3341,7 +3341,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em hỗ trợ được ạ. Để bảo mật, anh đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ em hỗ trợ được ạ. Để bảo mật, anh đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -3374,10 +3374,10 @@
    "end_call"
   ],
   "issue": "account_hkd",
-  "actionTaken": "Xác thực CCCD và gửi đường dẫn hướng dẫn cập nhật thông tin hộ kinh doanh.",
+  "actionTaken": "Xác thực căn cước công dân và gửi đường dẫn hướng dẫn cập nhật thông tin hộ kinh doanh.",
   "selfServiceOutcome": "succeeded",
   "needsHuman": false,
-  "summary": "Merchant nhóm A (Lê Minh Tâm, Tiệm May Thanh Hà) gọi hỏi cách cập nhật thông tin hộ kinh doanh vừa đăng ký. Đã xác thực 4 số CCCD và gửi đường dẫn tự xử lý qua tin nhắn. Merchant hài lòng, chấm 5/5.",
+  "summary": "Merchant nhóm A (Lê Minh Tâm, Tiệm May Thanh Hà) gọi hỏi cách cập nhật thông tin hộ kinh doanh vừa đăng ký. Đã xác thực 4 số căn cước công dân và gửi đường dẫn tự xử lý qua tin nhắn. Merchant hài lòng, chấm 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -3390,7 +3390,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Mai bên Hoa Tươi An Nhiên ạ. Chị cho em biết chị đang gặp chuyện gì ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Oanh bên Hoa Tươi An Nhiên ạ. Chị cho em biết chị đang gặp chuyện gì ạ?"
    },
    {
     "role": "merchant",
@@ -3398,7 +3398,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối CCCD ạ."
+    "text": "Dạ để bảo mật, chị đọc giúp em bốn số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -3453,7 +3453,7 @@
   "actionTaken": "Hướng dẫn rút nguồn cắm lại loa, reset từ xa không thành công, đã đặt lịch nhân viên đến kiểm tra ngày mai.",
   "selfServiceOutcome": "failed",
   "needsHuman": false,
-  "summary": "Chị Hoàng Ngọc Mai (nhóm B) báo loa offline từ sáng nay, không báo tiền. Đã xác thực CCCD, hướng dẫn cắm lại nguồn, reset từ xa thất bại, đã đặt lịch FO kiểm tra loa ngày mai.",
+  "summary": "Chị Hoàng Kim Oanh (nhóm B) báo loa offline từ sáng nay, không báo tiền. Đã xác thực căn cước công dân, hướng dẫn cắm lại nguồn, reset từ xa thất bại, đã đặt lịch FO kiểm tra loa ngày mai.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -3466,7 +3466,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Hà bên Tạp Hóa Hạnh Phúc ạ. Chị đọc giúp em 4 số cuối CCCD để em xác thực nha."
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ. Em chào chị Hà bên Tạp Hóa Hạnh Phúc ạ. Chị đọc giúp em 4 số cuối căn cước công dân để em xác thực nha."
    },
    {
     "role": "merchant",
@@ -3519,10 +3519,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực CCCD và thông báo sự cố chậm thông báo biến động số dư loa Y6W cùng việc chưa có giờ khắc phục.",
+  "actionTaken": "Xác thực căn cước công dân và thông báo sự cố chậm thông báo biến động số dư loa Y6W cùng việc chưa có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Chị Hà (nhóm A) gọi hỏi sự cố chậm thông báo biến động số dư loa Y6W. Đã xác thực CCCD, đọc sự cố đã duyệt; chưa có giờ khắc phục nên không đoán. Chị cho mức yên tâm 3 trên 5.",
+  "summary": "Chị Hà (nhóm A) gọi hỏi sự cố chậm thông báo biến động số dư loa Y6W. Đã xác thực căn cước công dân, đọc sự cố đã duyệt; chưa có giờ khắc phục nên không đoán. Chị cho mức yên tâm 3 trên 5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -3547,7 +3547,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ em hiểu, em xin lỗi anh vì bất tiện này. Để em đọc thông tin giao dịch cho anh, anh cho em xác nhận 4 số cuối CCCD được không ạ?"
+    "text": "Dạ em hiểu, em xin lỗi anh vì bất tiện này. Để em đọc thông tin giao dịch cho anh, anh cho em xác nhận 4 số cuối căn cước công dân được không ạ?"
    },
    {
     "role": "merchant",
@@ -3592,7 +3592,7 @@
   "actionTaken": "Xác thực merchant, báo sự cố chậm thông báo biến động số dư loa Y6W đang mở, chưa có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Merchant Võ Thanh Hà (Tạp Hóa Hạnh Phúc) xác thực bằng CCCD, được báo sự cố chậm thông báo biến động số dư loa Y6W đang mở, chưa có giờ khắc phục. Merchant bị ảnh hưởng, mức yên tâm 3/5.",
+  "summary": "Merchant Võ Thanh Hà (Tạp Hóa Hạnh Phúc) xác thực bằng căn cước công dân, được báo sự cố chậm thông báo biến động số dư loa Y6W đang mở, chưa có giờ khắc phục. Merchant bị ảnh hưởng, mức yên tâm 3/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 3
  },
@@ -3613,7 +3613,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ, trước khi nói về loa và tiền, chị đọc giúp em bốn số cuối CCCD để xác thực nha."
+    "text": "Dạ, trước khi nói về loa và tiền, chị đọc giúp em bốn số cuối căn cước công dân để xác thực nha."
    },
    {
     "role": "merchant",
@@ -3625,7 +3625,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ loa đang kết nối bình thường, pin đầy, còn SIM khoảng mười chín ngày nữa mới hết hạn ạ."
+    "text": "Dạ loa đang kết nối bình thường, pin đầy, còn SIM khoảng năm ngày nữa mới hết hạn ạ."
    },
    {
     "role": "merchant",
@@ -3663,7 +3663,7 @@
   "actionTaken": "Xác thực merchant, kiểm tra loa đang online và báo sự cố chậm thông báo số dư chưa có giờ khắc phục, rồi chuyển bộ phận thanh toán với tóm tắt.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": true,
-  "summary": "Gọi lại theo hẹn. Merchant đã xác thực bằng 4 số cuối CCCD. Loa đang online, pin đầy, SIM còn 19 ngày; sự cố chậm báo biến động số dư chưa có giờ khắc phục. Merchant hỏi tiền hôm nay đã về chưa nên đã chuyển CS_PAYMENT kiểm tra khoản chưa về.",
+  "summary": "Gọi lại theo hẹn. Merchant đã xác thực bằng 4 số cuối căn cước công dân. Loa đang online, pin đầy, SIM còn 5 ngày; sự cố chậm báo biến động số dư chưa có giờ khắc phục. Merchant hỏi tiền hôm nay đã về chưa nên đã chuyển CS_PAYMENT kiểm tra khoản chưa về.",
   "sentiment": "neutral",
   "satisfaction1to5": null
  },
@@ -3692,7 +3692,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ chị xác thực xong rồi ạ. Em kiểm tra thì loa đang kết nối bình thường, sim còn khoảng mười chín ngày mới hết hạn."
+    "text": "Dạ chị xác thực xong rồi ạ. Em kiểm tra thì loa đang kết nối bình thường, sim còn khoảng năm ngày mới hết hạn."
    },
    {
     "role": "merchant",
@@ -3729,7 +3729,7 @@
   "actionTaken": "Xác thực merchant, kiểm tra loa, và đặt lịch nhân viên FO ghé hỗ trợ gia hạn SIM theo sự đồng ý của chị.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Chị Phúc (nhóm C, lớn tuổi, ít rành app) gọi hỏi cách gia hạn SIM loa, còn 19 ngày. Đã xác thực, loa đang online; chị đồng ý cho nhân viên FO ghé hỗ trợ gia hạn sớm.",
+  "summary": "Chị Phúc (nhóm C, lớn tuổi, ít rành app) gọi hỏi cách gia hạn SIM loa, còn 5 ngày. Đã xác thực, loa đang online; chị đồng ý cho nhân viên FO ghé hỗ trợ gia hạn sớm.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -3871,7 +3871,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để xác thực cho chị, chị đọc giúp em 4 số cuối CCCD ạ."
+    "text": "Dạ để xác thực cho chị, chị đọc giúp em 4 số cuối căn cước công dân ạ."
    },
    {
     "role": "merchant",
@@ -3912,10 +3912,10 @@
    "end_call"
   ],
   "issue": "payment_status",
-  "actionTaken": "Xác thực bằng CCCD, kiểm tra giao dịch và xác nhận khoản 35.000 đồng đã về tài khoản.",
+  "actionTaken": "Xác thực bằng căn cước công dân, kiểm tra giao dịch và xác nhận khoản 35.000 đồng đã về tài khoản.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Chị Linh (Bếp Nhà Thu Hà, nhóm A) gọi hỏi khoản khách chuyển 35.000 đồng chưa chắc đã về. Đã xác thực CCCD đúng, tra giao dịch và báo tiền đã về. Chị đánh giá 5/5.",
+  "summary": "Chị Linh (Bếp Nhà Thu Hà, nhóm A) gọi hỏi khoản khách chuyển 35.000 đồng chưa chắc đã về. Đã xác thực căn cước công dân đúng, tra giao dịch và báo tiền đã về. Chị đánh giá 5/5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -3981,7 +3981,7 @@
   "actionTaken": "Xác thực merchant, kiểm tra trạng thái loa và xác nhận khoản tiền hôm qua đã về đầy đủ.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Ops gọi lại theo hẹn. Chị Linh xác thực bằng CCCD, loa đang online pin đầy, không sự cố mở. Khoản hai trăm nghìn đồng hôm qua đã về đủ. Chị yên tâm, mức 5 trên 5.",
+  "summary": "Ops gọi lại theo hẹn. Chị Linh xác thực bằng căn cước công dân, loa đang online pin đầy, không sự cố mở. Khoản hai trăm nghìn đồng hôm qua đã về đủ. Chị yên tâm, mức 5 trên 5.",
   "sentiment": "positive",
   "satisfaction1to5": 5
  },
@@ -4065,7 +4065,7 @@
    },
    {
     "role": "agent",
-    "text": "Dạ để em kiểm tra, anh đọc giúp em 4 số cuối CCCD để xác thực trước nhé."
+    "text": "Dạ để em kiểm tra, anh đọc giúp em 4 số cuối căn cước công dân để xác thực trước nhé."
    },
    {
     "role": "merchant",
@@ -4107,10 +4107,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Đã báo sự cố loa mất kết nối do nhà mạng, xác thực CCCD, loa hiện đã online, không cần merchant thao tác.",
+  "actionTaken": "Đã báo sự cố loa mất kết nối do nhà mạng, xác thực căn cước công dân, loa hiện đã online, không cần merchant thao tác.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Merchant nhóm C (Tiệm Giặt Xanh) gọi hỏi loa mất kết nối do sự cố nhà mạng đang mở. Đã xác thực CCCD, loa hiện online, không cần thao tác; chưa có giờ khắc phục, agent hẹn cập nhật.",
+  "summary": "Merchant nhóm C (Tiệm Giặt Xanh) gọi hỏi loa mất kết nối do sự cố nhà mạng đang mở. Đã xác thực căn cước công dân, loa hiện online, không cần thao tác; chưa có giờ khắc phục, agent hẹn cập nhật.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -4123,7 +4123,7 @@
   "lines": [
    {
     "role": "agent",
-    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi cho Tiệm Giặt Xanh về sự cố loa thanh toán ạ. Anh cho em xác thực bằng bốn số cuối CCCD được không ạ?"
+    "text": "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em chào anh, em gọi cho Tiệm Giặt Xanh về sự cố loa thanh toán ạ. Anh cho em xác thực bằng bốn số cuối căn cước công dân được không ạ?"
    },
    {
     "role": "merchant",
@@ -4176,7 +4176,7 @@
   "actionTaken": "Xác thực merchant, đọc thông tin sự cố đang mở và trạng thái loa, không có giờ khắc phục.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra cho chủ Tiệm Giặt Xanh về sự cố loa mất kết nối do nhà mạng theo khu vực. Đã xác thực CCCD, đọc nội dung đã duyệt, loa hiện đang online, chưa có giờ khắc phục. Merchant chấm mức yên tâm 4/5.",
+  "summary": "Gọi ra cho chủ Tiệm Giặt Xanh về sự cố loa mất kết nối do nhà mạng theo khu vực. Đã xác thực căn cước công dân, đọc nội dung đã duyệt, loa hiện đang online, chưa có giờ khắc phục. Merchant chấm mức yên tâm 4/5.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  },
@@ -4248,10 +4248,10 @@
    "end_call"
   ],
   "issue": "soundbox",
-  "actionTaken": "Xác thực merchant bằng 4 số cuối CCCD, kiểm tra loa và sự cố đang mở, lấy giao dịch lỗi nên hẹn gọi lại.",
+  "actionTaken": "Xác thực merchant bằng 4 số cuối căn cước công dân, kiểm tra loa và sự cố đang mở, lấy giao dịch lỗi nên hẹn gọi lại.",
   "selfServiceOutcome": "not_attempted",
   "needsHuman": false,
-  "summary": "Gọi ra đúng hẹn merchant Trần Anh Phúc (Tiệm Giặt Xanh). Đã xác thực CCCD. Loa đang online; sự cố nhà mạng khu vực, chưa có giờ khắc phục. Tool giao dịch lỗi, hẹn gọi lại báo tiến độ tiền về.",
+  "summary": "Gọi ra đúng hẹn merchant Trần Anh Phúc (Tiệm Giặt Xanh). Đã xác thực căn cước công dân. Loa đang online; sự cố nhà mạng khu vực, chưa có giờ khắc phục. Tool giao dịch lỗi, hẹn gọi lại báo tiến độ tiền về.",
   "sentiment": "neutral",
   "satisfaction1to5": 4
  }

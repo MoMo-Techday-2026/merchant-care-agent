@@ -15,6 +15,7 @@ const SAFE_REASON: Record<string, string> = {
   battery_low: "pin của loa đang yếu", txn_drop: "hỏi thăm việc buôn bán và loa báo tiền ở quán", welcome: "chào mừng anh/chị dùng loa MoMo",
   map_reminder: "hỗ trợ gắn loa vào cửa hàng", first_txn_check: "hỗ trợ nhận giao dịch đầu tiên qua loa",
   first_txn_followup: "hỏi thăm sau giao dịch đầu tiên", nurturing: "hỏi thăm định kỳ", scheduled: "gọi lại theo lịch hẹn",
+  win_back: "hỏi thăm quán mình còn dùng loa MoMo không và MoMo hỗ trợ thêm được gì", // prompt "Giữ chân" script (churned merchant)
 } satisfies Record<TouchTrigger | "scheduled", string>;
 /** REGISTERED (no speaker yet): welcome + how to get a speaker instead of "gắn loa". */
 const NO_SPEAKER_REASON: Record<string, string> = {

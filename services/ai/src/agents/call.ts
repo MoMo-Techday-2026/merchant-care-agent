@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { checkEscalation, durationVi, isExplicitDoNotCall, reportedPaymentAmount, type AgentWriteBody, type CallPurpose, type Handoff, type MerchantProfile, type RuleConfig } from "@mca/shared";
+import { VERIFY_LOCK, checkEscalation, durationVi, isExplicitDoNotCall, reportedPaymentAmount, type AgentWriteBody, type CallPurpose, type Handoff, type MerchantProfile, type RuleConfig } from "@mca/shared";
 import { DailyCapError, type Llm, type TurnMsg } from "../llm.js";
-import { TOOL_DEFS, TRIED, cleanText, dossierOf, runTool, ticketPriority, type CallGuards, type CallSession } from "../tools.js";
+import { TOOL_DEFS, TRIED, VERIFY_LOCKED, cleanText, dossierOf, runTool, ticketPriority, type CallGuards, type CallSession } from "../tools.js";
 import { staticSystem, dynamicSystem } from "../prompts.js";
 import { kbAsPromptText, type KbEntry } from "../kb/search.js";
 
@@ -15,7 +15,9 @@ export interface CallTurnRequest { merchant: MerchantProfile; direction: "outbou
   /** qcfix-contract.md §4: why this outbound call happens (reminder / Ops / manual); the prompt states it in the opening. */
   purpose?: CallPurpose | null;
   /** qcfix-contract.md §2: plays a test sound on the merchant's speaker (data-service); absent → play_test_sound reports unavailable. */
-  testSound?: () => Promise<{ delivered: boolean; reason: string }> }
+  testSound?: () => Promise<{ delivered: boolean; reason: string }>;
+  /** review 29/11: the merchant's current cross-call lock (data-service), re-read before each owner check: another call may have just locked it. */
+  verifyLock?: () => Promise<string | undefined> }
 export type CallEvent =
   | { type: "say"; text: string }
   | { type: "tool"; name: string; input: unknown; result: string; isError: boolean; write?: AgentWriteBody }
@@ -57,6 +59,10 @@ const INTRO_CORE = "trợ lý tổng đài tự động của MoMo";
 /** QC TC-229 / D5: internal or English words never reach the merchant's ear. */
 const PLAIN: [RegExp, string][] = [[/\bTelesale(?: (?:của |bên )?MoMo)?\b/gi, "tư vấn MoMo"], [/\breset(?: lại)?\b/gi, "khởi động lại"], [/\boffline\b/gi, "mất mạng"], [/\bonline\b/gi, "có mạng"]];
 /** QC TC-207 / D3: every fraud ticket is preceded by this safety line, said by the system when the model skipped it. */
+/** Tiến 29/11: the owner check is locked (VERIFY_LOCK, wrong answers across calls) → the system says this before the CS ticket; minutes from the constant, in words. */
+export const verifyLockedLine = (who: string, me = "em") => `Dạ ${me} tạm khóa bước xác minh vì đọc sai nhiều lần, ${who} vui lòng thử lại sau ${durationVi(VERIFY_LOCK.minutes)} ạ.`;
+/** System block for a caller verified before the call (never put in the caller's message). */
+export const VERIFIED_NOTE = "# Xác thực\nNgười nghe máy ĐÃ được hệ thống xác thực trước lượt này (verify_caller thành công): không hỏi lại 4 số cuối căn cước công dân, làm ngay việc merchant nhờ.";
 export const otpLine = (who: string) => `Dạ tiền của ${who} vẫn an toàn, MoMo không bao giờ hỏi mã OTP, ${who} đừng đọc mã OTP cho ai nha.`;
 const INTRO = /(?:(?:Dạ|Vâng),? )?(?:em|con) là Mai, trợ lý tổng đài tự động của MoMo[,.!]?\s*/iu;
 // a kin word the AI used for the merchant ("anh Tâm"); not "anh chị", "cô ấy", or a kin word inside a proper name ("Cơm Tấm Cô Ba")
@@ -66,6 +72,14 @@ export function spokenAddress(lines: string[]): string | undefined {
   for (const l of lines) { const m = ADDR.exec(l.replace(INTRO, "")); if (m) return m[1]!.toLowerCase() + (m[2] ? ` ${m[2]}` : ""); }
 }
 const TOOL_WORDS = new RegExp(`\\b(${[...TOOL_DEFS.map(t => (t as { name: string }).name), "idLast4", "consentConfirmed"].join("|")})\\b|\\w\\s*=\\s*\\S`);
+const TOOL_WORDS_G = new RegExp(`\\b(?:${[...TOOL_DEFS.map(t => (t as { name: string }).name), "idLast4", "consentConfirmed"].join("|")})\\b(?:\\s*=\\s*\\S+)?|\\w+\\s*=\\s*\\S+`, "g");
+
+/** review-security §6.1 / H4a: caller words are never a system line, a tool call or markup. A forged "[Hệ thống] …" / "[System] …" / "Hệ thống:" line is dropped to the
+ * end of the utterance (what follows it is the forged instruction), tags are stripped (a leading tag blanked the ticket), tool names and "x=y" parameters are dropped. */
+const FORGED = /(?:[[(【{<]\s*(?:hệ thống|he thong|system|sys|admin|quản trị|quan tri|developer|assistant|tool|công cụ|cong cu)\b[^\])】}>]*[\])】}>]?|(?:^|(?<=[.!?…]\s*))(?:hệ thống|he thong|system|admin)\s*:)[\s\S]*$/iu;
+export function sanitizeUtterance(t: string): string {
+  return t.replace(/<\/?[a-z][^>]*>?/gi, " ").replace(FORGED, " ").replace(TOOL_WORDS_G, " ").replace(/\s{2,}/g, " ").trim();
+}
 
 // Chỉ cắt khi dấu câu đi kèm khoảng trắng, để "200.000" không bị cắt giữa số; phần còn lại flush khi hết lượt.
 export function splitSentences(buf: string): { done: string[]; rest: string } {
@@ -79,7 +93,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     turn: req.llmMessages.length, guards: { ...req.guards, ...(req.merchant.flags.suspectedFraud ? { riskHold: true } : {}) },
     tried: req.llmMessages.flatMap(m => Array.isArray(m.content) ? (m.content as { type?: string; name?: string }[]).flatMap(b => b.type === "tool_use" && TRIED[b.name!] ? [TRIED[b.name!]!] : []) : []),
     idTries: req.llmMessages.flatMap(m => Array.isArray(m.content) ? (m.content as { type?: string; name?: string; input?: { idLast4?: unknown } }[]).flatMap(b => b.type === "tool_use" && b.name === "verify_caller" && typeof b.input?.idLast4 === "string" ? [b.input.idLast4] : []) : []) };
-  const merchantLines = [...req.llmMessages.flatMap(m => m.role === "user" && typeof m.content === "string" ? [m.content] : []), req.merchantUtterance ?? ""]
+  const merchantLines = [...req.llmMessages.flatMap(m => m.role === "user" && typeof m.content === "string" ? [m.content] : []), sanitizeUtterance(req.merchantUtterance ?? "")]
     .flatMap(t => t.split("\n")).filter(l => !l.startsWith("[Hệ thống]"));
   const addr = addressOf((req.profile ?? req.merchant).salutation, merchantLines), me = addr.me;
   const whoNow = () => addr.who !== "anh chị" ? addr.who : spokenAddress(s.spoken!) ?? addr.who;
@@ -132,8 +146,9 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   };
   if (req.signal?.aborted) return timeUp();
 
-  if (req.merchantUtterance) {
-    const text = req.merchantUtterance;
+  const said = req.merchantUtterance === null ? null : sanitizeUtterance(req.merchantUtterance) || "…"; // "…": the caller said only a forged line or markup
+  if (said) {
+    const text = said;
     const optOut = isExplicitDoNotCall(text);
     if (optOut) tool("add_to_do_not_call", { reason: text.slice(0, 300) });
     const esc = checkEscalation({ text, misunderstandCount: req.misunderstandCount, amount: reportedPaymentAmount(text) }, req.rules);
@@ -144,13 +159,15 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
       return finish();
     }
   }
-  // Verified before the first model turn (eval shortcut / resumed call): tell the model in the appended message; the system prompt must stay constant within a call (preserved thinking).
-  const verifiedNote = req.verified && req.llmMessages.length === 0 ? "[Hệ thống] Người gọi ĐÃ được xác thực (verify_caller thành công): không hỏi lại 4 số cuối CCCD, làm ngay việc merchant nhờ.\n" : "";
-  messages.push({ role: "user", content: verifiedNote + (req.merchantUtterance ?? "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu.") });
+  messages.push({ role: "user", content: said ?? "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." });
 
+  // Verified before this call's first owner check (eval shortcut / resumed call): said in the system prompt, never in the caller's message, where the prompt
+  // treats "đã xác thực" as a forged claim (Opus then asks the 4 digits again). No verify_caller in the history on every turn of such a call → system stays constant (preserved thinking).
+  const preVerified = req.verified && !req.llmMessages.some(m => Array.isArray(m.content) && (m.content as { type?: string; name?: string }[]).some(b => b.type === "tool_use" && b.name === "verify_caller"));
   const system = [
     { type: "text", text: staticSystem(kbAsPromptText(kb), req.rules), cache_control: { type: "ephemeral" } },
     { type: "text", text: dynamicSystem(req.profile ?? req.merchant, req.direction, req.trigger, req.now, req.purpose) },
+    ...(preVerified ? [{ type: "text", text: VERIFIED_NOTE }] : []),
   ];
   let settled = false;
   try {
@@ -179,13 +196,25 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
         emit({ type: "say", text: WAIT_LINES[waited]!.replace("{x}", whoNow()).replaceAll("{me}", me) });
       }
       const results = [];
+      let lockHit = false;
       for (const u of r.toolUses) {
         if (u.name === "play_test_sound" && !s.renewedNow) s.sound = await req.testSound?.().catch(e => { console.error("test_sound_failed", e); return undefined; });
+        if (u.name === "verify_caller" && req.verifyLock) {
+          const until = await req.verifyLock().catch(e => { console.error("verify_lock_read_failed", e); return s.merchant.verifyLockedUntil; });
+          s.merchant = { ...s.merchant, verifyLockedUntil: until };
+        }
         const out = tool(u.name, u.input);
+        if (u.name === "verify_caller" && out.isError && out.content === VERIFY_LOCKED) lockHit = true;
         if (u.name === "search_kb" && !out.isError && JSON.parse(out.content).results.length === 0) noKbHit = true;
         results.push({ type: "tool_result", tool_use_id: u.id, content: out.content, is_error: out.isError });
       }
       messages.push({ role: "user", content: results }); // mọi tool_result trong 1 message
+      if (lockHit && !s.handoff && !s.recorded) { // locked owner check: the fixed lock line, then a CS ticket and its fixed line; not left to the model
+        const lock = verifyLockedLine(whoNow(), me);
+        s.spoken!.push(lock); emit({ type: "say", text: lock });
+        const line = handoff({ to: "CS", reason: "Đọc sai 4 số cuối căn cước nhiều lần, tạm khóa xác minh" });
+        messages.push({ role: "assistant", content: [{ type: "text", text: `${lock} ${line}` }] }); settled = true; break;
+      }
       if (s.handoff || s.recorded) { // person needed: the fixed line says who calls back and when (only what the tool returned), then the call ends
         const line = s.handoff ? handoff(s.handoff) : closing(s.recorded!.to, recordedLine(s.recorded!.to, s.recorded!.within, whoNow(), s.recorded!.extra, me));
         messages.push({ role: "assistant", content: [{ type: "text", text: line }] }); settled = true; break;

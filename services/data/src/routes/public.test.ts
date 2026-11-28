@@ -4,6 +4,7 @@ import { createApp } from "@mca/http";
 import { CONFIG, demoNow } from "@mca/shared";
 import { registerPublic } from "./public.js";
 import { openDb } from "../db.js";
+import { SEED_SLA_HOLD_MIN } from "../../seed/seed.js";
 
 const NOW = demoNow(); // 12:00 VN: M-H00001's planned call stays inside the call window whatever the wall clock
 const mk = (adminCode?: string) => { const db = openDb(":memory:", () => NOW); return { db, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db, adminCode) }) }; };
@@ -35,6 +36,16 @@ describe("portal", () => {
     expect(d.merchant).not.toHaveProperty("idLast4"); // PII: verify_caller's secret stays on the internal route
     expect(d.devices[0]).toMatchObject({ online: false, model: "MD711" }); expect(d.txnDaily.length).toBeGreaterThan(10); expect(d.touchpoints[0]).toMatchObject({ channel: "ai_call" });
     await request(app).get("/api/v1/merchants/constructor").set(H).expect(404, { error: "not_found" });
+  });
+  it("Kế hoạch tiếp theo: openTeams = team đang giữ ticket chưa xong + hạn gần nhất, sớm nhất trước; ticket xong thì thôi", async () => {
+    const { app, db } = mk(), row = async (id: string) => (await request(app).get(`/api/v1/merchants/${id}`).set(H).expect(200)).body.row;
+    const fo = db.repos.handoffs.list(false, "FO").find(h => h.merchantId === "M4B-000003" && !h.doneAt)!;
+    expect((await row("M4B-000003")).openTeams).toEqual([{ team: "Sale / FO", dueAt: fo.slaDueAt }]);
+    const pay = db.repos.handoffs.add({ merchantId: "M4B-000003", to: "CS_PAYMENT", reason: "Tiền chưa về", summary: "s" });
+    expect((await row("M4B-000003")).openTeams).toEqual([{ team: "CS thanh toán", dueAt: pay.slaDueAt }, { team: "Sale / FO", dueAt: fo.slaDueAt }]);
+    expect((await row("M-H00001")).openTeams).toEqual([]);
+    const list = (await request(app).get("/api/v1/merchants?q=M4B-000003").set(H)).body.items;
+    expect(list[0]).toMatchObject({ openHandoffs: 2, openTeams: [{ team: "CS thanh toán" }, { team: "Sale / FO" }] });
   });
   it("FR-04: sửa nhóm cần lý do + by; lưu override + audit; rời hàng chờ; null bỏ override", async () => {
     const { app } = mk();
@@ -73,20 +84,23 @@ describe("portal", () => {
     await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...ops, note: "chưa nhận mà", result: "merchant_guided" }).expect(409, { error: "not_taken" });
     await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "LÂM GIA HÂN" }).expect(403); // Telesale only views this queue
     await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send(ops).expect(200);
-    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "TRẦN NGỌC MAI" }).expect(409, { error: "already_taken" });
+    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "TRẦN BẢO VY" }).expect(409, { error: "already_taken" });
     expect((await request(app).get("/api/v1/handoffs?status=open").set(H)).body.items.some((x: { id: number }) => x.id === h.id)).toBe(false);
     await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: ops.by }).expect(400);
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "TRẦN NGỌC MAI", note: "Tôi đóng thay", result: "merchant_guided" }).expect(403); // O7: not the claimer
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "TRẦN BẢO VY", note: "Tôi đóng thay", result: "merchant_guided" }).expect(403); // O7: not the claimer
     expect((await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...ops, note: "Đã gọi lại chị", result: "merchant_guided" }).expect(200)).body).toMatchObject({ takenBy: "ĐINH QUỐC BẢO", doneAt: expect.any(String) });
     expect((await request(app).get("/api/v1/handoffs?status=all").set(H)).body.items.find((x: { id: number }) => x.id === h.id)).toMatchObject({ storeName: "Tạp Hóa Minh Anh" });
     await request(app).post("/api/v1/handoffs/9999/done").set(H).send({ ...who, note: "không có", result: "not_done" }).expect(404);
     await request(app).get("/api/v1/handoffs?team=NOPE").set(H).expect(400);
   });
   it("seed: 4 ca Lộc + hàng đợi flow v2, ca quá SLA tự leo thang khi đọc (GET /handoffs) đúng một lần", async () => {
-    const { app } = mk();
+    let t = NOW.getTime();
+    const db = openDb(":memory:", () => new Date(t)), app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db) });
     const get = async () => (await request(app).get("/api/v1/handoffs?team=RISK").set(H)).body.items;
+    expect((await get()).find((h: { merchantId: string }) => h.merchantId === "M-000003")).toMatchObject({ overdue: false }); // right after a reset: held (seed.ts SEED_SLA_HOLD_MIN)
+    t += (SEED_SLA_HOLD_MIN + 1) * 60_000;
     const risk = (await get()).find((h: { merchantId: string }) => h.merchantId === "M-000003"); expect(risk).toMatchObject({ to: "RISK", overdue: true, priority: "normal" });
-    expect(risk.notifications.at(-1)).toMatchObject({ recipients: ["Rủi ro", "Trưởng nhóm Rủi ro"], message: `${risk.id} quá SLA chưa nhận; tự leo thang.` });
+    expect(risk.notifications.at(-1)).toMatchObject({ recipients: ["Rủi ro", "Trưởng nhóm Rủi ro"], message: "Quá SLA chưa có người nhận, đã tự báo:" });
     expect((await get()).find((h: { id: number }) => h.id === risk.id).notifications.length).toBe(risk.notifications.length);
     expect((await request(app).get("/api/v1/handoffs").set(H)).body.items).toHaveLength(10); // 4 Lộc + 6 open seed tickets (seed/tickets.ts)
   });
@@ -138,7 +152,7 @@ describe("portal", () => {
   it("views/dashboard + incidents list; lookup q quá dài → 400", async () => {
     const { app } = mk();
     const v = (await request(app).get("/api/v1/views/dashboard").set(H).expect(200)).body;
-    expect(v.groups.A + v.groups.B + v.groups.C).toBe(62); expect(v.illustrative.churnCaredVsHoldout).toBeDefined();
+    expect(v.groups.A + v.groups.B + v.groups.C).toBe(62); expect(v).not.toHaveProperty("illustrative"); expect(v.resolution).toHaveLength(4);
     const inc = (await request(app).get("/api/v1/incidents").set(H).expect(200)).body;
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);

@@ -3,6 +3,7 @@ import type { Db } from "./db.js";
 import { registerPublic, type Orchestrate } from "./routes/public.js";
 import type { AgentAnswer } from "./repos/orchestrations.js";
 import { registerInternal } from "./routes/internal.js";
+import { registerNoti } from "./routes/noti.js";
 
 export interface DataDeps { db: Db; accessCode: string; internalToken: string; dailyCap?: number; perMinute?: number; trustProxyHops?: number; adminCode?: string; orchestrate?: Orchestrate;
   /** Keeps a serverless instance alive for work after the response (Vercel: @vercel/functions waitUntil). Off Vercel the promise just runs on. */
@@ -11,7 +12,7 @@ export interface DataDeps { db: Db; accessCode: string; internalToken: string; d
 export function createDataApp(d: DataDeps) {
   return createApp({
     accessCode: d.accessCode, trustProxyHops: d.trustProxyHops, dailyCap: d.dailyCap ?? 1500, perMinute: d.perMinute ?? 120, mount: "/api/v1", // no `llm`: data never spends Claude budget
-    routes: r => registerPublic(r, d.db, d.adminCode, d.orchestrate, d.waitUntil), internal: r => registerInternal(r, d.db), internalToken: d.internalToken,
+    routes: r => { registerPublic(r, d.db, d.adminCode, d.orchestrate, d.waitUntil); registerNoti(r, d.db); }, internal: r => registerInternal(r, d.db), internalToken: d.internalToken,
   });
 }
 

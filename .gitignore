@@ -7,3 +7,4 @@ services/ai/src/kb/kb.json
 *.db
 .vercel
 .env*
+!.env.example

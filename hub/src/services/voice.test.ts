@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bargeInRun, createSpeechQueue, inEchoGuard, isEcho, listenOnce, releaseMic, vadDecision } from "./voice.js";
+import { bargeInRun, createSpeechQueue, inEchoGuard, isEcho, listenOnce, releaseMic, soundsUnfinished, vadDecision } from "./voice.js";
 import { post } from "./http.js";
 
 vi.mock("./http.js", () => ({ post: vi.fn() }));
@@ -155,6 +155,25 @@ describe("end of speech (50 ms RMS frames)", () => {
   });
 });
 
+describe("review 29/11: does the utterance trail off (semantic end of turn on the final transcript)", () => {
+  it("a filler, a 'let me check' or a joining word at the end → listen on", () => {
+    for (const t of ["Ờ để chị xem.", "loa nhà chị bị ờ", "để em coi lại đã", "Chờ chút nha", "chị muốn hỏi là", "tiền về thì,", "loa này của", "loa nó ờm", "cái loa nó là…", "Đợi xíu"])
+      expect(soundsUnfinished(t), t).toBe(true);
+  });
+  it("a complete sentence, a bare yes, a question particle or a 'please' → the turn goes now", () => {
+    for (const t of ["", "ờ", "Ờ.", "dạ vâng", "ừ ừ", "loa nhà chị không kêu", "vậy à?", "giúp chị với", "xong rồi", "đã nói rồi mà", "mua một cái", "Không cần đâu em."])
+      expect(soundsUnfinished(t), t).toBe(false);
+  });
+});
+
+describe("end of speech: a shorter no-speech bar (the hold's extra listen)", () => {
+  it("noSpeechFrames ends a silent take sooner; speech then still ends 0.8 s after it stops", () => {
+    expect(vadDecision(Array(60).fill(0.001), 60)).toBe("silence");
+    expect(vadDecision(Array(59).fill(0.001), 60)).toBe("listen");
+    expect(vadDecision([...Array(10).fill(0.001), ...Array(8).fill(0.1), ...Array(16).fill(0.001)], 60)).toBe("done");
+  });
+});
+
 describe("barge-in over the AI's voice (50 ms RMS frames)", () => {
   const frames = (n: number, level: number) => Array.from({ length: n }, () => ({ level, guard: false }));
   const guard = (n: number, level: number) => Array.from({ length: n }, () => ({ level, guard: true })); // an AI sentence's first 400 ms
@@ -276,6 +295,10 @@ describe("server speech-to-text capture", () => {
     expect(post).toHaveBeenCalledOnce(); // nothing sent when nobody spoke
     expect(getUserMedia).toHaveBeenCalledOnce(); // same stream for the whole call
     expect(getUserMedia).toHaveBeenCalledWith({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); // mono: Google STT reads one channel
+
+    const quick = expect(listenOnce(new AbortController().signal, undefined, undefined, 3000)).rejects.toMatchObject({ code: "silence" }); // review 29/11: the hold's extra listen
+    await vi.advanceTimersByTimeAsync(3100);
+    await quick;
 
     releaseMic();
     await vi.advanceTimersByTimeAsync(0);

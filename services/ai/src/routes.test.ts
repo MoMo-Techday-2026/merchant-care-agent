@@ -9,7 +9,8 @@ import type { Llm, TurnMsg } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null,
+    quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "Merchant ổn, không cần hỗ trợ thêm." } }); }, // P4-A6 scoring fields; chất lượng 29/11
   async text() { return "Dạ ổn em"; },
 };
 import { startData } from "./data.testkit.js";
@@ -114,12 +115,12 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     }, "no-answer");
     expect(incident.startedAt).toBe(NOW.toISOString());
     db.repos.incidents.approve(incident.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
-    const before = db.repos.views.dashboard().firstTouch;
+    const before = db.repos.views.dashboard().affected.cared;
     const id = uuid();
     await turn(app, { callId: id }).expect(200);
     await request(app).post(`/api/ai/calls/${id}/end`).set(H).send({}).expect(200);
     expect(db.repos.incidents.get(incident.id)!.progress).toMatchObject({ called: 1, connected: 0 });
-    expect(db.repos.views.dashboard().firstTouch).toEqual(before);
+    expect(db.repos.views.dashboard().affected.cared).toEqual(before); // a no-answer is a touch, not care
     expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(0);
   });
 
@@ -321,7 +322,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const {app}=await mk(l,kit);
     await turn(app,{callId:uuid(),merchantId:id,direction:"inbound",utterance:"chị muốn dừng nhận các cuộc chăm sóc"}).expect(200);
     expect(kit.db.repos.profile.get(id)!.flags.doNotCall).toBe(true);
-    expect(kit.db.repos.audit.list("merchant",id)[0]).toMatchObject({kind:"dnc_on",reason:"Cuộc gọi AI: merchant xin không gọi"});
+    expect(kit.db.repos.audit.list("merchant",id)[0]).toMatchObject({kind:"dnc_on",reason:"Cuộc gọi AI: merchant xin không gọi · người gọi chưa xác thực"});
   });
   it("R31: đổi nhóm / mở sự cố giữa cuộc gọi không đổi system của các lượt sau", async () => {
     const systems: string[] = [];
@@ -393,13 +394,42 @@ describe("routes", () => {
     const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts: async () => Buffer.from("x"), port: {} as never }) });
     const r = await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200); expect(r.headers["content-type"]).toMatch(/audio\/mpeg/);
   });
-  it("tts hết ngân sách ký tự trong ngày → 204, không gọi Google", async () => {
-    const tts = vi.fn(async () => Buffer.from("x"));
+  it("tts hết ngân sách ký tự trong ngày → 204, request Google chạy song song bị huỷ", async () => {
+    const seen: boolean[] = [], tts = vi.fn(async (_t: string, s?: AbortSignal) => { await new Promise(r => setTimeout(r, 20)); seen.push(s!.aborted); return Buffer.from("x"); });
     const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port: {} as never, ttsDailyChars: 12 }) });
     await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200); // 8 of 12 chars
     await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204);
     await request(a).post("/api/ai/tts").set(H).send({ text: "dạ" }).expect(200);
-    expect(tts).toHaveBeenCalledTimes(2);
+    expect(seen).toEqual([false, true, false]); // the over-budget one started beside the count and was cancelled
+  });
+  it("chống đốt chi phí: hạn mức ngày lưu trong CSDL, chung mọi máy chủ và giữ nguyên khi máy chủ khởi động lại", async () => {
+    const kit = await startData(() => NOW); kits.push(kit);
+    const seen: boolean[] = [], tts = vi.fn(async (_t: string, s?: AbortSignal) => { await new Promise(r => setTimeout(r, 50)); seen.push(s!.aborted); return Buffer.from("x"); });
+    const server = () => createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port: kit.port, ttsDailyChars: 12, dailyCap: 1 }) });
+    const a = server(), b = server();
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200); // 8 of 12 chars, counted in the DB
+    await request(b).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204); // another instance sees the same count
+    await request(server()).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204); // a restarted instance too
+    expect(seen).toEqual([false, true, true]);
+    await request(a).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(200); // the one Claude call of the day
+    await request(b).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(429, { error: "daily_cap" });
+    expect(kit.db.raw.prepare("SELECT kind, used FROM spend ORDER BY kind").all().map(r => ({ ...r }))).toEqual([{ kind: "live", used: 1 }, { kind: "tts", used: 8 }]);
+  });
+  it("review 29/11: bộ đếm hạn mức lỗi mạng/CSDL → ghi log và vẫn chạy (lượt AI, giọng đọc); chỉ chặn khi CSDL báo vượt hạn mức", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const kit = await startData(() => NOW); kits.push(kit);
+      let mode: "down" | "over" = "down";
+      const port = { ...kit.port, spend: async () => { if (mode === "down") throw new Error("fetch failed"); return { ok: false, left: 0 }; } };
+      const tts = vi.fn(async (_t: string, _s?: AbortSignal) => Buffer.from("x"));
+      const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port, ttsDailyChars: 12, dailyCap: 5 }) });
+      await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200);
+      await request(a).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(200);
+      expect(err.mock.calls.some(c => c[0] === "budget_unavailable")).toBe(true);
+      mode = "over";
+      await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204);
+      await request(a).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(429, { error: "daily_cap" });
+    } finally { err.mockRestore(); }
   });
   it("P4-A2: tts nhận rate 0.8–1.1 và chuyển tiếp; rate 2 → 400", async () => {
     const tts = vi.fn(async (_t: string, _s?: AbortSignal, _r?: number) => Buffer.from("x"));

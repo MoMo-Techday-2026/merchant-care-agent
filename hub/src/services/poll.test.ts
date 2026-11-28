@@ -1,5 +1,17 @@
 import {describe,expect,it} from 'vitest';
-import {freshPending} from './api';
+import {activePollMs,freshPending,LIST_POLL_MS,schedulePollMs,SUMMARY_POLL_MS} from './api';
+describe('polling budget',()=>{
+  it('live board slows down when no call is on the line; schedules slow down in a hidden tab',()=>{
+    expect([activePollMs([{}]),activePollMs([]),activePollMs(undefined)]).toEqual([3_000,10_000,10_000]);
+    expect([schedulePollMs(true),schedulePollMs(false)]).toEqual([15_000,60_000]);
+  });
+  it('a visible tab on the AI Call Center page stays under ~90 requests / 2 min (was ~130+)',()=>{
+    const per2min=(ms:number)=>120_000/ms;
+    const shell=per2min(SUMMARY_POLL_MS)+per2min(LIST_POLL_MS)*2+per2min(schedulePollMs(true)); // merchants, handoffs, incidents, schedules (App)
+    const page=per2min(activePollMs([{}]))+per2min(LIST_POLL_MS)*2; // live board, calls, notifications
+    expect(shell+page).toBeLessThanOrEqual(90);
+  });
+});
 import {label} from '../lib/labels';
 describe('freshPending',()=>{
   const at='2026-11-28T10:00:00Z',t=new Date(at).getTime();

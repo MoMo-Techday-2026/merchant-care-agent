@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CONFIG, SIM_PLANS, durationVi, normalizeVi, slaFor, vnTime } from "@mca/shared";
+import { CONFIG, SIM_PLANS, VERIFY_LOCK, durationVi, normalizeVi, slaFor, vnTime } from "@mca/shared";
 import type { AgentWriteBody, DossierInput, Handoff, HandoffPriority, MerchantProfile, RuleConfig } from "@mca/shared";
 import { searchKb, type KbEntry } from "./kb/search.js";
 
@@ -36,6 +36,9 @@ export function cleanText(s: CallSession, t: string): string {
   return t.split(/<[/a-z]/i)[0]!.replace(/(?<!\d)\d{4}(?!\d)/g, d => ids.has(d) ? "****" : d).replace(/\bagent\b/gi, "AI").trim();
 }
 const clip = (t: string, n: number) => t.trim().slice(0, n);
+/** review-security §6.4: a payout account the caller named is never the next step for staff (classic way to social-engineer the human queue). */
+export const PAYOUT_STEP = "Xác minh chủ tài khoản trước; không chuyển hay hoàn tiền vào tài khoản merchant đọc qua điện thoại";
+const safeStep = (t: string) => /\b(hoan|chuyen)\b[^.]{0,40}\b(vao|ve|qua|sang) (so )?(tai khoan|stk|so tk)\b/.test(normalizeVi(t)) ? PAYOUT_STEP : t;
 /** SIM past its expiry (a renewal in this call counts as fixed). */
 const simExpired = (s: CallSession) => !s.guards.simRenewed && (s.merchant.device.simExpiresAt ? Date.parse(s.merchant.device.simExpiresAt) <= (s.now ?? new Date()).getTime() : s.merchant.device.simExpiresInDays <= 0);
 /** DossierInput limits (flow-contract.md): strings trimmed and non-empty, tried ≤ 10 × 200. */
@@ -47,7 +50,7 @@ export function dossierOf(s: CallSession, to: Handoff["to"], d: { issue: string;
   // QC B-12 / D29: one entry per step even when the model's wording differs only in case or punctuation
   const tried = [...new Map([...model, ...(s.tried ?? []), ...(to === "RISK" ? [OTP_TRIED] : [])].map(t => c(t, 200)).filter(Boolean)
     .map(t => [normalizeVi(t).replace(/[^a-z\d ]/g, "").trim(), t] as const)).values()].slice(0, 10);
-  return { issue: c(d.issue, 300) || "Merchant cần người hỗ trợ", tried, whyFailed: c(d.whyFailed ?? "", 300) || "Cần người xử lý tiếp", nextStep: c(d.nextStep ?? "", 300) || NEXT_STEP[to] };
+  return { issue: c(d.issue, 300) || "Merchant cần người hỗ trợ", tried, whyFailed: c(d.whyFailed ?? "", 300) || "Cần người xử lý tiếp", nextStep: c(safeStep(d.nextStep ?? ""), 300) || NEXT_STEP[to] };
 }
 const SCREEN = { map_soundbox: "Gắn loa vào cửa hàng", renew_sim: "Gia hạn mạng cho loa", wifi_setup: "Cài Wi-Fi", transaction_history: "Lịch sử giao dịch", hkd_registration: "Đăng ký hộ kinh doanh" } as const;
 const vnDate = (d: Date) => d.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" });
@@ -78,7 +81,7 @@ const DESC: Record<ToolName, string> = {
   get_recent_transactions: "Giao dịch gần nhất (số tiền, giờ, trạng thái). CHỈ gọi sau khi verify_caller thành công.",
   get_open_incident: "Sự cố hệ thống đang mở ảnh hưởng merchant, kèm nội dung đã duyệt và giờ dự kiến khắc phục.",
   search_kb: "Tra kịch bản chuẩn trong knowledge base soundbox/merchant theo vấn đề merchant nói.",
-  verify_caller: "Xác thực người gọi bằng 4 số cuối CCCD merchant đọc. Bắt buộc trước khi đọc số tiền hoặc thao tác thay merchant.",
+  verify_caller: "Xác thực người gọi bằng 4 số cuối căn cước công dân merchant đọc. Bắt buộc trước khi đọc số tiền hoặc thao tác thay merchant.",
   remote_reset_device: "Reset loa từ xa. Chỉ gọi sau get_device_status trong cuộc gọi này, khi SIM còn hạn, đã đọc lại thao tác và merchant đồng ý rõ ràng (consentConfirmed=true). SIM hết hạn thì reset không sửa được: đề nghị renew_sim.",
   play_test_sound: "Phát một câu âm thanh thử ra loa của merchant. Dùng khi merchant nói loa vẫn kêu mà get_device_status báo mất kết nối, hoặc để kiểm tra sau khi đã gia hạn / reset. delivered=true thì hỏi merchant có nghe loa đọc câu thử không; delivered=false thì làm theo note.",
   send_self_service_link: "Gửi đường dẫn (tin nhắn in-app) mở đúng màn hình trong app để merchant tự làm (map loa, gia hạn SIM, wifi, lịch sử GD, hộ kinh doanh).",
@@ -122,10 +125,12 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
     case "get_open_incident": return ok({ incident: m.openIncident ?? null });
     case "search_kb": return ok({ results: searchKb(kb, a.query as string).map(e => ({ intent: e.intent, text: e.text.slice(0, 4000) })) });
     case "verify_caller":
-      if ((s.verifyFails ?? 0) >= 3) return err("verify_locked: quá 3 lần sai, hãy giao người (handoff_human CS)");
+      // review-security §6.6: 3 wrong answers in this call, or across calls (the data service keeps the lock on the merchant)
+      if ((s.verifyFails ?? 0) >= VERIFY_LOCK.fails || Date.parse(m.verifyLockedUntil ?? "") > (s.now ?? new Date()).getTime()) return err(VERIFY_LOCKED);
       (s.idTries ??= []).push(a.idLast4 as string);
       s.verified = a.idLast4 === m.idLast4;
-      if (!s.verified) s.verifyFails = (s.verifyFails ?? 0) + 1;
+      // the wrong answer that reaches the limit locks at once: the system says the lock line and hands to CS (call.ts), the model never asks again
+      if (!s.verified && (s.verifyFails = (s.verifyFails ?? 0) + 1) >= VERIFY_LOCK.fails) return err(VERIFY_LOCKED);
       return ok({ verified: s.verified });
     case "remote_reset_device":
       if (!s.verified) return err(NOT_VERIFIED);
@@ -178,7 +183,7 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
       const team = a.team as "CS" | "CS_PAYMENT" | "TELESALE" | "RISK" | "FO";
       if (team === "RISK") g.riskHold = true;
       const hkd = team === "TELESALE" && a.category === "hkd_upgrade";
-      const summary = cleanText(s, [a.summary, a.requiredDocs && `Hồ sơ: ${a.requiredDocs}`, a.nextSteps && `Bước tiếp: ${a.nextSteps}`].filter(Boolean).join(" · "));
+      const summary = cleanText(s, [a.summary, a.requiredDocs && `Hồ sơ: ${a.requiredDocs}`, a.nextSteps && `Bước tiếp: ${safeStep(a.nextSteps as string)}`].filter(Boolean).join(" · "));
       const { priority, slaMinutes } = ticketPriority(s, team, a.priority as HandoffPriority | undefined);
       const within = hkd ? HKD_CONTACT_WINDOW : `trong ${durationVi(slaMinutes)}`, nextStep = hkd ? "Nhân viên tư vấn MoMo liên hệ rồi đến quán hỗ trợ làm hồ sơ" : undefined;
       s.recorded ??= { to: team, within, ...(nextStep ? { extra: `${nextStep}.` } : {}) }; s.ended = true;
@@ -197,6 +202,7 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
   }
 }
 const NOT_VERIFIED = "caller_not_verified: hãy gọi verify_caller trước";
+export const VERIFY_LOCKED = `verify_locked: sai ${VERIFY_LOCK.fails} lần, tạm khóa xác minh`;
 const OTP_TRIED = "Nhắc merchant: tiền vẫn an toàn, MoMo không bao giờ hỏi mã OTP, đừng đọc mã OTP cho ai";
 const TEST_SOUND_NOTE: Partial<Record<string, string>> = {
   sim_expired: "SIM của loa đã hết hạn nên loa không nhận được âm thanh thử: báo merchant mạng của loa đã hết hạn và đề nghị gia hạn (renew_sim); không reset.",

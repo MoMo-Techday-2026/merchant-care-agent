@@ -108,3 +108,5 @@ input,select,textarea{font-size:14px;color:#1F1F24;border-color:#D9DAE1}input::p
 .sticky-first th,.sticky-first td{white-space:normal;padding-left:10px;padding-right:10px}.sticky-first th:first-child,.sticky-first td:first-child{min-width:230px}.sticky-first td .inline.wrap{gap:6px}
 .sticky-first table{min-width:0!important;width:100%}.sticky-first th,.sticky-first td{white-space:normal!important}.sticky-first td:nth-child(2) .inline{flex-wrap:wrap}
 .sticky-first .badge{white-space:normal;text-align:left}.sticky-first th:first-child,.sticky-first td:first-child{min-width:210px}
+/* Feedback 29/11: the active item's count kept the old translucent white and vanished on the light pink row. */
+.nav-link.active .nav-count{background:#A50064;color:#fff}

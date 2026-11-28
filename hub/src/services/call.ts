@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CallFinished, CallView, Handoff, ToolAction } from '@mca/shared';
 import { useInvalidate } from './api';
-import { get, HttpError, post, send } from './http';
+import { get, HttpError, leave, post, send } from './http';
 import { readSse } from './sse';
 import { toolLine } from '../lib/callActions';
 import { callerVerified, finalizeStep, onRejected, settle } from './turn';
-import { bargeInSupported, createSpeechQueue, listenOnce, releaseMic, sttSupported, VoiceInputError, type AudioOutput } from './voice';
+import { bargeInSupported, createSpeechQueue, duckPlayback, listenOnce, releaseMic, soundsUnfinished, sttSupported, voiceFlag, VoiceInputError, type AudioOutput } from './voice';
 
 export type Direction = 'inbound' | 'outbound';
 export const MAX_UTTERANCE_LENGTH = 1000;
@@ -21,6 +21,12 @@ const GONE = 'Hệ thống vừa đồng bộ lại nên cuộc gọi này khôn
 const SILENCE_RETRIES = 2; // hands-free: re-listen twice on silence, then show the message
 const HEARING = 'Đang nghe…', RECOGNIZING = 'Đang nhận dạng…', GO_AHEAD = 'Chị/anh cứ nói, em đang nghe…';
 const OUTPUT_KEY = 'mca.audioOutput';
+const HOLD_MS = 3000; // a trailing-off utterance ("ờ, để chị xem"): wait up to 3 s more for the rest before the agent answers
+/** Leaving mid-call (route change, closed tab): end it so it gets its summary and the merchant is not held "đang trong cuộc gọi khác".
+ * A turn still running holds the call lock (409 call_busy): retry while this page lives; a closed tab gets one try, then the server's idle release. */
+export function endOnLeave(id: string, tries = 20) {
+  void leave('/api/ai/calls/'+encodeURIComponent(id)+'/end').then(r=>{ if (r.status===409 && tries>0) setTimeout(()=>endOnLeave(id,tries-1),3000); },()=>undefined);
+}
 /** Loa ngoài unless this browser chose Tai nghe before (storage may be blocked, e.g. a private window). */
 function savedOutput(): AudioOutput {
   try { return localStorage.getItem(OUTPUT_KEY)==='headset' ? 'headset' : 'speaker'; } catch { return 'speaker'; }
@@ -56,10 +62,19 @@ export function useCall() {
   const [retry, setRetry] = useState<string | null>();
   useEffect(()=>{
     mounted.current=true;
+    const live=()=>{const s=active.current;return s && !s.ended && (s.seq>0 || running.current) ? s : undefined;};
+    const warn=(e: BeforeUnloadEvent)=>{ if (live()) e.preventDefault(); }; // the browser asks before a closed tab drops the call
+    const hide=()=>{const s=live(); if (s) {s.ended=true; endOnLeave(s.id);}};
+    window.addEventListener('beforeunload',warn);
+    window.addEventListener('pagehide',hide);
     return ()=>{
+      window.removeEventListener('beforeunload',warn);
+      window.removeEventListener('pagehide',hide);
+      hide();
       mounted.current=false;
       active.current=undefined;
       playback.current?.cancel();
+      duckPlayback(false);
       capture.current?.abort();
       releaseMic();
     };
@@ -69,6 +84,7 @@ export function useCall() {
     const queue=playback.current;
     playback.current=undefined;
     queue?.cancel();
+    duckPlayback(false);
     setSpeaking(false);
     stopWatching();
   }
@@ -103,11 +119,12 @@ export function useCall() {
     setVoiceError('');
     try {
       if (delay) await sleep(delay);
-      const text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
+      let text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
         output: output.current,
         onCheck: checking=>{
           if (signal.aborted || active.current!==s) return;
-          if (checking) {watching.current=undefined;return;} // may hold the merchant's words: the end of the AI's audio must not end it
+          if (checking) {watching.current=undefined; if (voiceFlag('duck')) duckPlayback(true); return;} // may hold the merchant's words: the end of the AI's audio must not end it
+          duckPlayback(false); // the AI's own echo: full volume again
           if (playback.current && bargeInEnabled.current) {watching.current=controller;return;} // the AI's own echo: keep watching
           controller.abort();
           capture.current=undefined;
@@ -122,6 +139,12 @@ export function useCall() {
         },
       } : undefined);
       if (signal.aborted || active.current!==s) return;
+      if (voiceFlag('hold') && soundsUnfinished(text)) { // one extra listen, then the turn goes with what was heard
+        setListening(HEARING);
+        const rest=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },undefined,HOLD_MS).catch(error=>{ if (signal.aborted) throw error; return ''; });
+        if (signal.aborted || active.current!==s) return;
+        text=`${text} ${rest}`.trim();
+      }
       capture.current=undefined;
       setListening('');
       if (text.length>MAX_UTTERANCE_LENGTH) {

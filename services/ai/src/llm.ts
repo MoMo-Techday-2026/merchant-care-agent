@@ -27,30 +27,32 @@ export interface Llm {
 
 export class DailyCapError extends Error { constructor() { super("daily_cap"); } }
 
-/** Per-instance counter that resets at midnight Vietnam time. */
-export function dailyBudget(cap: number) {
+/** A daily budget. `take(n)`: adds n unless that passes the cap (false = refused); `add(n)`: adds after the fact (voice-in seconds are known only then). */
+export interface Budget { left(): Promise<number>; take(n: number): Promise<boolean>; add(n: number): Promise<void> }
+
+/** Per-instance counter that resets at midnight Vietnam time (local runs and tests; deployed, the budget lives in the shared DB: routes.ts). */
+export function dailyBudget(cap: number): Budget {
   let day = "", used = 0;
   function left() {
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     if (today !== day) { day = today; used = 0; }
     return cap - used;
   }
-  return { left, spend: (n = 1) => { used += n; } };
+  return { left: async () => left(), take: async n => { if (left() < n) return false; used += n; return true; }, add: async n => { left(); used += n; } };
 }
 
-/** Charges one unit per model call against a daily budget of this instance (shared when several models draw on one budget). */
-export function limitLlm(llm: Llm, budget: ReturnType<typeof dailyBudget>) {
-  const exhausted = () => budget.left() <= 0;
-  function check() { if (exhausted()) throw new DailyCapError(); }
-  function spend(signal?: AbortSignal) {
+/** Charges one unit per model call against a daily budget (shared when several models draw on one budget). */
+export function limitLlm(llm: Llm, budget: Budget) {
+  const exhausted = async () => (await budget.left()) <= 0;
+  async function check() { if (await exhausted()) throw new DailyCapError(); }
+  async function spend(signal?: AbortSignal) {
     signal?.throwIfAborted();
-    check();
-    budget.spend();
+    if (!(await budget.take(1))) throw new DailyCapError();
   }
   const limited: Llm = {
-    async streamTurn(p, onText) { spend(p.signal); return llm.streamTurn(p, onText); },
-    async parse(p) { spend(p.signal); return llm.parse(p); },
-    async text(p) { spend(p.signal); return llm.text(p); },
+    async streamTurn(p, onText) { await spend(p.signal); return llm.streamTurn(p, onText); },
+    async parse(p) { await spend(p.signal); return llm.parse(p); },
+    async text(p) { await spend(p.signal); return llm.text(p); },
   };
   return { llm: limited, check, exhausted };
 }

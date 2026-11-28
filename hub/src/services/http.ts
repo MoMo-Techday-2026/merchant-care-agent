@@ -14,6 +14,8 @@ export async function http<T>(path: string, init: RequestInit = {}): Promise<T> 
 }
 export const get = <T>(p: string) => http<T>(p);
 export const send = <T>(method: string, p: string, b?: unknown, h?: Record<string, string>) => http<T>(p, { method, body: b === undefined ? undefined : JSON.stringify(b), headers: h });
+/** POST that outlives the page (closed tab, route change): `keepalive` lets the browser finish it after unload. */
+export const leave = (p: string) => fetch(p, { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "x-access-code": code() }, body: "{}" });
 /** Raw response (SSE, audio): caller reads the body. A Blob body (recorded audio) is sent as is with its own type. */
 export async function post(p: string, b: unknown, signal?: AbortSignal) {
   const blob = b instanceof Blob;

@@ -7,7 +7,8 @@ const int = (min: number, max: number) => z.number().int().min(min).max(max);
 const sla = int(1, 10_080);
 export const RuleConfigSchema = z.object({
   historyDays: int(30, 365),
-  callWindow: z.object({ startHour: int(0, 23), endHour: int(0, 23) }).refine(w => w.startHour < w.endHour, "startHour < endHour"),
+  callWindow: z.object({ startHour: int(0, 23), endHour: int(0, 23), careEndHour: int(0, 23) })
+    .refine(w => w.startHour < w.careEndHour && w.careEndHour <= w.endHour, "startHour < careEndHour <= endHour"),
   maxProactiveCalls30d: int(1, CONFIG.maxProactiveCalls30d),
   cadenceDays: z.object({ positive: int(1, 365), neutral: int(1, 365), negative: int(1, 365) }), negativeRetryDays: int(1, 365),
   sentiment: z.object({ windowDays: int(1, 365), latest: int(1, 10) }),

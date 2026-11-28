@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { CONFIG, demoNow, FOLLOW_UP_TRIGGERS } from "@mca/shared";
 import { openDb } from "./db.js";
-import { UNRESOLVED_REASON, type TurnInput } from "./repos/calls.js";
+import { SPEAKER_DOWN_REASON, UNRESOLVED_REASON, type TurnInput } from "./repos/calls.js";
 import { FOLLOW_UP_ACTOR } from "./repos/schedules.js";
 
 // Review 28/11 afternoon: C1 (no second ticket when the call linked to an open one), I1 (upgrade to urgent → urgent deadline),
@@ -48,6 +48,71 @@ describe("calls: tickets linked across calls", () => {
     clock.t += MIN; // a later normal link keeps the urgent deadline
     inbound(db, "c3", m, ticketTurn("CS_PAYMENT", "Tiền chưa về ví"));
     expect(handoffs(db, m).find(h => h.id === first!.id)).toMatchObject({ priority: "urgent", due: urgentDue });
+  });
+});
+
+describe("calls left open without a ticket (owner 29/11)", () => {
+  const base = { actionTaken: "", selfResolved: false, needsHuman: false, summary: "Merchant báo loa không kêu, 50 nghìn chưa về", sentiment: "negative" as const, satisfaction1to5: 2, doNotCallRequested: false };
+  const teams = (db: Db, m: string, callId: string) => db.raw.prepare("SELECT to_team AS team, reason, dossier FROM handoffs WHERE merchant_id = ? AND call_id = ? ORDER BY id").all(m, callId)
+    .map(r => ({ team: r.team, reason: r.reason, dossier: JSON.parse(String(r.dossier)) })) as { team: string; reason: string; dossier: { issue: string; nextStep: string; whyFailed: string } }[];
+  it("Tạp Hóa Minh Anh: loa không kêu chưa sửa được + tiền chưa về, chưa có ticket → Sale/FO kèm hồ sơ và CS thanh toán", () => {
+    const { db } = mk(), m = "M-H00002";
+    inbound(db, "c1", m, {});
+    const f = db.repos.calls.finish("c1", { enrich: { ...base, issue: "payment_status", deviceConfirmation: "not_working" }, enrichFailed: false })!;
+    expect(f).toBeDefined();
+    const hs = teams(db, m, "c1");
+    expect(hs.map(h => [h.team, h.reason])).toEqual([["CS_PAYMENT", UNRESOLVED_REASON], ["FO", SPEAKER_DOWN_REASON]]);
+    expect(hs[1]!.dossier).toMatchObject({ issue: `${SPEAKER_DOWN_REASON}: ${base.summary}`, nextStep: "Ghé quán kiểm tra và xử lý tại chỗ", whyFailed: "AI chưa khắc phục được loa qua điện thoại" });
+    expect(hs[0]!.dossier.whyFailed).toBe("Câu hỏi về tiền chưa được giải quyết xong trong cuộc gọi");
+    expect((db.raw.prepare("SELECT outcome FROM touchpoints WHERE call_id = 'c1'").get() as { outcome: string }).outcome).toBe("escalated");
+  });
+  it("không nghe âm thanh thử → Sale/FO; KHÔNG có bậc Telesale; vấn đề loa cần người → một ticket Sale/FO, không trùng", () => {
+    const { db } = mk(), m = "M4B-000018";
+    inbound(db, "c1", m, {});
+    db.repos.calls.finish("c1", { enrich: { ...base, issue: "soundbox", deviceConfirmation: "test_sound_not_heard" }, enrichFailed: false });
+    expect(teams(db, m, "c1").map(h => h.team)).toEqual(["FO"]);
+    inbound(db, "c2", m, {});
+    db.repos.calls.finish("c2", { enrich: { ...base, issue: "soundbox", needsHuman: true, deviceConfirmation: "not_working" }, enrichFailed: false });
+    expect(teams(db, m, "c2").map(h => [h.team, h.reason])).toEqual([["FO", UNRESOLVED_REASON]]);
+    expect(db.raw.prepare("SELECT count(*) AS n FROM handoffs WHERE merchant_id = ? AND to_team = 'TELESALE'").get(m)).toEqual({ n: 0 });
+  });
+  it("không mở ticket khi: bot đã sửa xong, tiền đã rõ, cuộc gọi đã có ticket, hay cuộc gọi nền mô phỏng", () => {
+    const { db } = mk(), m = "M4B-000018";
+    inbound(db, "c1", m, {});
+    db.repos.calls.finish("c1", { enrich: { ...base, issue: "soundbox", selfResolved: true, deviceConfirmation: "test_sound_heard" }, enrichFailed: false });
+    inbound(db, "c2", m, {});
+    db.repos.calls.finish("c2", { enrich: { ...base, issue: "payment_status", selfResolved: true }, enrichFailed: false });
+    inbound(db, "c3", m, ticketTurn("CS_PAYMENT", "Tiền chưa về ví"));
+    db.repos.calls.finish("c3", { enrich: { ...base, issue: "payment_status", deviceConfirmation: "not_working" }, enrichFailed: false });
+    inbound(db, "c4", m, { agentState: { guards: { noCharge: true } } });
+    db.repos.calls.finish("c4", { enrich: { ...base, issue: "payment_status", deviceConfirmation: "not_working" }, enrichFailed: false });
+    expect([teams(db, m, "c1"), teams(db, m, "c2"), teams(db, m, "c3").map(h => h.reason), teams(db, m, "c4")]).toEqual([[], [], ["Tiền chưa về ví"], []]);
+  });
+});
+
+describe("review 29/11: ticket chỉ khi cuộc gọi thật sự chưa xong (kết quả chất lượng của Enrich)", () => {
+  // the Enrich shape a real "tiền về chưa" call returns (quality.test.ts): the merchant did not self-serve, the AI looked up and answered
+  const paid = { issue: "payment_status" as const, actionTaken: "Tra giao dịch", selfResolved: false, selfServiceOutcome: "not_attempted" as const, needsHuman: false, summary: "Tiền đã về", sentiment: "positive" as const, satisfaction1to5: 5, doNotCallRequested: false,
+    quality: { outcome: "resolved" as const, handling: 5, communication: 4, rating: 5, sentimentStart: "neutral" as const, topic: "payment_missing" as const, insight: "Chị hỏi tiền về chưa, AI tra thấy đã về" } };
+  const open = (q: typeof paid.quality, o: Partial<typeof paid> = {}) => ({ ...paid, ...o, quality: { ...q, outcome: "unresolved" as const } });
+  const tickets = (db: Db, m: string, callId: string) => db.raw.prepare("SELECT to_team AS team, reason FROM handoffs WHERE merchant_id = ? AND call_id = ? ORDER BY id").all(m, callId).map(r => [r.team, r.reason]);
+  const reset = { actions: [{ tool: "get_device_status", input: {}, result: JSON.stringify({ ok: true, soundboxOnline: false }) }, { tool: "remote_reset_device", input: { consentConfirmed: true }, result: JSON.stringify({ ok: true, soundboxOnline: true }) }] };
+  const sound = { actions: [{ tool: "play_test_sound", input: {}, result: JSON.stringify({ delivered: true, note: "Loa vừa đọc câu thử" }) }] };
+  it("AI trả lời xong 'tiền về chưa' → không ticket CS thanh toán; không thấy giao dịch → có ticket", () => {
+    const { db } = mk(), m = "M-H00002";
+    inbound(db, "p1", m, {}); db.repos.calls.finish("p1", { enrich: paid, enrichFailed: false });
+    inbound(db, "p2", m, {}); db.repos.calls.finish("p2", { enrich: open(paid.quality, { summary: "Khách chuyển 50 nghìn, AI không thấy giao dịch" }), enrichFailed: false });
+    expect([tickets(db, m, "p1"), tickets(db, m, "p2")]).toEqual([[], [["CS_PAYMENT", UNRESOLVED_REASON]]]);
+    expect((db.raw.prepare("SELECT outcome FROM touchpoints WHERE call_id = 'p1'").get() as { outcome: string }).outcome).toBe("completed");
+  });
+  it("loa không kêu: AI reset / phát âm thanh thử thành công → không ticket Sale/FO; không sửa được → có ticket", () => {
+    const { db } = mk(), m = "M4B-000018";
+    const loa = (o: object) => open(paid.quality, { issue: "soundbox" as never, summary: "Merchant báo loa không kêu", deviceConfirmation: "not_working", ...o } as never);
+    inbound(db, "s1", m, reset); db.repos.calls.finish("s1", { enrich: loa({}), enrichFailed: false });
+    inbound(db, "s2", m, sound); db.repos.calls.finish("s2", { enrich: loa({}), enrichFailed: false });
+    inbound(db, "s3", m, {}); db.repos.calls.finish("s3", { enrich: loa({}), enrichFailed: false });
+    inbound(db, "s4", "M4B-000016", sound); db.repos.calls.finish("s4", { enrich: loa({ deviceConfirmation: "test_sound_not_heard" }), enrichFailed: false }); // played, merchant heard nothing
+    expect([tickets(db, m, "s1"), tickets(db, m, "s2"), tickets(db, m, "s3").map(t => t[0]), tickets(db, "M4B-000016", "s4").map(t => t[0])]).toEqual([[], [], ["FO"], ["FO"]]);
   });
 });
 

@@ -3,6 +3,7 @@ import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
+import type {CallReview,CallReviewBody,InsightsView} from '@mca/shared';
 import {syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
 import {get,HttpError,send} from './http';
@@ -12,24 +13,33 @@ import {callOver} from './listen';
 export const FAST_POLL_WINDOW_MS=60_000;
 export const freshPending=(o?:{status:string;createdAt:string}|null,nowMs=Date.now())=>o?.status==='pending'&&nowMs-new Date(o.createdAt).getTime()<FAST_POLL_WINDOW_MS;
 const qs=(q:Record<string,string|boolean|undefined>)=>new URLSearchParams(Object.entries(q).flatMap(([k,v])=>v===undefined||v===false?[]:[[k,v===true?'1':v]])).toString();
+/** Background refresh of lists, only while the tab is visible (TanStack pauses refetchInterval in a hidden tab; returning refetches once).
+ * staleTime: pages that mount the same query share the cached answer instead of each firing a request. Our own writes invalidate at once (useInvalidate). */
+export const LIST_POLL_MS=15_000,SUMMARY_POLL_MS=20_000;
+const poll=(ms:number)=>({refetchInterval:ms,staleTime:ms/2});
+/** Live board: every 3 s while calls are on the line, every 10 s when it is empty. */
+export const activePollMs=(items?:unknown[])=>items?.length?3_000:10_000;
 
-export const useMerchants=(q:{review?:boolean;group?:Group;q?:string}={})=>useQuery({queryKey:['merchants',q],queryFn:()=>get<{items:MerchantRow[];serverNow:string}>(`/api/v1/merchants?${qs(q)}`).then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:q=>q.state.data?.items.some(m=>freshPending(m.orchestration))?1500:10_000}); // the orchestrator agent answers within seconds of a registration
-export const useMerchant=(id:string)=>useQuery({queryKey:['merchant',id],queryFn:()=>get<Merchant360>(`/api/v1/merchants/${encodeURIComponent(id)}`),enabled:!!id,refetchInterval:q=>freshPending(q.state.data?.row.orchestration)?1500:10_000});
-export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),refetchInterval:5_000});
-export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[];serverNow:string}>('/api/v1/incidents').then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:5_000});
-export const useNotifications=()=>useQuery({queryKey:['notifications'],queryFn:()=>get<{items:NotificationView[]}>('/api/v1/notifications?limit=100'),refetchInterval:5_000});
-export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'100'})}`),refetchInterval:5_000});
+export const useMerchants=(q:{review?:boolean;group?:Group;q?:string}={})=>useQuery({queryKey:['merchants',q],queryFn:()=>get<{items:MerchantRow[];serverNow:string}>(`/api/v1/merchants?${qs(q)}`).then(r=>{syncClock(r.serverNow);return r;}),staleTime:5_000,refetchInterval:q=>q.state.data?.items.some(m=>freshPending(m.orchestration))?1500:SUMMARY_POLL_MS}); // the orchestrator agent answers within seconds of a registration
+export const useMerchant=(id:string)=>useQuery({queryKey:['merchant',id],queryFn:()=>get<Merchant360>(`/api/v1/merchants/${encodeURIComponent(id)}`),enabled:!!id,staleTime:5_000,refetchInterval:q=>freshPending(q.state.data?.row.orchestration)?1500:SUMMARY_POLL_MS});
+export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),...poll(LIST_POLL_MS)});
+export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[];serverNow:string}>('/api/v1/incidents').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)});
+export const useNotifications=()=>useQuery({queryKey:['notifications'],queryFn:()=>get<{items:NotificationView[]}>('/api/v1/notifications?limit=100'),...poll(LIST_POLL_MS)});
+export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'100'})}`),...poll(LIST_POLL_MS)});
 /** `poll`: Lắng nghe re-reads the call every second until it is over (Enrich or closed); a 404 (call on another server instance) keeps polling. */
 export const useCallView=(id:string,poll=false)=>useQuery({queryKey:['call',id],queryFn:()=>get<CallView>(`/api/v1/calls/${encodeURIComponent(id)}`),enabled:!!id,
  refetchInterval:poll?q=>callOver(q.state.data)?false:1000:false,refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
-export const useActiveCalls=()=>useQuery({queryKey:['calls','active'],queryFn:()=>get<{items:LiveCall[];serverNow:string}>('/api/v1/calls/active').then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:2_000});
+export const useActiveCalls=()=>useQuery({queryKey:['calls','active'],queryFn:()=>get<{items:LiveCall[];serverNow:string}>('/api/v1/calls/active').then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:q=>activePollMs(q.state.data?.items)});
 export const useSettings=()=>useQuery({queryKey:['settings'],queryFn:()=>get<SettingsView>('/api/v1/settings')});
-export const useDashboard=()=>useQuery({queryKey:['dashboard'],queryFn:()=>get<DashboardView>('/api/v1/views/dashboard'),refetchInterval:10_000});
+export const useDashboard=()=>useQuery({queryKey:['dashboard'],queryFn:()=>get<DashboardView>('/api/v1/views/dashboard'),...poll(SUMMARY_POLL_MS)});
 export const useUsers=()=>useQuery({queryKey:['users'],queryFn:()=>get<{items:User[]}>('/api/v1/users'),staleTime:Infinity});
 // Master data arrives formatted and masked; search, filters and paging run on the server (R41).
 export const useMasterData=(q:{q?:string;source?:string;group?:Group;page:number;size:number})=>useQuery({queryKey:['master-data',q],queryFn:()=>get<MasterPage>(`/api/v1/master-data?${qs({...q,page:String(q.page),size:String(q.size)})}`),placeholderData:keepPreviousData});
 export const useMasterCatalog=()=>useQuery({queryKey:['master-data-catalog'],queryFn:()=>get<MasterCatalogView>('/api/v1/master-data/catalog'),staleTime:Infinity});
 export const useDnc=()=>useQuery({queryKey:['dnc'],queryFn:()=>get<{items:DncRow[]}>('/api/v1/dnc')});
+// Chất lượng 29/11: trang Insight và người chấm lại cuộc gọi (số liệu tính ở data service).
+export const useInsights=()=>useQuery({queryKey:['insights'],queryFn:()=>get<InsightsView>('/api/v1/views/insights'),refetchInterval:15_000});
+export const reviewCall=(id:string,body:CallReviewBody)=>send<CallReview>('POST',`/api/v1/calls/${encodeURIComponent(id)}/review`,body);
 
 /** Composed snapshot the pages were written against: from the data service. */
 export function useData(){
@@ -42,6 +52,7 @@ export function useInvalidate(){const qc=useQueryClient();return()=>qc.invalidat
 export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return data?.items.find(u=>u.role===role&&u.active)?.name??role;}
 
 export const overrideCareType=(id:string,group:Group|null,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by});
+export const unlockVerify=(id:string,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/verify-lock`,{reason,by});
 export const setDoNotCall=(id:string,doNotCall:boolean,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/dnc`,{doNotCall,reason,by});
 export const acceptHandoff=(id:number,by:string)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/take`,{by});
 export const completeHandoff=(id:number,by:string,note:string,result:HandoffResult)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/done`,{by,note,result});
@@ -53,7 +64,7 @@ export const approveIncident=(id:string,version:number,action:'approve'|'reject'
 export const changeIncident=(id:string,version:number,status:IncidentNextStatus,by:string)=>send<IncidentView>('POST',`/api/v1/incidents/${encodeURIComponent(id)}/status`,{status,expectedVersion:version,by});
 export const useIncidentCatalog=()=>useQuery({queryKey:['incident-catalog'],queryFn:()=>get<IncidentCatalog>('/api/v1/incidents/catalog'),staleTime:60_000,retry:1});
 
-export const useIncident=(id:string)=>useQuery({queryKey:['incident',id],queryFn:()=>get<IncidentView>('/api/v1/incidents/'+encodeURIComponent(id)),enabled:!!id,refetchInterval:5_000});
+export const useIncident=(id:string)=>useQuery({queryKey:['incident',id],queryFn:()=>get<IncidentView>('/api/v1/incidents/'+encodeURIComponent(id)),enabled:!!id,...poll(LIST_POLL_MS)});
 export async function draftIncident(incident:{title:string;description:string;etaText:string},affectedCount:number):Promise<IncidentMessage>{
   const draft=await send<{callScript:string;speakerText:string;inAppTitle:string;inAppBody:string}>('POST','/api/ai/incidents/draft',{incident,affectedCount});
   return {approvedMessage:draft.callScript,soundboxText:draft.speakerText,inapp:{title:draft.inAppTitle,body:draft.inAppBody}};
@@ -61,7 +72,9 @@ export async function draftIncident(incident:{title:string;description:string;et
 
 // FR-20/US-09: scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).
 const SCHEDULE_INTERVAL=15_000;
-export const useSchedules=()=>useQuery({queryKey:['schedules'],queryFn:()=>get<{items:ScheduleRow[];due:number;traffic:boolean;serverNow:string;callWindowOff:boolean}>('/api/v1/schedules'),refetchInterval:SCHEDULE_INTERVAL,refetchIntervalInBackground:true});
+/** Due schedules must still run when the only Hub tab is hidden, so this one keeps polling in the background, but 4× slower. */
+export const schedulePollMs=(visible:boolean)=>visible?SCHEDULE_INTERVAL:60_000;
+export const useSchedules=()=>useQuery({queryKey:['schedules'],queryFn:()=>get<{items:ScheduleRow[];due:number;traffic:boolean;serverNow:string;callWindowOff:boolean}>('/api/v1/schedules'),refetchInterval:()=>schedulePollMs(document.visibilityState==='visible'),refetchIntervalInBackground:true});
 export const createSchedules=(merchantIds:string[],by:string,dueAt?:string,reason?:string)=>send<{items:ScheduleRow[]}>('POST','/api/v1/schedules',{merchantIds,dueAt,reason,by});
 export const cancelSchedule=(id:number,by:string)=>send<ScheduleRow>('POST',`/api/v1/schedules/${id}/cancel`,{by});
 /** No cron: while the Hub is open (any page) it asks the ai-service to run one due schedule, or start background call traffic (F7), per tick; both claims are atomic server-side. */
@@ -81,3 +94,9 @@ export function useScheduleTicker(){
   }).finally(()=>{busy.current=false;});
  },[due,dataUpdatedAt,qc]);
 }
+
+// Kênh tiếp cận › Thông báo + Cấu hình › Tin nhắn chăm sóc (data-service repos/noti.ts): the page only shows what was sent and what merchants tapped.
+import type {NotiConfigView,NotiLogView,NotiWaveInput} from '@mca/shared';
+export const useNotiLog=()=>useQuery({queryKey:['noti-log'],queryFn:()=>get<NotiLogView>('/api/v1/noti/log').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)}); // same list cadence as the other pages (polling budget, poll.test.ts)
+export const useNotiConfig=()=>useQuery({queryKey:['noti-config'],queryFn:()=>get<NotiConfigView>('/api/v1/noti/config')});
+export const saveNotiConfig=(waves:NotiWaveInput[],reason:string,by:string)=>send<NotiConfigView>('PUT','/api/v1/noti/config',{waves,reason,by});

@@ -26,6 +26,20 @@ describe("app", () => {
     await request(app).post("/api/merchant-sim").set("x-access-code", "demo123").expect(200);
     await request(app).post("/api/merchant-sim").set("x-access-code", "demo123").expect(429, { error: "daily_cap" });
   });
+  it("API tốn tiền (kể cả /tts) có giới hạn riêng theo IP; IP khác không bị ảnh hưởng; route thường không tính", async () => {
+    const app = mk({ perMinute: 100, costly: /^\/(tts|merchant-sim)$/, costPerMinute: 3 });
+    for (let i = 0; i < 3; i++) await request(app).post("/api/tts").set("x-access-code", "demo123").set("x-forwarded-for", "1.1.1.1").expect(200);
+    await request(app).post("/api/tts").set("x-access-code", "demo123").set("x-forwarded-for", "1.1.1.1").expect(429, { error: "rate_limit" });
+    await request(app).post("/api/merchant-sim").set("x-access-code", "demo123").set("x-forwarded-for", "1.1.1.1").expect(429);
+    await request(app).post("/api/tts").set("x-access-code", "demo123").set("x-forwarded-for", "2.2.2.2").expect(200);
+    for (let i = 0; i < 5; i++) await request(app).post("/api/ping").set("x-access-code", "demo123").set("x-forwarded-for", "1.1.1.1").expect(200);
+  });
+  it("không lộ X-Powered-By; có header bảo mật cơ bản", async () => {
+    const r = await request(mk()).get("/healthz").expect(200);
+    expect(r.headers["x-powered-by"]).toBeUndefined();
+    expect(r.headers).toMatchObject({ "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer" });
+    expect((await request(mk()).post("/api/ping")).headers["x-powered-by"]).toBeUndefined();
+  });
   it("GET không tính per-minute (P9) nhưng vẫn cần mã (guard phủ route mới)", async () => {
     const app = mk({ perMinute: 1 });
     for (let i = 0; i < 4; i++) await request(app).get("/api/merchants").set("x-access-code", "demo123").expect(200);

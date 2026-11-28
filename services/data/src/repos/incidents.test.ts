@@ -11,6 +11,18 @@ const input = {
 };
 const access = { "x-access-code": "demo" };
 
+it("feedback 29/11: speaker and in-app-opened counts come from the care log; seed timeline steps read as words, never 'status'", () => {
+  const db = openDb(":memory:", demoNow);
+  try {
+    const inc = db.repos.incidents.get("INC-2026-1125-01")!;
+    expect(inc.progress).toMatchObject({ soundboxPlayed: 11, inappOpened: 7, inappSent: 11 });
+    expect(inc.timeline.map(t => t.label)).toEqual(["Monitoring phát hiện sự cố", "Bắt đầu thông báo merchant"]);
+    expect(inc.timeline.every(t => t.reason === null)).toBe(true);
+  } finally {
+    db.close();
+  }
+});
+
 it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đúng SLA", async () => {
   let now = demoNow();
   const db = openDb(":memory:", () => now);
@@ -20,7 +32,8 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
     await app.post(path).set("Idempotency-Key", "demo-1").send(input).expect(401);
     const create = (body: object) => app.post(path).set(access).set("Idempotency-Key", "demo-1").send(body);
     const { body: created } = await create(input).expect(200);
-    expect(created).toMatchObject({ status: "PENDING_APPROVAL", version: 1, affectedMerchantIds: [], timeline: [{ by: "Ops A" }] });
+    // waiting for approval: the count shows who the scope covers (nothing attached yet, so no merchant has the incident open)
+    expect(created).toMatchObject({ status: "PENDING_APPROVAL", version: 1, affectedMerchantIds: ["M-H00001"], affectedCount: 1, timeline: [{ by: "Ops A" }] });
     expect(db.repos.profile.get("M-H00001")!.openIncident).toBeUndefined();
     expect((await create(input).expect(200)).body.id).toBe(created.id);
     await create({ ...input, title: "Nội dung khác" }).expect(409, { error: "duplicate" });
@@ -67,6 +80,12 @@ it("catalog dùng dữ liệu seed, create kiểm tra scope và reason", async (
     expect(catalog.merchants).toHaveLength(62);
     expect(catalog.actors.length).toBeGreaterThan(1);
     expect(catalog.merchants.find((m:{id:string})=>m.id==="M-H00001").models).toContain("MD711");
+    // the seeded P1 waiting for approval (scope Hà Nội) counts the Hà Nội merchants, not 0
+    const hanoi=catalog.merchants.filter((m:{province:string})=>m.province==="Hà Nội").map((m:{id:string})=>m.id);
+    const pending=(await app.get(path+"/INC-2026-1125-04").set(access).expect(200)).body;
+    expect(hanoi.length).toBeGreaterThan(5);
+    expect(pending).toMatchObject({status:"PENDING_APPROVAL",affectedCount:hanoi.length,affectedMerchantIds:hanoi});
+    expect((await app.get(path).set(access).expect(200)).body.items.find((i:{id:string})=>i.id==="INC-2026-1125-04").affectedCount).toBe(hanoi.length);
     await app.post(path).set(access).set("Idempotency-Key","invalid").send({...input,scope:{merchantIds:["unknown"]}}).expect(400);
     await app.post(path).set(access).set("Idempotency-Key","invalid").send({...input,title:"x"}).expect(400);
     const {body:draft}=await app.post(path).set(access).set("Idempotency-Key","reject").send(input).expect(200);

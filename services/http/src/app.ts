@@ -9,12 +9,16 @@ export interface AppDeps {
   mount: string; routes?: (r: express.Router) => void;
   /** daily-cap routes (Claude spend); omit for services that never call the LLM */
   llm?: RegExp;
+  /** routes that cost money per request (Claude, Google voice): their own per-IP limit of `costPerMinute` POSTs a minute */
+  costly?: RegExp; costPerMinute?: number;
   /** service-to-service API at /internal/v1: x-internal-token only, no access code, no per-minute limit */
   internal?: (r: express.Router) => void; internalToken?: string;
 }
 
 export function createApp(d: AppDeps) {
   const app = express();
+  app.disable("x-powered-by"); // do not advertise the framework
+  app.use((_q, s, next) => { s.set({ "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer" }); next(); });
   app.set("trust proxy", d.trustProxyHops ?? 1); // R9: deployment sets the number of trusted proxy hops
   // exact paths only: guard matches req.path literally, so /api/x/ or /api/X must not reach a handler uncounted
   app.set("strict routing", true); app.set("case sensitive routing", true);

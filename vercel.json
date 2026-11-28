@@ -7,9 +7,20 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 300,
-      "includeFiles": "{services/data/migrations/*.sql,services/data/seed/{loc29,m4b30,transcripts}.json,seed/personas.json,node_modules/{libsql,@libsql/linux-x64-gnu,@neon-rs/load,detect-libc}/**}"
+      "includeFiles": "{services/data/migrations/*.sql,services/data/seed/{loc29,m4b30,transcripts,quality,judge}.json,seed/personas.json,node_modules/{libsql,@libsql/linux-x64-gnu,@neon-rs/load,detect-libc}/**}"
     }
   },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "microphone=(self), camera=(), geolocation=()" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/internal/(.*)", "destination": "/api/index" },

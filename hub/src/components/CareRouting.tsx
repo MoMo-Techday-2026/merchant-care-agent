@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import type { Group, MerchantRow } from '@mca/shared';
+import type { Group, Merchant360, MerchantRow } from '@mca/shared';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { careTypes } from '../lib/careLabels';
-import { overrideCareType, setDoNotCall, useActor } from '../services/api';
-import { Button, Field, Modal, Select, useAction } from './ui';
+import { overrideCareType, setDoNotCall, unlockVerify, useActor } from '../services/api';
+import { now } from '../lib/format';
+import { Badge, Button, Field, Modal, Select, useAction } from './ui';
 
 export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dnc?: boolean }) {
   const role = useRoleStore(s => s.role);
@@ -38,6 +39,35 @@ export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dn
         <Field label="Lý do" hint="Bắt buộc, 3 đến 300 ký tự"><textarea value={reason} onChange={e => {setReason(e.target.value); setError('');}} maxLength={300}/></Field>
         {error && <p className="error-text" role="alert">{error}</p>}
         <Button variant="primary" type="submit" disabled={pending}>Lưu</Button>
+      </form>
+    </Modal>
+  </>;
+}
+
+/** Tiến 29/11: owner-check lock after 3 wrong ID answers; Ops/Admin may lift it early with a reason. Gone once it expires. */
+export function VerifyLock({ id, lock }: { id: string; lock: Merchant360['verifyLock'] }) {
+  const role = useRoleStore(s => s.role);
+  const by = useActor();
+  const { run, pending } = useAction();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  if (!lock || new Date(lock.until) <= now()) return null;
+  const until = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(lock.until));
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    if (reason.trim().length < 3) { setError('Vui lòng nhập lý do từ 3 đến 300 ký tự.'); return; }
+    void run(() => unlockVerify(id, reason.trim(), by), 'Đã mở khoá xác minh', () => setOpen(false), setError);
+  }
+  return <>
+    <Badge tone="orange">Tạm khoá xác minh đến {until} (đọc sai căn cước {lock.fails} lần)</Badge>
+    <small className="muted">Chỉ khoá bước bot xác minh chủ quán; tài khoản và loa không bị khoá</small>
+    {can(role, 'orchestrator', 'edit') && <Button small onClick={() => {setReason(''); setError(''); setOpen(true);}}>Mở khoá</Button>}
+    <Modal open={open} title="Mở khoá xác minh" description="Bot được hỏi lại 4 số cuối căn cước ngay ở cuộc gọi tiếp theo." onClose={() => {if (!pending) setOpen(false);}}>
+      <form className="stack" onSubmit={submit}>
+        <Field label="Lý do" hint="Bắt buộc, 3 đến 300 ký tự"><textarea value={reason} onChange={e => {setReason(e.target.value); setError('');}} maxLength={300}/></Field>
+        {error && <p className="error-text" role="alert">{error}</p>}
+        <Button variant="primary" type="submit" disabled={pending}>Mở khoá</Button>
       </form>
     </Modal>
   </>;

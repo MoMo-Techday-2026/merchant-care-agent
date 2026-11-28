@@ -8,10 +8,15 @@ export interface Persona { style: string; facts: string[]; goal: string }
 export interface InboundIssue { kind: "incident" | "soundbox" | "sim" | "payment" | "hkd" | "info"; fact: string; goal: string }
 /** No problem in the data: rotate among plain questions so background calls don't all become HKD (TELESALE) tickets. */
 const NO_ISSUE: InboundIssue[] = [
-  { kind: "hkd", fact: "Bạn vừa đăng ký hộ kinh doanh và muốn cập nhật thông tin trên MoMo", goal: "Gọi lên hỏi thủ tục cập nhật thông tin hộ kinh doanh." },
+  { kind: "hkd", fact: "Bạn đang tính làm giấy phép kinh doanh cho quán và muốn biết lên tài khoản hộ kinh doanh trên MoMo cần gì", goal: "Gọi lên hỏi thủ tục nâng cấp tài khoản hộ kinh doanh." },
   { kind: "info", fact: "Bạn không rõ dùng loa có mất phí hằng tháng không", goal: "Gọi lên hỏi loa có phí duy trì không." },
   { kind: "info", fact: "Bạn muốn xem lại các khoản khách đã chuyển trong tuần", goal: "Gọi lên hỏi cách xem lịch sử giao dịch trên app." },
   { kind: "info", fact: "Bạn muốn biết loa có đổi được giọng đọc thông báo không", goal: "Gọi lên hỏi loa có đổi giọng đọc được không." }, // no QR/fraud words: those open a RISK ticket
+  // peer review 28b: more everyday questions so "hộ kinh doanh" is 1 call in 8, not 1 in 4 (no QR, OTP, account-number or "chưa về" words: those open a ticket before the AI)
+  { kind: "info", fact: "Loa của bạn hay hết pin vào buổi tối", goal: "Gọi lên hỏi loa sạc bao lâu thì đầy và dùng được mấy tiếng." },
+  { kind: "info", fact: "Bạn sắp nghỉ bán vài hôm để về quê", goal: "Gọi lên hỏi nghỉ bán mấy ngày thì có cần tắt loa không." },
+  { kind: "info", fact: "Bạn muốn người nhà ở quán cũng xem được khách đã trả tiền chưa", goal: "Gọi lên hỏi cách cho người nhà cùng xem giao dịch trên điện thoại khác." },
+  { kind: "info", fact: "Bạn hay rút tiền bán hàng về ngân hàng vào cuối ngày", goal: "Gọi lên hỏi rút tiền về ngân hàng thường mất bao lâu." },
 ];
 /** Background traffic only (not scheduled or hero calls): the simulated merchant never pays, so no background call charges a wallet. */
 export const DECLINE_PAID = "Bạn không muốn trả tiền hay bị trừ ví cho việc gì trong cuộc gọi này (như gia hạn SIM): nếu được hỏi thì từ chối, nói để tự làm sau";

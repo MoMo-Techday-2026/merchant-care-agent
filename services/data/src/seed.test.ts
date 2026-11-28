@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { planTouch, scoreAbc, type Group, type MasterData } from "@mca/shared";
+import { planTouch, routeFor, scoreAbc, stageOf, type Group, type MasterData } from "@mca/shared";
 import { openDb } from "./db.js";
-import { HERO_PATCH, loc29 } from "../seed/seed.js";
+import { HERO_PATCH, loc29, SEED_SLA_HOLD_MIN } from "../seed/seed.js";
 import { ARCHETYPE_OF, m4b30 } from "../seed/archetype.js";
 import { HERO_IDS, SIM_STORY } from "../seed/heroes.js";
 
@@ -15,6 +15,16 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.raw.prepare("SELECT count(*) n FROM transactions WHERE at > ?").get(NOW.toISOString())).toMatchObject({ n: 0 });
     expect(ps.every(p => p.master)).toBe(true);
+  });
+  it("ticket mẫu chưa xong: hạn tính từ giờ reset, không ticket nào quá SLA trong 4 giờ đầu; ticket đã xong giữ nguyên", () => {
+    const at = (min: number) => new Date(NOW.getTime() + min * 60_000);
+    expect(db.repos.handoffs.list(false, undefined, at(SEED_SLA_HOLD_MIN - 1)).filter(h => h.overdue)).toEqual([]);
+    expect(db.repos.views.dashboard().handoffs.overdue).toBe(0);
+    const open = db.repos.handoffs.list(false, undefined, NOW).filter(h => !h.doneAt);
+    expect(open.length).toBeGreaterThan(10);
+    expect(open.every(h => h.slaDueAt >= at(SEED_SLA_HOLD_MIN).toISOString())).toBe(true);
+    expect(open.find(h => h.to === "FO" && h.merchantId === "M4B-000003")!.slaDueAt).toBe(at(2880 - 95).toISOString()); // a long SLA keeps created + SLA
+    expect(db.raw.prepare("SELECT count(*) AS n FROM handoffs WHERE status = 'done' AND sla_due_at < ?").get(NOW.toISOString())).not.toEqual({ n: 0 }); // history keeps its real deadlines
   });
   it("32 merchant cũ: nhóm v13 = archetype; hero B/A/C", () => {
     expect(Object.keys(ARCHETYPE_OF)).toHaveLength(32);
@@ -58,8 +68,33 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     for (const id of Object.keys(ARCHETYPE_OF)) {
       const m = profile.get(id)!.master!;
       expect([m.source, m.createdAt, m.profile.walletId, m.stores.length, m.stores[0].code]).toEqual(["Minh họa", undefined, `WALLET-${id}`, 1, `CH-${id}`]);
-      expect(["ward", "street", "houseNumber"].filter(k => k in m.stores[0].data)).toEqual([]);
+      const s = m.stores[0].data; // address parts come from the merchant's own one-line address
+      expect([id, String(s.address).startsWith(`${s.houseNumber} ${s.street},`), String(s.ward).startsWith("Phường ")]).toEqual([id, true, true]);
     }
+  });
+  it("dữ liệu nhất quán giữa các màn: kết nối loa, ngày nhận loa, ngủ đông, merchant mới đã điều phối, tên, địa chỉ, ô trống < 2%", () => {
+    const ps = profile.list(), devs = db.raw.prepare("SELECT merchant_id AS mid, serial, online FROM devices").all() as { mid: string; serial: string; online: number }[];
+    for (const p of ps) for (const { data } of p.master!.stores) { // Master Data "Trạng thái kết nối" = the device row Merchant 360 shows
+      const d = devs.find(x => x.mid === p.id && x.serial === data.serial);
+      if (d) expect([p.id, data.connectivity]).toEqual([p.id, d.online ? "Đang kết nối" : "Mất kết nối"]);
+    }
+    const hasDev = new Set(devs.map(d => d.mid));
+    expect(ps.filter(p => hasDev.has(p.id) !== !!p.lifecycle.deliveredAt).map(p => p.id)).toEqual([]); // a speaker ⇔ a delivery date (M-000007 "chưa có loa" bug)
+    expect(ps.filter(p => !p.device.soundboxOnline && !p.lifecycle.mappedAt).map(p => p.id)).toEqual([]); // "loa mất kết nối" only for a speaker that was set up
+    expect(ps.filter(p => stageOf(p, NOW) === "DORMANT").length).toBeGreaterThanOrEqual(2);
+    const fresh = merchants.rows({ review: false }).filter(r => r.orchestration);
+    expect(fresh.length).toBeGreaterThanOrEqual(3);
+    for (const r of fresh) {
+      const p = profile.get(r.id)!;
+      expect([p.id, r.orchestration!.status, (NOW.getTime() - Date.parse(p.lifecycle.purchasedAt)) / 864e5 <= 7]).toEqual([p.id, "done", true]);
+      expect(db.raw.prepare("SELECT route FROM orchestrations WHERE merchant_id = ?").get(p.id)).toEqual({ route: routeFor(p, p.segment!) });
+    }
+    const users = db.raw.prepare("SELECT name FROM users").all() as { name: string }[];
+    expect([...ps.map(p => p.ownerName), ...users.map(u => u.name)].filter(n => /^mai$/i.test(n.split(" ").at(-1)!))).toEqual([]); // the assistant is "Mai"
+    const rows = db.raw.prepare("SELECT id, province, district, address FROM merchants").all() as { id: string; province: string; district: string; address: string }[];
+    expect(rows.filter(r => r.province !== "TP.HCM" && /Quận 7|Q\.7/.test(r.district + r.address)).map(r => r.id)).toEqual([]);
+    const cells = db.repos.master.page({ page: 1, size: 500 }).items.flatMap(r => Object.values(r.values));
+    expect(cells.filter(v => v.includes("Chưa có dữ liệu")).length / cells.length).toBeLessThan(0.02);
   });
   it("demo seed #26: M4B-000014 SIM đã hết hạn nên loa im; M4B-000009 (A) / M4B-000010 (B) SIM hết hạn trong 7 ngày; traffic nền không đụng", () => {
     expect(SIM_STORY).toEqual({ "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 });

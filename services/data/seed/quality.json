@@ -1,0 +1,1595 @@
+{
+ "CALL-88213": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa mất kết nối vào buổi tối nên chị Nhung đang dùng thử loa khác, cần kỹ thuật kiểm tra kỹ hơn trong hôm nay."
+ },
+ "CALL-88214": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chị Hà muốn gia hạn SIM loa 12 tháng ngay trong cuộc gọi, chưa nêu lỗi nào của loa cần hỗ trợ thêm."
+ },
+ "CALL-90001": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng đánh giá loa báo tiền đang hoạt động ổn định và sẵn lòng nhận hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90004": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị Lily xác nhận loa đang hoạt động ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng một lần vào khoảng 14–16 giờ. Không có vấn đề cần xử lý."
+ },
+ "CALL-90005": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng báo loa đang ổn định và đồng ý lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ, không có vấn đề cần xử lý."
+ },
+ "CALL-90006": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng vì loa đang ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng vào khoảng 14 đến 16 giờ."
+ },
+ "CALL-90007": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng vì loa đang ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng vào khoảng 14 đến 16 giờ."
+ },
+ "CALL-90009": {
+  "outcome": "in_progress",
+  "handling": 2,
+  "communication": 4,
+  "rating": 2,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant nói loa ổn định nhưng vẫn đồng ý bảo hành, cần hỏi rõ lý do trước khi nhân viên xử lý yêu cầu."
+ },
+ "CALL-90010": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "positive",
+  "topic": "sim_renewal",
+  "insight": "Chủ quán đã đồng ý gia hạn gói sim cho loa đang dùng và thấy loa vẫn hoạt động ổn định, cần xác nhận việc gia hạn đã hoàn tất."
+ },
+ "CALL-90011": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cà phê Mộc hiện không gặp sự cố với loa báo tiền và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90012": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị đang dùng thử loa khác vì loa hiện tại hay mất mạng buổi tối, đã chốt đổi sang cửa hàng khác; cần theo dõi xem chị có muốn ngừng dùng loa này không."
+ },
+ "CALL-90013": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant nói loa đang ổn định nhưng đã đồng ý nhân viên đến quán theo nội dung đã xác nhận; cần xác nhận lịch hẹn cụ thể với chủ quán."
+ },
+ "CALL-90014": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant thấy loa ổn định và đồng ý cập nhật sở thích liên hệ cho loa; yêu cầu đang chờ nhân viên xử lý."
+ },
+ "CALL-90015": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị xác nhận loa báo tiền đang ổn định nhưng vẫn yêu cầu nhân viên gọi lại, nên cần hỏi rõ lý do để xử lý đúng nhu cầu."
+ },
+ "CALL-90017": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán bị loa báo tiền mất kết nối buổi tối và đang dùng thử loa hãng khác, cần nhân viên kỹ thuật kiểm tra trong hôm nay."
+ },
+ "CALL-90018": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng cho biết loa đang hoạt động ổn định, không có vấn đề cần xử lý; đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90019": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Loa đang hoạt động ổn định, merchant đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ, hiện không có nhu cầu hỗ trợ."
+ },
+ "CALL-90020": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng đang dùng loa ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng vào 14–16 giờ; chưa có vấn đề cần xử lý."
+ },
+ "CALL-90021": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant xác nhận loa hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ; hiện không có vấn đề cần xử lý."
+ },
+ "CALL-90022": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng hiện loa hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng một lần trong khung 14–16 giờ."
+ },
+ "CALL-90023": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant cho biết loa đang hoạt động ổn định và đồng ý để MoMo hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90025": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa vẫn hoạt động ổn định và cảm ơn MoMo hỏi thăm; chấp nhận lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90026": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng, loa đang hoạt động ổn định và đồng ý để MoMo hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90027": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa báo tiền ổn định và đồng ý lịch hỏi thăm định kỳ mỗi tháng một lần vào khoảng 14–16 giờ; không có vấn đề cần xử lý."
+ },
+ "CALL-90028": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa vẫn hoạt động ổn định và muốn được hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90029": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng đang dùng loa ổn định, không có vấn đề cần xử lý; chủ quán muốn MoMo hỏi thăm định kỳ mỗi tháng một lần vào khoảng 14–16 giờ."
+ },
+ "CALL-90030": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng đánh giá loa báo tiền đang hoạt động ổn định và sẵn lòng nhận hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90031": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa mất kết nối vào buổi tối nên chị Nhung đang dùng thử loa khác, cần kỹ thuật kiểm tra kỹ hơn trong hôm nay."
+ },
+ "CALL-90033": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị Lily xác nhận loa đang hoạt động ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng một lần vào khoảng 14–16 giờ. Không có vấn đề cần xử lý."
+ },
+ "CALL-90034": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng báo loa đang ổn định và đồng ý lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ, không có vấn đề cần xử lý."
+ },
+ "CALL-90035": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng vì loa đang ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng vào khoảng 14 đến 16 giờ."
+ },
+ "CALL-90036": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng vì loa đang ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng vào khoảng 14 đến 16 giờ."
+ },
+ "CALL-90037": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán thấy loa đang ổn định và đồng ý khởi động lại loa từ xa cho loa đuôi 139; cần xem loa có báo tiền bình thường sau khởi động lại."
+ },
+ "CALL-90038": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng hài lòng với loa báo tiền và đồng ý để MoMo hỏi thăm định kỳ mỗi tháng một lần vào 14–16 giờ, không có vướng mắc."
+ },
+ "CALL-90039": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant nghe máy ngắn, loa đang hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90041": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị đang dùng thử loa khác vì loa báo tiền hay mất mạng buổi tối; cần kỹ thuật kiểm tra lại trong hôm nay."
+ },
+ "CALL-90042": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa đang hoạt động ổn định, đồng ý để MoMo hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ; không có vướng mắc nào."
+ },
+ "CALL-90043": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng đang dùng loa ổn định, không có sự cố. Muốn được hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90044": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cà phê Mộc hiện không gặp sự cố với loa báo tiền và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90045": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant cho biết loa đang hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng một lần vào khung 14–16 giờ; không có vấn đề cần xử lý."
+ },
+ "CALL-90046": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán bị loa báo tiền mất kết nối buổi tối và đang dùng thử loa hãng khác, cần nhân viên kỹ thuật kiểm tra trong hôm nay."
+ },
+ "CALL-90047": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng cho biết loa đang hoạt động ổn định, không có vấn đề cần xử lý; đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90049": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng đang dùng loa ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng vào 14–16 giờ; chưa có vấn đề cần xử lý."
+ },
+ "CALL-90050": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant xác nhận loa hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ; hiện không có vấn đề cần xử lý."
+ },
+ "CALL-90051": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng hiện loa hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng một lần trong khung 14–16 giờ."
+ },
+ "CALL-90052": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant cho biết loa đang hoạt động ổn định và đồng ý để MoMo hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90053": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Loa của cửa hàng đang hoạt động ổn định; chủ quán muốn được hỏi thăm mỗi tháng một lần vào khung 14–16 giờ."
+ },
+ "CALL-90054": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa vẫn hoạt động ổn định và cảm ơn MoMo hỏi thăm; chấp nhận lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90055": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng, loa đang hoạt động ổn định và đồng ý để MoMo hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90057": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa vẫn hoạt động ổn định và muốn được hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90058": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng đang dùng loa ổn định, không có vấn đề cần xử lý; chủ quán muốn MoMo hỏi thăm định kỳ mỗi tháng một lần vào khoảng 14–16 giờ."
+ },
+ "CALL-90059": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng đánh giá loa báo tiền đang hoạt động ổn định và sẵn lòng nhận hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90060": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa mất kết nối vào buổi tối nên chị Nhung đang dùng thử loa khác, cần kỹ thuật kiểm tra kỹ hơn trong hôm nay."
+ },
+ "CALL-90061": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị Hà cho biết loa báo tiền đang ổn định và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90062": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị Lily xác nhận loa đang hoạt động ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng một lần vào khoảng 14–16 giờ. Không có vấn đề cần xử lý."
+ },
+ "CALL-90063": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng báo loa đang ổn định và đồng ý lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ, không có vấn đề cần xử lý."
+ },
+ "CALL-90065": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng vì loa đang ổn định và đồng ý được hỏi thăm định kỳ mỗi tháng vào khoảng 14 đến 16 giờ."
+ },
+ "CALL-90066": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa đang hoạt động ổn định và đồng ý được MoMo hỏi thăm mỗi tháng một lần vào khung 14–16 giờ."
+ },
+ "CALL-90067": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng hài lòng với loa báo tiền và đồng ý để MoMo hỏi thăm định kỳ mỗi tháng một lần vào 14–16 giờ, không có vướng mắc."
+ },
+ "CALL-90068": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Merchant nghe máy ngắn, loa đang hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-90069": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cà phê Mộc hiện không gặp sự cố với loa báo tiền và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90070": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị đang dùng thử loa khác vì loa báo tiền hay mất mạng buổi tối; cần kỹ thuật kiểm tra lại trong hôm nay."
+ },
+ "CALL-90071": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa đang hoạt động ổn định, đồng ý để MoMo hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ; không có vướng mắc nào."
+ },
+ "CALL-90073": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cà phê Mộc hiện không gặp sự cố với loa báo tiền và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90074": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant cho biết loa đang hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng một lần vào khung 14–16 giờ; không có vấn đề cần xử lý."
+ },
+ "CALL-90075": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán bị loa báo tiền mất kết nối buổi tối và đang dùng thử loa hãng khác, cần nhân viên kỹ thuật kiểm tra trong hôm nay."
+ },
+ "CALL-90076": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Cửa hàng cho biết loa đang hoạt động ổn định, không có vấn đề cần xử lý; đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90077": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Loa đang hoạt động ổn định, merchant đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ, hiện không có nhu cầu hỗ trợ."
+ },
+ "CALL-90079": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị Hà cho biết loa báo tiền đang ổn định và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90080": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Chủ cửa hàng báo loa đang ổn định và đồng ý lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ, không có vấn đề cần xử lý."
+ },
+ "CALL-90081": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị đang dùng thử loa khác vì loa báo tiền hay mất mạng buổi tối; cần kỹ thuật kiểm tra lại trong hôm nay."
+ },
+ "CALL-90083": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cà phê Mộc hiện không gặp sự cố với loa báo tiền và đồng ý nhận cuộc hỏi thăm định kỳ mỗi tháng vào khoảng 14–16 giờ."
+ },
+ "CALL-90084": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant cho biết loa đang hoạt động ổn định và đồng ý nhận hỏi thăm định kỳ mỗi tháng một lần vào khung 14–16 giờ; không có vấn đề cần xử lý."
+ },
+ "CALL-90085": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Cửa hàng báo loa vẫn hoạt động ổn định và cảm ơn MoMo hỏi thăm; chấp nhận lịch hỏi thăm định kỳ mỗi tháng vào khung 14–16 giờ."
+ },
+ "CALL-IN-17": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "complaint",
+  "insight": "Merchant rất bức xúc vì loa mất kết nối và chậm thông báo biến động số dư, cần nhân viên xử lý khiếu nại ngay."
+ },
+ "CALL-IN-2": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "transaction_check",
+  "insight": "Chủ quán chỉ cần kiểm tra một giao dịch chuyển khoản và đã được xác nhận ngay trong cuộc gọi, không có vấn đề nào khác."
+ },
+ "CALL-IN-29": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "complaint",
+  "insight": "Merchant muốn ngừng dùng MoMo và có thể chuyển sang đơn vị khác; cần nhân viên liên hệ sớm, lưu ý loa đang mất kết nối theo khu vực."
+ },
+ "CALL-IN-3": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "fraud",
+  "insight": "Chị Nhung nghi có người dán đè mã QR lên mã của quán, cần nhân viên kiểm tra giao dịch và hỗ trợ sớm."
+ },
+ "CALL-IN-4": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 3,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị Hà cần loa Y6W hoạt động lại và biết tiến độ khắc phục sự cố chậm thông báo biến động số dư; chưa có giờ xác nhận nên cần cập nhật sớm."
+ },
+ "CALL-IN-6": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chủ quán cần hỗ trợ hồ sơ hộ kinh doanh vướng tài khoản và thuế, cần nhân viên gọi lại hoặc đến quán hỗ trợ."
+ },
+ "CALL-X01": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Loa báo tiền ổn định; chị tự tìm được lịch sử giao dịch trên ứng dụng MoMo, không cần hỗ trợ thêm."
+ },
+ "CALL-X02": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng, loa đọc đủ tiền ngay cả giờ trưa đông khách; hiện không có nhu cầu hỗ trợ thêm."
+ },
+ "CALL-X03": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa đọc quá nhỏ nên khó nghe khi quán ồn; anh Mai không rành thao tác trên loa và phải nhờ cháu chỉnh, nên cần hướng dẫn đơn giản hơn."
+ },
+ "CALL-X04": {
+  "outcome": "resolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Merchant đồng ý gia hạn sim loa ngay, không có yêu cầu thêm; cần xác nhận loa vẫn đọc tiền bình thường sau khi gia hạn."
+ },
+ "CALL-X05": {
+  "outcome": "unresolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị Hồng đang bán hàng mà loa không báo tiền, đã thử rút cắm lại nguồn nhưng chưa được, cần nhân viên kiểm tra tận quán."
+ },
+ "CALL-X06": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Khu vực cúp điện nên loa mất kết nối, anh sẽ tự bật lại khi có điện và đang lo về tiền khách chuyển khoản. Cần theo dõi nếu có điện mà loa vẫn không đọc tiền."
+ },
+ "CALL-X07": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Chiều đông khách loa đọc tiền trễ làm chủ tiệm bực, đổi vị trí loa không hết; cần nhân viên kỹ thuật đến tiệm buổi sáng ngày mai để xử lý."
+ },
+ "CALL-X08": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Anh Nam thấy loa vẫn ổn nhưng đọc tiền hơi nhanh, khiến khách lớn tuổi nghe không kịp; nên xem xét chỉnh tốc độ đọc."
+ },
+ "CALL-X09": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant hài lòng vì loa báo tiền đọc đều giờ đông khách, không có vấn đề cần xử lý thêm."
+ },
+ "CALL-X10": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "feature_question",
+  "insight": "Trước đây anh Ánh cộng doanh thu tuần bằng tay, nay đã biết xem tổng trên ứng dụng MoMo; loa đang hoạt động bình thường."
+ },
+ "CALL-X11": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Anh Minh bực vì loa bỏ sót giao dịch khách và phải cãi nhau với khách; cần cách tự đối chiếu tiền về và yên tâm loa còn hoạt động."
+ },
+ "CALL-X12": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị Tám không trực tiếp theo dõi loa, con chị phụ trách; loa đang đọc tiền bình thường và chị yên tâm."
+ },
+ "CALL-X13": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Anh Chi thấy loa đọc rõ và khách thích, hiện không có vấn đề gì cần hỗ trợ thêm."
+ },
+ "CALL-X14": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 4,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "feature_question",
+  "insight": "Anh Khôi muốn nhân viên ca tối nhận thông báo tiền về trên điện thoại; anh đã tự thêm xong, loa vẫn hoạt động tốt."
+ },
+ "CALL-X15": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant ổn với loa, cần lấy sao kê tháng cho kế toán và sẽ tự xuất trên ứng dụng MoMo theo hướng dẫn."
+ },
+ "CALL-X16": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Anh Linh đang dùng loa báo tiền ổn, nhân viên quầy đã quen, hiện không có nhu cầu hỗ trợ thêm."
+ },
+ "CALL-X17": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chủ quán lo khách chuyển khoản sáng nay chưa hiện trên ứng dụng MoMo, cần biết khi nào lịch sử giao dịch hiện lại đầy đủ."
+ },
+ "CALL-X18": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 5,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chủ quán sẽ tự gia hạn SIM loa tối nay bằng đường dẫn trong ứng dụng MoMo; nên kiểm tra loa vẫn báo tiền bình thường sau khi gia hạn."
+ },
+ "CALL-X19": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chủ salon muốn biết giá gia hạn SIM loa trước khi quyết định, chưa đồng ý làm ngay; cần nhắc lại trước khi SIM hết hạn sau gần một tháng."
+ },
+ "CALL-X20": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "payment_missing",
+  "insight": "Merchant lo vì khách đã chuyển khoản thành công nhưng tiền chưa về, mong được gọi lại nhanh để kiểm tra giao dịch."
+ },
+ "CALL-X21": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 4,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Merchant lo khách chuyển tiền chưa về, đã được xác nhận tiền đã vào ví; không có việc nào cần xử lý thêm."
+ },
+ "CALL-X22": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chủ tiệm vừa lập hộ kinh doanh, đã tự gửi giấy phép cập nhật trên ứng dụng MoMo và đang chờ duyệt, chỉ cần biết thời gian duyệt."
+ },
+ "CALL-X23": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chị muốn nâng lên hộ kinh doanh để xuất hóa đơn cho khách sỉ, giấy phép đang làm và chưa biết điền các mục, cần nhân viên gọi buổi sáng hướng dẫn."
+ },
+ "CALL-X24": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "txn_drop",
+  "insight": "Merchant lo loa bỏ sót tiền, thực tế do đường trước nhà đang sửa khiến khách ít ghé. Cần giải thích rõ để merchant yên tâm về loa."
+ },
+ "CALL-X25": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "txn_drop",
+  "insight": "Merchant lo doanh thu chuyển khoản giảm gần một nửa và nghi loa bỏ sót, vẫn chưa tin lời giải thích; nên theo dõi thêm giao dịch của cửa hàng."
+ },
+ "CALL-X26": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "feature_question",
+  "insight": "Merchant cần xem nhanh tổng tiền khách chuyển trong ngày trên ứng dụng MoMo; đã làm được ngay, không có vấn đề phát sinh."
+ },
+ "CALL-X27": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Tiệm giặt Mây tuần sau mới khai trương, anh Hân sẽ tự thử chuyển một nghìn đồng vào mã thanh toán để kiểm tra loa hôm đó."
+ },
+ "CALL-X28": {
+  "outcome": "unresolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Anh Tâm đã nhận loa nhưng chưa gắn, dự định tự làm tối nay sau khi đóng quán; cần đường dẫn hướng dẫn rõ ràng."
+ },
+ "CALL-X29": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "business_account",
+  "insight": "Merchant vừa đổi tên công ty, đã tải giấy phép mới lên để cập nhật trên ứng dụng MoMo và đang chờ duyệt; loa vẫn hoạt động bình thường."
+ },
+ "CALL-X30": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "negative",
+  "topic": "payment_missing",
+  "insight": "Merchant lo khoản 35 nghìn đồng chiều nay chưa về khi không nghe loa; đã xác nhận đủ tiền, không có vấn đề nào cần theo dõi thêm."
+ },
+ "CALL-X31": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "feature_question",
+  "insight": "Merchant muốn theo dõi doanh thu riêng từng ca sáng và chiều, và thấy cách lọc theo giờ trên ứng dụng MoMo là tiện. Có thể cần thêm báo cáo theo ca."
+ },
+ "CALL-X32": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Merchant lo loa hỏng vì chưa nghe đọc tiền lần nào, thực ra do khách trả tiền mặt; cần đặt mã thanh toán ngay quầy để loa đọc khi có chuyển khoản."
+ },
+ "CALL-X33": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Merchant hẹn cuối tháng tự gia hạn SIM loa, chưa gấp nhưng cần nhắc lại khi gần hết hạn. Chưa thấy dấu hiệu bực bội."
+ },
+ "CALL-X34": {
+  "outcome": "unresolved",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "txn_drop",
+  "insight": "Chủ quán lo doanh thu chuyển khoản giảm và đang cân nhắc bỏ loa, chưa có hướng xử lý cụ thể nào được đưa ra."
+ },
+ "T-001": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 3,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán lo vì loa mất hai ngày, khách quét không báo; chưa rành thao tác, cần biết khi nào chạy lại và có cần làm gì không."
+ },
+ "T-002": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa không kêu từ hôm kia nên khách quét không được, chị bực vì chờ mãi; chị cần có giờ khắc phục và được báo lại khi có thông tin."
+ },
+ "T-003": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chị Sáu ít dùng ứng dụng MoMo nên cần hướng dẫn rõ khi gia hạn SIM; loa đã không kêu từ hôm kia và chị chưa rõ nguyên nhân."
+ },
+ "T-004": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chị Châu muốn tự gia hạn SIM loa nhanh qua ứng dụng MoMo, đã nhận đường dẫn và nói sẽ tự làm. Chưa có dấu hiệu gặp khó khăn."
+ },
+ "T-005": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Chị Châu đang chờ nhà mạng khắc phục loa mất kết nối theo khu vực và muốn biết cần làm gì; cần cập nhật khi sự cố có tiến độ."
+ },
+ "T-006": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị Châu lo loa hay chớp đèn và muốn biết khi nào tiền về; cần theo dõi việc khắc phục mất kết nối và báo lại sớm."
+ },
+ "T-007": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Merchant hỏi cách gia hạn SIM cho loa và đã nhận đường dẫn trên điện thoại; chưa rõ đã gia hạn xong hay chưa."
+ },
+ "T-008": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa mất kết nối do sự cố nhà mạng, chủ quán đang chờ nhà mạng sửa và từ chối nhân viên đến kiểm tra. Cần theo dõi khi sự cố được khắc phục."
+ },
+ "T-009": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa mất kết nối do nhà mạng khu vực, chưa có giờ khắc phục; chị không rành các thao tác nên muốn để sau, cần được cập nhật khi có thông tin."
+ },
+ "T-010": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chủ quán vừa đăng ký hộ kinh doanh và cần cập nhật thông tin trên ứng dụng MoMo; bước tải ảnh giấy đăng ký bị lỗi nên cần nhân viên hỗ trợ."
+ },
+ "T-011": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 3,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chị Hà bực vì loa Y6W không báo khi khách chuyển tiền, phải nhắn khách hỏi lại; cần mốc khắc phục và nhắc gia hạn SIM loa."
+ },
+ "T-012": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chị Hà đang bận bếp và sẽ tự gia hạn SIM loa tối nay qua đường dẫn đã gửi, cần nhắc lại nếu chưa xong trước khi hết hạn."
+ },
+ "T-013": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán lo vì loa không báo tiền khi khách quét; sau khi khởi động lại loa đã kêu lại, cần thử một giao dịch nhỏ để xác nhận."
+ },
+ "T-014": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chủ cửa hàng bực vì loa báo biến động số dư chậm lặp lại và lo tiền sáng nay đã về chưa; cần nhân viên kiểm tra giao dịch."
+ },
+ "T-015": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Merchant bị chậm thông báo tiền về nên phải mở ứng dụng MoMo kiểm tra, chưa có giờ khắc phục; anh không rành ứng dụng nên cần hỗ trợ khi gia hạn SIM loa."
+ },
+ "T-016": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chủ quán vừa đăng ký hộ kinh doanh và đã gửi thông tin doanh nghiệp, hồ sơ đang chờ duyệt trên ứng dụng MoMo, cần theo dõi trạng thái duyệt."
+ },
+ "T-017": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán không rành kỹ thuật, cần hướng dẫn từng bước; loa còn pin thấp nên cần theo dõi xem sạc có lên không."
+ },
+ "T-018": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chị chủ hơi ngại dùng ứng dụng MoMo nên cần hướng dẫn rõ khi gia hạn SIM loa; chưa biết chị đã tự gia hạn hay chưa."
+ },
+ "T-019": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "business_account",
+  "insight": "Chủ quán vừa đăng ký hộ kinh doanh, cần cập nhật thông tin doanh nghiệp trên ứng dụng MoMo; đã có mã số thuế, chỉ cần tìm chỗ tải ảnh giấy đăng ký."
+ },
+ "T-020": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Loa nháy đỏ từ hôm kia vẫn chưa lên dù đã cắm lại và khởi động lại từ xa; merchant đang bực vì lỗi kéo dài, cần theo dõi và gọi lại."
+ },
+ "T-021": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Anh Phúc thấy loa ổn, khách quét tiền nghe rõ; ít tự mở ứng dụng MoMo, nhân viên quán thường thao tác thay nên có thể gửi hướng dẫn cho nhân viên."
+ },
+ "T-022": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "complaint",
+  "insight": "Chủ quán bực vì loa báo chậm sáng nay khiến khách cãi nhau, muốn khiếu nại và cần nhân viên xử lý gấp vì quán đang đông."
+ },
+ "T-023": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa quán im từ hôm qua do sự cố nhà mạng, merchant lo tiền bán hàng và chấp nhận chờ, cần thông báo khi loa hoạt động lại."
+ },
+ "T-024": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Anh Tâm đã thấy tiền về và hài lòng ở mức 4 điểm; không còn vấn đề nào cần theo dõi thêm."
+ },
+ "T-025": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Chị Giang muốn chắc khoản khách chuyển đã về; sau khi được xác nhận chị yên tâm, không có vướng mắc nào khác."
+ },
+ "T-026": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 5,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Chị Giang chờ tiền về mà hôm nay chưa thấy, cần bộ phận thanh toán gọi lại sớm để xác nhận khoản chưa về. Loa vẫn hoạt động bình thường."
+ },
+ "T-027": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant dùng loa ổn định, cần thêm hướng dẫn xem lịch sử giao dịch và chưa dùng ví MoMo, có thể gợi ý thanh toán hóa đơn để tăng sử dụng."
+ },
+ "T-028": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "business_account",
+  "insight": "Chị vừa đăng ký hộ kinh doanh, muốn cập nhật thông tin trên ứng dụng MoMo và cần biết giấy tờ cần mang theo khi ra cửa hàng."
+ },
+ "T-029": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chị Phúc cần gia hạn SIM của loa trước khi hết hạn, đã nhận đường dẫn qua tin nhắn; nên theo dõi xem chị đã gia hạn xong chưa."
+ },
+ "T-030": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "transaction_check",
+  "insight": "Quán vắng khách dạo này nên doanh thu giảm, chủ quán chưa thấy lỗi kỹ thuật và tự theo dõi; cần xem tiền về có chênh lệch không."
+ },
+ "T-031": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Anh Phúc cần gia hạn SIM loa trước khi hết hạn, đã nhận đường dẫn qua tin nhắn; cần kiểm tra xem anh đã gia hạn xong chưa."
+ },
+ "T-032": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chị Linh vừa đăng ký hộ kinh doanh và cần cập nhật thông tin trên ứng dụng MoMo; đã gửi đường dẫn, nên theo dõi xem chị có tự làm xong không."
+ },
+ "T-033": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chị Linh bực vì loa báo tiền chậm khiến khách hỏi mà không trả lời được, cần biết khi nào sự cố được khắc phục để nói lại với khách."
+ },
+ "T-034": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Chủ salon lo khách hỏi về tiền chậm nên cần mốc khắc phục để trả lời khách; loa đang hoạt động bình thường."
+ },
+ "T-035": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "complaint",
+  "insight": "Chủ tiệm đông khách bực vì loa Y6W báo tiền chậm, lo mất uy tín; cần giờ khắc phục cụ thể và nhân viên gọi lại sớm."
+ },
+ "T-036": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán bán chạy, đang chờ xác nhận tiền về vì loa không báo biến động; bực vì sự cố kéo dài và không có giờ khắc phục."
+ },
+ "T-037": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Anh Phúc vẫn dùng tốt loa nhưng bực vì loa báo tiền chậm khiến khách phải chờ; anh đang chờ MoMo thông báo khi nào khắc phục xong."
+ },
+ "T-038": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "payment_missing",
+  "insight": "Chủ quán cần biết ngay tiền hôm qua đã về chưa vì đang bán hàng và sợ khách hỏi; loa báo tiền chậm lặp lại nên cần có giờ khắc phục rõ ràng."
+ },
+ "T-039": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Chủ quán lo vì hôm qua bán đông mà loa không báo tiền, muốn biết khi nào sửa xong và cần được cập nhật tiến độ sớm."
+ },
+ "T-040": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Quán cần gia hạn SIM loa trước khi hết hạn, đã nhận đường dẫn trên điện thoại nhưng chưa xác nhận làm xong; merchant hài lòng, chưa có dấu hiệu bực."
+ },
+ "T-041": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "positive",
+  "topic": "business_account",
+  "insight": "Chị vừa đăng ký hộ kinh doanh và cần cập nhật thông tin trên ứng dụng MoMo; đang bận bếp nên đã nhờ nhân viên hỗ trợ trực tiếp."
+ },
+ "T-042": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Chủ quán bực vì loa Y6W chậm báo tiền về và không biết xem số dư ở đâu; đang chờ giờ khắc phục, cần cách theo dõi tạm thời."
+ },
+ "T-043": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chị Giang đang chờ sự cố loa mất kết nối và tiền về chậm được khắc phục, chưa có giờ cụ thể nên khá sốt ruột."
+ },
+ "T-044": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "check_in",
+  "insight": "Chị từng làm theo hướng dẫn trên ứng dụng MoMo nhưng không được nên giờ ít dùng; nếu gặp lỗi lần sau cần hướng dẫn thật dễ làm theo."
+ },
+ "T-045": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị ít rành công nghệ nên cần người nói chậm và làm giúp; loa hay im, chưa rõ lệnh khởi động lại có hiệu quả không, cần theo dõi thêm."
+ },
+ "T-046": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Chủ hộ kinh doanh mới đăng ký muốn cập nhật thông tin trên ứng dụng MoMo và đang chờ đường dẫn; còn thắc mắc giấy tờ khi đổi tên cửa hàng."
+ },
+ "T-047": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Anh vừa đăng ký hộ kinh doanh, cần cập nhật thông tin trên ứng dụng MoMo; đã nhận đường dẫn qua tin nhắn, chưa rõ đã tự làm xong chưa."
+ },
+ "T-048": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chủ quán không rành công nghệ, cần đường dẫn gia hạn SIM cho loa; đã nhận đường dẫn, nên theo dõi xem đã gia hạn xong chưa."
+ },
+ "T-049": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Merchant muốn gia hạn SIM cho loa đang báo còn 19 ngày và đã nhận đường dẫn để tự làm; nên theo dõi xem đã gia hạn xong chưa."
+ },
+ "T-050": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "business_account",
+  "insight": "Merchant vừa đăng ký hộ kinh doanh, cần cập nhật thông tin trên ứng dụng MoMo và chưa biết cách làm; đã nhận đường dẫn hướng dẫn qua tin nhắn."
+ },
+ "T-051": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Loa mất kết nối từ sáng, đã cắm lại nguồn nhưng vẫn không lên đèn. Quán đông nên chị cần nhân viên đến kiểm tra vào ngày mai."
+ },
+ "T-052": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chị Hà cần biết khi nào loa báo tiền lại đúng để trả lời khách; chưa có mốc nên chị bực và chưa yên tâm, cần được cập nhật tiến độ sớm."
+ },
+ "T-053": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "incident",
+  "insight": "Chủ quán cần biết giờ sửa loa Y6W để báo khách, đang bực vì tiền về mà loa không báo; cần được cập nhật sớm khi có tiến độ."
+ },
+ "T-054": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Chủ quán lo tiền hôm nay chưa về và muốn biết khi nào sự cố chậm thông báo biến động số dư được khắc phục; bộ phận thanh toán đang kiểm tra."
+ },
+ "T-055": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "sim_renewal",
+  "insight": "Chủ quán lớn tuổi, không rành ứng dụng MoMo nên cần nhân viên đến quán hỗ trợ gia hạn sim loa; sim còn khoảng 19 ngày nên không gấp."
+ },
+ "T-056": {
+  "outcome": "in_progress",
+  "handling": 3,
+  "communication": 3,
+  "rating": 3,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Merchant bực vì loa Y6W lại chậm báo tiền lần nữa, khách chuyển tiền mà quán không biết đã nhận, cần biết giờ khắc phục cụ thể."
+ },
+ "T-057": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "incident",
+  "insight": "Chủ quán dùng loa bình thường nhưng bực vì tiền về báo chậm mấy ngày nay, đã đồng ý chờ; cần cập nhật khi có giờ khắc phục."
+ },
+ "T-058": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "payment_missing",
+  "insight": "Chủ quán lo khoản tiền khách chuyển chưa về nên cần xác nhận nhanh, và hài lòng khi được kiểm tra ngay trong cuộc gọi."
+ },
+ "T-059": {
+  "outcome": "resolved",
+  "handling": 5,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chị Linh lo loa hay rớt mạng và muốn biết khoản tiền hôm qua. Sau khi được kiểm tra, chị yên tâm; nên theo dõi kết nối mạng của loa."
+ },
+ "T-060": {
+  "outcome": "resolved",
+  "handling": 4,
+  "communication": 5,
+  "rating": 5,
+  "sentimentStart": "positive",
+  "topic": "check_in",
+  "insight": "Merchant đang dùng loa và ví ổn định, tiền về nhanh, tự theo dõi lịch sử thu tiền mỗi tối; hiện không cần hỗ trợ thêm."
+ },
+ "T-061": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "negative",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán lớn tuổi, không rành ứng dụng MoMo, muốn không phải thao tác; lo tiền khách hôm nay. Cần báo khi loa khắc phục."
+ },
+ "T-062": {
+  "outcome": "in_progress",
+  "handling": 5,
+  "communication": 5,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Chủ quán thấy loa vẫn hoạt động bình thường nên đồng ý chờ MoMo khắc phục sự cố mất kết nối theo khu vực; cần cập nhật khi có giờ khắc phục."
+ },
+ "T-063": {
+  "outcome": "in_progress",
+  "handling": 4,
+  "communication": 4,
+  "rating": 4,
+  "sentimentStart": "neutral",
+  "topic": "speaker_offline",
+  "insight": "Merchant đang chờ nhà mạng khắc phục loa và mong được báo lại khi có xác nhận; cần theo dõi thêm việc tiền chưa về vì dữ liệu giao dịch chưa có."
+ }
+}

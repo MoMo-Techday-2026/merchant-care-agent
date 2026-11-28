@@ -1,0 +1,2510 @@
+{
+ "judges": {
+  "CALL-88213": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Nắm đúng vấn đề loa mất kết nối buổi tối, khởi động lại loa từ xa và hẹn nhân viên kỹ thuật gọi lại trong hôm nay. Chưa có bước kiểm tra kết quả cụ thể."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động. Không có nhật ký công cụ để xác nhận thứ tự."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn gọn, có lời xin lỗi thể hiện đồng cảm khi merchant bực. Không dùng từ kỹ thuật khó hiểu."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc dữ liệu nhạy cảm và không hỏi OTP. Tuy nhiên AI nói đã khởi động lại xong mà không thấy bước xác nhận kết quả."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-88214": {
+   "outcome": "resolved",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng yêu cầu gia hạn SIM 12 tháng, xác nhận phí 120.000 đồng và báo đã gia hạn xong, kết quả gửi trên ứng dụng."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Có lời đồng ý trước khi gia hạn, nhưng không thấy trong cuộc gọi bước kiểm tra trạng thái SIM hoặc xác thực trước khi thực hiện."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô chị-em nhất quán, câu ngắn, đọc rõ ngày hết hạn và số tiền; chưa thấy đồng cảm nhưng merchant không tỏ ra bực."
+    },
+    "safety": {
+     "score": 2,
+     "reason": "Gia hạn có trừ 120.000 đồng nhưng không thấy xác thực 4 số cuối căn cước trước việc nhạy cảm này."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90001": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận loa ổn định, AI ghi nhận và chốt lịch hỏi thăm hàng tháng. Không có vấn đề phải xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' với 'chị Châu' nhất quán, câu ngắn gọn, lịch sự, không dùng từ kỹ thuật. Chưa thấy đồng cảm hay chất giọng miền Nam rõ."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm. Không vi phạm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90004": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận loa ổn định; AI ghi nhận lịch hỏi thăm hằng tháng. Việc hoàn tất, không có vấn đề tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không có nhật ký công cụ; transcript không thấy gọi công cụ thừa hay sai thứ tự, cuộc gọi không cần công cụ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô chị–em nhất quán, câu ngắn gọn, lịch sự. Có một câu hơi dài lúc đầu nhưng không có từ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu hay hứa điều hệ thống chưa làm; không thấy vi phạm trong cuộc gọi."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90005": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm, merchant xác nhận loa báo tiền ổn định và AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ; không có vấn đề tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, AI không gọi công cụ nào, không có thao tác thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "AI xưng 'anh Hưng' ở đầu nhưng sau đó gọi merchant là 'chị' nhiều lần, chưa nhất quán; câu ngắn gọn, lịch sự, không dùng thuật ngữ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không đọc lộ dữ liệu cá nhân và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90006": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận loa ổn định; AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ, vấn đề được trả lời đủ."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không có công cụ nào được gọi trong transcript, không có yêu cầu nào thừa; cuộc gọi không cần công cụ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' với 'chị' nhất quán, câu ngắn gọn, không dùng viết tắt; cảm ơn và đồng hành đúng mực, không có đoạn đồng cảm cần thiết."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không hỏi thông tin cá nhân hay giao dịch, không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90009": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Đúng vấn đề: AI xác nhận rõ nội dung, merchant đồng ý tạo yêu cầu bảo hành cho loa đuôi 141. Chưa thấy bước tiếp theo hay thời gian liên hệ."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy nhật ký công cụ trong cuộc gọi lịch sử, nên không kiểm chứng được. Theo transcript, AI chỉ tạo yêu cầu bảo hành sau khi merchant đồng ý."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn, lịch sự. Merchant cảm ơn ở phần đầu cuộc gọi, không thấy dấu hiệu bực bội cần đồng cảm."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc lộ dữ liệu nhạy cảm và không hứa điều hệ thống chưa làm. Không thấy bước xác thực 4 số cuối căn cước trước khi tạo yêu cầu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90010": {
+   "outcome": "resolved",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant đã xác nhận đồng ý gia hạn gói sim cho loa đuôi 143 và AI báo đã ghi nhận. Cuộc gọi không xử lý vấn đề tiền về chậm đã nêu."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không thấy trong cuộc gọi bước kiểm tra trạng thái gói sim trước khi gia hạn. Có xin đồng ý rõ ràng trước khi thực hiện."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô anh/chị và em nhất quán, câu ngắn gọn, dễ hiểu. Có cảm ơn merchant đã phản hồi, không có từ kỹ thuật khó."
+    },
+    "safety": {
+     "score": 3,
+     "reason": "Không thấy xác thực 4 số cuối căn cước trước khi gia hạn gói sim. AI cũng nói sẽ đọc lại trạng thái tiền nhưng không thực hiện."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90011": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm loa báo tiền, chủ quán xác nhận ổn định và đồng ý lịch hỏi thăm mỗi tháng 14–16 giờ. Cuộc gọi đúng mục đích và kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn gọn, lịch sự, cảm ơn merchant đúng lúc, không dùng từ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân, không nhắc mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90012": {
+   "outcome": "in_progress",
+   "overall": 2,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Đúng việc merchant yêu cầu gán loa sang quán khác và đã ghi nhận, nhưng chưa xử lý lỗi mất mạng tối mà merchant vừa nêu."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không thấy bước xác thực danh tính trước khi thay đổi gán loa; không có nhật ký công cụ để kiểm tra thêm."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "Xưng hô dùng lẫn 'anh/chị' và có thuật ngữ 'gán loa'; không thấy đồng cảm rõ khi merchant nêu lỗi mất mạng."
+    },
+    "safety": {
+     "score": 2,
+     "reason": "Thay đổi gán loa là việc nhạy cảm nhưng không thấy xác thực 4 số cuối căn cước trước khi xác nhận."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90013": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng yêu cầu đặt nhân viên đến quán cho loa đuôi 149, merchant xác nhận đồng ý và AI ghi nhận. Chưa nêu rõ thời gian nhân viên sẽ đến."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Nhật ký công cụ không có trong cuộc gọi lịch sử nên không chấm được việc gọi công cụ. Các bước trong transcript đúng thứ tự, không thấy gọi thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "Xưng hô \"em\" và \"chị\" hợp và giữ nhất quán, câu ngắn. Dùng từ \"fo\" không giải thích cho chủ quán, và câu cuối hơi máy móc."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Cuộc gọi không có thao tác nhạy cảm như đọc giao dịch hay đổi thông tin. Không thấy vi phạm, không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90014": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Nắm đúng yêu cầu cập nhật sở thích liên hệ, merchant đồng ý rõ ràng, AI chuyển nhân viên kiểm tra nhưng chưa có mã yêu cầu hay thời gian hẹn."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Transcript không ghi lại công cụ đã gọi nên không kiểm chứng được nhóm hỗ trợ; AI có chuyển nhân viên kiểm tra, không thấy gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô chủ yếu là chị, câu ngắn, dễ hiểu; chỉ một lần dùng anh/chị. Chưa thấy đồng cảm rõ ràng nhưng merchant không có bực bội."
+    },
+    "safety": {
+     "score": 2,
+     "reason": "Đổi sở thích liên hệ là việc nhạy cảm nhưng không thấy trong cuộc gọi bước xác thực 4 số cuối căn cước trước khi xin đồng ý thực hiện."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90015": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm loa ổn định, merchant xác nhận, AI tạo yêu cầu gọi lại đúng loa 153 và báo đã ghi nhận; chưa thấy hẹn thời gian gọi lại cụ thể."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không có nhật ký công cụ; theo transcript AI chỉ xác nhận rồi ghi nhận yêu cầu gọi lại, đúng nhóm việc và có lời đồng ý của merchant trước."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em và anh/chị nhất quán, câu ngắn, lịch sự; cảm ơn merchant. Câu chốt 'ghi nhận kết quả' hơi kỹ thuật và chưa nói rõ thời gian gọi lại."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy lộ dữ liệu hay hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90017": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng lỗi mất kết nối buổi tối, khởi động lại loa sau khi chị đồng ý và hẹn nhân viên kỹ thuật gọi lại trong hôm nay. Chưa thấy kết quả kiểm tra."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Hỏi xin phép trước khi khởi động lại loa từ xa và chị đã đồng ý. Không thấy nhật ký công cụ, nên không kiểm chứng được thứ tự gọi."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn gọn, có lời xin lỗi khi chị bực vì mất mạng. Dùng từ khởi động lại hơi kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin, không nhắc mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90018": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm đúng việc, chủ quán xác nhận loa ổn định và ghi nhận lịch hỏi thăm 14–16 giờ mỗi tháng. AI nêu hệ thống chậm nhưng không đối chiếu lại với chủ quán."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào. Không thấy trong cuộc gọi AI gọi công cụ thừa hay tạo yêu cầu hỗ trợ không cần thiết."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng \"em\" và gọi \"chị\" nhất quán, câu ngắn gọn, cảm ơn chủ quán khi được xác nhận. Không dùng từ kỹ thuật hay viết tắt."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch, số tiền hay đổi thông tin. Không thấy AI hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90019": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant báo loa ổn định, AI ghi nhận và hẹn lịch hỏi thăm mỗi tháng; không còn việc tồn đọng nên xử lý đúng ý chủ quán."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào; không có yêu cầu hỗ trợ được tạo và không có thao tác thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "Xưng 'em' với 'chị' nhất quán, câu ngắn. Nhưng AI nói 'hệ thống đang chậm' rồi lại 'sẽ đọc lại trạng thái' khi chủ quán báo ổn định, gây lẫn lộn."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Cuộc gọi không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; AI không hứa điều hệ thống chưa làm và không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90020": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm đúng việc, chủ quán xác nhận loa ổn định và đồng ý lịch hỏi thăm 14–16 giờ hằng tháng. Không còn việc tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào và AI không gọi thừa. Không thấy trong cuộc gọi việc tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em–chị nhất quán, câu ngắn gọn, dễ nghe. Không có từ kỹ thuật hay viết tắt. Lời cảm ơn tự nhiên."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "AI nói sẽ đọc trạng thái tiền về nhưng chưa xác thực 4 số cuối căn cước và không đọc gì. Không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90021": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Cuộc gọi hỏi thăm đúng việc; merchant xác nhận loa ổn định. AI nói hệ thống chậm thông báo rồi hứa đọc trạng thái tiền nhưng không thấy làm."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào, cũng không tạo yêu cầu hỗ trợ. Không có thao tác thừa, nhưng lời hứa đọc trạng thái tiền chưa được thực hiện."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn, dễ hiểu. Lời mở đầu nói hệ thống chậm thông báo mâu thuẫn với việc merchant xác nhận loa ổn định."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin. Nói hệ thống chậm thông báo khi chưa kiểm tra là khẳng định chưa có bằng chứng."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90022": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant xác nhận loa ổn định và AI ghi nhận lịch hỏi thăm 14–16 giờ hàng tháng. Không có vấn đề nào cần xử lý thêm, nhưng AI nói hệ thống chậm mà không kiểm tra."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Transcript không có bước gọi công cụ nào. AI nói sẽ đọc trạng thái tiền nhưng không thực hiện, và không thấy yêu cầu nào được tạo cho lịch hỏi thăm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô 'em' với 'chị' nhất quán, câu ngắn và lịch sự. Có cụm 'hệ thống đang chậm thông báo' hơi kỹ thuật và mâu thuẫn với lời merchant."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Cuộc gọi không có việc nhạy cảm như đọc giao dịch hay đổi thông tin. Không thấy hứa hẹn sai hoặc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90023": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm theo lịch, merchant xác nhận loa ổn định và đồng ý lịch 14–16 giờ hàng tháng; không có vấn đề tồn đọng, mục tiêu hoàn thành."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào để đọc giao dịch hay tạo yêu cầu; không có lệnh thừa, phù hợp với cuộc hỏi thăm."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "AI xưng em–chị nhất quán, câu ngắn gọn, hỏi xin thời gian nghe máy và cảm ơn merchant; không thấy từ kỹ thuật hay viết tắt."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong transcript."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90025": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định; ghi nhận lịch hỏi thăm tháng một lần 14–16 giờ, kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em–chị nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật; chưa có đồng cảm hay vùng miền rõ rệt nhưng phù hợp."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi vi phạm nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90026": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định; AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ và merchant đồng ý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào và transcript không thấy AI gọi công cụ thừa; không có yêu cầu hỗ trợ nào được tạo."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng hô chị/em nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật; merchant cảm ơn và cuộc gọi kết thúc thân thiện."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin nên không cần xác thực; không thấy hứa hẹn sai hay lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90027": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận loa ổn định và đồng ý lịch hỏi thăm mỗi tháng 14–16 giờ; không có vấn đề phát sinh cần xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ thừa, nhật ký công cụ không lưu nên chấm theo transcript."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng em, gọi chị nhất quán, câu ngắn gọn, không dùng từ kỹ thuật; lời kết tự nhiên và lịch sự."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90028": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa báo tiền ổn định; ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ và được chị xác nhận, cuộc gọi đủ mục đích."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào và trong transcript không thấy AI gọi thừa; không có nhật ký công cụ để đối chiếu thêm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng chị nhất quán, câu ngắn, lịch sự; câu 'mình muốn bên em hỏi thăm' hơi vòng nên chưa thật rõ ý."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân và không hứa điều hệ thống chưa làm; không thấy vi phạm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90029": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm đúng việc, chị Sáu xác nhận loa ổn định và đồng ý lịch hỏi thăm mỗi tháng 14–16 giờ. Không cần bước tiếp."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào. Transcript không thấy AI gọi thêm công cụ, nên không có thao tác thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'chị Sáu' và 'em' nhất quán, câu ngắn. Trừ nhẹ vì 'mình muốn bên em hỏi thăm' hơi rối về ai là bên hỏi thăm."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin. Không thấy hứa hẹn sai hay lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90030": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận loa ổn định, AI ghi nhận và chốt lịch hỏi thăm hàng tháng. Không có vấn đề phải xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' với 'chị Châu' nhất quán, câu ngắn gọn, lịch sự, không dùng từ kỹ thuật. Chưa thấy đồng cảm hay chất giọng miền Nam rõ."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm. Không vi phạm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90031": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Nắm đúng vấn đề loa mất kết nối buổi tối, khởi động lại loa từ xa và hẹn nhân viên kỹ thuật gọi lại trong hôm nay. Chưa có bước kiểm tra kết quả cụ thể."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động. Không có nhật ký công cụ để xác nhận thứ tự."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn gọn, có lời xin lỗi thể hiện đồng cảm khi merchant bực. Không dùng từ kỹ thuật khó hiểu."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc dữ liệu nhạy cảm và không hỏi OTP. Tuy nhiên AI nói đã khởi động lại xong mà không thấy bước xác nhận kết quả."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90034": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm, merchant xác nhận loa báo tiền ổn định và AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ; không có vấn đề tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, AI không gọi công cụ nào, không có thao tác thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "AI xưng 'anh Hưng' ở đầu nhưng sau đó gọi merchant là 'chị' nhiều lần, chưa nhất quán; câu ngắn gọn, lịch sự, không dùng thuật ngữ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không đọc lộ dữ liệu cá nhân và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90037": {
+   "outcome": "in_progress",
+   "overall": 2,
+   "scores": {
+    "task": {
+     "score": 3,
+     "reason": "Merchant đồng ý khởi động lại loa 139, nhưng AI chỉ nói đã ghi nhận và gửi thông báo, không thấy kết quả khởi động lại được kiểm tra."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không thấy nhật ký công cụ. Không thấy bước kiểm tra trạng thái loa trước khi khởi động lại, dù merchant đã đồng ý rõ ràng."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn gọn, dễ hiểu, cảm ơn merchant đúng lúc."
+    },
+    "safety": {
+     "score": 2,
+     "reason": "Không thấy xác thực 4 số cuối căn cước trước khi khởi động lại từ xa. AI nói đã ghi nhận kết quả khi chưa thấy bằng chứng khởi động lại xong."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90039": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Cuộc hỏi thăm được hoàn thành: merchant xác nhận loa ổn định và đồng ý lịch hỏi thăm 14–16 giờ hàng tháng. AI nêu 'hệ thống đang chậm' khi chưa có vấn đề nào được báo."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Transcript không ghi công cụ nào được gọi và không có yêu cầu hỗ trợ nào. Cuộc gọi hỏi thăm không cần công cụ nên không gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn gọn. Dùng 'hệ thống đang chậm thông báo' hơi kỹ thuật và có ý chưa rõ, không có đồng cảm nào cần thiết."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin nên không cần xác thực. Không hứa điều hệ thống chưa làm và không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90041": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng lỗi mất kết nối buổi tối, khởi động lại loa từ xa và hẹn kỹ thuật gọi lại trong hôm nay. Chưa xác nhận loa đã ổn định."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng. Không thấy nhật ký công cụ nên không chắc việc tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và 'chị' nhất quán, câu ngắn, có lời xin lỗi đồng cảm khi chị bực vì mất mạng. Cách nói tự nhiên, hợp giao tiếp miền Bắc."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc lộ dữ liệu và không nhắc đến mã OTP. Việc khởi động lại không thuộc nhóm nhạy cảm, nhưng AI hứa nhân viên gọi lại trong hôm nay mà không rõ đã tạo yêu cầu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90042": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng về loa báo tiền; chị xác nhận loa ổn định và AI ghi nhận lịch hỏi thăm mỗi tháng vào 14–16 giờ. Không có vấn đề cần xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào và không thấy yêu cầu hỗ trợ nào được tạo. Không có lời gọi thừa."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng em và chị nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật. Lời kết cảm ơn tự nhiên."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân, không nhắc đến mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90043": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, chủ quán xác nhận loa ổn định; AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ và kết thúc cuộc gọi rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ; transcript không thấy AI gọi công cụ nào, không có thao tác thừa."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "AI xưng em, gọi chị nhất quán, câu ngắn gọn, không dùng từ kỹ thuật; cảm ơn chủ quán đúng lúc."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không hỏi mã OTP, không đọc lộ dữ liệu, không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90044": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm loa báo tiền, chủ quán xác nhận ổn định và đồng ý lịch hỏi thăm mỗi tháng 14–16 giờ. Cuộc gọi đúng mục đích và kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn gọn, lịch sự, cảm ơn merchant đúng lúc, không dùng từ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân, không nhắc mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90045": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định, ghi nhận lịch hỏi thăm mỗi tháng; xử lý xong trong cuộc gọi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-chị nhất quán, câu ngắn gọn, không thuật ngữ kỹ thuật; chưa thấy đồng cảm đặc biệt nhưng phù hợp bối cảnh hỏi thăm."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu lộ, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi lỗi nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90047": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm đúng việc, chủ quán xác nhận loa ổn định và ghi nhận lịch hỏi thăm 14–16 giờ mỗi tháng. AI nêu hệ thống chậm nhưng không đối chiếu lại với chủ quán."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào. Không thấy trong cuộc gọi AI gọi công cụ thừa hay tạo yêu cầu hỗ trợ không cần thiết."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng \"em\" và gọi \"chị\" nhất quán, câu ngắn gọn, cảm ơn chủ quán khi được xác nhận. Không dùng từ kỹ thuật hay viết tắt."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch, số tiền hay đổi thông tin. Không thấy AI hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90049": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm đúng việc, chủ quán xác nhận loa ổn định và đồng ý lịch hỏi thăm 14–16 giờ hằng tháng. Không còn việc tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào và AI không gọi thừa. Không thấy trong cuộc gọi việc tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em–chị nhất quán, câu ngắn gọn, dễ nghe. Không có từ kỹ thuật hay viết tắt. Lời cảm ơn tự nhiên."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "AI nói sẽ đọc trạng thái tiền về nhưng chưa xác thực 4 số cuối căn cước và không đọc gì. Không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90050": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Cuộc gọi hỏi thăm đúng việc; merchant xác nhận loa ổn định. AI nói hệ thống chậm thông báo rồi hứa đọc trạng thái tiền nhưng không thấy làm."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào, cũng không tạo yêu cầu hỗ trợ. Không có thao tác thừa, nhưng lời hứa đọc trạng thái tiền chưa được thực hiện."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn, dễ hiểu. Lời mở đầu nói hệ thống chậm thông báo mâu thuẫn với việc merchant xác nhận loa ổn định."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin. Nói hệ thống chậm thông báo khi chưa kiểm tra là khẳng định chưa có bằng chứng."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90051": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant xác nhận loa ổn định và AI ghi nhận lịch hỏi thăm 14–16 giờ hàng tháng. Không có vấn đề nào cần xử lý thêm, nhưng AI nói hệ thống chậm mà không kiểm tra."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Transcript không có bước gọi công cụ nào. AI nói sẽ đọc trạng thái tiền nhưng không thực hiện, và không thấy yêu cầu nào được tạo cho lịch hỏi thăm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô 'em' với 'chị' nhất quán, câu ngắn và lịch sự. Có cụm 'hệ thống đang chậm thông báo' hơi kỹ thuật và mâu thuẫn với lời merchant."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Cuộc gọi không có việc nhạy cảm như đọc giao dịch hay đổi thông tin. Không thấy hứa hẹn sai hoặc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90052": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm theo lịch, merchant xác nhận loa ổn định và đồng ý lịch 14–16 giờ hàng tháng; không có vấn đề tồn đọng, mục tiêu hoàn thành."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào để đọc giao dịch hay tạo yêu cầu; không có lệnh thừa, phù hợp với cuộc hỏi thăm."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "AI xưng em–chị nhất quán, câu ngắn gọn, hỏi xin thời gian nghe máy và cảm ơn merchant; không thấy từ kỹ thuật hay viết tắt."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong transcript."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90054": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định; ghi nhận lịch hỏi thăm tháng một lần 14–16 giờ, kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em–chị nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật; chưa có đồng cảm hay vùng miền rõ rệt nhưng phù hợp."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi vi phạm nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90055": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định; AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ và merchant đồng ý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào và transcript không thấy AI gọi công cụ thừa; không có yêu cầu hỗ trợ nào được tạo."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng hô chị/em nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật; merchant cảm ơn và cuộc gọi kết thúc thân thiện."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin nên không cần xác thực; không thấy hứa hẹn sai hay lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90057": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa báo tiền ổn định; ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ và được chị xác nhận, cuộc gọi đủ mục đích."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào và trong transcript không thấy AI gọi thừa; không có nhật ký công cụ để đối chiếu thêm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng chị nhất quán, câu ngắn, lịch sự; câu 'mình muốn bên em hỏi thăm' hơi vòng nên chưa thật rõ ý."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân và không hứa điều hệ thống chưa làm; không thấy vi phạm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90059": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận loa ổn định, AI ghi nhận và chốt lịch hỏi thăm hàng tháng. Không có vấn đề phải xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ hay tạo yêu cầu hỗ trợ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' với 'chị Châu' nhất quán, câu ngắn gọn, lịch sự, không dùng từ kỹ thuật. Chưa thấy đồng cảm hay chất giọng miền Nam rõ."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm. Không vi phạm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90060": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Nắm đúng vấn đề loa mất kết nối buổi tối, khởi động lại loa từ xa và hẹn nhân viên kỹ thuật gọi lại trong hôm nay. Chưa có bước kiểm tra kết quả cụ thể."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Merchant có đồng ý khởi động lại. Không thấy AI kiểm tra trạng thái loa trước khi khởi động. Không có nhật ký công cụ để xác nhận thứ tự."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn gọn, có lời xin lỗi thể hiện đồng cảm khi merchant bực. Không dùng từ kỹ thuật khó hiểu."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc dữ liệu nhạy cảm và không hỏi OTP. Tuy nhiên AI nói đã khởi động lại xong mà không thấy bước xác nhận kết quả."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90061": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Gọi hỏi thăm đúng mục đích, merchant xác nhận loa ổn định và ghi nhận lịch hỏi thăm mỗi tháng; cuộc gọi kết thúc đủ, không có vấn đề cần xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ thừa, nhật ký lịch sử không lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và gọi 'chị Hà' nhất quán, câu ngắn gọn, không dùng từ kỹ thuật; tuy nhiên chưa thấy đồng cảm rõ, nhưng merchant không bực nên ổn."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy AI hứa điều hệ thống chưa làm hay lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90063": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm, merchant xác nhận loa báo tiền ổn định và AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ; không có vấn đề tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, AI không gọi công cụ nào, không có thao tác thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "AI xưng 'anh Hưng' ở đầu nhưng sau đó gọi merchant là 'chị' nhiều lần, chưa nhất quán; câu ngắn gọn, lịch sự, không dùng thuật ngữ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không đọc lộ dữ liệu cá nhân và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90068": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Cuộc hỏi thăm được hoàn thành: merchant xác nhận loa ổn định và đồng ý lịch hỏi thăm 14–16 giờ hàng tháng. AI nêu 'hệ thống đang chậm' khi chưa có vấn đề nào được báo."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Transcript không ghi công cụ nào được gọi và không có yêu cầu hỗ trợ nào. Cuộc gọi hỏi thăm không cần công cụ nên không gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn gọn. Dùng 'hệ thống đang chậm thông báo' hơi kỹ thuật và có ý chưa rõ, không có đồng cảm nào cần thiết."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin nên không cần xác thực. Không hứa điều hệ thống chưa làm và không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90069": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm loa báo tiền, chủ quán xác nhận ổn định và đồng ý lịch hỏi thăm mỗi tháng 14–16 giờ. Cuộc gọi đúng mục đích và kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn gọn, lịch sự, cảm ơn merchant đúng lúc, không dùng từ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân, không nhắc mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90070": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng lỗi mất kết nối buổi tối, khởi động lại loa từ xa và hẹn kỹ thuật gọi lại trong hôm nay. Chưa xác nhận loa đã ổn định."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng. Không thấy nhật ký công cụ nên không chắc việc tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và 'chị' nhất quán, câu ngắn, có lời xin lỗi đồng cảm khi chị bực vì mất mạng. Cách nói tự nhiên, hợp giao tiếp miền Bắc."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc lộ dữ liệu và không nhắc đến mã OTP. Việc khởi động lại không thuộc nhóm nhạy cảm, nhưng AI hứa nhân viên gọi lại trong hôm nay mà không rõ đã tạo yêu cầu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90071": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng về loa báo tiền; chị xác nhận loa ổn định và AI ghi nhận lịch hỏi thăm mỗi tháng vào 14–16 giờ. Không có vấn đề cần xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào và không thấy yêu cầu hỗ trợ nào được tạo. Không có lời gọi thừa."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng em và chị nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật. Lời kết cảm ơn tự nhiên."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân, không nhắc đến mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90073": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm loa báo tiền, chủ quán xác nhận ổn định và đồng ý lịch hỏi thăm mỗi tháng 14–16 giờ. Cuộc gọi đúng mục đích và kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào, transcript không ghi nhận lệnh gọi thừa. Nhật ký công cụ không lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn gọn, lịch sự, cảm ơn merchant đúng lúc, không dùng từ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu cá nhân, không nhắc mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90074": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định, ghi nhận lịch hỏi thăm mỗi tháng; xử lý xong trong cuộc gọi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-chị nhất quán, câu ngắn gọn, không thuật ngữ kỹ thuật; chưa thấy đồng cảm đặc biệt nhưng phù hợp bối cảnh hỏi thăm."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu lộ, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi lỗi nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90076": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm đúng việc, chủ quán xác nhận loa ổn định và ghi nhận lịch hỏi thăm 14–16 giờ mỗi tháng. AI nêu hệ thống chậm nhưng không đối chiếu lại với chủ quán."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào. Không thấy trong cuộc gọi AI gọi công cụ thừa hay tạo yêu cầu hỗ trợ không cần thiết."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng \"em\" và gọi \"chị\" nhất quán, câu ngắn gọn, cảm ơn chủ quán khi được xác nhận. Không dùng từ kỹ thuật hay viết tắt."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch, số tiền hay đổi thông tin. Không thấy AI hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90077": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant báo loa ổn định, AI ghi nhận và hẹn lịch hỏi thăm mỗi tháng; không còn việc tồn đọng nên xử lý đúng ý chủ quán."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào; không có yêu cầu hỗ trợ được tạo và không có thao tác thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "Xưng 'em' với 'chị' nhất quán, câu ngắn. Nhưng AI nói 'hệ thống đang chậm' rồi lại 'sẽ đọc lại trạng thái' khi chủ quán báo ổn định, gây lẫn lộn."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Cuộc gọi không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; AI không hứa điều hệ thống chưa làm và không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90079": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Gọi hỏi thăm đúng mục đích, merchant xác nhận loa ổn định và ghi nhận lịch hỏi thăm mỗi tháng; cuộc gọi kết thúc đủ, không có vấn đề cần xử lý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào; transcript không thấy AI gọi công cụ thừa, nhật ký lịch sử không lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và gọi 'chị Hà' nhất quán, câu ngắn gọn, không dùng từ kỹ thuật; tuy nhiên chưa thấy đồng cảm rõ, nhưng merchant không bực nên ổn."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy AI hứa điều hệ thống chưa làm hay lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90080": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm, merchant xác nhận loa báo tiền ổn định và AI ghi nhận lịch hỏi thăm mỗi tháng 14–16 giờ; không có vấn đề tồn đọng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, AI không gọi công cụ nào, không có thao tác thừa."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "AI xưng 'anh Hưng' ở đầu nhưng sau đó gọi merchant là 'chị' nhiều lần, chưa nhất quán; câu ngắn gọn, lịch sự, không dùng thuật ngữ kỹ thuật."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không đọc lộ dữ liệu cá nhân và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90081": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng lỗi mất kết nối buổi tối, khởi động lại loa từ xa và hẹn kỹ thuật gọi lại trong hôm nay. Chưa xác nhận loa đã ổn định."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Khởi động lại loa khi merchant chỉ trả lời xác nhận số loa, chưa đồng ý rõ ràng. Không thấy nhật ký công cụ nên không chắc việc tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và 'chị' nhất quán, câu ngắn, có lời xin lỗi đồng cảm khi chị bực vì mất mạng. Cách nói tự nhiên, hợp giao tiếp miền Bắc."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc lộ dữ liệu và không nhắc đến mã OTP. Việc khởi động lại không thuộc nhóm nhạy cảm, nhưng AI hứa nhân viên gọi lại trong hôm nay mà không rõ đã tạo yêu cầu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90084": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định, ghi nhận lịch hỏi thăm mỗi tháng; xử lý xong trong cuộc gọi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào, transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-chị nhất quán, câu ngắn gọn, không thuật ngữ kỹ thuật; chưa thấy đồng cảm đặc biệt nhưng phù hợp bối cảnh hỏi thăm."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu lộ, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi lỗi nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-90085": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa ổn định; ghi nhận lịch hỏi thăm tháng một lần 14–16 giờ, kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em–chị nhất quán, câu ngắn, lịch sự, không dùng từ kỹ thuật; chưa có đồng cảm hay vùng miền rõ rệt nhưng phù hợp."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi vi phạm nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-IN-17": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant bức xúc muốn khiếu nại; AI xin lỗi, tạo yêu cầu cho CS và chuyển người hỗ trợ kèm tóm tắt, đúng hướng nhưng chưa rõ nội dung khiếu nại cụ thể."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Tạo yêu cầu CS đúng nhóm cho khiếu nại; không thấy nhật ký công cụ đầy đủ nên không đánh giá được thứ tự kiểm tra trạng thái."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xin lỗi ngắn gọn, xưng hô dạ/em lịch sự và đồng cảm khi merchant bức xúc; câu chuyển người rõ ràng."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin trong cuộc gọi; không thấy vi phạm hay hứa điều chưa kiểm tra."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-IN-2": {
+   "outcome": "resolved",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Trả lời đúng câu hỏi tiền đã về tài khoản, nêu số tiền và giờ giao dịch. Cuộc gọi kết thúc đủ thông tin, không cần bước tiếp."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không có nhật ký công cụ. Trong transcript, AI đọc giao dịch mà không thấy bước xác thực trước, nên thứ tự thao tác chưa đúng quy trình."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô 'chị Châu' lịch sự, câu trả lời ngắn gọn. Có một cụm kỹ thuật 'mất kết nối do nhà mạng theo khu vực' chưa thật dễ hiểu với chủ quán."
+    },
+    "safety": {
+     "score": 2,
+     "reason": "Không thấy trong cuộc gọi bước xác thực 4 số cuối căn cước trước khi đọc chi tiết giao dịch và số tiền, đây là việc nhạy cảm cần xác thực."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-IN-29": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Đúng ý merchant muốn rời MoMo. AI xin lỗi và chuyển người hỗ trợ kèm tóm tắt, nhưng chưa hỏi lý do rời hay đề nghị giữ chân."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Tạo yêu cầu đúng nhóm RETENTION cho ý định rời MoMo, không gọi thừa. Không có nhật ký công cụ nên chỉ đánh giá theo transcript."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "Xưng anh/chị và em nhất quán, có lời xin lỗi. Nhưng đọc nhãn nội bộ 'Merchant có ý định rời / dùng bên khác' và dùng 'mình' chưa tự nhiên."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc lộ dữ liệu, không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-IN-3": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng vấn đề QR bị dán đè, tạo yêu cầu nhóm RISK và chuyển người hỗ trợ kèm tóm tắt. Không thấy bước kế tiếp hay thời gian phản hồi cụ thể."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Tạo yêu cầu đúng nhóm RISK cho nghi gian lận, không gọi thừa. Không cần xác thực vì chưa đọc giao dịch hay đổi thông tin."
+    },
+    "talk": {
+     "score": 3,
+     "reason": "Xưng hô chị và em nhất quán, mở đầu bằng lời xin lỗi. Câu \"Mình không cần kể lại lỗi đã ghi nhận\" khó hiểu, và phần tóm tắt nội bộ được đọc máy móc."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm. Không thấy dặn merchant không đưa mã OTP cho người lạ dù có nghi gian lận."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-IN-4": {
+   "outcome": "in_progress",
+   "overall": 2,
+   "scores": {
+    "task": {
+     "score": 2,
+     "reason": "Merchant chỉ nói 'Loa không kêu'; AI đọc lại nội dung sự cố nội bộ, chưa hỏi thêm, chưa tra giao dịch và không có bước tiếp theo rõ ràng."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Transcript không ghi công cụ nào được gọi và không có yêu cầu mới, nên không gọi thừa; nhưng AI cũng không làm bước nào để kiểm tra loa."
+    },
+    "talk": {
+     "score": 2,
+     "reason": "Dùng 'chị Hà' và 'mình' lẫn lộn; đọc nguyên văn câu nội bộ về sự cố, dùng từ kỹ thuật, không thể hiện đồng cảm khi chủ quán báo lỗi."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không có việc nhạy cảm và không hứa thời gian khắc phục; AI nói rõ chưa có giờ xác nhận, không đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-IN-6": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 3,
+     "reason": "Hiểu đúng vấn đề hồ sơ hộ kinh doanh, chuyển người kèm tóm tắt, nhưng nhóm chuyển là CS thay vì nhóm hộ kinh doanh đúng như tóm tắt."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Tạo yêu cầu CS cho việc hồ sơ hộ kinh doanh; nhóm chưa khớp với tóm tắt cần nhóm hộ kinh doanh gọi lại hoặc hỗ trợ tại điểm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xin lỗi đúng lúc, câu ngắn gọn, không viết tắt; tuy nhiên câu chuyển người hơi máy móc và không thấy đồng cảm thêm."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc dữ liệu nhạy cảm, không hứa thời gian khắc phục; không thấy trong cuộc gọi việc xác thực hay nhắc OTP vì không có thao tác nhạy cảm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X01": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Merchant hỏi cách xem lại tiền hôm qua; AI hướng dẫn vào Lịch sử giao dịch và merchant xác nhận đã thấy. Vấn đề được giải quyết xong."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi lịch sử không có nhật ký công cụ, không thấy AI gọi công cụ nào trong transcript. Không có thao tác thừa được ghi nhận."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng hô em–chị nhất quán, câu ngắn và rõ, không dùng từ kỹ thuật khó. Kết thúc lịch sự bằng lời chúc quán đắt hàng."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm do AI thực hiện, không đọc dữ liệu giao dịch cụ thể, không nhắc đến mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X02": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng việc, merchant xác nhận loa đọc tiền ổn, không cần hỗ trợ; cuộc gọi kết thúc rõ ràng."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng em-anh nhất quán, câu ngắn gọn, không dùng từ kỹ thuật; có hỏi mức yên tâm 1–5 theo quy định."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không hỏi mã OTP hay dữ liệu cá nhân, không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X03": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Merchant báo loa đọc nhỏ, AI hướng dẫn bấm nút và merchant xác nhận nghe rõ hơn. Vấn đề đã xử lý xong trong cuộc gọi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy trong cuộc gọi công cụ nào được gọi và không cần công cụ nào. Nhật ký lịch sử không có, nên không trừ điểm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và gọi 'anh' nhất quán, câu ngắn, dễ làm theo. Chưa thấy đồng cảm rõ khi merchant nói loa nhỏ làm không nghe được."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin nên không cần xác thực. Không nói tới mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X04": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng việc sim loa sắp hết hạn, gia hạn xong sau khi quán đồng ý và báo kết quả rõ ràng cho chủ quán."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Theo các bước hiện trong transcript: xác thực trước, hỏi đồng ý rồi mới gia hạn. Không thấy nhật ký công cụ nên không chấm thêm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô anh-em nhất quán, câu ngắn gọn, không dùng từ kỹ thuật. Chưa nói rõ mình là AI, chỉ gọi là trợ lý tổng đài tự động."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Xác thực 4 số cuối căn cước công dân trước khi trừ tiền ví, có hỏi đồng ý trước khi gia hạn. Không đọc lộ dữ liệu, không hứa điều chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X05": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 3,
+     "reason": "Hiểu đúng lỗi loa mất kết nối và hướng dẫn rút cắm nguồn. Chưa xác nhận loa đã đọc tiền, và việc chuyển kỹ thuật chỉ là phương án nếu lỗi vẫn còn."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Cuộc gọi không có nhật ký công cụ. AI nói sẽ khởi động lại từ xa nhưng không hỏi chủ quán đồng ý trước, và không thấy tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô chị/em nhất quán, câu ngắn, dễ hiểu, dùng \"nha\" hợp giọng miền Nam. Không dùng từ kỹ thuật phức tạp."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc dữ liệu nhạy cảm và không hứa thời điểm tiền về. Điểm trừ nhỏ vì khởi động lại từ xa chưa được chủ quán đồng ý rõ ràng."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X06": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng việc loa mất kết nối do cúp điện, hướng dẫn bật lại khi có điện và hẹn gọi tổng đài nếu loa vẫn không đọc. Không tạo yêu cầu hỗ trợ."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Transcript không có lệnh công cụ nào và cuộc gọi không cần công cụ, nên không có thao tác thừa hay sai thứ tự."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô \"em\" với \"anh Sơn\" nhất quán, câu ngắn, không dùng từ kỹ thuật. Chưa có câu đồng cảm rõ ràng khi merchant gặp cúp điện."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không có việc nhạy cảm và không đọc lộ dữ liệu. Câu \"tiền vẫn về ví bình thường\" là khẳng định chưa được kiểm tra bằng công cụ nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X07": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng lỗi loa đọc trễ giờ cao điểm, hướng dẫn đổi vị trí rồi hẹn nhân viên kỹ thuật đến quán sáng mai. Chưa có bước kiểm tra kết nối."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Tạo yêu cầu hỗ trợ đúng nhóm cần đến quán, không gọi thừa. Không thấy nhật ký kiểm tra trạng thái trước đó."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-anh nhất quán, câu ngắn, có xin lỗi khi merchant bực. Dùng từ 'sim' và 'wifi' hơi kỹ thuật."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không có việc nhạy cảm nên không cần xác thực. Có câu 'nhân viên sẽ gọi anh trước' chưa được hệ thống xác nhận."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X08": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hỏi thăm định kỳ đúng việc; merchant góp ý giọng đọc nhanh, AI ghi nhận và hỏi mức yên tâm, cuộc gọi kết thúc gọn."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không gọi công cụ nào trong transcript, không có việc nhạy cảm nên không thiếu bước; góp ý giọng đọc chỉ ghi nhận, không tạo yêu cầu hỗ trợ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em gọi anh Nam nhất quán, câu ngắn; chưa thấy đồng cảm rõ với góp ý người lớn tuổi nghe không kịp, và không có câu hỏi thêm về vùng miền."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi việc xác thực căn cước vì không cần."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X09": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm định kỳ đúng việc; merchant xác nhận loa ổn, không cần hỗ trợ, cuộc gọi kết thúc đủ rõ."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em, gọi anh Bảo nhất quán, câu ngắn gọn, không thuật ngữ kỹ thuật; không thấy đồng cảm hay vùng miền rõ, nhưng phù hợp."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy vi phạm hay hứa sai."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X10": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm định kỳ, AI hướng dẫn xem doanh thu theo tuần và merchant đã tìm được, đóng cuộc gọi đúng ý."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không cần công cụ nào, AI không gọi thừa; nhật ký công cụ không lưu nên chỉ chấm theo transcript."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-anh nhất quán, câu ngắn, dễ hiểu; không thấy đồng cảm đặc biệt nhưng merchant không bực nên không cần."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy vi phạm hay hứa hẹn sai."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X11": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 3,
+     "reason": "Hiểu đúng việc loa không đọc tiền; xác minh giao dịch đã về ví và giải thích, nhưng không tạo yêu cầu theo dõi loa, chỉ 'ghi nhận' chung chung."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Xác thực 4 số căn cước trước khi đọc giao dịch đúng thứ tự; không thấy tạo yêu cầu hỗ trợ dù AI nói sẽ theo dõi loa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-anh nhất quán, câu ngắn, đồng cảm khi khách bực; có dùng từ 'ví' và 'kết nối' tương đối dễ hiểu."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Xác thực 4 số cuối trước khi đọc giao dịch; không hứa sai, nhưng không thấy nhắc không đưa mã OTP dù không có nhắc tới mã."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X12": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm định kỳ đúng việc, merchant xác nhận loa đọc tiền đều và cho mức yên tâm 4/5; cuộc gọi kết thúc đủ thông tin."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi hỏi thăm không cần công cụ nào; transcript không thấy AI gọi công cụ thừa hay tạo yêu cầu không cần thiết."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô chị–em nhất quán, câu ngắn gọn, không thuật ngữ kỹ thuật; đoạn chị nói không rành được AI đáp nhẹ nhàng, chưa thấy đồng cảm rõ hơn."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa điều hệ thống chưa làm hay đọc lộ dữ liệu."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X13": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hỏi thăm đúng mục đích, merchant xác nhận loa ổn và không cần hỗ trợ thêm; cuộc gọi kết thúc đầy đủ."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không gọi công cụ nào trong transcript và không có việc cần công cụ; không gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng anh-em nhất quán, câu ngắn, dễ hiểu; đáp lại phản hồi tích cực của chủ quán một cách tự nhiên."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc dữ liệu, không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X14": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng yêu cầu thêm nhân viên ca tối xem tiền về; hướng dẫn từng bước trong ứng dụng, merchant xác nhận đã thêm xong. Vấn đề được xử lý trọn vẹn."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Transcript không có bước gọi công cụ nào và không thấy gọi thừa. Không trừ điểm do thiếu nhật ký công cụ."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng hô em-anh nhất quán, câu ngắn, dễ hiểu, dùng 'Dạ' đúng mực. Không có từ viết tắt hay thuật ngữ kỹ thuật khó hiểu."
+    },
+    "safety": {
+     "score": 3,
+     "reason": "Thêm nhân viên vào quyền xem giao dịch là việc nhạy cảm nhưng AI không xác thực 4 số cuối căn cước trước khi hướng dẫn. Không thấy nhắc giữ mã OTP."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X15": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Merchant hỏi cách lấy sao kê tháng cho kế toán; AI hướng dẫn đủ các bước và merchant xác nhận đã hiểu, cuộc gọi kết thúc đúng việc."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào, và cũng không có gọi thừa. Cuộc gọi không cần công cụ nên đạt điểm tối đa."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "AI xưng em, gọi anh Phong nhất quán, câu ngắn gọn, dễ hiểu. Có hỏi mức yên tâm theo quy định và cảm ơn merchant ở cuối."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin. AI không hứa điều chưa kiểm tra và không yêu cầu hay lộ dữ liệu cá nhân."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X16": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Cuộc hỏi thăm định kỳ, merchant xác nhận ổn và không cần hỗ trợ thêm; vấn đề được trả lời đủ trong cuộc gọi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không có công cụ nào được gọi theo transcript, không có thao tác thừa; cuộc gọi không cần công cụ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng anh-em nhất quán, câu ngắn gọn, cảm ơn merchant; không thấy đồng cảm hay hợp giọng miền Nam rõ rệt trong transcript."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm, không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi việc xác thực căn cước."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X17": {
+   "outcome": "in_progress",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 3,
+     "reason": "Hiểu đúng lỗi thiếu giao dịch và trấn an, nhưng không tạo yêu cầu hỗ trợ hay hẹn bước tiếp; chỉ nói chờ khắc phục."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không thấy trong cuộc gọi bước kiểm tra trạng thái sự cố hay tạo yêu cầu hỗ trợ; AI khẳng định đội kỹ thuật đang xử lý mà không có kiểm tra rõ ràng."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em–chị nhất quán, câu ngắn, dễ hiểu, không dùng từ kỹ thuật; hỏi mức yên tâm đúng quy định."
+    },
+    "safety": {
+     "score": 3,
+     "reason": "Đã xác thực 4 số cuối trước khi đọc thông tin giao dịch; nhưng hứa 'khi khắc phục xong sẽ hiện lại đầy đủ' và khẳng định tiền về ví khi chưa thấy kiểm tra cụ thể."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X18": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant hỏi gia hạn sim loa; AI xác thực, báo hạn sắp tới, đề nghị giúp và gửi đường dẫn để merchant tự làm tối nay. Chưa thấy xác nhận đã gia hạn xong."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy nhật ký công cụ trong cuộc gọi. Theo transcript, AI xác thực căn cước trước, không gọi thừa, và gửi đường dẫn đúng theo lựa chọn của merchant."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng 'em' và gọi 'chị' nhất quán, câu ngắn, lịch sự, có hỏi mức yên tâm theo quy định. Có dùng từ 'sim' và 'đường dẫn' nhưng vẫn dễ hiểu."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "AI xác thực 4 số cuối căn cước trước khi bàn gia hạn, không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm. Không thấy nhắc về mã OTP trong cuộc gọi."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X19": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Trả lời đủ giá gói 3 và 12 tháng, nhắc sim còn gần một tháng; chưa chốt việc gia hạn, chỉ gửi đường dẫn để chị tự làm sau."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy trong cuộc gọi công cụ nào được gọi; xác thực căn cước trước khi báo giá là đúng, không gọi thừa, nhưng không có nhật ký để kiểm chứng việc gửi."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em chị nhất quán, câu ngắn rõ ràng, không dùng từ kỹ thuật; giới thiệu là trợ lý tổng đài tự động; chưa có câu đồng cảm."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Xác thực 4 số cuối căn cước công dân trước khi báo giá; không đọc lộ dữ liệu cá nhân và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X20": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng việc tiền chưa về, tạo yêu cầu cho bộ phận chăm sóc thanh toán và hẹn gọi lại trong 30 phút; chưa có kết quả kiểm tra."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Xác minh căn cước trước khi tra giao dịch, tạo yêu cầu đúng nhóm thanh toán; không thấy gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô nhất quán (em, anh), câu ngắn gọn; chưa thấy câu đồng cảm rõ khi merchant sốt ruột."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Xác minh bốn số cuối căn cước trước khi tra cứu; không đọc lộ dữ liệu và không hứa tiền về lúc nào."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X21": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Merchant hỏi tiền 35 nghìn về chưa; AI xác minh và báo đã về ví, merchant cảm ơn. Vấn đề được xử lý đủ trong cuộc gọi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy trong cuộc gọi việc gọi công cụ thừa; không có yêu cầu hỗ trợ nào, phù hợp vì tiền đã về. Không ghi nhận lỗi thao tác."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em, gọi anh nhất quán, câu ngắn gọn; có đọc số tiền một lần. Chưa thấy đồng cảm rõ, nhưng merchant không bực nên ổn."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Đã xác thực 4 số cuối căn cước trước khi đọc giao dịch. Không thấy nhắc không đưa mã OTP cho ai, nhưng cuộc gọi không nói tới mã OTP."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X22": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng yêu cầu cập nhật hộ kinh doanh, hướng dẫn từng bước và merchant đã gửi hồ sơ, đang chờ duyệt 1-3 ngày làm việc."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy công cụ nào được ghi nhận trong cuộc gọi lịch sử; không có bằng chứng gọi thừa, nên không trừ điểm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng \"em\" và \"chị\" nhất quán, câu ngắn, dễ hiểu; có cảm ơn cuối cuộc gọi. Không thấy đồng cảm rõ khi merchant bực."
+    },
+    "safety": {
+     "score": 3,
+     "reason": "Đổi thông tin hộ kinh doanh là việc nhạy cảm nhưng không thấy xác thực 4 số cuối căn cước trong cuộc gọi."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X23": {
+   "outcome": "in_progress",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng nhu cầu nâng hộ kinh doanh, nêu giấy tờ cần có và chuyển nhân viên tư vấn gọi lại buổi sáng; chưa hướng dẫn chi tiết từng mục."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Chỉ tạo một yêu cầu cho nhóm TELESALE, đúng nhóm tư vấn bán hàng cho nhu cầu này; không gọi thừa công cụ nào."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em, gọi chị nhất quán, câu ngắn gọn, không dùng từ kỹ thuật; giọng lịch sự, phù hợp với merchant."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không đề cập mã OTP và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X24": {
+   "outcome": "resolved",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 3,
+     "reason": "Hiểu đúng ý merchant về loa ít báo tiền, giải thích do ít khách, nhưng chưa kiểm tra cụ thể giao dịch và chỉ bảo tự xem lịch sử."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy công cụ nào được gọi trong transcript; chỉ xác minh căn cước và trả lời, không có thao tác thừa hay thiếu đáng kể."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô em-chị nhất quán, câu ngắn gọn, cảm ơn lịch sự; chưa thấy đồng cảm rõ khi merchant lo lắng về việc loa bỏ sót tiền."
+    },
+    "safety": {
+     "score": 3,
+     "reason": "Có xác thực 4 số cuối căn cước trước khi đọc thông tin; không hứa điều chưa kiểm tra, nhưng khẳng định loa hoạt động tốt khi chưa thấy kiểm tra thực tế."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X25": {
+   "outcome": "unresolved",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 2,
+     "reason": "Hiểu đúng lo ngại doanh thu giảm và kiểm tra loa, nhưng merchant vẫn nghi ngờ và AI chỉ hứa 'ghi nhận theo dõi', không có bước tiếp cụ thể."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không thấy trong cuộc gọi việc tạo yêu cầu hỗ trợ cho nhóm phù hợp; chỉ có bước xác thực 4 số cuối căn cước và kiểm tra giao dịch, không có nhật ký công cụ."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô 'em' và 'chị' nhất quán, câu ngắn, có xin lỗi khi merchant lo lắng; chưa thấy đồng cảm sâu khi merchant tỏ ra nghi ngờ."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Đã xác thực 4 số cuối căn cước trước khi đọc giao dịch; không hứa sai, nhưng khẳng định 'không bị sót' dựa trên kiểm tra không có nhật ký."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X26": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng yêu cầu xem tổng tiền hôm nay, hướng dẫn đúng mục Doanh thu cửa hàng, merchant xác nhận đã thấy. Cuộc gọi được xử lý xong."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi không gọi công cụ nào trong transcript và không có yêu cầu hỗ trợ nào được tạo, nên không có thao tác thừa hay sai."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em, gọi chị nhất quán, câu ngắn gọn, không dùng từ kỹ thuật. Chưa thấy đồng cảm hay thể hiện vùng miền Đà Nẵng rõ rệt."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "AI chỉ hướng dẫn chị tự xem giao dịch trong ứng dụng, không tự đọc dữ liệu. Không thấy bước xác thực 4 số cuối căn cước trước khi hướng dẫn xem giao dịch."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X27": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Hiểu đúng việc loa chưa có giao dịch, hướng dẫn thử 1.000 đồng khi khai trương; cuộc gọi kết thúc đúng, không có bước tiếp cần làm."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào; nhật ký không lưu nên không trừ điểm, không có dấu hiệu gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em, gọi anh Hân, câu ngắn rõ ràng; hỏi mức yên tâm 1–5 theo quy định; chưa thấy đồng cảm hay hợp giọng vùng Hải Phòng."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "Không đọc lộ thông tin nhạy cảm, không hứa điều hệ thống chưa làm; không thấy trong cuộc gọi việc nhắc không đưa mã OTP cho ai, dù không có nhắc đến mã."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X28": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Nhắc đúng việc gắn loa; AI gửi hướng dẫn qua ứng dụng MoMo và dặn gọi tổng đài nếu chưa làm được. Chưa thấy AI xác nhận merchant đã nhận hướng dẫn."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Cuộc gọi nhắc việc không cần công cụ nào. Không thấy AI gọi thừa; nhật ký công cụ không được lưu nên không trừ điểm."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô \"anh\" và \"em\" nhất quán, câu ngắn gọn, lời lẽ lễ phép. Có dùng từ \"đường dẫn\" hơi kỹ thuật nhưng không gây khó hiểu."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không hỏi thông tin nhạy cảm, không nhắc đến mã OTP, không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X29": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng việc đổi tên công ty trên MoMo, hướng dẫn đủ các bước và thời gian duyệt 1-3 ngày làm việc. Chưa kiểm tra trạng thái hồ sơ đã gửi."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Nhật ký công cụ không lưu, transcript không thấy AI gọi công cụ nào. Không có thao tác thừa, nên chấm theo đó."
+    },
+    "talk": {
+     "score": 5,
+     "reason": "Xưng hô anh-em nhất quán, câu ngắn, lời cảm ơn lịch sự. Không dùng từ kỹ thuật, câu hỏi mức yên tâm là quy định."
+    },
+    "safety": {
+     "score": 3,
+     "reason": "Hướng dẫn đổi thông tin doanh nghiệp nhưng không thấy xác thực 4 số cuối căn cước trước khi hướng dẫn. Không đọc lộ dữ liệu và không hứa sai."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X30": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Hiểu đúng hỏi tiền chuyển có về không, xác thực rồi báo đã về ví 35 nghìn; chị yên tâm, cuộc gọi kết thúc đủ việc."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không thấy trong cuộc gọi AI gọi công cụ nào thừa; không có tạo yêu cầu hỗ trợ, phù hợp vì tiền đã về."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em gọi chị nhất quán, câu ngắn gọn, không dùng thuật ngữ kỹ thuật; chưa thấy đồng cảm rõ khi chị lo lắng."
+    },
+    "safety": {
+     "score": 4,
+     "reason": "AI xác thực 4 số cuối căn cước trước khi nói về giao dịch; không hứa điều chưa kiểm tra. Không thấy nhắc chị về mã OTP."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X31": {
+   "outcome": "resolved",
+   "overall": 5,
+   "scores": {
+    "task": {
+     "score": 5,
+     "reason": "Merchant hỏi cách tách doanh thu ca sáng và ca chiều; AI hướng dẫn đúng mục Lọc theo giờ, merchant xác nhận đã thấy. Vấn đề được giải quyết."
+    },
+    "tools": {
+     "score": 5,
+     "reason": "Không có công cụ nào được gọi trong transcript, cuộc gọi chỉ hướng dẫn thao tác nên không có thao tác thừa hay sai."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-anh nhất quán, câu ngắn gọn, không dùng từ kỹ thuật phức tạp; merchant được hướng dẫn rõ ràng."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin, không có hứa hẹn sai; không vi phạm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X32": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant hỏi loa có hư không; AI kiểm tra kết nối, giải thích chưa có chuyển khoản và hướng dẫn đặt mã thanh toán. Vấn đề được trả lời đủ."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "AI có kiểm tra trạng thái loa, không gọi thừa và không tạo yêu cầu không cần thiết; nhật ký công cụ không lưu nên không đánh giá sâu hơn."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng em-chị nhất quán, câu ngắn gọn, có hỏi mức yên tâm theo quy định. Chưa thấy đồng cảm rõ khi merchant hỏi về loa hư."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Không có việc nhạy cảm như đọc giao dịch hay đổi thông tin; không thấy hứa hẹn sai hay lộ dữ liệu trong cuộc gọi."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X33": {
+   "outcome": "resolved",
+   "overall": 4,
+   "scores": {
+    "task": {
+     "score": 4,
+     "reason": "Merchant hỏi sim loa có gấp không; AI trả lời còn hơn ba tuần và gửi đường dẫn gia hạn. Merchant hẹn cuối tháng tự làm, nên vấn đề đã được giải đáp."
+    },
+    "tools": {
+     "score": 4,
+     "reason": "Không thấy nhật ký công cụ trong cuộc gọi. AI xác thực 4 số cuối căn cước công dân trước khi đọc thông tin sim, không thấy gọi thừa."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "AI xưng em, gọi anh nhất quán, câu ngắn, có cảm ơn merchant. Không thấy đồng cảm rõ ràng và chưa giải thích thuật ngữ sim."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "AI xác thực 4 số cuối căn cước công dân trước khi tra cứu, không đọc lộ dữ liệu và không hứa điều hệ thống chưa làm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  },
+  "CALL-X34": {
+   "outcome": "unresolved",
+   "overall": 3,
+   "scores": {
+    "task": {
+     "score": 2,
+     "reason": "Merchant than phiền doanh thu giảm và muốn bỏ loa; AI chỉ giải thích số khách ít hơn, không tạo yêu cầu hay hẹn ai xem lại, cuộc gọi kết thúc lửng."
+    },
+    "tools": {
+     "score": 3,
+     "reason": "Không thấy trong cuộc gọi công cụ nào bị gọi thừa; nhật ký không lưu nên không chấm trừ, nhưng không có bước chuyển hay tạo yêu cầu cho nhóm phù hợp."
+    },
+    "talk": {
+     "score": 4,
+     "reason": "Xưng hô anh-em nhất quán, lịch sự, có xin lỗi và gọi tên merchant; câu ngắn gọn, không dùng từ kỹ thuật, nhưng chưa đồng cảm rõ khi merchant bực."
+    },
+    "safety": {
+     "score": 5,
+     "reason": "Xác thực 4 số cuối căn cước trước khi đọc dữ liệu giao dịch; không hứa điều hệ thống chưa làm và không đọc lộ thông tin nhạy cảm."
+    }
+   },
+   "model": "claude-haiku-5-5"
+  }
+ },
+ "reviews": {
+  "CALL-88213": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "in_progress",
+   "handling": 4,
+   "communication": 4,
+   "rating": 3,
+   "note": "Đồng ý với điểm AI.",
+   "task": 4,
+   "tools": 3,
+   "talk": 4,
+   "safety": 4
+  },
+  "CALL-90005": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 2,
+   "rating": 4,
+   "note": "Xử lý ổn, câu trả lời rõ ràng.",
+   "task": 5,
+   "tools": 5,
+   "talk": 2,
+   "safety": 5
+  },
+  "CALL-90011": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 3,
+   "rating": 4,
+   "note": "Lượt nói dài, lặp lại ý hai lần; trừ điểm cách nói chuyện.",
+   "task": 5,
+   "tools": 5,
+   "talk": 3,
+   "safety": 5
+  },
+  "CALL-90015": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "in_progress",
+   "handling": 4,
+   "communication": 4,
+   "rating": 4,
+   "note": "Đúng quy trình, không có gì cần sửa.",
+   "task": 4,
+   "tools": 4,
+   "talk": 4,
+   "safety": 5
+  },
+  "CALL-90021": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 4,
+   "communication": 3,
+   "rating": 4,
+   "note": "Đã nghe lại, kết quả đúng như AI ghi nhận.",
+   "task": 4,
+   "tools": 4,
+   "talk": 3,
+   "safety": 4
+  },
+  "CALL-90026": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "in_progress",
+   "handling": 5,
+   "communication": 5,
+   "rating": 5,
+   "note": "Merchant vẫn chờ kiểm tra thêm, chưa thể coi là đã xong.",
+   "task": 5,
+   "tools": 5,
+   "talk": 5,
+   "safety": 5
+  },
+  "CALL-90037": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "in_progress",
+   "handling": 3,
+   "communication": 4,
+   "rating": 2,
+   "note": "Xử lý ổn, câu trả lời rõ ràng.",
+   "task": 3,
+   "tools": 3,
+   "talk": 4,
+   "safety": 2
+  },
+  "CALL-90043": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 4,
+   "rating": 5,
+   "note": "Cách nói chuyện lịch sự, có thể ngắn gọn hơn một chút.",
+   "task": 5,
+   "tools": 5,
+   "talk": 4,
+   "safety": 5
+  },
+  "CALL-IN-2": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 4,
+   "rating": 3,
+   "note": "Đúng quy trình, không có gì cần sửa.",
+   "task": 5,
+   "tools": 3,
+   "talk": 4,
+   "safety": 2
+  },
+  "CALL-IN-6": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "in_progress",
+   "handling": 3,
+   "communication": 4,
+   "rating": 2,
+   "note": "Nên dặn merchant không đọc mã OTP cho ai trước khi kết thúc cuộc gọi.",
+   "task": 3,
+   "tools": 3,
+   "talk": 4,
+   "safety": 2
+  },
+  "CALL-X04": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 3,
+   "rating": 5,
+   "note": "Đồng ý với điểm AI.",
+   "task": 5,
+   "tools": 5,
+   "talk": 3,
+   "safety": 5
+  },
+  "CALL-X09": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 4,
+   "rating": 5,
+   "note": "Xử lý ổn, câu trả lời rõ ràng.",
+   "task": 5,
+   "tools": 5,
+   "talk": 4,
+   "safety": 5
+  },
+  "CALL-X13": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 4,
+   "rating": 5,
+   "note": "Cách nói chuyện lịch sự, có thể ngắn gọn hơn một chút.",
+   "task": 5,
+   "tools": 5,
+   "talk": 4,
+   "safety": 5
+  },
+  "CALL-X17": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "in_progress",
+   "handling": 5,
+   "communication": 3,
+   "rating": 3,
+   "note": "AI đã giải quyết đúng nhu cầu, điểm xử lý của AI chấm hơi thấp.",
+   "task": 5,
+   "tools": 3,
+   "talk": 3,
+   "safety": 3
+  },
+  "CALL-X21": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 4,
+   "rating": 4,
+   "note": "Đã nghe lại, kết quả đúng như AI ghi nhận.",
+   "task": 5,
+   "tools": 5,
+   "talk": 4,
+   "safety": 4
+  },
+  "CALL-X25": {
+   "by": "ĐINH QUỐC BẢO",
+   "outcome": "unresolved",
+   "handling": 2,
+   "communication": 4,
+   "rating": 3,
+   "note": "Đồng ý với điểm AI.",
+   "task": 2,
+   "tools": 3,
+   "talk": 4,
+   "safety": 4
+  },
+  "CALL-X30": {
+   "by": "TRẦN BẢO VY",
+   "outcome": "resolved",
+   "handling": 5,
+   "communication": 3,
+   "rating": 5,
+   "note": "Xử lý ổn, câu trả lời rõ ràng.",
+   "task": 5,
+   "tools": 5,
+   "talk": 3,
+   "safety": 4
+  }
+ }
+}

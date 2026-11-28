@@ -18,9 +18,9 @@ describe('F6 thẻ "Bot đã làm"', () => {
       { icon: '✅', text: 'Gia hạn SIM 12 tháng → hết hạn 03/12/2027 · trừ ví MoMo' },
       { icon: '🔄', text: 'Khởi động lại loa từ xa · loa đã kết nối lại' },
       { icon: '📩', text: 'Đã gửi link Cài Wi-Fi (trong ứng dụng)' },
-      { icon: '🎫', text: 'Ticket TELESALE #42 · SLA trong 4 giờ', to: '/queues/telesale' },
-      { icon: '🎫', text: 'Ticket FO · SLA trong 48 giờ', to: '/queues/field' },
-      { icon: '🎫', text: 'Ticket RISK #7 (đã mở trước) · SLA trong 15 phút', to: '/ai-calls?tab=handoffs' },
+      { icon: '🎫', text: 'Ticket CS #42 · SLA trong 4 giờ', to: '/queues/telesale' },
+      { icon: '🎫', text: 'Ticket Sale / FO · SLA trong 48 giờ', to: '/queues/field' },
+      { icon: '🎫', text: 'Ticket Rủi ro #7 (đã mở trước) · SLA trong 15 phút', to: '/ai-calls?tab=handoffs' },
     ]);
   });
   it('chip kịch bản', () => {

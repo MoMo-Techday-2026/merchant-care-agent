@@ -87,7 +87,8 @@
       "foHardwareVisits": 0,
       "foReason": "Chưa có",
       "saleNote": "Chủ tự sử dụng app",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     }
    ]
@@ -348,7 +349,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Người nhà thường thao tác hộ",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -486,11 +488,11 @@
       "operator": "Nhân viên",
       "industry": "Nhà thuốc",
       "addressType": "Địa chỉ cố định",
-      "district": "Quận 7",
-      "ward": "Phường Tân Phú",
-      "street": "Hoàng Văn Thái",
+      "district": "Quận Cầu Giấy",
+      "ward": "Phường Dịch Vọng Hậu",
+      "street": "Xuân Thủy",
       "houseNumber": "12",
-      "address": "12 Hoàng Văn Thái, Phường Tân Phú, Quận 7",
+      "address": "12, Xuân Thủy, Phường Dịch Vọng Hậu, Quận Cầu Giấy, Hà Nội",
       "logo": "Có logo",
       "signagePhotos": "1 / 2 ảnh",
       "spacePhotos": "2 / 5 ảnh",
@@ -538,7 +540,8 @@
       "foHardwareVisits": 0,
       "foReason": "Hướng dẫn thao tác",
       "saleNote": "Cần hướng dẫn lần đầu",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     }
    ]
@@ -554,7 +557,7 @@
    "profile": {
     "walletId": "WALLET-DEMO-0006",
     "phone": "0900002013",
-    "ownerName": "Đặng Ngọc Mai",
+    "ownerName": "Đặng Thị Thu Trang",
     "ownerAge": 55,
     "walletYears": 7,
     "ekycMethod": "eKYC thông thường",
@@ -581,11 +584,11 @@
       "operator": "Người nhà",
       "industry": "Ăn uống",
       "addressType": "Địa chỉ cố định",
-      "district": "Quận 7",
-      "ward": "Phường Tân Phú",
-      "street": "Hoàng Văn Thái",
+      "district": "Quận Hoàn Kiếm",
+      "ward": "Phường Hàng Gai",
+      "street": "Hàng Bông",
       "houseNumber": "13",
-      "address": "13 Hoàng Văn Thái, Phường Tân Phú, Quận 7",
+      "address": "13, Hàng Bông, Phường Hàng Gai, Quận Hoàn Kiếm, Hà Nội",
       "logo": "Có logo",
       "signagePhotos": "1 / 2 ảnh",
       "spacePhotos": "2 / 5 ảnh",
@@ -633,7 +636,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Người nhà thường thao tác hộ",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -676,11 +680,11 @@
       "operator": "Chủ cửa hàng",
       "industry": "Ăn uống",
       "addressType": "Địa chỉ cố định",
-      "district": "Quận 7",
-      "ward": "Phường Tân Phú",
-      "street": "Hoàng Văn Thái",
+      "district": "Quận Hải Châu",
+      "ward": "Phường Nam Dương",
+      "street": "Nguyễn Văn Linh",
       "houseNumber": "14",
-      "address": "14 Hoàng Văn Thái, Phường Tân Phú, Quận 7",
+      "address": "14, Nguyễn Văn Linh, Phường Nam Dương, Quận Hải Châu, Đà Nẵng",
       "logo": "Có logo",
       "signagePhotos": "1 / 2 ảnh",
       "spacePhotos": "2 / 5 ảnh",
@@ -703,8 +707,8 @@
       "dynamicQr": 32,
       "selfWithdraw": 8,
       "autoWithdraw": "Có",
-      "activeDays28": 20,
-      "transactionTrend": "-24%",
+      "activeDays28": 0,
+      "transactionTrend": "-100%",
       "annualRevenue": 810000000,
       "peakHours": "07:00–09:00, 11:00–13:00",
       "simRenewal": "Tự trước hạn",
@@ -772,11 +776,11 @@
       "operator": "Nhân viên",
       "industry": "Ăn uống",
       "addressType": "Địa chỉ cố định",
-      "district": "Quận 7",
-      "ward": "Phường Tân Phú",
-      "street": "Hoàng Văn Thái",
+      "district": "Quận Hải Châu",
+      "ward": "Phường Phước Ninh",
+      "street": "Hoàng Diệu",
       "houseNumber": "15",
-      "address": "15 Hoàng Văn Thái, Phường Tân Phú, Quận 7",
+      "address": "15, Hoàng Diệu, Phường Phước Ninh, Quận Hải Châu, Đà Nẵng",
       "logo": "Có logo",
       "signagePhotos": "1 / 2 ảnh",
       "spacePhotos": "2 / 5 ảnh",
@@ -1111,7 +1115,8 @@
       "foHardwareVisits": 0,
       "foReason": "Chưa có",
       "saleNote": "Mẫu demo: chủ hoặc nhân viên tự sử dụng ứng dụng",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     },
     {
@@ -1197,7 +1202,7 @@
    "profile": {
     "walletId": "WALLET-DEMO-0012",
     "phone": "0900002022",
-    "ownerName": "Phạm Thị Mai",
+    "ownerName": "Phạm Thị Nga",
     "ownerAge": 39,
     "walletYears": 4,
     "ekycMethod": "eKYC thông thường",
@@ -1218,7 +1223,7 @@
       "model": "Y6G",
       "simId": "SIM-DEMO-12-1",
       "province": "Đà Nẵng",
-      "storeName": "Bún bò Cô Mai",
+      "storeName": "Bún bò Cô Nga",
       "businessType": "Hộ kinh doanh",
       "businessLink": "Được làm hộ",
       "operator": "Người nhà",
@@ -1276,7 +1281,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Mẫu demo: người nhà thao tác hộ, cần hướng dẫn từng bước",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -1537,7 +1543,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Mẫu demo: người nhà thao tác hộ, cần hướng dẫn từng bước",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -1621,7 +1628,17 @@
       "foHardwareVisits": 0,
       "foReason": "Chưa có",
       "saleNote": "Mẫu demo: chủ hoặc nhân viên tự sử dụng ứng dụng",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "model": "Chưa có loa",
+      "mappedBy": "Chưa có loa",
+      "mapHours": "Chưa có loa",
+      "mapFailures": "Chưa có loa",
+      "foInstall": "Chưa có loa",
+      "firstTransactionHours": "Chưa có loa",
+      "simRenewal": "Chưa có loa",
+      "selfRecoveryMinutes": "Chưa có loa",
+      "selfWifi": "Chưa có loa",
+      "phoneHotspot": "Chưa có loa"
      }
     }
    ]
@@ -1812,7 +1829,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Mẫu demo: người nhà thao tác hộ, cần hướng dẫn từng bước",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -1828,7 +1846,7 @@
    "profile": {
     "walletId": "WALLET-DEMO-0018",
     "phone": "0900002029",
-    "ownerName": "Phạm Ngọc Hân",
+    "ownerName": "Phạm Thị Ngọc Hân",
     "ownerAge": 26,
     "walletYears": 0,
     "phoneModel": "iPhone 13",
@@ -1884,7 +1902,27 @@
       "peakHours": "16:00–19:00",
       "selfWifi": "Có",
       "phoneHotspot": "Không",
-      "connectivity": "Đang kết nối"
+      "connectivity": "Đang kết nối",
+      "repeatCalls7": "Chưa phát sinh",
+      "ticketResult": "Chưa có ticket",
+      "guideCallMinutes": "Chưa phát sinh",
+      "inAppResponse": "Chưa phát sinh",
+      "speakerResponse": "Chưa phát sinh",
+      "callReceiver": "Chưa phát sinh",
+      "pickupRate": "Chưa phát sinh",
+      "bestCallTime": "Chưa phát sinh",
+      "stepsCompleted": "Chưa phát sinh",
+      "sentiment": "Chưa phát sinh",
+      "foGuideVisits": "Chưa phát sinh",
+      "foHardwareVisits": "Chưa phát sinh",
+      "foReason": "Chưa phát sinh",
+      "saleNote": "Chưa có ghi chú",
+      "saleNoteStatus": "Chưa có ghi chú",
+      "selfRecoveryMinutes": "Chưa phát sinh",
+      "simRenewal": "Chưa đến hạn",
+      "firstTransactionHours": "Chưa có giao dịch",
+      "transactionTrend": "Chưa có giao dịch",
+      "annualRevenue": "Chưa có giao dịch"
      }
     }
    ]
@@ -1953,8 +1991,8 @@
       "dynamicQr": 32,
       "selfWithdraw": 8,
       "autoWithdraw": "Có",
-      "activeDays28": 4,
-      "transactionTrend": "-45%",
+      "activeDays28": 0,
+      "transactionTrend": "-100%",
       "annualRevenue": 530000000,
       "peakHours": "17:00–20:00",
       "selfRecoveryMinutes": 6,
@@ -1978,7 +2016,8 @@
       "foHardwareVisits": 0,
       "foReason": "Chưa có",
       "saleNote": "Mẫu demo: chủ hoặc nhân viên tự sử dụng ứng dụng",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     }
    ]
@@ -2404,7 +2443,8 @@
       "foHardwareVisits": 0,
       "foReason": "Chưa có",
       "saleNote": "Mẫu demo: chủ hoặc nhân viên tự sử dụng ứng dụng",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     },
     {
@@ -2568,7 +2608,8 @@
       "foHardwareVisits": 0,
       "foReason": "Hướng dẫn thao tác",
       "saleNote": "Mẫu demo: hoàn tất thao tác khi được hướng dẫn",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     },
     {
@@ -2969,7 +3010,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Mẫu demo: người nhà thao tác hộ, cần hướng dẫn từng bước",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -2985,7 +3027,7 @@
    "profile": {
     "walletId": "WALLET-DEMO-0026",
     "phone": "0900002003",
-    "ownerName": "Đỗ Mai Chi",
+    "ownerName": "Đỗ Thị Kim Chi",
     "ownerAge": 66,
     "walletYears": 6,
     "ekycMethod": "Tự quét chip CCCD",
@@ -3159,7 +3201,8 @@
       "foHardwareVisits": 0,
       "foReason": "Chưa có",
       "saleNote": "Mẫu demo: chủ hoặc nhân viên tự sử dụng ứng dụng",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "simRenewal": "Không dùng SIM"
      }
     },
     {
@@ -3324,7 +3367,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Mẫu demo: người nhà thao tác hộ, cần hướng dẫn từng bước",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     },
     {
@@ -3393,7 +3437,8 @@
       "foHardwareVisits": 0,
       "foReason": "Cài đặt và hướng dẫn",
       "saleNote": "Mẫu demo: người nhà thao tác hộ, cần hướng dẫn từng bước",
-      "saleNoteStatus": "Chưa chuẩn hóa"
+      "saleNoteStatus": "Chưa chuẩn hóa",
+      "selfRecoveryMinutes": "Không tự khôi phục"
      }
     }
    ]
@@ -3409,12 +3454,16 @@
    "profile": {
     "walletId": "WALLET-DEMO-88590026EB",
     "phone": "0900002002",
-    "ownerName": "Nguyễn Thị Ba",
+    "ownerName": "Trương Thị Duyên",
     "registeredBy": "Tự đăng ký",
     "storeCount": 1,
     "segment": "MicroSME",
     "acceptedTerms": "Có",
-    "doNotContact": "Không"
+    "doNotContact": "Không",
+    "walletYears": "Ví mới mở",
+    "phoneModel": "Chưa ghi nhận",
+    "appVersion": "Chưa ghi nhận",
+    "ownerAge": 41
    },
    "stores": [
     {
@@ -3424,20 +3473,62 @@
       "serial": "Y6W-DEMO-81618518",
       "model": "Y6W",
       "province": "TP. Hồ Chí Minh",
-      "storeName": "BÀ BA BÁN BÁNH",
+      "storeName": "Bánh cuốn Cô Duyên",
       "businessType": "Hộ kinh doanh",
       "operator": "Chủ cửa hàng",
       "industry": "Ăn uống",
       "addressType": "Địa chỉ cố định",
       "district": "Quận 7",
-      "ward": "Phường Tân Phú",
-      "street": "Hoàng Văn Thái",
-      "houseNumber": "Số 8",
-      "address": "Số 8, Hoàng Văn Thái, Phường Tân Phú, Quận 7, TP. Hồ Chí Minh",
+      "ward": "Phường Tân Thuận Đông",
+      "street": "Huỳnh Tấn Phát",
+      "houseNumber": "Số 21",
+      "address": "Số 21, Huỳnh Tấn Phát, Phường Tân Thuận Đông, Quận 7, TP. Hồ Chí Minh",
       "logo": "Có logo",
       "signagePhotos": "1 / 2 ảnh",
       "spacePhotos": "4 / 5 ảnh",
-      "purchaseChannel": "Tự mua in-app"
+      "purchaseChannel": "Tự mua in-app",
+      "simRenewal": "Không dùng SIM",
+      "repeatCalls7": "Chưa phát sinh",
+      "ticketResult": "Chưa có ticket",
+      "guideCallMinutes": "Chưa phát sinh",
+      "inAppResponse": "Chưa phát sinh",
+      "speakerResponse": "Chưa phát sinh",
+      "callReceiver": "Chưa phát sinh",
+      "pickupRate": "Chưa phát sinh",
+      "bestCallTime": "Chưa phát sinh",
+      "stepsCompleted": "Chưa phát sinh",
+      "sentiment": "Chưa phát sinh",
+      "foGuideVisits": "Chưa phát sinh",
+      "foHardwareVisits": "Chưa phát sinh",
+      "foReason": "Chưa phát sinh",
+      "saleNote": "Chưa có ghi chú",
+      "saleNoteStatus": "Chưa có ghi chú",
+      "selfRecoveryMinutes": "Chưa phát sinh",
+      "mappedBy": "Chưa map",
+      "mapHours": "Chưa map",
+      "mapFailures": "Chưa phát sinh",
+      "foInstall": "Không",
+      "firstTransactionHours": "Chưa có giao dịch",
+      "selfSettings": "Chưa phát sinh",
+      "deviceViews": "Chưa phát sinh",
+      "historyViews": "Chưa phát sinh",
+      "partnerVisits": "Chưa phát sinh",
+      "featuresUsed": "Chưa phát sinh",
+      "inAppTickets": "Chưa phát sinh",
+      "faqReads": "Chưa phát sinh",
+      "pushOpens": "Chưa phát sinh",
+      "deepLinkCompleted": "Chưa phát sinh",
+      "abandonedFlows": "Chưa phát sinh",
+      "dynamicQr": "Chưa phát sinh",
+      "selfWithdraw": "Chưa phát sinh",
+      "autoWithdraw": "Chưa cài",
+      "activeDays28": "Chưa có giao dịch",
+      "transactionTrend": "Chưa có giao dịch",
+      "annualRevenue": "Chưa có giao dịch",
+      "peakHours": "Chưa có giao dịch",
+      "selfWifi": "Chưa phát sinh",
+      "phoneHotspot": "Chưa phát sinh",
+      "businessLink": "Chưa liên kết"
      }
     }
    ]
@@ -3453,12 +3544,16 @@
    "profile": {
     "walletId": "WALLET-DEMO-AF9D005450",
     "phone": "0900002001",
-    "ownerName": "Nguyễn Thị Ba",
+    "ownerName": "Lý Thị Thắm",
     "registeredBy": "Tự đăng ký",
     "storeCount": 1,
     "segment": "MicroSME",
     "acceptedTerms": "Có",
-    "doNotContact": "Không"
+    "doNotContact": "Không",
+    "walletYears": "Ví mới mở",
+    "phoneModel": "Chưa ghi nhận",
+    "appVersion": "Chưa ghi nhận",
+    "ownerAge": 36
    },
    "stores": [
     {
@@ -3468,20 +3563,62 @@
       "serial": "Y6W-DEMO-83176897",
       "model": "Y6W",
       "province": "TP. Hồ Chí Minh",
-      "storeName": "BÀ BA BÁN BÁNH",
+      "storeName": "Chè Cô Thắm",
       "businessType": "Hộ kinh doanh",
       "operator": "Chủ cửa hàng",
       "industry": "Ăn uống",
       "addressType": "Địa chỉ cố định",
       "district": "Quận 7",
-      "ward": "Phường Tân Phú",
-      "street": "Hoàng Văn Thái",
-      "houseNumber": "Số 8",
-      "address": "Số 8, Hoàng Văn Thái, Phường Tân Phú, Quận 7, TP. Hồ Chí Minh",
+      "ward": "Phường Tân Hưng",
+      "street": "Lê Văn Lương",
+      "houseNumber": "Số 47",
+      "address": "Số 47, Lê Văn Lương, Phường Tân Hưng, Quận 7, TP. Hồ Chí Minh",
       "logo": "Có logo",
       "signagePhotos": "1 / 2 ảnh",
       "spacePhotos": "4 / 5 ảnh",
-      "purchaseChannel": "Tự mua in-app"
+      "purchaseChannel": "Tự mua in-app",
+      "simRenewal": "Không dùng SIM",
+      "repeatCalls7": "Chưa phát sinh",
+      "ticketResult": "Chưa có ticket",
+      "guideCallMinutes": "Chưa phát sinh",
+      "inAppResponse": "Chưa phát sinh",
+      "speakerResponse": "Chưa phát sinh",
+      "callReceiver": "Chưa phát sinh",
+      "pickupRate": "Chưa phát sinh",
+      "bestCallTime": "Chưa phát sinh",
+      "stepsCompleted": "Chưa phát sinh",
+      "sentiment": "Chưa phát sinh",
+      "foGuideVisits": "Chưa phát sinh",
+      "foHardwareVisits": "Chưa phát sinh",
+      "foReason": "Chưa phát sinh",
+      "saleNote": "Chưa có ghi chú",
+      "saleNoteStatus": "Chưa có ghi chú",
+      "selfRecoveryMinutes": "Chưa phát sinh",
+      "mappedBy": "Chưa map",
+      "mapHours": "Chưa map",
+      "mapFailures": "Chưa phát sinh",
+      "foInstall": "Không",
+      "firstTransactionHours": "Chưa có giao dịch",
+      "selfSettings": "Chưa phát sinh",
+      "deviceViews": "Chưa phát sinh",
+      "historyViews": "Chưa phát sinh",
+      "partnerVisits": "Chưa phát sinh",
+      "featuresUsed": "Chưa phát sinh",
+      "inAppTickets": "Chưa phát sinh",
+      "faqReads": "Chưa phát sinh",
+      "pushOpens": "Chưa phát sinh",
+      "deepLinkCompleted": "Chưa phát sinh",
+      "abandonedFlows": "Chưa phát sinh",
+      "dynamicQr": "Chưa phát sinh",
+      "selfWithdraw": "Chưa phát sinh",
+      "autoWithdraw": "Chưa cài",
+      "activeDays28": "Chưa có giao dịch",
+      "transactionTrend": "Chưa có giao dịch",
+      "annualRevenue": "Chưa có giao dịch",
+      "peakHours": "Chưa có giao dịch",
+      "selfWifi": "Chưa phát sinh",
+      "phoneHotspot": "Chưa phát sinh",
+      "businessLink": "Chưa liên kết"
      }
     }
    ]

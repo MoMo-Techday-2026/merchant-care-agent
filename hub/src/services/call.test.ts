@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useCall } from "./call.js";
-import { post } from "./http.js";
+import { endOnLeave, useCall } from "./call.js";
+import { leave, post } from "./http.js";
 import { listenOnce, releaseMic, VoiceInputError, type OverAi } from "./voice.js";
 
 // No DOM renderer in this repo: a minimal hook host. State and refs persist across renders, effects run once on mount.
@@ -19,7 +19,7 @@ vi.mock("react", () => ({
   },
 }));
 vi.mock("./api", () => ({ useInvalidate: () => async () => {} }));
-vi.mock("./http", async original => ({ ...await original<typeof import("./http.js")>(), post: vi.fn(), get: vi.fn(), send: vi.fn() }));
+vi.mock("./http", async original => ({ ...await original<typeof import("./http.js")>(), post: vi.fn(), get: vi.fn(), send: vi.fn(), leave: vi.fn() }));
 vi.mock("./voice", async original => ({ ...await original<typeof import("./voice.js")>(), listenOnce: vi.fn(), releaseMic: vi.fn(), sttSupported: () => true, bargeInSupported: () => true }));
 
 const render = () => { host.cursor = 0; return useCall(); };
@@ -40,6 +40,8 @@ const silence = () => Promise.reject(new VoiceInputError("silence"));
 
 beforeEach(() => {
   host.slots = []; host.cleanups = [];
+  vi.stubGlobal("window", new EventTarget());
+  vi.mocked(leave).mockReset().mockResolvedValue(new Response(null, { status: 200 }));
   turns = []; turnBodies = []; audios = []; tts = new Map(); ttsBodies = []; ttsReply = mp3;
   vi.stubGlobal("Audio", vi.fn(function () {
     const audio: FakeAudio = { play: async () => {}, pause: vi.fn(), onended: null, onerror: null };
@@ -195,6 +197,68 @@ describe("hands-free voice call (useCall)", () => {
     expect(turnBodies[1]).toMatchObject({ utterance: "chị không nghe rõ", seq: 1 });
   });
 
+  it("review 29/11 (hold): a trailing-off utterance gets one more listen with a 3 s no-speech bar; both parts are one turn", async () => {
+    turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
+    render().changeBargeIn(false);
+    await voiceCall();
+    vi.mocked(listenOnce).mockResolvedValueOnce("Ờ để chị xem.").mockResolvedValueOnce("loa không kêu từ sáng");
+    audios[0]!.onended!();
+    await vi.waitFor(() => expect(turnBodies).toHaveLength(2));
+    expect(turnBodies[1]).toMatchObject({ utterance: "Ờ để chị xem. loa không kêu từ sáng", seq: 1 });
+    expect(vi.mocked(listenOnce).mock.calls[1]![3]).toBe(3000);
+    expect(vi.mocked(listenOnce).mock.calls[1]![0]).toBe(vi.mocked(listenOnce).mock.calls[0]![0]); // same capture: Dừng nghe still stops it
+  });
+
+  it("review 29/11 (hold): nobody speaks in the extra listen → the words heard go as they are; a finished sentence never waits", async () => {
+    turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
+    render().changeBargeIn(false);
+    await voiceCall();
+    vi.mocked(listenOnce).mockResolvedValueOnce("chị muốn hỏi là").mockImplementationOnce(silence);
+    audios[0]!.onended!();
+    await vi.waitFor(() => expect(turnBodies).toHaveLength(2));
+    expect(turnBodies[1]).toMatchObject({ utterance: "chị muốn hỏi là" });
+  });
+
+  it("review 29/11 (hold): off in this browser with localStorage mca.voice.hold = 0", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.hold" ? "0" : null, setItem: () => {} });
+    turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
+    render().changeBargeIn(false);
+    await voiceCall();
+    vi.mocked(listenOnce).mockResolvedValueOnce("Ờ để chị xem.");
+    audios[0]!.onended!();
+    await vi.waitFor(() => expect(turnBodies).toHaveLength(2));
+    expect(turnBodies[1]).toMatchObject({ utterance: "Ờ để chị xem." });
+    expect(vi.mocked(listenOnce).mock.calls.some(call => call[3] !== undefined)).toBe(false); // no extra listen
+  });
+
+  it("review 29/11 (duck): Loa ngoài, while STT checks a possible talk-over the AI plays at 25 % volume; echo → full volume, barge-in → stopped and reset", async () => {
+    let watch!: OverAi;
+    vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(() => { watch = overAi!; }));
+    turns.push(sse(["say", { text: "Câu một." }], ["say", { text: "Câu hai." }], ["end", { seq: 1, ended: false }]));
+    await voiceCall();
+    const first = audios[0]! as FakeAudio & { volume?: number };
+    watch.onCheck(true);
+    expect(first.volume).toBe(0.25);
+    watch.onCheck(false);
+    expect(first.volume).toBe(1);
+    watch.onCheck(true);
+    first.onended!(); // the next sentence starts low while the check runs
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    expect((audios[1] as FakeAudio & { volume?: number }).volume).toBe(0.25);
+    watch.onBargeIn();
+    expect(audios[1]!.pause).toHaveBeenCalled();
+  });
+
+  it("review 29/11 (duck): off in this browser with localStorage mca.voice.duck = 0", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.duck" ? "0" : null, setItem: () => {} });
+    let watch!: OverAi;
+    vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(() => { watch = overAi!; }));
+    turns.push(sse(["say", { text: "Câu một." }], ["end", { seq: 1, ended: false }]));
+    await voiceCall();
+    watch.onCheck(true);
+    expect((audios[0] as FakeAudio & { volume?: number }).volume).toBeUndefined();
+  });
+
   it("shows Đang nhận dạng… while the server transcribes, and releases the mic when the call is reset", async () => {
     vi.mocked(listenOnce).mockImplementation((_signal, onRecognizing, overAi) => { if (!overAi) onRecognizing?.(); return new Promise(() => {}); });
     turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]));
@@ -225,5 +289,32 @@ describe("hands-free voice call (useCall)", () => {
     await new Promise(resolve => setTimeout(resolve, 400));
     expect(listenOnce).toHaveBeenCalledTimes(3);
     expect(render().listening).toBe(false);
+  });
+});
+
+describe("leaving the page mid-call", () => {
+  it("closing the tab ends the open call once (keepalive POST /end); the route change after it sends nothing more", async () => {
+    turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]));
+    await render().start("M-H00001", "outbound");
+    const id = render().call!.id;
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(vi.mocked(leave).mock.calls).toEqual([[`/api/ai/calls/${id}/end`]]);
+    host.cleanups.forEach(cleanup => cleanup()); host.cleanups = [];
+    expect(leave).toHaveBeenCalledOnce();
+  });
+
+  it("a call that never started sends nothing; a turn still holding the lock (409) is retried until /end goes through", async () => {
+    render();
+    host.cleanups.forEach(cleanup => cleanup()); host.cleanups = [];
+    expect(leave).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      vi.mocked(leave).mockResolvedValueOnce(new Response(null, { status: 409 })).mockResolvedValue(new Response(null, { status: 200 }));
+      endOnLeave("c1");
+      await vi.advanceTimersByTimeAsync(3000);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(vi.mocked(leave).mock.calls).toEqual([["/api/ai/calls/c1/end"], ["/api/ai/calls/c1/end"]]);
+    } finally { vi.useRealTimers(); }
   });
 });
