@@ -148,7 +148,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         const source = confirmationSource("test_sound_heard", at);
         run(db, "UPDATE devices SET online = 1, offline_since = NULL, last_heartbeat_at = ? WHERE id = ?", at, d.id);
         run(db, "UPDATE merchants SET device_confirmation = ? WHERE id = ?", JSON.stringify({ value: "test_sound_heard", at, source }), id);
-        audit.add({ actor: "agent", entity: "merchant", entityId: id, action: "device_test_sound", before: d.online ? "online" : "offline", after: "online", reason: source });
+        audit.add({ actor: "agent", entity: "merchant", entityId: id, action: "device_test_sound", before: d.online ? "Đã kết nối" : "Mất kết nối", after: "Đã kết nối", reason: source });
         return { delivered: true, reason: "played" };
       });
     },

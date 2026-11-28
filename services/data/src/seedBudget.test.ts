@@ -28,7 +28,7 @@ function counted(raw: DatabaseSync) {
 describe("seed round-trip budget", () => {
   it("cold start: migrate < 15, seed (clear + insert, one tx) < 60 round trips; same rows as one-insert-per-row", () => {
     const raw = open(), { c, db, tx } = counted(raw);
-    expect(migrate(db, tx)).toHaveLength(10);
+    expect(migrate(db, tx)).toHaveLength(11);
     const migrateTrips = c.n; c.n = 0;
     expect(tx(() => { clearAll(db); return seed(db, NOW); })).toBe(62);
     const seedTrips = c.n;

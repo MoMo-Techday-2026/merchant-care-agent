@@ -158,7 +158,7 @@ describe("flow v2: what the AI did (Merchant list) + notifications in history", 
   it("aiNoteOf: mới nhất thắng, đúng tên agent, câu chữ dễ hiểu; sự cố đang mở mà AI đã báo → nói đang xử lý", () => {
     expect(aiNoteOf({})).toBeNull();
     expect(aiNoteOf({ action: { at: T(5), kind: "device_reset", reason: "Reset loa từ xa trong cuộc gọi" }, touch: { at: T(1), channel: "ai_call", trigger: "soundbox_offline_while_selling", outcome: "completed", summary: "Chị đã nghe lại báo tiền", followUp: 0 } }))
-      .toEqual({ agent: "AI thao tác hệ thống", text: "AI đã reset loa từ xa · loa online lại", at: T(5) });
+      .toEqual({ agent: "AI thao tác hệ thống", text: "AI đã khởi động lại loa từ xa · loa đã kết nối lại", at: T(5) });
     expect(aiNoteOf({ action: { at: T(5), kind: "sim_renewed", reason: "Gia hạn SIM 12 tháng, 50.000đ trừ ví MoMo" } })!.text).toBe("AI đã gia hạn SIM 12 tháng");
     expect(aiNoteOf({ touch: { at: T(1), channel: "in_app", trigger: "map_reminder", outcome: "sent", summary: "Nhắc gắn loa vào cửa hàng", followUp: 1 } }))
       .toMatchObject({ agent: "AI thao tác hệ thống", text: "Đã gửi hướng dẫn · chờ merchant làm: Nhắc gắn loa vào cửa hàng" });

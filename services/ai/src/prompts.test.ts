@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dynamicSystem, staticSystem } from "./prompts.js";
+import { dropArea, dynamicSystem, staticSystem } from "./prompts.js";
 import { makeMerchant } from "../../../shared/src/testing.js";
 
 describe("F5/F6 prompt", () => {
@@ -34,6 +34,20 @@ describe("QC fix: mục đích cuộc gọi, sự cố, xưng hô, ví dụ khô
     expect(dynamicSystem(m, "outbound", "incident", NOW)).not.toMatch(/báo sự cố trước/);
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toMatch(/báo sự cố trước theo approvedMessage/);
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain("Lý do (nói với merchant đúng ý này): báo về sự cố hệ thống MoMo đang khắc phục, sau đó hỏi thăm định kỳ.");
+  });
+  it("QC retest R-03: sự cố đã báo rồi → cuộc gọi sau mở bằng lý do của chính nó; hồ sơ đánh dấu notified", () => {
+    const m = makeMerchant({ openIncident: { ...inc, notified: true } });
+    const d = dynamicSystem(m, "outbound", "sim_expiring", NOW);
+    expect(d).toContain("Lý do (nói với merchant đúng ý này): mạng của loa sắp hết hạn.");
+    expect(d).not.toMatch(/báo sự cố trước/); expect(d).toContain('"notified":true');
+    expect(staticSystem("")).toMatch(/openIncident\.notified là true[^\n]*không mở đầu bằng sự cố/);
+  });
+  it("QC retest R-05: nội dung duyệt bỏ khu vực khác quán; cùng khu vực thì giữ", () => {
+    const t = "MoMo đang khắc phục sự cố loa báo tiền khu vực TP.HCM đang gián đoạn, tiền vẫn an toàn.";
+    expect(dropArea(t, { district: "Hải Châu", province: "Đà Nẵng" })).toBe("MoMo đang khắc phục sự cố loa báo tiền đang gián đoạn, tiền vẫn an toàn.");
+    expect(dropArea(t, { district: "Q.1, TP.HCM", province: undefined })).toBe(t);
+    expect(dropArea(t, { district: "Quận 3", province: "Hồ Chí Minh" })).toBe(t);
+    expect(dynamicSystem(makeMerchant({ district: "Hải Châu", province: "Đà Nẵng", openIncident: { ...inc, approvedMessage: t } }), "outbound", "incident", NOW)).not.toContain("TP.HCM");
   });
   it("B-09/B-10/B-05/B8: xưng hô không gạch chéo; gọi đến không nói 'em gọi về'; không còn ví dụ 0801; cấm nói quy trình nội bộ và hứa tiền trước khi tra", () => {
     expect(dynamicSystem(makeMerchant({ salutation: "anh/chị" }), "outbound", "nurturing", NOW)).toContain('"salutation":"anh chị"');

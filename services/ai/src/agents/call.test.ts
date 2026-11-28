@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
-import { addressOf, runCallTurn, splitSentences, type CallEvent } from "./call.js";
+import { addressOf, runCallTurn, splitSentences, spokenAddress, type CallEvent } from "./call.js";
 import type { Llm, TurnResult } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
@@ -312,6 +312,7 @@ describe("runCallTurn", () => {
     it("addressOf: merchant tự xưng thắng xưng hô hồ sơ; cô/chú/bác → con; tên viết hoa không tính; không bao giờ có gạch chéo", () => {
       expect(addressOf("chị Mây", ["loa nhà cô không kêu con ơi"])).toEqual({ who: "cô", me: "con" });
       expect(addressOf("anh/chị", [])).toEqual({ who: "anh chị", me: "em" });
+      expect(addressOf("anh/chị", ["anh muốn hỏi chút"])).toEqual({ who: "anh", me: "em" }); // R-08: a generic salutation yields to the merchant's own word
       expect(addressOf("Chị", ["ừ anh đồng ý"])).toEqual({ who: "anh", me: "em" });
       expect(addressOf("chị Minh Anh", ["tôi là Minh Anh nè"])).toEqual({ who: "chị Minh Anh", me: "em" });
       expect(addressOf("chị Ba", ["Chị rút ra cắm lại rồi"])).toEqual({ who: "chị Ba", me: "em" });
@@ -363,6 +364,28 @@ describe("runCallTurn", () => {
       const broken: CallEvent[] = [];
       await runCallTurn(fakeLlm([round, done]), [], { ...req("loa vẫn kêu mà em"), testSound: async () => { throw new Error("down"); } }, e => broken.push(e));
       expect(broken.find(e => e.type === "tool")).toMatchObject({ name: "play_test_sound", isError: true });
+    });
+    it("QC retest R-08: hồ sơ chỉ có 'anh/chị' → câu chốt dùng cách gọi AI đã dùng trong cuộc ('anh Tâm')", async () => {
+      expect(spokenAddress(["Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Dạ em chào anh Tâm bên Cà Phê Mộc ạ."])).toBe("anh Tâm");
+      expect(spokenAddress(["Dạ em gọi về Cơm Tấm Cô Ba, em liên hệ anh chị nha."])).toBeUndefined();
+      const t = { id: "t1", name: "create_ticket", input: { team: "CS", category: "other", summary: "Hỏi đổi chủ" } };
+      const ev: CallEvent[] = [];
+      await runCallTurn(fakeLlm([{ text: "Dạ em chào anh Tâm bên Cà Phê Mộc ạ. ", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...t }], toolUses: [t] } }]), [],
+        { ...req("alo"), profile: { ...merchant, salutation: "anh/chị" } }, e => ev.push(e));
+      expect(ev.filter(e => e.type === "say").at(-1)).toMatchObject({ text: expect.stringMatching(/liên hệ anh Tâm trong 2 giờ ạ\. Em cảm ơn anh Tâm, em chào anh Tâm ạ\.$/) });
+    });
+    it("QC retest R-11: cú pháp công cụ viết thành chữ (kèm số CCCD) không được nói/lưu; model được nhắc gọi đúng công cụ; số tiền giữ nguyên", async () => {
+      const bad = '[verify_caller với idLast4 = "3004"]', v = { id: "v1", name: "verify_caller", input: { idLast4: "3004" } };
+      const ev: CallEvent[] = [];
+      await runCallTurn(fakeLlm([{ text: bad, result: { stopReason: "end_turn", content: [{ type: "text", text: bad }], toolUses: [] } },
+        { text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...v }], toolUses: [v] } },
+        { text: "Dạ gói 12 tháng giá 50.000đ ạ. Anh đồng ý không ạ?", result: { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] } }]), [], { ...req("3004"), direction: "inbound" }, e => ev.push(e));
+      const says = ev.filter(e => e.type === "say").map(e => (e as { text: string }).text);
+      expect(says.join(" ")).not.toMatch(/3004|verify_caller|idLast4|\[/);
+      expect(says).toContain("Dạ gói 12 tháng giá 50.000đ ạ.");
+      expect(ev.find(e => e.type === "tool")).toMatchObject({ name: "verify_caller" });
+      const end = ev.at(-1) as Extract<CallEvent, { type: "end" }>;
+      expect(JSON.stringify(end.llmMessages)).toContain("[Hệ thống] Lời vừa rồi có tên công cụ");
     });
     it("QC B-04: tóm tắt ticket theo từ khóa che 4 số CCCD merchant đọc", async () => {
       const ev = await run(fakeLlm([]), "số cuối 1234 đây, cho tôi gặp nhân viên");

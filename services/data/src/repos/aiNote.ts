@@ -33,7 +33,7 @@ export function aiNoteOf(i: NoteInputs): AiNote | null {
     else if (t.channel === "field" || t.channel === "telesale") c.push({ agent: "Chuyển Sale/FO", text: `${t.channel === "field" ? "FO" : "Telesale"} đã đóng ca: ${s}`, at: t.at });
   }
   const a = i.action;
-  if (a?.kind === "device_reset") c.push({ agent: "AI thao tác hệ thống", text: "AI đã reset loa từ xa · loa online lại", at: a.at });
+  if (a?.kind === "device_reset") c.push({ agent: "AI thao tác hệ thống", text: "AI đã khởi động lại loa từ xa · loa đã kết nối lại", at: a.at });
   if (a?.kind === "sim_renewed") c.push({ agent: "AI thao tác hệ thống", text: `AI đã ${lower(a.reason.split(",")[0]!)}`, at: a.at });
   if (a?.kind === "device_test_sound") c.push({ agent: "AI thao tác hệ thống", text: "AI phát âm thanh thử · loa đã nhận, đang kết nối", at: a.at });
   if (a?.kind === "device_confirmed" || a?.kind === "shop_closed") c.push({ agent: "Cuộc gọi AI", text: a.reason, at: a.at }); // reason = the ready-to-show line (qcfix-contract.md §3)

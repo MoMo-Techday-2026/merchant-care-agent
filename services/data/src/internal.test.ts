@@ -47,8 +47,9 @@ describe("internal API", () => {
     const exp = () => db.repos.profile.get("M-H00001")!.device.simExpiresAt!;
     const start = exp(), plus = (iso: string, m: number) => { const d = new Date(iso); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString(); };
     const w = { kind: "sim_renewal", action: 0, months: 12, price: 50000 }, t = { kind: "ticket", action: 1, to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "s" };
-    await send("a", 0, [renew, ticket], [w, t]).expect(200);
-    await send("b", 0, [renew, ticket], [w, t]).expect(200);
+    const end = (id: string, open = 0) => db.raw.prepare("UPDATE calls SET ended = ? WHERE id = ?").run(open ? 0 : 1, id); // QC R-04: one live call per merchant
+    await send("a", 0, [renew, ticket], [w, t]).expect(200); end("a");
+    await send("b", 0, [renew, ticket], [w, t]).expect(200); end("b");
     expect(exp()).toBe(plus(plus(start, 12), 12));
     const res = (id: string) => db.repos.calls.get(id)!.actions.map(a => JSON.parse(a.result as string));
     expect(res("a")[0]).toMatchObject({ renewed: true, expiresAt: plus(start, 12) });
@@ -57,9 +58,10 @@ describe("internal API", () => {
     expect(res("b")[1]).toEqual({ created: true, team: "TELESALE", ticketId: tickets[0]!.id, existing: true });
     expect(tickets[0]!.summary).toBe("s | Cuộc gọi 12:00 27/11: s"); // the linked call's details are kept
     db.repos.handoffs.take(tickets[0]!.id, "lan"); // taken still links and appends
-    await send("c", 0, [ticket], [{ ...t, action: 0, summary: "Hồ sơ: CCCD chủ hộ" }]).expect(200);
+    await send("c", 0, [ticket], [{ ...t, action: 0, summary: "Hồ sơ: CCCD chủ hộ" }]).expect(200); end("c");
     expect(db.repos.handoffs.get(tickets[0]!.id)!.summary).toBe("s | Cuộc gọi 12:00 27/11: s | Cuộc gọi 12:00 27/11: Hồ sơ: CCCD chủ hộ");
     expect(db.repos.handoffs.forMerchant("M-H00001").filter(h => h.reason === "Nâng cấp hộ kinh doanh")).toHaveLength(1);
+    end("a", 1); // back on call a
     await send("a", 1, [renew], [w]).expect(409, { error: "already_renewed" });
     expect(exp()).toBe(plus(plus(start, 12), 12));
   });

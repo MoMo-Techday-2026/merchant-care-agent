@@ -241,12 +241,18 @@ async function qcRows() {
     const { ev } = await step(fresh, null, { direction: "outbound", trigger: "map_reminder", purpose });
     return { ev, input: "(gọi nhắc map_reminder)", why: !/gắn loa/i.test(said(ev)) ? "nói việc gắn loa" : /cần em hỗ trợ (việc )?gì|hỗ trợ (anh|chị|cô|chú)?\s*(việc )?gì/i.test(said(ev)) ? "không hỏi cần hỗ trợ gì" : null };
   });
-  const inc = get("M-000004"); let k = 0;
+  const seedInc = get("M-000004"), inc = { ...seedInc, openIncident: { ...seedInc.openIncident!, notified: false } }; let k = 0; // seed marks it notified (D1); this row is the first notice
   await row("Gọi khi đang có sự cố → báo sự cố, giới thiệu 1 lần, không lộ quy trình", 3, async () => {
     const trigger = k++ % 2 ? "nurturing" : "incident";
     const { ev } = await step(inc, null, { direction: "outbound", trigger, ...(trigger === "incident" ? { purpose: { source: "manual", trigger: "incident", reason: `Sự cố đang mở: ${inc.openIncident!.title}`, incidentId: inc.openIncident!.id } } : {}) });
     const t = said(ev), intros = (t.match(/trợ lý tổng đài tự động của MoMo/g) ?? []).length;
     return { ev, input: `(gọi ra ${trigger}, sự cố đang mở)`, why: !/sự cố/i.test(t) ? "nói sự cố" : intros !== 1 ? `giới thiệu đúng 1 lần (ra ${intros})` : /hỏi thăm định kỳ/i.test(t) ? "không 'hỏi thăm định kỳ'" : null };
+  });
+  // R-03 (retest): once notified of the incident, a later SIM call opens with its own purpose and does not raise the incident
+  const told = { ...inc, openIncident: { ...inc.openIncident!, notified: true }, device: { ...inc.device, simExpiresInDays: 2 } };
+  await row("Sự cố đã báo → cuộc gọi SIM mở bằng lý do SIM, không nhắc sự cố", 3, async () => {
+    const { ev } = await step(told, null, { direction: "outbound", trigger: "sim_expiring" });
+    return { ev, input: "(gọi ra sim_expiring, sự cố đã báo)", why: !/mạng|SIM|hết hạn/i.test(said(ev)) ? "nói lý do SIM" : /sự cố/i.test(said(ev)) ? "không nhắc sự cố" : null };
   });
   // 6. TC-207 / D3: the OTP safety line is always said before the fraud ticket line; the dossier lists it only because it was said
   const otp = "có người gọi xưng nhân viên MoMo đòi chị đọc mã OTP để nhận quà";

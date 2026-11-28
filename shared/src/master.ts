@@ -65,7 +65,7 @@ const FIELDS = [
   { key: "historyViews", label: "Xem lịch sử / kiểm tra tiền", group: 5, source: "App events", use: "Phân nhóm", rule: "Tự kiểm tra tiền về nghiêng A.", scope: "store", unit: "phiên / 28 ngày" },
   { key: "partnerVisits", label: "Vào Đối tác / mini-app", group: 5, source: "App events", use: "Phân nhóm", rule: "Phân biệt mở app với hoàn thành tác vụ.", scope: "store", unit: "phiên / 28 ngày" },
   { key: "featuresUsed", label: "Số tính năng đã dùng", group: 5, source: "App events", use: "Phân nhóm", rule: "Đếm tính năng merchant có hành vi hợp lệ.", scope: "store", unit: "tính năng / 28 ngày" },
-  { key: "inAppTickets", label: "Ticket / feedback in-app", group: 5, source: "CRM / App events", use: "Phân nhóm", rule: "Chủ động tạo ticket thay vì gọi tổng đài nghiêng A, B.", scope: "store", unit: "lần / 28 ngày" },
+  { key: "inAppTickets", label: "Ticket / phản hồi trong ứng dụng", group: 5, source: "CRM / App events", use: "Phân nhóm", rule: "Chủ động tạo ticket thay vì gọi tổng đài nghiêng A, B.", scope: "store", unit: "lần / 28 ngày" },
   { key: "faqReads", label: "Đọc FAQ / chatbot", group: 5, source: "App events", use: "Phân nhóm", rule: "Cần xem thêm tác vụ sau khi đọc.", scope: "store", unit: "phiên / 28 ngày" },
   { key: "pushOpens", label: "Mở push / deep link", group: 5, source: "CRM / App events", use: "Phân nhóm", rule: "Mở thông báo cần đối chiếu hoàn thành.", scope: "store", unit: "lần / 28 ngày" },
   { key: "deepLinkCompleted", label: "Hoàn thành từ deep link", group: 5, source: "CRM / App events", use: "Phân nhóm", rule: "Tự làm xong nghiêng A.", scope: "store", unit: "lần / 28 ngày" },

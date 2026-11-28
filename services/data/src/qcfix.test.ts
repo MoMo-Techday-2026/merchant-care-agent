@@ -25,7 +25,7 @@ describe("QC fix: device confirmation + test sound + shop closed", () => {
     const d = await row(app, "M4B-000003");
     expect(d.devices[0].online).toBe(true);
     expect(d.row.deviceConfirmation).toEqual({ value: "test_sound_heard", at: NOW.toISOString(), source: "Đã xác nhận bằng âm thanh thử 12:00 27/11", mismatch: false });
-    expect(d.audit.find((a: { kind: string }) => a.kind === "device_test_sound")).toMatchObject({ before: "offline", after: "online" });
+    expect(d.audit.find((a: { kind: string }) => a.kind === "device_test_sound")).toMatchObject({ before: "Mất kết nối", after: "Đã kết nối" });
     expect((await request(app).post("/internal/v1/devices/M4B-000014/test-sound").set(I).send({}).expect(200)).body).toEqual({ delivered: false, reason: "sim_expired" });
     const s = await row(app, "M4B-000014");
     expect(s.devices[0].online).toBe(false); expect(s.row.deviceConfirmation).toBeNull();
@@ -233,6 +233,18 @@ describe("QC fix: incident approval + registration CCCD", () => {
     await request(app).post("/api/v1/merchants").set(P).send({ ...form, phone: "0911222444", serial: "QC1-000001", model: "MT" }).expect(201);
     expect((await request(app).post("/api/v1/merchants").set(P).send({ ...form, phone: "0911222555", serial: "qc1-000001", model: "MT" }).expect(400)).body)
       .toEqual({ error: "bad_request", fields: { serial: "Serial loa này đã gắn với một cửa hàng khác" } });
+  });
+});
+
+describe("QC retest R-04: one live call per merchant", () => {
+  it("a manual outbound or portal inbound call on a merchant already in a call → 409 with a Vietnamese message; free again once that call ends", async () => {
+    const { app, db } = mk();
+    db.tx(() => db.repos.calls.insertOutbound("bg", db.repos.profile.get("M-000020")!, "nurturing", "r", false)); // a background call in progress
+    const busy = { error: "merchant_busy", message: "Merchant đang trong một cuộc gọi khác, thử lại sau ít phút" };
+    await request(app).post("/internal/v1/calls/c1/start").set(I).send({ merchantId: "M-000020" }).expect(409, busy);
+    await request(app).put("/internal/v1/calls/c2/turn").set(I).send(turn("M-000020")).expect(409, busy);
+    db.repos.calls.closeIncomplete("bg", "Đã kết thúc");
+    await request(app).post("/internal/v1/calls/c1/start").set(I).send({ merchantId: "M-000020" }).expect(200);
   });
 });
 

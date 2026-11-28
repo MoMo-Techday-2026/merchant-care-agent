@@ -45,13 +45,13 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const { app, db } = await mk(llm);
     const callIds = [uuid(), uuid(), uuid()];
     const responses = await Promise.all(callIds.map(callId => turn(app, { callId })));
-    expect(responses.map(r => r.status).sort()).toEqual([200, 200, 200]); // the one past the cap runs as an uncounted check-in
-    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409, 409]); // QC R-04: one live call per merchant, the other tabs are refused (merchant_busy)
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1);
     const successfulId = callIds[responses.findIndex(r => r.status === 200)];
     await turn(app, { callId: successfulId, seq: 1, utterance: "alo" }).expect(200);
-    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1); // retry keeps the same slot
     await request(app).post(`/api/ai/calls/${successfulId}/end`).set(H).send({}).expect(200);
-    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1);
   });
 
   it("handoff tồn tại khi finalize lỗi; lời hẹn và hạn dùng SLA lúc bắt đầu", async () => {
@@ -232,7 +232,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
   });
   it("gọi ra từ portal luôn chạy: đã đủ trần 30 ngày (không còn kế hoạch AI gọi) → hỏi thăm định kỳ, không tính trần", async () => {
     const { app, db } = await mk(llm);
-    for (let i = 0; i < 2; i++) await turn(app, { callId: uuid() }).expect(200); // the two planned calls fill the cap
+    for (let i = 0; i < 2; i++) { await turn(app, { callId: uuid() }).expect(200); db.raw.exec("UPDATE calls SET ended = 1 WHERE merchant_id = 'M-H00001'"); } // the two planned calls fill the cap (each ends first: QC R-04)
     const callId = uuid();
     await turn(app, { callId }).expect(200);
     expect(db.repos.calls.get(callId)).toMatchObject({ direction: "outbound", trigger: "nurturing", reason: "Hỏi thăm định kỳ", seq: 1 });

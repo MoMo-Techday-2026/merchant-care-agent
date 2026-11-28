@@ -64,7 +64,7 @@ export function registerInternal(r: Router, db: Db) {
     const p = z.object({ merchantId: z.string().min(1).max(40) }).safeParse(req.body);
     if (!p.success) return bad(res);
     try { return res.json(calls.startOutbound(req.params.id, p.data.merchantId)); }
-    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code }); throw e; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, ...(e.detail && { message: e.detail }) }); throw e; }
   });
   r.post("/devices/:merchantId/test-sound", (req, res) => { // qcfix-contract.md §2
     const r2 = merchants.testSound(req.params.merchantId);
@@ -75,7 +75,7 @@ export function registerInternal(r: Router, db: Db) {
   r.put("/calls/:id/turn", (req, res) => {
     const p = TurnBody.safeParse(req.body); if (!p.success) return bad(res);
     try { res.json(calls.commitTurn(req.params.id!, p.data)); }
-    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code }); throw e; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, ...(e.detail && { message: e.detail }) }); throw e; }
   });
 
   // FR-20: the ai-service's run-due tick. claim = one tx (guardrails + call row + running); result closes a running row.

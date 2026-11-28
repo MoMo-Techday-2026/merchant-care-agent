@@ -14,7 +14,7 @@ describe("db", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
     expect(ids).toHaveLength(62); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
-    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }, { version: "005" }, { version: "006" }, { version: "007" }, { version: "008" }, { version: "009" }, { version: "010" }]);
+    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }, { version: "005" }, { version: "006" }, { version: "007" }, { version: "008" }, { version: "009" }, { version: "010" }, { version: "011" }]);
   });
   it("driver: TURSO_DATABASE_URL thôi không đổi driver (prod đã có biến TURSO_*); chỉ DB_DRIVER=libsql mới bật libsql", () => {
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -100,7 +100,7 @@ describe("db", () => {
     const b = handoffs.add({ merchantId: "M-H00002", to: "RISK", reason: "nghi gian lận", summary: "s" }); handoffs.take(b.id, "lan");
     expect(handoffs.list(true, "RISK", min(10)).find(x => x.id === a.id)).toMatchObject({ overdue: false, escalatedAt: null, notifications: [] });
     const late = handoffs.list(true, "RISK", min(20)).find(x => x.id === a.id)!;
-    expect(late).toMatchObject({ overdue: true, escalatedAt: min(20).toISOString(), notifications: [{ recipients: ["Risk", "Trưởng nhóm Risk"], message: `${a.id} quá SLA chưa nhận; tự leo thang.` }] });
+    expect(late).toMatchObject({ overdue: true, escalatedAt: min(20).toISOString(), notifications: [{ recipients: ["Rủi ro", "Trưởng nhóm Rủi ro"], message: `${a.id} quá SLA chưa nhận; tự leo thang.` }] });
     expect(handoffs.list(true, "RISK", min(40)).find(x => x.id === a.id)!.notifications).toHaveLength(1); // once
     expect(handoffs.list(false, "RISK", min(40)).find(x => x.id === b.id)).toMatchObject({ escalatedAt: null, notifications: [] }); // taken: nobody to escalate to
     expect(handoffs.list(true, "CS", min(40)).filter(x => x.to !== "CS")).toEqual([]); // team filter

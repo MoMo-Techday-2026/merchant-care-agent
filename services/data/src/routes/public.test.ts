@@ -86,7 +86,7 @@ describe("portal", () => {
     const { app } = mk();
     const get = async () => (await request(app).get("/api/v1/handoffs?team=RISK").set(H)).body.items;
     const risk = (await get()).find((h: { merchantId: string }) => h.merchantId === "M-000003"); expect(risk).toMatchObject({ to: "RISK", overdue: true, priority: "normal" });
-    expect(risk.notifications.at(-1)).toMatchObject({ recipients: ["Risk", "Trưởng nhóm Risk"], message: `${risk.id} quá SLA chưa nhận; tự leo thang.` });
+    expect(risk.notifications.at(-1)).toMatchObject({ recipients: ["Rủi ro", "Trưởng nhóm Rủi ro"], message: `${risk.id} quá SLA chưa nhận; tự leo thang.` });
     expect((await get()).find((h: { id: number }) => h.id === risk.id).notifications.length).toBe(risk.notifications.length);
     expect((await request(app).get("/api/v1/handoffs").set(H)).body.items).toHaveLength(10); // 4 Lộc + 6 open seed tickets (seed/tickets.ts)
   });

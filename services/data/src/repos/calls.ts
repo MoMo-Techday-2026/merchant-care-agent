@@ -37,7 +37,7 @@ const ENRICH_WAIT_MS = 60_000;
 export const UNRESOLVED_REASON = "AI chưa xử lý được qua điện thoại";
 const CUT_OFF = "Cuộc gọi bị gián đoạn, chưa có kết quả";
 const UNRESOLVED_TEAM: Record<EnrichResult["issue"], "FO" | "TELESALE" | "CS_PAYMENT" | "CS"> = { soundbox: "FO", account_hkd: "TELESALE", payment_status: "CS_PAYMENT", complaint: "CS", none: "CS" };
-const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạng thái loa", remote_reset_device: "Reset loa từ xa", send_self_service_link: "Gửi link tự xử lý", search_kb: "Tra cứu hướng dẫn", get_recent_transactions: "Tra giao dịch gần đây", verify_caller: "Xác minh chủ cửa hàng", renew_sim: "Báo giá gia hạn SIM" };
+const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạng thái loa", remote_reset_device: "Khởi động lại loa từ xa", send_self_service_link: "Gửi link tự xử lý", search_kb: "Tra cứu hướng dẫn", get_recent_transactions: "Tra giao dịch gần đây", verify_caller: "Xác minh chủ cửa hàng", renew_sim: "Báo giá gia hạn SIM" };
 
 export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: HandoffsRepo, audit: AuditRepo, cfg: () => RuleConfig) {
   /** The call row and what the ai-service sees of it. */
@@ -72,6 +72,11 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
   const insertOutbound = (id: string, merchant: MerchantProfile, trigger: string, reason: string, countsTowardCap: boolean, purpose: CallPurpose | null = null) => insertCall(id, merchant, "outbound", trigger, reason, countsTowardCap, purpose);
   /** Open calls younger than the call time limit (older open rows are abandoned tabs or dead runs). */
   const openSince = () => new Date(now().getTime() - cfg().maxCallMinutes * 60_000).toISOString();
+  /** QC R-04: one live call per merchant; two at once overwrite each other's results. Background calls already skip busy merchants (schedules onCall). */
+  const busyCheck = (merchantId: string, id: string) => {
+    if (row(db, "SELECT 1 FROM calls WHERE merchant_id = ? AND id != ? AND ended = 0 AND started_at >= ?", merchantId, id, openSince()))
+      throw new HttpErr(409, "merchant_busy", "Merchant đang trong một cuộc gọi khác, thử lại sau ít phút");
+  };
 
   return {
     get,
@@ -86,6 +91,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         }
         const merchant = profile.get(merchantId);
         if (!merchant) throw new HttpErr(404, "not_found");
+        busyCheck(merchantId, id);
         const plan = planTouch(merchant, now(), cfg()).touch;
         if (plan?.channel === "ai_call") return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
         // A portal call tests the outbound flow (Tiến 28/11): no planned AI call → a routine check-in outside the 30-day cap. DNC / risk hold are never called.
@@ -151,10 +157,11 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         if ((c?.seq ?? 0) !== b.expectedSeq) throw new HttpErr(409, "stale_seq");
         if (!r.known) throw new HttpErr(404, "not_found");
         if (!c && b.direction === "outbound") throw new HttpErr(409, "no_call_planned");
+        if (!c) busyCheck(b.merchantId, id); // a portal inbound call starts with its first turn
         const seq = b.expectedSeq + 1, at = now().toISOString();
         // QC B-01: a reset never brings back a speaker whose SIM has expired (only a renewal does)
         if (b.patch.deviceReset && Number(run(db, "UPDATE devices SET online = 1, offline_since = NULL, last_heartbeat_at = ?1 WHERE merchant_id = ?2 AND NOT (connection = 'SIM' AND sim_expires_at <= ?1)", at, b.merchantId).changes) > 0)
-          audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "device_reset", before: "offline", after: "online", reason: "Reset loa từ xa trong cuộc gọi" });
+          audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "device_reset", before: "Mất kết nối", after: "Đã kết nối", reason: "Khởi động lại loa từ xa trong cuộc gọi" });
         // re-check inside the tx: the ai-service read the flag before its LLM await (FR-19: /dnc shows the agent's reason)
         if (b.patch.doNotCall && !r.dnc) audits.push(setDnc(b.merchantId, "agent", `Cuộc gọi AI: ${clean(b.patch.doNotCall.reason, r.last4 ?? undefined)}`)); // model text: no phone / CCCD on the Không gọi tab
         if (!c) run(db, `INSERT INTO calls(id, merchant_id, direction, "trigger", reason, started_at, seq, ended, ended_at, agent_state, source) VALUES(?,?,?,?,?,?,?,?,?,?, 'live')`,
