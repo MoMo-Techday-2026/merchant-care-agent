@@ -35,7 +35,7 @@ const foldTone = (v: string) => v.normalize("NFD")
   .replace(/([oOuU])(a|e|y)([\u0300\u0301\u0309\u0303\u0323])/g, (_, f: string, g: string, t: string) => f + t + g)
   .normalize("NFC");
 const GD1_TRIGGERS = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup"];
-const RATE: Record<LabelLevel, number> = { A: 1.05, "B+": 0.95, B: 0.95, "B-": 0.95, "B- an toàn": 0.95, C: 0.85 };
+export const RATE: Record<LabelLevel, number> = { A: 1.05, "B+": 0.95, B: 0.95, "B-": 0.95, "B- an toàn": 0.95, C: 0.85 };
 const LATEST_APP = [4, 5]; // 4.5.2
 const FNB_PEAK = "10:30–13:00, 17:00–20:00"; // the static rule before master data
 const HIGH_REVENUE = 700_000_000; // shortcut: fixed threshold ≈ top third of the v13 file; use a percentile on real data

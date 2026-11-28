@@ -156,6 +156,7 @@ Biến môi trường (Production và Preview):
 | `TTS_VOICE` | không | Mặc định `vi-VN-Chirp3-HD-Aoede`, thử lại với `vi-VN-Wavenet-A` nếu Google từ chối cấu hình giọng |
 | `TTS_DAILY_CHARS` | không | Mặc định 200000 ký tự/ngày, mỗi instance. Vượt thì `/tts` trả 204 và Hub đọc bằng giọng trình duyệt |
 | `TTS_DISABLED` | không | **Không đặt ở Production.** `1` tắt Google TTS |
+| `FAST_OPENING` | không | Mặc định bật: vừa nhấc máy hệ thống nói ngay "Dạ em là Mai, trợ lý tổng đài tự động của MoMo," (âm thanh tổng hợp sẵn khi instance khởi động), câu của model nối tiếp; âm thanh TTS được cache trong bộ nhớ instance. `off` trả về như cũ |
 | `STT_DAILY_SECONDS` | không | Mặc định 3600 giây audio/ngày, mỗi instance, cho Google Speech-to-Text (`/stt`). Vượt thì `/stt` trả 429 `stt_budget` và Hub nhắc nhập câu trả lời |
 | `DB_PATH` | không | Mặc định `/tmp/mca.db`; bị bỏ qua khi `DB_DRIVER=libsql` có URL |
 

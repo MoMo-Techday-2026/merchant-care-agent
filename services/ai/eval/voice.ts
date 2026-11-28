@@ -21,7 +21,8 @@ async function turn(m: MerchantProfile, utt: string | null, o: { verified?: bool
     verified: o.prev?.verified ?? o.verified ?? false, misunderstandCount: 0, now: o.now ?? NOW, guards: o.prev?.guards }, e => ev.push(e));
   return ev;
 }
-const said = (ev: CallEvent[]) => ev.filter(e => e.type === "say").map(e => (e as { text: string }).text).join(" ");
+// F8: the system says the opening as its own line ending in ","; when the model's next words start a new sentence, its full stop is restored so the sentence checks see the model's sentences
+const said = (ev: CallEvent[]) => ev.filter(e => e.type === "say").map(e => (e as { text: string }).text).join(" ").replace(/(?<=của MoMo),(?= \p{Lu})/u, ".");
 const tools = (ev: CallEvent[]) => ev.filter(e => e.type === "tool").map(e => (e as { name: string }).name);
 const okTool = (ev: CallEvent[], name: string) => ev.some(e => e.type === "tool" && e.name === name && !e.isError);
 const endOf = (ev: CallEvent[]) => ev.find((e): e is End => e.type === "end")!;

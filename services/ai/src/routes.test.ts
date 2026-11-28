@@ -5,6 +5,7 @@ import { createApp } from "@mca/http";
 import { CONFIG, demoNow } from "@mca/shared";
 import { openTurn, paceMs, runTurn } from "./callService.js";
 import { registerRoutes } from "./routes.js";
+import { OPENING } from "./agents/call.js";
 import type { Llm, TurnMsg } from "./llm.js";
 
 const llm: Llm = {
@@ -41,6 +42,16 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     expect(ev(r.text, "end")[0]).toEqual({ type: "end", seq: 1, ended: false });
     const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
     expect(v).toMatchObject({ seq: 1, ended: false, transcript: [{ role: "agent", text: "Dạ em chào chị." }] });
+  });
+  it("F8: FAST_OPENING bật → say đầu tiên trên SSE là câu công bố của hệ thống, transcript lưu nó trước lời model", async () => {
+    vi.stubEnv("FAST_OPENING", "on"); vi.stubEnv("GOOGLE_API_KEY", ""); // no real Google warm-up from a test
+    try {
+      const { app, kit } = await mk(llm); const callId = uuid();
+      const r = await turn(app, { callId });
+      expect(ev(r.text, "say").map(e => e.text)).toEqual([OPENING, "Dạ em chào chị."]);
+      const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
+      expect(v).toMatchObject({ seq: 1, transcript: [{ role: "agent", text: OPENING }, { role: "agent", text: "Dạ em chào chị." }] });
+    } finally { vi.unstubAllEnvs(); }
   });
   it("FR-14: các tab đặt trần theo merchant trước khi trả lời; retry giữ nguyên lượt", async () => {
     const { app, db } = await mk(llm);
