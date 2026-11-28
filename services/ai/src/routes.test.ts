@@ -43,14 +43,15 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
     expect(v).toMatchObject({ seq: 1, ended: false, transcript: [{ role: "agent", text: "Dạ em chào chị." }] });
   });
-  it("F8: FAST_OPENING bật → say đầu tiên trên SSE là câu công bố của hệ thống, transcript lưu nó trước lời model", async () => {
+  it("F8: FAST_OPENING bật → say đầu tiên trên SSE là câu công bố của hệ thống; câu model sau nó mang cả dòng ghép, transcript lưu 1 dòng", async () => {
     vi.stubEnv("FAST_OPENING", "on"); vi.stubEnv("GOOGLE_API_KEY", ""); // no real Google warm-up from a test
     try {
       const { app, kit } = await mk(llm); const callId = uuid();
       const r = await turn(app, { callId });
-      expect(ev(r.text, "say").map(e => e.text)).toEqual([OPENING, "Dạ em chào chị."]);
+      const line = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Dạ em chào chị.";
+      expect(ev(r.text, "say")).toEqual([{ type: "say", text: OPENING }, { type: "say", text: "Dạ em chào chị.", line }]);
       const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
-      expect(v).toMatchObject({ seq: 1, transcript: [{ role: "agent", text: OPENING }, { role: "agent", text: "Dạ em chào chị." }] });
+      expect(v).toMatchObject({ seq: 1, transcript: [{ role: "agent", text: line }] });
     } finally { vi.unstubAllEnvs(); }
   });
   it("FR-14: các tab đặt trần theo merchant trước khi trả lời; retry giữ nguyên lượt", async () => {

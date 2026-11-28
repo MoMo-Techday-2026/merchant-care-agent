@@ -19,7 +19,7 @@ export interface CallTurnRequest { merchant: MerchantProfile; direction: "outbou
   /** review 29/11: the merchant's current cross-call lock (data-service), re-read before each owner check: another call may have just locked it. */
   verifyLock?: () => Promise<string | undefined> }
 export type CallEvent =
-  | { type: "say"; text: string }
+  | { type: "say"; text: string; line?: string } // line: F8, this clip continues the system-said OPENING; shown and stored as this one line in place of the OPENING
   | { type: "tool"; name: string; input: unknown; result: string; isError: boolean; write?: AgentWriteBody }
   | { type: "handoff"; handoff: Handoff }
   | { type: "end"; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; patch: Partial<MerchantProfile>; ended: boolean; guards: CallGuards }
@@ -103,7 +103,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   // spoken model text: the address placeholder "anh/chị" becomes the call's address; the AI disclosure is said once per call (QC TC-304)
   s.spoken = req.llmMessages.flatMap(m => m.role !== "assistant" ? [] : typeof m.content === "string" ? [m.content] : (m.content as { type?: string; text?: string }[]).flatMap(b => b.type === "text" && b.text ? [b.text] : []));
   let introduced = s.spoken.some(t => t.includes(INTRO_CORE));
-  let opened = false; // the next model sentence continues the system-said OPENING
+  let opened = false; // the next spoken model sentence continues the system-said OPENING (a sentence voice() empties does not count)
   const voice = (t: string): string => {
     // R-11: a bracketed segment or a tool name / parameter is never spoken, shown or stored (it carried the CCCD digits)
     let out = t.replace(/\[[^\]]*\]?/g, m => { toolText ||= TOOL_WORDS.test(m); return ""; }).trim();
@@ -111,15 +111,20 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     out = out.replace(/(anh|chị) ?\/ ?(anh|chị)/giu, w => w[0] === w[0]!.toUpperCase() ? cap(whoNow()) : whoNow());
     for (const [re, plain] of PLAIN) out = out.replace(re, (w: string, at: number) => /^[A-Z]/.test(w) && /(^|[.!?]\s+)$/.test(out.slice(0, at)) ? cap(plain) : plain);
     if (req.direction === "inbound") out = out.replace(/\b(em|con) (?:đang )?gọi (?:về|cho|đến) (cửa hàng|quán|tiệm)/giu, "$1 đang hỗ trợ $2"); // QC B-10: the merchant called us
-    const cont = opened; opened = false;
     if (INTRO.test(out)) {
-      if (introduced) { out = out.replace(INTRO, "").trim(); if (out && !cont && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
+      if (introduced) { out = out.replace(INTRO, "").trim(); if (out && !opened && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
       introduced = true;
     }
     return out;
   };
   let spoke = false;
-  const say = (t: string) => { const text = voice(t); if (text) { spoke = true; s.spoken!.push(text); emit({ type: "say", text }); } };
+  const say = (t: string) => {
+    const text = voice(t); if (!text) return;
+    spoke = true; s.spoken!.push(text);
+    // heard as two clips, one transcript line: a lowercase start continues the OPENING's comma, a capital starts a new sentence
+    const line = opened ? `${text[0] === text[0]!.toLowerCase() ? OPENING : OPENING.slice(0, -1) + "."} ${text}` : undefined; opened = false;
+    emit({ type: "say", text, ...(line ? { line } : {}) });
+  };
   /** The fixed closing of a ticket; a fraud ticket always gets the full OTP safety line first, whatever the model said (QC retest R-01). */
   const closing = (to: Handoff["to"], line: string) => {
     const pre = to === "RISK" ? otpLine(whoNow()) : "";
