@@ -1,9 +1,9 @@
 import { spokenText } from "../lib/spoken";
 import { post } from "./http";
 
-/** Voice quick wins (architecture review 29/11), on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_DUCK=0,
- * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "duck"), then reload. */
-export function voiceFlag(name: "hold" | "duck"): boolean {
+/** Voice quick wins (architecture review 29/11), on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_DUCK=0 / VITE_VOICE_NUDGE=0,
+ * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "duck", "nudge"), then reload. */
+export function voiceFlag(name: "hold" | "duck" | "nudge"): boolean {
   try { const saved = localStorage.getItem(`mca.voice.${name}`); if (saved !== null) return saved !== "0"; } catch { /* no storage: build value */ }
   return (import.meta.env as Record<string, string | undefined>)[`VITE_VOICE_${name.toUpperCase()}`] !== "0";
 }
