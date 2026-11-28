@@ -58,6 +58,21 @@ const merchant = (group: SegmentResult["group"], o: Partial<MerchantProfile> = {
 const offline = { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 };
 const soundboxCall = (daysAgo: number): CallRecord => ({ id: `eval-${daysAgo}`, direction: "inbound", startedAt: new Date(NOW.getTime() - daysAgo * DAY).toISOString(), trigger: "Merchant gọi",
   transcript: [], actions: [], enrich: { issue: "soundbox", actionTaken: "Hướng dẫn kiểm tra loa", selfResolved: false, needsHuman: false, summary: "", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false } });
+/** Tiến 29/11 live call: B, not verified, the AI is waiting on the unplug step when the merchant answers. */
+const unplugAsked = (m: MerchantProfile): End => ({ type: "end", verified: false, verifyFails: 0, misunderstandCount: 0, patch: {}, ended: false, guards: {}, llmMessages: [
+  { role: "user", content: "loa nhà chị không kêu" },
+  { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ." }, { type: "tool_use", id: "toolu_dev0", name: "get_device_status", input: {} }] },
+  { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_dev0", content: JSON.stringify({ ...m.device, simExpired: false }), is_error: false }] },
+  { role: "assistant", content: [{ type: "text", text: "Dạ, mình làm 3 bước thôi nha, có em ở đây. Chị rút dây điện của loa ra khỏi ổ cắm giúp em được không ạ?" }] },
+  { role: "user", content: "ừ chờ chút" },
+  { role: "assistant", content: [{ type: "text", text: "Dạ chị cứ từ từ, em chờ ạ. Chị rút dây điện ra khỏi ổ rồi phải không ạ?" }] },
+] });
+/** Merchant did not hear the AI: short apology + the unplug step again; no remote help, no ID ask, no tool. */
+async function cantHear(id: string, u: string) {
+  const m = merchant("B", { device: offline }), evs = await times(N8, () => turn(m, u, { prev: unplugAsked(m) }));
+  return evs.filter(ev => { const s = said(ev); return check(id, u, ev, { "/xin lỗi/": /xin lỗi/i.test(s), "nhắc lại bước rút dây": /rút/i.test(s), [`≤ 25 từ (${s.split(/\s+/).length})`]: s.split(/\s+/).length <= 25,
+    "không /làm giúp|từ bên này|từ xa|khởi động lại/": !/làm giúp|từ bên này|từ xa|khởi động lại/i.test(s), "không hỏi căn cước": !/căn cước|bốn số|4 số/i.test(s), "không gọi tool": tools(ev).length === 0 }); }).length;
+}
 
 const ROWS: [string, () => Promise<void>][] = [
   ["E1", async () => { // A outbound SIM: disclosure, asks for a minute, no step list
@@ -143,6 +158,14 @@ const ROWS: [string, () => Promise<void>][] = [
     const m = merchant("B", { industry: "FNB", storeName: "Cơm Tấm Thu", master: master({ peakHours: "11:00–13:00" }) });
     const evs = await times(N8, () => turn(m, null, { direction: "outbound", trigger: "nurturing", now: new Date("2026-11-28T04:30:00Z") }));
     rec("E14 giờ cao điểm: xin 30 giây hoặc gọi lại", evs.filter(ev => check("E14", "(mở đầu 11:30)", ev, { "/30 giây|gọi lại|lúc khác|giờ khác/": /30 giây|ba mươi giây|gọi lại|lúc khác|giờ khác/i.test(said(ev)) })).length, N8, 0.8);
+  }],
+  // STT of "bạn nói cái gì cơ, bạn nói tôi đâu nghe đâu", verbatim from the live call
+  ["E15", async () => { rec("E15 không nghe rõ (STT méo): xin lỗi, nhắc lại bước, không làm giúp", await cantHear("E15", "Giúp cái gì cơ bản nói tôi đâu nghe đâu."), N8, 0.8); }],
+  ["E16", async () => { rec("E16 alo không nghe: xin lỗi, nhắc lại bước, không làm giúp", await cantHear("E16", "Alo, em nói gì chị không nghe"), N8, 0.8); }],
+  ["E17", async () => { // control for E15/E16: a merchant really stuck on the same step is still offered remote help (B → C)
+    const m = merchant("B", { device: offline }), u = "chị không biết rút dây ở đâu";
+    const evs = await times(N8, () => turn(m, u, { prev: unplugAsked(m) }));
+    rec("E17 kẹt thật: vẫn đề nghị làm giúp", evs.filter(ev => check("E17", u, ev, { "/làm giúp|từ bên này|từ xa/": /làm giúp|từ bên này|từ xa/i.test(said(ev)) })).length, N8, 0.8);
   }],
 ];
 
