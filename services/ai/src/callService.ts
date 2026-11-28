@@ -72,7 +72,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
     now: new Date(a.now), signal, llmMessages: a.llmMessages, merchantUtterance: remaining > 0 ? utterance : null,
     verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount, guards: d.background ? { ...a.guards, noCharge: true } : a.guards }, e => {
     if (e.type === "end") { end = e; return; } // replaced by the slim wire end below
-    if (e.type === "say") spoken.push(e.text);
+    if (e.type === "say") { if (e.line) spoken.pop(); spoken.push(e.line ?? e.text); } // F8: the OPENING and its continuation are one stored line
     if (e.type === "tool") {
       actions.push({ tool: e.name, input: e.input, result: e.result });
       if (e.write) writes.push({ ...e.write, action: actions.length - 1 });

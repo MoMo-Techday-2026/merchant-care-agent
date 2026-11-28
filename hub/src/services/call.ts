@@ -354,8 +354,9 @@ export function useCall() {
       }
       if (event==='voice' && typeof data.rate==='number') s.rate=data.rate;
       if (event==='say' && typeof data.text==='string') {
-        const text=data.text;
-        add({role:'agent',text});
+        const text=data.text, joined=typeof data.line==='string' ? lines.map(line=>line.role).lastIndexOf('agent') : -1;
+        if (joined>=0) lines.splice(joined,1); // F8: the opening and the clip that continues it are one line (heard as two)
+        add({role:'agent',text:joined>=0 ? data.line as string : text});
         audio?.enqueue(text);
       }
       if (event==='tool' && typeof data.name==='string') {

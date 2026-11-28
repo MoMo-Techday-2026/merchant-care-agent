@@ -300,6 +300,18 @@ describe("hands-free voice call (useCall)", () => {
     expect(ttsBodies).toEqual([{ text: "Dạ con chào cô.", rate: 0.85 }, { text: "Phần này con lo.", rate: 0.85 }]);
   });
 
+  it.each([
+    ["em gọi bên Cơm Tấm Cô Ba nha.", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em gọi bên Cơm Tấm Cô Ba nha."],
+    ["Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ.", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ."],
+  ])("F8: the opening and the clip that continues it (%s) show as the server's one line, still spoken as two clips", async (rest, line) => {
+    const opening = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo,";
+    turns.push(sse(["say", { text: opening }], ["tool", { name: "get_device_status", isError: false, result: "{}" }], ["say", { text: rest, line }], ["end", { seq: 1, ended: false }]));
+    await voiceCall();
+    await vi.waitFor(() => expect(ttsBodies).toHaveLength(2));
+    expect(ttsBodies.map(b => (b as { text: string }).text)).toEqual([opening, rest]);
+    expect(render().lines.filter(l => l.role === "agent")).toEqual([{ role: "agent", text: line }]);
+  });
+
   it("nudge off (localStorage mca.voice.nudge = 0) — silence: re-listens twice, then stops with a message", async () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.nudge" ? "0" : null, setItem: () => {} });
     vi.mocked(listenOnce).mockImplementation(silence);
