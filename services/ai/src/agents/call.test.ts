@@ -63,7 +63,7 @@ describe("runCallTurn", () => {
     expect(says[1]).toMatch(/^Dạ em đã ghi nhận, bên kiểm soát giao dịch sẽ liên hệ .+ trong 15 phút ạ\. Em cảm ơn/);
     expect((ev.at(-1) as Extract<CallEvent, { type: "end" }>).ended).toBe(true);
   });
-  it("QC TC-207 / D3: model tạo ticket RISK không nói câu an toàn → hệ thống nói; hồ sơ chỉ ghi điều đã nói; đã nói rồi thì không lặp", async () => {
+  it("QC TC-207 / D3 / retest R-01: ticket RISK luôn có câu an toàn cố định của hệ thống (kể cả khi model đã nói một phần); hồ sơ chỉ ghi điều đã nói", async () => {
     const use = { id: "r1", name: "create_ticket", input: { team: "RISK", category: "fraud", summary: "Người lạ đòi mã OTP", tried: ["Nhắc MoMo không bao giờ hỏi mã OTP"] } };
     const round = (text: string) => ({ text, result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } });
     const skipped: CallEvent[] = [];
@@ -73,8 +73,11 @@ describe("runCallTurn", () => {
     const d1 = (skipped.find(e => e.type === "tool") as Extract<CallEvent, { type: "tool" }>).write as { dossier: { tried: string[] } };
     expect(d1.dossier.tried.filter(t => /OTP/.test(t))).toEqual(["Nhắc merchant: tiền vẫn an toàn, MoMo không bao giờ hỏi mã OTP, đừng đọc mã OTP cho ai"]);
     const said: CallEvent[] = [];
-    await runCallTurn(fakeLlm([round("Dạ tiền của chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP. ")]), [], req("có người xưng MoMo đòi mã OTP"), e => said.push(e));
-    expect(said.filter(e => e.type === "say").map(e => (e as { text: string }).text).filter(t => /OTP/.test(t))).toHaveLength(1);
+    await runCallTurn(fakeLlm([round("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ. ")]), [], req("có người xưng MoMo đòi mã OTP"), e => said.push(e));
+    const s2 = said.filter(e => e.type === "say").map(e => (e as { text: string }).text);
+    expect(s2[0]).toBe("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ.");
+    expect(s2[1]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // R-01: fixed line even after a partial one
+    expect(s2[2]).toMatch(/^Dạ em đã ghi nhận, bên kiểm soát giao dịch/);
     // a non-fraud ticket never claims an OTP reminder that was not said
     const cs = { id: "c1", name: "create_ticket", input: { team: "CS", category: "complaint", summary: "Khiếu nại", tried: ["Nhắc MoMo không bao giờ hỏi mã OTP", "Xin lỗi merchant"] } };
     const csEv: CallEvent[] = [];
@@ -336,6 +339,19 @@ describe("runCallTurn", () => {
       await runCallTurn(fakeLlm([{ text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Dạ chị cần gì ạ?", result: { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] } }]), [],
         { ...req("alo"), llmMessages: [{ role: "user", content: "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." }, { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo." }] }] }, e => next.push(e));
       expect(next.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ chị cần gì ạ?"]);
+    });
+    it("QC retest R-02: gia hạn SIM và phát thử cùng lượt → không gọi data phát thử (gia hạn chưa ghi), model phát ở lượt sau", async () => {
+      const m = makeMerchant({ idLast4: "1234", device: { soundboxOnline: false, offlineSinceDays: 1, simExpiresInDays: -1, batteryPct: 80, simExpiresAt: "2026-11-27T05:00:00Z" } });
+      const renew = { id: "r1", name: "renew_sim", input: { months: 12, consentConfirmed: true } }, sound = { id: "s1", name: "play_test_sound", input: {} };
+      let calls = 0; const ev: CallEvent[] = [];
+      const quoted = { simQuote: { months: 12, price: 50000, turn: 0 } };
+      await runCallTurn(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [renew, sound].map(u => ({ type: "tool_use", ...u })), toolUses: [renew, sound] } },
+        { text: "Dạ chị chờ một phút rồi em phát thử nha.", result: { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] } }]), [],
+        { ...req("ừ đồng ý"), merchant: m, verified: true, now: new Date("2026-11-28T05:00:00Z"), llmMessages: [{ role: "user", content: "gia hạn giùm chị" }, { role: "assistant", content: "Dạ gói 12 tháng." }], guards: quoted,
+          testSound: async () => { calls++; return { delivered: false, reason: "sim_expired" }; } }, e => ev.push(e));
+      const tools = ev.filter((e): e is Extract<CallEvent, { type: "tool" }> => e.type === "tool");
+      expect(tools.map(t => [t.name, t.isError])).toEqual([["renew_sim", false], ["play_test_sound", true]]);
+      expect(tools[1]!.result).toMatch(/^test_sound_next_turn/); expect(calls).toBe(0);
     });
     it("play_test_sound: vòng lặp gọi data phát âm thanh trước khi chạy tool; lỗi data → báo chưa phát được", async () => {
       const u = { id: "s1", name: "play_test_sound", input: {} };

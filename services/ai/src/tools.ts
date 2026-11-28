@@ -11,7 +11,8 @@ export interface CallGuards { riskHold?: boolean; simQuote?: { months: number; p
 export interface CallSession { merchant: MerchantProfile; verified: boolean; handoff?: Handoff; ended: boolean; patch: Partial<MerchantProfile>; verifyFails?: number; now?: Date; rules?: RuleConfig; turn?: number; guards: CallGuards;
   recorded?: { to: Handoff["to"]; within: string; extra?: string }; tried?: string[]; idTries?: string[]; // idTries: CCCD digits read in this call (masked in stored text)
   sound?: { delivered: boolean; reason: string }; // the data-service's answer to play_test_sound, fetched by the call loop just before runTool
-  spoken?: string[] } // what the merchant has heard in this call (dossier may only claim what was said)
+  spoken?: string[]; // what the merchant has heard in this call (dossier may only claim what was said)
+  renewedNow?: boolean } // a SIM renewal succeeded in this turn: it commits with the turn, so the speaker is not reachable before the next turn
 /** Meeting 7 item 20 / C6: Sale contacts and visits for an HKD upgrade within this window. The agent states only what the tool returns (CG32). */
 export const HKD_CONTACT_WINDOW = "trong 3–7 ngày";
 const TICKET_CATEGORY = { hkd_upgrade: "Nâng cấp hộ kinh doanh", account_change: "Đổi thông tin tài khoản", complaint: "Khiếu nại", refund: "Hoàn tiền / trừ sai", fraud: "Nghi gian lận",
@@ -135,9 +136,11 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
       s.patch.device = { ...m.device, soundboxOnline: true, offlineSinceDays: 0 };
       return ok({ ok: true, soundboxOnline: true });
     case "play_test_sound": { // QC 28/11 approved: a heard test sound is system evidence (data sets the speaker online); a not-heard one is troubleshooting
+      // QC retest R-02: the renewal commits at the end of the turn; a test sound now would hit the old, expired SIM
+      if (s.renewedNow) return err("test_sound_next_turn: mạng của loa vừa gia hạn, loa kết nối lại trong khoảng 1 phút; nói merchant chờ chút, phát thử ở lượt sau");
       const r = s.sound; delete s.sound;
       if (!r) return err("test_sound_unavailable: chưa phát được âm thanh thử; hỏi merchant đèn trên loa rồi xử lý theo mức");
-      if (r.delivered) { s.merchant = { ...m, device: { ...m.device, soundboxOnline: true, offlineSinceDays: 0 } }; return ok({ delivered: true, note: "Loa vừa đọc câu thử. Hỏi merchant có nghe loa đọc câu thử không: nghe được là loa ổn; không nghe thì xử lý tiếp theo mức." }); }
+      if (r.delivered) { s.merchant = { ...m, device: { ...m.device, soundboxOnline: true, offlineSinceDays: 0 } }; return ok({ delivered: true, note: "Loa vừa đọc câu thử. Hỏi merchant có nghe loa đọc câu thử không (phát lại lần sau thì hỏi bằng câu khác, không lặp câu cũ): nghe được là loa ổn; không nghe thì xử lý tiếp theo mức." }); }
       return ok({ delivered: false, reason: r.reason, note: TEST_SOUND_NOTE[r.reason] ?? "Không phát được âm thanh thử: hỏi merchant đèn trên loa rồi xử lý theo mức." });
     }
     case "send_self_service_link": {
@@ -160,7 +163,7 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
         if (q?.months !== months) g.simQuote = { months, price, turn }; // a re-quote of the same package keeps the turn it was first read back
         return err(`consent_required: đọc lại gói, giá, hạn mới cho merchant và chờ merchant nói đồng ý ở lượt sau, rồi gọi lại với consentConfirmed=true. ${JSON.stringify(quote)}`);
       }
-      g.simRenewed = true;
+      g.simRenewed = true; s.renewedNow = true;
       return ok({ renewed: true, ...quote, reconnectMinutes: 1 }, { kind: "sim_renewal", months, price }); // qcfix-contract.md §5: the data commit reconnects the speaker (mock delay ≤ 1 min)
     }
     case "schedule_fo": {

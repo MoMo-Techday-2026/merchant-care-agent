@@ -90,9 +90,9 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   };
   let spoke = false;
   const say = (t: string) => { const text = voice(t); if (text) { spoke = true; s.spoken!.push(text); emit({ type: "say", text }); } };
-  /** The fixed closing of a ticket; a fraud ticket first gets the OTP safety line unless it was already said in this call. */
+  /** The fixed closing of a ticket; a fraud ticket always gets the full OTP safety line first, whatever the model said (QC retest R-01). */
   const closing = (to: Handoff["to"], line: string) => {
-    const pre = to === "RISK" && !s.spoken!.some(t => /OTP/.test(t)) ? otpLine(who) : "";
+    const pre = to === "RISK" ? otpLine(who) : "";
     for (const text of [pre, line]) if (text) { s.spoken!.push(text); emit({ type: "say", text }); }
     return pre ? `${pre} ${line}` : line;
   };
@@ -163,7 +163,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
       }
       const results = [];
       for (const u of r.toolUses) {
-        if (u.name === "play_test_sound") s.sound = await req.testSound?.().catch(e => { console.error("test_sound_failed", e); return undefined; });
+        if (u.name === "play_test_sound" && !s.renewedNow) s.sound = await req.testSound?.().catch(e => { console.error("test_sound_failed", e); return undefined; });
         const out = tool(u.name, u.input);
         if (u.name === "search_kb" && !out.isError && JSON.parse(out.content).results.length === 0) noKbHit = true;
         results.push({ type: "tool_result", tool_use_id: u.id, content: out.content, is_error: out.isError });

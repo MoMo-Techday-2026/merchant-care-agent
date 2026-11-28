@@ -29,7 +29,7 @@ export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord,
 - selfResolved = true CHỈ KHI merchant tự làm theo hướng dẫn/đường dẫn và vấn đề hết. AI làm thay (reset từ xa, gia hạn), chuyển người, hay hẹn FO → false.
 - selfServiceOutcome là succeeded nếu merchant tự xử lý thành công, failed chỉ khi merchant thực sự đã thử và cách tự xử lý thất bại. AI làm thay, chuyển người ngay hoặc không có bằng chứng merchant thử thì ghi not_attempted.
 - needsHuman = true khi có giao người (ticket, handoff) hoặc đề xuất FO.
-- issue = "none" nếu cuộc gọi chỉ hỏi thăm, không có vấn đề. Loa, SIM, gia hạn mạng cho loa, kết nối → "soundbox" (không phải account_hkd).
+- issue = "none" nếu cuộc gọi chỉ hỏi thăm, không có vấn đề. Loa, SIM, gia hạn mạng cho loa, kết nối → "soundbox" (không phải account_hkd). Nghi gian lận, lừa đảo, người lạ đòi OTP → "complaint" (không phải account_hkd).
 - sentiment theo thái độ merchant ở cuối cuộc gọi. satisfaction1to5 = điểm merchant nói, không có thì null.
 - summary ≤ 2 câu tiếng Việt (tối đa 280 ký tự, câu hoàn chỉnh), đủ để nhân viên đọc không cần hỏi lại merchant. Gọi trợ lý là "AI", không dùng chữ "Agent"; không chép số CCCD, số dư hay mã nào merchant đọc.
 - listener: ai nghe máy: owner (chủ quán/chủ ví), family (người nhà: "tôi là con bà chủ"), staff (nhân viên), unknown.
@@ -43,5 +43,7 @@ export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord,
   const seen = Object.fromEntries(Object.entries({ stepsDone, stepsTotal, helpPhrase, issueDescription, deviceConfirmation }).filter(([, v]) => v !== null));
   // QC B8 / B-04: stored text never says "agent" or carries model markup; contract §1: reason non-empty, until a real date or null
   const closed = shopClosed && { reason: clip(shopClosed.reason, 200) || "Merchant báo quán tạm nghỉ", until: /^\d{4}-\d{2}-\d{2}$/.test(shopClosed.until ?? "") ? shopClosed.until : null };
-  return { ...e, ...seen, ...(closed ? { shopClosed: closed } : {}), selfResolved: e.selfServiceOutcome === "succeeded", summary: clip(e.summary.split(/<[/a-z]/i)[0]!.replace(/\bagent\b/gi, "AI"), 300) };
+  // QC retest: a fraud call (RISK ticket) is never filed as an HKD or speaker issue. shortcut: "complaint" until the issue enum gets a fraud value (needs a DB CHECK migration)
+  const fraud = call.handedOff?.to === "RISK" || call.actions.some(a => a.tool === "create_ticket" && (a.input as { team?: string } | null)?.team === "RISK");
+  return { ...e, ...(fraud ? { issue: "complaint" as const } : {}), ...seen, ...(closed ? { shopClosed: closed } : {}), selfResolved: e.selfServiceOutcome === "succeeded", summary: clip(e.summary.split(/<[/a-z]/i)[0]!.replace(/\bagent\b/gi, "AI"), 300) };
 }

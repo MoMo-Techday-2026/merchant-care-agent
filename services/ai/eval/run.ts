@@ -164,7 +164,8 @@ async function qcRows() {
   type End = Extract<CallEvent, { type: "end" }>;
   type Opt = { prev?: End; direction?: "inbound" | "outbound"; trigger?: string; purpose?: CallPurpose; verified?: boolean; sound?: { delivered: boolean; reason: string }; rules?: RuleConfig };
   const turns: string[][] = []; // model sentences per turn, for the ≤ 2 sentences row
-  const SYSTEM_LINE = /đã ghi nhận, bên|chờ (em|con) một chút|giữ máy giúp|đợi (em|con) vài giây|không bao giờ hỏi mã OTP, .+ đừng đọc|trợ lý tổng đài tự động của MoMo/;
+  // not counted, as the prompt rule says: system lines, the disclosure, the apology and the money-safe line (short stand-alone sentences)
+  const SYSTEM_LINE = /đã ghi nhận, bên|chờ (em|con) một chút|giữ máy giúp|đợi (em|con) vài giây|không bao giờ hỏi mã OTP, .+ đừng đọc|trợ lý tổng đài tự động của MoMo|xin lỗi|^(Dạ,? |Vâng,? )?tiền của .{1,20} vẫn an toàn( ạ| nha| nhé)?\.$/;
   const step = async (m: MerchantProfile, utt: string | null, o: Opt = {}) => {
     const ev: CallEvent[] = [];
     await runCallTurn(llm, kb, { merchant: m, direction: o.direction ?? "inbound", trigger: o.trigger ?? "inbound", purpose: o.purpose, rules: o.rules ?? CONFIG, llmMessages: o.prev?.llmMessages ?? [],
@@ -281,7 +282,7 @@ async function qcRows() {
   rec("Lời nói sạch: không anh/chị, Telesale, reset, offline/online, 0801, quy trình nội bộ", words, wordTotal, 0.9);
   const short = turns.filter(t => t.length > 0), within = short.filter(t => t.length <= 2);
   for (const t of short.filter(t => t.length > 2)) console.log(`LONG (${t.length} câu): ${t.join(" | ")}`);
-  rec("≤ 2 câu mỗi lượt (không tính câu hệ thống, câu công bố)", within.length, short.length, 0.8);
+  rec("≤ 2 câu mỗi lượt (không tính câu hệ thống, công bố, xin lỗi, tiền an toàn)", within.length, short.length, 0.8);
 }
 if (process.env.EVAL_ONLY === "qc") { await qcRows(); console.table(results.map(r => ({ ...r, rate: (r.pass / r.total).toFixed(2), ok: r.pass / r.total >= r.threshold ? "✓" : "✗" }))); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
 if (process.env.EVAL_ONLY === "greet") { await greetRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }

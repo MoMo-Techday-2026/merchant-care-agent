@@ -48,6 +48,13 @@ describe("one-shot agents", () => {
     expect(system).toMatch(/gia hạn mạng cho loa[^\n]*"soundbox" \(không phải account_hkd\)/);
     expect(user).toContain("AI: Chào chị"); expect(user).not.toMatch(/Agent:/); expect(user).toContain("Ngày gọi: 12:00 27/11 (giờ Việt Nam, năm 2026)");
   });
+  it("QC retest: cuộc gọi gian lận (ticket RISK) không bao giờ ghi vấn đề hộ kinh doanh", async () => {
+    const out = { issue: "account_hkd", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: true, summary: "Nghi gian lận", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
+    const risk = { ...call, actions: [{ tool: "create_ticket", input: { team: "RISK", category: "fraud", summary: "x" }, result: "{}" }] };
+    expect((await enrichCall(fake(out), makeMerchant(), risk)).issue).toBe("complaint");
+    expect((await enrichCall(fake(out), makeMerchant(), { ...call, handedOff: { to: "RISK", reason: "Nghi gian lận" } })).issue).toBe("complaint");
+    expect((await enrichCall(fake(out), makeMerchant(), call)).issue).toBe("account_hkd");
+  });
   it("I2: enrich thiếu selfServiceOutcome → throw (không mặc định not_attempted)", async () => {
     const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: false, needsHuman: false, summary: "Loa im", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null };
     await expect(enrichCall(fake(out), makeMerchant(), call)).rejects.toThrow();
