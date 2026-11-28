@@ -1,28 +1,29 @@
 import { spokenText } from "../lib/spoken";
 import { post } from "./http";
 
-/** Voice quick wins (architecture review 29/11), on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_DUCK=0 / VITE_VOICE_NUDGE=0,
- * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "duck", "nudge"), then reload. */
-export function voiceFlag(name: "hold" | "duck" | "nudge"): boolean {
+/** Voice quick wins (architecture review 29/11), on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_PAUSE=0 / VITE_VOICE_NUDGE=0,
+ * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "pause", "nudge"), then reload. */
+export function voiceFlag(name: "hold" | "pause" | "nudge"): boolean {
   try { const saved = localStorage.getItem(`mca.voice.${name}`); if (saved !== null) return saved !== "0"; } catch { /* no storage: build value */ }
   return (import.meta.env as Record<string, string | undefined>)[`VITE_VOICE_${name.toUpperCase()}`] !== "0";
 }
 
 if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
 
-let nowPlaying: HTMLAudioElement | undefined, ducked = false;
-const DUCK_VOLUME = 0.25;
-/** Loa ngoài: while the mic checks whether someone talks over the AI, the AI's voice drops at once (and the next sentence starts low);
- * echo → full volume again, the merchant → the queue is cancelled as before. */
-export function duckPlayback(on: boolean) {
-  ducked = on;
-  if (nowPlaying) nowPlaying.volume = on ? DUCK_VOLUME : 1;
+let nowPlaying: HTMLAudioElement | undefined, paused = false, startLater: (() => void) | undefined;
+/** Loa ngoài: while the mic checks whether someone talks over the AI, the AI stops at once (a sentence due meanwhile waits), so the merchant
+ * is not talked over and is heard without the AI's echo; echo → it plays on from where it stopped, the merchant → the queue is cancelled as before. */
+export function pausePlayback(on: boolean) {
+  if (paused === on) return;
+  paused = on;
+  if (on) nowPlaying?.pause();
+  else if (startLater) startLater();
+  else void nowPlaying?.play().catch(() => {}); // shortcut: a failed resume leaves the sentence to its queue timeout; not seen in Chrome
 }
 
 function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean) => void) {
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
-  if (ducked) audio.volume = DUCK_VOLUME;
   nowPlaying = audio;
   return new Promise<boolean>(resolve => {
     let finished = false;
@@ -32,7 +33,7 @@ function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean
       signal.removeEventListener("abort", abort);
       audio.onended = audio.onerror = null;
       audio.pause();
-      if (nowPlaying === audio) nowPlaying = undefined;
+      if (nowPlaying === audio) nowPlaying = startLater = undefined;
       URL.revokeObjectURL(url);
       onPlaying(false);
       resolve(played);
@@ -41,11 +42,16 @@ function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean
     signal.addEventListener("abort", abort, { once: true });
     audio.onended = () => finish(true);
     audio.onerror = () => finish(false);
-    try {
-      void audio.play().then(() => { if (!finished) onPlaying(true); }, abort);
-    } catch {
-      abort();
+    function start() {
+      startLater = undefined;
+      try {
+        void audio.play().then(() => { if (!finished) onPlaying(true); }, abort);
+      } catch {
+        abort();
+      }
     }
+    if (paused) startLater = start; // an echo check is running: pausePlayback(false) starts it
+    else start();
   });
 }
 
@@ -197,15 +203,22 @@ const BARGE_IN: Record<AudioOutput, { frames: number; k: number; cold: number; g
 };
 const HISTORY_FRAMES = 10, WATCH_FRAMES = 100;
 const TAPE_MS = 500, PREROLL_MS = 300; // while the AI talks a new tape starts every 500 ms; the kept one began ≥ 300 ms before the merchant's onset
-const CHECK_MS = 1500; // over the AI, the snippet for the echo check ends 1.5 s after the onset (sooner at end of speech)
-const ECHO_SHARE = 0.6; // a transcript with ≥ 60% of its words in what the AI is saying is the AI's own voice
+// over the AI, the snippet for the echo check ends 1.5 s after the onset (sooner at end of speech); 2.5 s while the AI is paused for it,
+// time for the merchant to talk on after a breath ("Alo đợi đợi. Tôi trả lời…")
+const CHECK_MS = 1500, PAUSED_CHECK_MS = 2500;
+// The AI paused for the check: 250 ms for its sound to leave the room, then any 8 frames with ≥ 3 as loud as the onset = the merchant talking on
+const TALK_SKIP = 5, TALK_FRAMES = 8, TALK_MIN = 3;
 
-const words = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").split(/[^a-z0-9]+/).filter(Boolean);
-/** Self-echo check: is what the mic heard over the AI the AI itself, leaking from the speakers, rather than the merchant?
- * Tones and punctuation are ignored. Empty or one-word transcripts count as echo. */
+// Tones kept: Vietnamese words that differ only by tone are different words ("đợi" is not "đổi", "dở" is not "do").
+const words = (text: string) => text.normalize("NFC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const STOP_WORDS = new Set(["alo", "khoan", "dừng", "thôi", "không", "sai", "đợi", "chờ", "ê"]); // one is enough to stop the AI
+/** Self-echo check: is what the mic heard over the AI only the AI itself, leaking from the speakers? The snippet starts with a moment
+ * of the AI (pre-roll), so only the words the AI is not saying count: two of them, or one stop word ("Khoan!", "Alo"), is the merchant.
+ * Backchannels ("dạ", "vâng") and numbers never count (STT writes "10" for the AI's "mười"). */
 export function isEcho(heard: string, aiText: string) {
-  const tokens = words(heard), said = new Set(words(aiText));
-  return tokens.length < 2 || tokens.filter(word => said.has(word)).length >= ECHO_SHARE * tokens.length;
+  const said = new Set(words(aiText));
+  const fresh = words(heard).filter(word => !said.has(word) && !YES.has(word) && /\p{L}/u.test(word));
+  return fresh.length < 2 && !fresh.some(word => STOP_WORDS.has(word));
 }
 
 /** End-of-speech decision from the RMS level of each 50 ms frame heard so far. */
@@ -266,7 +279,7 @@ export function releaseMic() {
 type Tape = { recorder: MediaRecorder; chunks: Blob[]; at: number };
 /** Listening over the AI. frames: the echo history, kept across echo checks; mute: the start of the AI sentence already found
  * to be echo (at most one check per sentence); onHeld: someone seems to talk over the AI. */
-type Watch = { output: AudioOutput; frames: Frame[]; mute: number; onHeld: () => void };
+type Watch = { output: AudioOutput; frames: Frame[]; mute: number; onHeld: () => void; onTalk?: () => void };
 type Take = { audio: Blob | null; levels: number[]; capped: boolean };
 /** Records until the speaker stops; audio null = nobody spoke. With `watch` the AI is talking: rolling tapes keep the last moments
  * (MediaRecorder cannot pre-roll), and the one that holds the onset is kept when someone talks over the AI; that take ends
@@ -275,7 +288,7 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
   return new Promise<Take>((resolve, reject) => {
     const context = new AudioContext();
     let tapes: Tape[] = [], timer: ReturnType<typeof setInterval> | undefined;
-    let heard = false, capped = false, watching = !!watch, onsetAt: number | undefined;
+    let heard = false, capped = false, watching = !!watch, onsetAt: number | undefined, heldAt = -1, bar = Infinity;
     function startTape() {
       const tape: Tape = { recorder: new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 }), chunks: [], at: Date.now() };
       tape.recorder.ondataavailable = event => { if (event.data.size) tape.chunks.push(event.data); };
@@ -333,10 +346,14 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
             watching = false;
             keep(tapes.filter(t => t.at <= onsetAt! - PREROLL_MS).pop() ?? tapes[0]!);
             levels.push(...watch.frames.slice(-run).map(frame => frame.level)); // the end-of-speech VAD starts from the onset
+            heldAt = levels.length;
+            bar = Math.min(...levels.slice(-run));
             watch.onHeld();
           } else levels.push(level);
+          if (watch?.onTalk && levels.length >= heldAt + TALK_SKIP + TALK_FRAMES && paused && !(typeof speechSynthesis !== "undefined" && speechSynthesis.speaking)
+            && levels.slice(-TALK_FRAMES).filter(l => l >= bar).length >= TALK_MIN) { heldAt = Infinity; watch.onTalk(); } // no echo in the room now: loud = the merchant (once)
           const decision = vadDecision(levels, noSpeechFrames);
-          capped = decision === "listen" && !!watch && BARGE_IN[watch.output].check && now - onsetAt! >= CHECK_MS;
+          capped = decision === "listen" && !!watch && BARGE_IN[watch.output].check && now - onsetAt! >= (paused ? PAUSED_CHECK_MS : CHECK_MS);
           if (decision === "listen" && !capped) return;
           heard = decision !== "silence";
           clearInterval(timer);
@@ -355,8 +372,9 @@ async function transcribe(audio: Blob, signal: AbortSignal) {
   return typeof body?.text === "string" ? body.text.trim() : "";
 }
 
-/** Listening over the AI's voice. Loa ngoài: onCheck(true) when someone seems to talk over the AI (its words go to STT while the AI keeps talking),
- * onCheck(false) when that was the AI's own echo (the watch goes on), onBargeIn when it was the merchant: the listen then resolves with their words.
+/** Listening over the AI's voice. Loa ngoài: onCheck(true) when someone seems to talk over the AI (the caller pauses the AI; its words go to STT),
+ * onCheck(false) when that was the AI's own echo (the watch goes on), onBargeIn when it was the merchant (STT says so, or they talk on while
+ * the AI is paused): the listen then resolves with their words.
  * Tai nghe: onBargeIn as soon as someone talks over the AI. */
 export type OverAi = { output: AudioOutput; onCheck: (checking: boolean) => void; onBargeIn: () => void };
 
@@ -378,8 +396,10 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     if (!text) throw new VoiceInputError("silence");
     return text;
   }
-  const watch: Watch = { output: overAi.output, frames: [], mute: -Infinity, onHeld: () => overAi.onCheck(true) };
+  let talking = false; // the AI paused and the merchant talked on: no STT verdict needed
+  const watch: Watch = { output: overAi.output, frames: [], mute: -Infinity, onHeld: () => overAi.onCheck(true), onTalk: () => { talking = true; overAi.onBargeIn(); } };
   for (;;) {
+    talking = false;
     const snippet = await record(stream, type, signal, watch);
     const said = aiSaid.join(" ");
     const rest = new AbortController(); // a capped snippet: the merchant may still be talking, so recording goes on during the check
@@ -387,18 +407,21 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     let text = "";
     try { if (snippet.audio) text = await transcribe(snippet.audio, signal); }
     catch (error) { rest.abort(); throw error; }
-    if (isEcho(text, said)) {
+    if (!talking && isEcho(text, said)) {
       rest.abort();
       watch.mute = sentenceStart;
       overAi.onCheck(false);
       signal.throwIfAborted();
       continue;
     }
-    overAi.onBargeIn();
+    if (!talking) overAi.onBargeIn();
     const tail = await more;
-    if (!tail) return text;
-    onRecognizing?.();
-    return `${text} ${await transcribe(tail, signal).catch(() => "")}`.trim(); // each piece of audio is transcribed once
+    if (tail) {
+      onRecognizing?.();
+      text = `${text} ${await transcribe(tail, signal).catch(() => "")}`.trim(); // each piece of audio is transcribed once
+    }
+    if (!text) throw new VoiceInputError("silence"); // stopped by the talk-on test, but STT heard nothing
+    return text;
   }
 }
 
