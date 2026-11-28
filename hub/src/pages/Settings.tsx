@@ -66,7 +66,7 @@ function RulesForm({ settings, edit }: { settings: SettingsView; edit: boolean }
   return <form className="section-gap stack" onSubmit={submit}>
     {settings.updatedAt && <p className="muted">Cập nhật {date(settings.updatedAt)}{settings.updatedBy && settings.updatedBy !== 'seed' ? ' · ' + plain(settings.updatedBy) : ''}</p>}
     {groups.map(g=><Card key={g.title} title={g.title}><div className="card-body grid2">
-      {g.fields.map(([key,title])=><Field key={key} label={title} hint={key==='maxProactiveCalls30d'?'PRD FR-14 · 2 cuộc / 30 ngày':key==='inAppFollowupMinutes'?'Sau thông báo hướng dẫn, merchant chưa làm xong thì AI gọi nhắc · mặc định 1440 (24 giờ)':undefined}>
+      {g.fields.map(([key,title])=><Field key={key} label={title} hint={key==='maxProactiveCalls30d'?'Tối đa 2 cuộc / 30 ngày':key==='inAppFollowupMinutes'?'Sau thông báo hướng dẫn, merchant chưa làm xong thì AI gọi nhắc · mặc định 1440 (24 giờ)':undefined}>
         {typeof values[key]==='boolean' ? <input type="checkbox" disabled={!edit || pending} checked={values[key] as boolean} onChange={e=>setValues({...values,[key]:e.target.checked})}/> :
           <input type="number" required min="0" max={key==='maxProactiveCalls30d'?2:undefined} step="any" disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>}
       </Field>)}

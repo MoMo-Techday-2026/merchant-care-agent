@@ -48,10 +48,10 @@ export default function Handoffs({ items, queue }: { items: HandoffRow[]; queue?
           {h.overdue && <Badge tone="red">Quá SLA</Badge>}
         </div>
       </div>
-      <div><strong>{plain(h.reason)}</strong><p>{plain(h.summary)}</p><small className="muted">Tạo {date(h.createdAt)} · Hạn {date(h.slaDueAt)} · Báo {h.escalateTo}{h.takenBy && ' · Đã nhận: '+h.takenBy}</small></div>
+      <div><strong>{plain(h.reason)}</strong><p>{plain(h.summary)}</p><small className="muted">Tạo {date(h.createdAt)} · Hạn {date(h.slaDueAt)} · Báo {plain(h.escalateTo)}{h.takenBy && ' · Đã nhận: '+h.takenBy}</small></div>
       <Dossier h={h}/>
       {h.doneAt && <p className="inline wrap"><Badge tone="green">{h.doneResult ? resultLabel(h.doneResult) : 'Đã xong'}</Badge>{h.doneNote && <span>{plain(h.doneNote)}</span>}<small className="muted">{date(h.doneAt)}</small></p>}
-      {h.notifications.map((n,i)=><p className="notice warning" key={i}>{n.message} {n.recipients.join(', ')} · {date(n.at)}</p>)}
+      {h.notifications.map((n,i)=><p className="notice warning" key={i}>{plain(n.message)} {plain(n.recipients.join(', '))} · {date(n.at)}</p>)}
       {!h.doneAt && canEdit(h) && <div className="inline">
         {h.takenAt ? <Button small onClick={()=>{setNote('');setResult('');setClosing(h);}}>Đóng ca</Button> :
           <Button small variant="primary" disabled={pending} onClick={()=>void run(()=>acceptHandoff(h.id,by),'Đã nhận ca')}>Nhận ca</Button>}

@@ -3,7 +3,7 @@ import { plain } from './format';
 
 describe('plain', () => {
   it('removes internal names from stored text', () => {
-    expect(plain('Loa offline, Agent Voice reset từ xa 2 lần')).toBe('Loa offline, AI gọi reset từ xa 2 lần');
+    expect(plain('Loa offline, Agent Voice reset từ xa 2 lần')).toBe('Loa mất kết nối, AI gọi khởi động lại từ xa 2 lần');
     expect(plain('Agent xác minh và chuyển Sale/FO')).toBe('AI xác minh và chuyển Sale/FO');
     expect(plain('Agent: thôi đừng gọi')).toBe('Qua cuộc gọi AI: thôi đừng gọi');
     expect(plain('Dữ liệu seed: merchant đã yêu cầu trước đây')).toBe('Merchant đã yêu cầu trước đây');

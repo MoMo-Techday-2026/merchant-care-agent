@@ -89,7 +89,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
             {call.verified&&<Badge tone="green">Đã xác thực</Badge>}</div>
           {hasCall&&<div><Badge tone="purple">Kịch bản · {scriptChip({group:m.row.group,reason:view?.reason??m.row.touch?.reason,salutation:m.row.salutation})}</Badge></div>}
           {m.devices.map(d=><p key={d.id}>{d.model} · {d.online?'Đang kết nối':'Mất kết nối'} · {d.connection} {d.simProvider} · Hạn SIM {date(d.simExpiresAt)}</p>)}
-          {recent.length>0 && <div><strong>Giao dịch gần nhất</strong>{recent.map((t,i)=><p key={i}>{date(t.at)} · {call.verified?num(t.amount)+' đ':'••••••'} · {label(t.status)}</p>)}</div>}
+          {recent.length>0 && <div><strong>Giao dịch gần nhất</strong>{recent.map((t,i)=><p key={i}>{date(t.at)} · {call.verified?num(t.amount)+'đ':'••••••'} · {label(t.status)}</p>)}</div>}
           {m.merchant.openIncident&&<p className="notice warning">{m.merchant.openIncident.title} · {m.merchant.openIncident.approvedMessage}</p>}
           {outbound&&<p>{noCall?label(noCall):planned(m.row)?m.row.touch!.reason:'Hỏi thăm định kỳ'}</p>}
         </div>}
