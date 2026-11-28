@@ -1,0 +1,42 @@
+import { routeFor, routeText, scoreFor, segment } from "@mca/shared";
+import type { AgentContext } from "../dataPort.js";
+import type { Llm, TurnMsg } from "../llm.js";
+
+/** Flow v2 "AI 2 · Center Agent": for a just-registered merchant, call the engine (AI 1), read the route it implies, write a staff note. The data service runs the route. */
+const TOOLS = [
+  { name: "phan_loai", description: "Phân nhóm tự xử lý khả năng tự xử lý: chạy engine chấm điểm của team trên hồ sơ merchant, trả nhóm A/B/C, band, tạm tính và lý do. Nhãn duy nhất được dùng.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "dieu_phoi", description: "Điều phối theo nhóm: trả hành động chăm sóc đầu tiên và kênh theo quy tắc (A/B+ thông báo hướng dẫn; B, C Cuộc gọi AI gọi, chưa xử lý được mới chuyển Sale/FO). Gọi sau phan_loai.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
+];
+const SYSTEM = `Bạn là trợ lý lên kế hoạch chăm sóc merchant MoMo. Merchant vừa đăng ký. Bắt buộc gọi phan_loai rồi dieu_phoi, KHÔNG tự đặt nhãn hay tự chọn hành động.
+Sau đó viết ghi chú cho nhân viên Care: văn bản thuần tiếng Việt, 2–3 câu, không markdown. Nêu nhãn đúng như phan_loai trả về và lý do bằng lời dễ hiểu (không mã kỹ thuật), rồi lượt chăm sóc đầu tiên và kênh đúng như dieu_phoi trả về.
+Ghi chú cho nhân viên chỉ dùng tên nghiệp vụ (phân nhóm tự xử lý, lên kế hoạch chăm sóc, cuộc gọi AI, chuyển Sale/FO); KHÔNG nhắc tên kỹ thuật như "Agent Voice", "Agent Action", "Agent Insight", "AI 1", "AI 2".`;
+const MAX_ROUNDS = 4;
+const textOf = (content: unknown[]) => content.flatMap(b => (b as { type: string; text?: string }).type === "text" ? [(b as { text: string }).text] : []).join("").trim();
+
+export class OrchestratorError extends Error {}
+
+export async function orchestrate(llm: Llm, ctx: AgentContext, signal?: AbortSignal): Promise<string> {
+  const m = ctx.profile, now = new Date(ctx.now), seg = segment(m, now, ctx.rules), route = routeFor(m, seg);
+  const label = seg.band ?? seg.group;
+  const run: Record<string, () => unknown> = { phan_loai: () => scoreFor(m, now, ctx.rules), dieu_phoi: () => ({ route, action: routeText(route, m, seg, ctx.rules) }) };
+  const called = new Set<string>();
+  const messages: TurnMsg[] = [{ role: "user", content: JSON.stringify({ merchantId: m.id, storeName: m.storeName, district: m.district, province: m.province, registeredAt: m.lifecycle.purchasedAt, hasSpeaker: !!m.lifecycle.deliveredAt }) }];
+  for (let i = 0; i < MAX_ROUNDS; i++) {
+    const r = await llm.streamTurn({ system: [{ type: "text", text: SYSTEM }], tools: TOOLS, messages, effort: "low", signal }, () => {});
+    if (!r.toolUses.length) {
+      const note = textOf(r.content).replace(/\*+|^#+\s*|^\s*[-•]\s+/gm, "").replace(/\s*\n+\s*/g, " ").trim();
+      if (!called.has("phan_loai") || !called.has("dieu_phoi")) throw new OrchestratorError("skipped_tools");
+      // the engine is the only labeller: a note naming another group is not shown
+      const named = [...note.matchAll(/nhóm\s+([ABC][+-]?)(?![\p{L}\d])/giu)].map(x => x[1]!.toUpperCase());
+      if (/Agent (Voice|Action|Insight)|\bAI [12]\b/i.test(note)) throw new OrchestratorError("bad_note");
+      if (!note || named.some(n => n !== label && n !== seg.group)) throw new OrchestratorError("bad_note");
+      return note;
+    }
+    messages.push({ role: "assistant", content: r.content });
+    messages.push({ role: "user", content: r.toolUses.map(u => {
+      const fn = Object.hasOwn(run, u.name) ? run[u.name] : undefined; if (fn) called.add(u.name);
+      return { type: "tool_result", tool_use_id: u.id, content: JSON.stringify(fn ? fn() : { error: "unknown_tool" }), is_error: !fn };
+    }) });
+  }
+  throw new OrchestratorError("too_many_rounds");
+}

@@ -1,0 +1,26 @@
+import type { ToolAction } from '@mca/shared';
+
+/** F6 "Bot đã làm": one card per successful agent action, read from the call's stored tool results (failed tools carry plain error text, not JSON). */
+export type ActionCard = { icon: string; text: string; to?: string };
+const QUEUE: Record<string, string> = { TELESALE: '/queues/telesale', FO: '/queues/field' };
+const parse = (r: unknown): Record<string, unknown> | null => {
+  if (typeof r !== 'string') return null;
+  try { const o = JSON.parse(r); return o && typeof o === 'object' ? o : null; } catch { return null; }
+};
+
+export function actionCards(actions: ToolAction[]): ActionCard[] {
+  return actions.flatMap(a => {
+    const r = parse(a.result);
+    if (!r) return [];
+    if (a.tool === 'renew_sim' && r.renewed) return [{ icon: '✅', text: `Gia hạn SIM ${r.months} tháng → hết hạn ${r.newExpiry} · trừ ví MoMo` }];
+    if (a.tool === 'remote_reset_device' && r.ok) return [{ icon: '🔄', text: 'Reset loa từ xa · loa online lại' }];
+    if (a.tool === 'send_self_service_link' && r.sent) return [{ icon: '📩', text: `Đã gửi link ${r.title ?? r.screen} (in-app)` }];
+    if ((a.tool === 'create_ticket' || a.tool === 'schedule_fo') && typeof r.team === 'string')
+      return [{ icon: '🎫', text: `Ticket ${r.team}${r.ticketId ? ' #' + r.ticketId : ''}${r.existing ? ' (đã mở trước)' : ''} · SLA ${r.contactWithin}`, to: QUEUE[r.team] ?? '/ai-calls?tab=handoffs' }];
+    return [];
+  });
+}
+
+/** F6 "Kịch bản" chip: group · why the call happens · how the bot addresses the merchant (all from server data). */
+export const scriptChip = (o: { group?: string | null; reason?: string; salutation?: string }) =>
+  [o.group && 'Nhóm ' + o.group, o.reason, o.salutation && 'Xưng ' + o.salutation].filter(Boolean).join(' · ');

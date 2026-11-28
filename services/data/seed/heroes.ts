@@ -31,5 +31,8 @@ export const HEROES: SeedMerchant[] = [
     careEvents: [{ at: d(100), kind: "guidance_failed" }, { at: d(40), kind: "guidance_failed" }, { at: d(70), kind: "fo_visit" }],
     devices: [{ id: "DEV-H3", serial: "MM2600000803", model: "Y6G", connection: "SIM", online: true, batteryPct: 30, simProvider: "Mobifone", simExpiresAt: d(-5), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
     receipts: receipts(33, 8, 0, 30),
-    touchpoints: [{ at: d(9), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "negative", summary: "Chị bực vì loa hay mất kết nối" }] }, // outbound SIM expiring, group C, elder S1
+    touchpoints: [{ at: d(9), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "negative", summary: "Chị bực vì loa hay mất kết nối" }] }, // outbound SIM expiring, group C, elderly owner
 ];
+/** Demo SIM stories (meeting #26), days until the SIM expires: M4B-000014 lapsed (it never renews) and its speaker went silent with it; A and B renewal outreach next to H3 (C). */
+export const SIM_STORY: Readonly<Record<string, number>> = { "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 };
+export const HERO_IDS: ReadonlySet<string> = new Set([...HEROES.map(h => h.id), ...Object.keys(SIM_STORY)]); // the live demo's merchants: background and replayed traffic never touch them

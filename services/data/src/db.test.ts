@@ -1,26 +1,56 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { join } from "node:path";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { CONFIG } from "@mca/shared";
-import { openDb } from "./db.js";
+import { openDb, remoteRow } from "./db.js";
 
 const NOW = new Date("2026-11-27T05:00:00Z"), min = (m: number) => new Date(NOW.getTime() + m * 60000);
 const turn = { expectedSeq: 0, merchantId: "M-H00001", direction: "inbound" as const, trigger: "inbound", reason: "r", startedAt: NOW.toISOString(), agentState: { a: 1 }, lines: [{ role: "merchant" as const, text: "alo" }],
   actions: [{ tool: "t", input: { x: 1 }, result: undefined }], ended: false, patch: {} };
 
 describe("db", () => {
-  it("seed 32 merchant (29 Lộc + 3 hero) khi rỗng; mở lại: schema_migrations 001", () => {
+  it("seed 62 merchant (3 hero + 29 Lộc + 30 v13) khi rỗng; mở lại: schema_migrations 001–006", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
-    expect(ids).toHaveLength(32); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
-    expect(db.raw.prepare("SELECT version FROM schema_migrations").all()).toEqual([{ version: "001" }]);
+    expect(ids).toHaveLength(62); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
+    expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual([{ version: "001" }, { version: "002" }, { version: "003" }, { version: "004" }, { version: "005" }, { version: "006" }, { version: "007" }, { version: "008" }, { version: "009" }]);
   });
-  it("file DB: mở lại cùng ngày giữ state; khác ngày → seed lại; mặc định không phải mca.db của Phase 2", () => {
+  it("driver: TURSO_DATABASE_URL thôi không đổi driver (prod đã có biến TURSO_*); chỉ DB_DRIVER=libsql mới bật libsql", () => {
+    const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+    try {
+      vi.stubEnv("TURSO_DATABASE_URL", "libsql://nowhere.invalid"); vi.stubEnv("DB_DRIVER", "");
+      const a = openDb(":memory:", () => NOW); expect(a.raw).toBeInstanceOf(DatabaseSync); expect(a.repos.profile.list()).toHaveLength(62); a.close();
+      vi.stubEnv("TURSO_DATABASE_URL", ""); vi.stubEnv("DB_DRIVER", "libsql");
+      const b = openDb(":memory:", () => NOW); expect(b.raw).not.toBeInstanceOf(DatabaseSync); expect(b.repos.profile.list()).toHaveLength(62); b.close();
+      vi.stubEnv("VERCEL", "1"); expect(() => openDb(":memory:", () => NOW)).toThrow("DB_DRIVER=libsql needs TURSO_DATABASE_URL"); // never a silent per-instance file on Vercel
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("libsql/Turso: tên cột là từ khóa bị viết hoa (KEY, LAST) → trả về chữ thường; bỏ _metadata; camelCase giữ nguyên", () => {
+    expect(remoteRow({ KEY: "T-1:2", LAST: "x", BEFORE: null, entityId: "M", _metadata: { duration: 1 } })).toEqual({ key: "T-1:2", last: "x", before: null, entityId: "M" });
+    const plain = { id: 1, storeName: "a" }; expect(remoteRow(plain)).toBe(plain); expect(remoteRow(undefined)).toBeUndefined();
+  });
+  it("file DB: mở lại qua ngày giữ DNC và lịch hẹn", () => {
     const p = join(mkdtempSync(join(tmpdir(), "mca-")), "a", "b", "t.db"); // R34: DB_PATH trong thư mục chưa có
-    const a = openDb(p, () => NOW); a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops"); a.close();
+    const a = openDb(p, () => NOW);
+    a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops");
+    const [schedule] = a.repos.schedules.create(["M-H00001"], "2026-11-28T06:00:00.000Z", "Hỏi thăm", "ops");
+    a.close();
     const b = openDb(p, () => NOW); expect(b.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); b.close();
-    const c = openDb(p, () => new Date("2026-11-28T05:00:00Z")); expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(false); c.close();
+    const c = openDb(p, () => new Date("2026-11-28T05:00:00Z"));
+    expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true);
+    expect(c.repos.schedules.list()).toContainEqual(schedule);
+    c.close();
+  });
+  it("hai instance cùng file: seed đúng một lần; instance đang giữ khóa ghi → instance kia lỗi locked (không seed chồng), thử lại thì thấy dữ liệu cũ", () => {
+    const p = join(mkdtempSync(join(tmpdir(), "mca-")), "s.db"), seedAt = (d: ReturnType<typeof openDb>) => d.raw.prepare("SELECT v FROM meta WHERE k = 'seedAt'").get()!.v;
+    const a = openDb(p, () => NOW); a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops");
+    const b = openDb(p, () => min(60)); expect(seedAt(b)).toBe(seedAt(a)); expect(b.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); b.close();
+    a.raw.exec("BEGIN IMMEDIATE"); // a cold start mid-migration/seed holds the write lock
+    expect(() => openDb(p, () => min(60))).toThrow(/locked|busy/i);
+    a.raw.exec("ROLLBACK");
+    const c = openDb(p, () => min(60)); expect(seedAt(c)).toBe(NOW.toISOString()); expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); expect(c.repos.profile.list()).toHaveLength(62);
+    a.close(); c.close();
   });
   it("tx: throw → rollback; lồng nhau chung một transaction", () => {
     const db = openDb(":memory:", () => NOW), { merchants, audit } = db.repos;
@@ -49,7 +79,7 @@ describe("db", () => {
     settings.put({ ...CONFIG, amountHandoffThreshold: 2_000_000 }, "ops", "nâng ngưỡng");
     expect(settings.get().amountHandoffThreshold).toBe(2_000_000); expect(settings.view()).toMatchObject({ updatedBy: "ops" });
     const a = audit.list("settings")[0]!; expect(a).toMatchObject({ kind: "settings_update", reason: "nâng ngưỡng" }); expect(JSON.parse(a.before!).amountHandoffThreshold).toBe(1_000_000); expect(JSON.parse(a.after!).amountHandoffThreshold).toBe(2_000_000);
-    for (const bad of [{ maxProactiveCalls30d: 5 }, { amountHandoffThreshold: 50_000 }, { callWindow: { startHour: 21, endHour: 8 } }, { ageThreshold: 65.5 }])
+    for (const bad of [{ maxProactiveCalls30d: 5 }, { amountHandoffThreshold: 50_000 }, { callWindow: { startHour: 21, endHour: 8 } }, { lowConfidence: 2 }])
       expect(() => settings.put({ ...CONFIG, ...bad }, "ops", "sai")).toThrow();
     db.raw.prepare("UPDATE settings SET value = ? WHERE key = 'rules'").run(JSON.stringify({ maxCallMinutes: 7 })); // an older row without newer keys
     expect(settings.get()).toEqual({ ...CONFIG, maxCallMinutes: 7 });
@@ -85,26 +115,71 @@ describe("db", () => {
     expect(() => calls.commitTurn("c1", { ...turn, merchantId: "M-H00002" })).toThrow("call_mismatch");
     expect(() => calls.commitTurn("c3", { ...turn, merchantId: "nope" })).toThrow("not_found");
   });
-  it("calls.finish: ghi cột Enrich + touchpoint + care_event + audit nhóm; idempotent; callLog thấy cuộc gọi", () => {
+  it("calls.finish: ghi cột Enrich + touchpoint + care_event + audit nhóm + master data; idempotent; callLog thấy cuộc gọi", () => {
     const db = openDb(":memory:", () => NOW), { calls, profile, audit } = db.repos;
-    calls.commitTurn("c1", { ...turn, merchantId: "M-H00001", direction: "outbound", trigger: "soundbox_offline_while_selling", reason: "Loa offline 2 ngày", ended: true });
-    const e = { issue: "soundbox" as const, actionTaken: "reset từ xa", selfResolved: false, needsHuman: false, summary: "Loa im, chị không tự làm được", sentiment: "negative" as const, satisfaction1to5: 2, doNotCallRequested: true };
+    calls.startOutbound("c1", "M-H00001");
+    const reset = { tool: "remote_reset_device", input: { consentConfirmed: true }, result: JSON.stringify({ ok: true, soundboxOnline: true }) };
+    calls.commitTurn("c1", { ...turn, merchantId: "M-H00001", direction: "outbound", trigger: "soundbox_offline_while_selling", reason: "Loa offline 2 ngày", actions: [reset], ended: true });
+    const e = { issue: "soundbox" as const, actionTaken: "Merchant thử hướng dẫn, loa vẫn im; reset từ xa", selfResolved: false, selfServiceOutcome: "failed" as const, needsHuman: false, summary: "Loa im, chị không tự làm được", sentiment: "negative" as const, satisfaction1to5: 2, doNotCallRequested: true };
     const f = calls.finish("c1", { enrich: e, enrichFailed: false, handoff: { to: "CS", reason: "xin gặp người" } })!;
-    expect(f).toMatchObject({ enrich: e, groupBefore: "B", groupAfter: "C" }); // second failure → S1
+    expect(f).toMatchObject({ enrich: e, groupBefore: "B", groupAfter: "C" }); // "Làm thay từ xa" + the repeat call already on file → C1
     expect(calls.finish("c1", { enrich: e, enrichFailed: false })).toEqual(f); expect(calls.finish("nope", { enrich: e, enrichFailed: false })).toBeUndefined();
     const p = profile.get("M-H00001")!;
-    expect(p).toMatchObject({ selfServe: { fail180: 2 }, sentimentHistory: "negative", lastNegativeAt: NOW.toISOString(), lastProactiveTouchAt: NOW.toISOString(), flags: { doNotCall: true }, segment: { group: "C" } });
+    expect(p).toMatchObject({ selfServe: { fail180: 2 }, sentimentHistory: "negative", lastNegativeAt: NOW.toISOString(), lastProactiveTouchAt: NOW.toISOString(), flags: { doNotCall: true }, segment: { group: "C", rule: "C1" } });
+    expect(p.master!.stores[0]!.data.ticketResult).toBe("Làm thay từ xa"); // persisted in master_data, re-read from the DB
     expect(p.callLog.at(-1)).toMatchObject({ id: "c1", trigger: "soundbox_offline_while_selling", direction: "outbound", enrich: { summary: e.summary, sentiment: "negative" } });
     expect(audit.list("merchant", "M-H00001").map(a => a.kind).sort()).toEqual(["dnc_on", "group_auto"]);
     expect(db.repos.handoffs.list(false).filter(h => h.callId === "c1")).toHaveLength(1);
     expect(calls.list({ merchantId: "M-H00001" })[0]).toMatchObject({ id: "c1", ended: true, needsHuman: false, source: "live" });
+  });
+  it("calls.finish: cuộc gọi nền F7 (agentState.guards.noCharge) lưu lịch sử nhưng không ghi master, không đổi nhóm", () => {
+    const db = openDb(":memory:", () => NOW), { calls, profile } = db.repos, before = profile.get("M-H00001")!.master;
+    const reset = { tool: "remote_reset_device", input: { consentConfirmed: true }, result: JSON.stringify({ ok: true, soundboxOnline: true }) };
+    calls.commitTurn("bg", { ...turn, agentState: { guards: { noCharge: true } }, actions: [reset], ended: true });
+    const e = { issue: "soundbox" as const, actionTaken: "Reset từ xa", selfResolved: false, selfServiceOutcome: "not_attempted" as const, needsHuman: false, summary: "Reset loa từ xa", sentiment: "neutral" as const, satisfaction1to5: null, doNotCallRequested: false };
+    expect(calls.finish("bg", { enrich: e, enrichFailed: false })).toMatchObject({ groupBefore: "B", groupAfter: "B" });
+    const p = profile.get("M-H00001")!;
+    expect(p.master).toEqual(before); expect(p.segment!.group).toBe("B"); expect(p.callLog.at(-1)!.id).toBe("bg");
+  });
+  it("calls.finish: 2 cuộc gọi nền + 1 cuộc gọi thật cùng lỗi loa trong 7 ngày → không C3 (cuộc gọi nền không tính); đối chứng 3 cuộc thật → C3", () => {
+    const id = "M4B-000005", e = { issue: "soundbox" as const, actionTaken: "Hướng dẫn", selfResolved: false, selfServiceOutcome: "failed" as const, needsHuman: false, summary: "Loa không kêu", sentiment: "neutral" as const, satisfaction1to5: null, doNotCallRequested: false };
+    const run = (bg: boolean) => {
+      const db = openDb(":memory:", () => NOW), { calls, profile } = db.repos;
+      expect(profile.get(id)!.segment!.group).toBe("B"); expect(profile.get(id)!.openIncident).toBeUndefined();
+      ["t1", "t2", "user"].forEach((c, k) => {
+        calls.commitTurn(c, { ...turn, merchantId: id, startedAt: min(-60 + k).toISOString(), agentState: c !== "user" && bg ? { guards: { noCharge: true } } : {}, actions: [], ended: true });
+        calls.finish(c, { enrich: e, enrichFailed: false });
+      });
+      const p = profile.get(id)!;
+      return { group: p.segment!.group, rule: p.segment!.rule, bg: p.callLog.filter(c => c.background).map(c => c.id) };
+    };
+    expect(run(true)).toMatchObject({ group: "B", bg: ["t1", "t2"] });
+    expect(run(false)).toMatchObject({ group: "C", rule: "C3", bg: [] });
+  });
+  it("calls.finish: agent gia hạn SIM cho M4B-000010 (truyện SIM demo) → chỉ K2 Được gia hạn hộ, vẫn B (không C1)", () => {
+    const db = openDb(":memory:", () => NOW), { calls, profile } = db.repos, before = profile.get("M4B-000010")!;
+    const renew = { tool: "renew_sim", input: { months: 12, consentConfirmed: true }, result: JSON.stringify({ renewed: true, months: 12, price: 50000 }) };
+    calls.commitTurn("sim", { ...turn, merchantId: "M4B-000010", actions: [renew], ended: true });
+    const e = { issue: "soundbox" as const, actionTaken: "Gia hạn SIM 12 tháng", selfResolved: false, selfServiceOutcome: "not_attempted" as const, needsHuman: false, summary: "Agent gia hạn SIM", sentiment: "positive" as const, satisfaction1to5: 5, doNotCallRequested: false };
+    expect(before.segment!.group).toBe("B");
+    expect(calls.finish("sim", { enrich: e, enrichFailed: false })).toMatchObject({ groupBefore: "B", groupAfter: "B" });
+    const d = profile.get("M4B-000010")!.master!.stores[0]!.data;
+    expect([d.simRenewal, d.ticketResult]).toEqual(["Được gia hạn hộ", before.master!.stores[0]!.data.ticketResult]);
+  });
+  it("calls.finish: H1 làm theo hướng dẫn xong (không link) → vẫn B, master ghi Theo hướng dẫn + số bước", () => {
+    const db = openDb(":memory:", () => NOW), { calls, profile } = db.repos;
+    calls.startOutbound("c2", "M-H00001");
+    calls.commitTurn("c2", { ...turn, merchantId: "M-H00001", direction: "outbound", trigger: "soundbox_offline_while_selling", reason: "Loa offline 2 ngày", actions: [], ended: true });
+    const e = { issue: "soundbox" as const, actionTaken: "Hướng dẫn cắm lại nguồn", selfResolved: true, selfServiceOutcome: "succeeded" as const, needsHuman: false, summary: "Chị làm theo hướng dẫn, loa kêu lại", sentiment: "positive" as const, satisfaction1to5: 5, doNotCallRequested: false, stepsDone: 4, stepsTotal: 4, helpPhrase: "guided" as const };
+    expect(calls.finish("c2", { enrich: e, enrichFailed: false })).toMatchObject({ groupBefore: "B", groupAfter: "B" });
+    expect(profile.get("M-H00001")!.master!.stores[0]!.data).toMatchObject({ ticketResult: "Theo hướng dẫn", stepsCompleted: "4 / 4", helpPhrase: "Hướng dẫn giúp tôi bước tiếp theo" });
   });
   it("merchants.lookup: id / SĐT / 3 số cuối; tối đa 5; rows lọc review/group/q", () => {
     const db = openDb(":memory:", () => NOW), { merchants } = db.repos;
     expect(merchants.lookup("m-h00001")).toMatchObject([{ id: "M-H00001", storeName: "Cơm Tấm Cô Ba" }]); expect(merchants.lookup("0900000801")[0]!.id).toBe("M-H00001");
     expect(merchants.lookup("801").map(x => x.id)).toContain("M-H00001"); expect(merchants.lookup("%").length).toBe(0); expect(merchants.lookup("").length).toBe(0);
     expect(merchants.rows({ group: "A" }).every(r => r.group === "A")).toBe(true); expect(merchants.rows({ q: "cơm tấm" }).map(r => r.id)).toContain("M-H00001");
-    expect(merchants.rows({ review: true }).every(r => r.needsReview && r.confidence < 0.7)).toBe(true);
+    expect(merchants.rows({ review: true }).every(r => r.needsReview && (r.provisional || r.confidence < 0.7))).toBe(true);
     expect(merchants.rows().find(r => r.id === "M-H00001")).toMatchObject({ stage: "ACTIVE", group: "B", careOverride: null, stats: { lastTxnAt: expect.any(String) } });
   });
 });

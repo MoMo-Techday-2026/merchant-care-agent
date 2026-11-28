@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
-import { CONFIG } from "@mca/shared";
+import { CONFIG, planTouch } from "@mca/shared";
 import { migrate } from "./migrate.js";
+import { openDb } from "./db.js";
 import { profileOf } from "./repos/profile.js";
 
 const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -37,7 +38,7 @@ describe("profileOf", () => {
     const db = mk();
     db.exec(`INSERT INTO devices(id, merchant_id, serial, model, connection, online, offline_since, battery_pct, sim_expires_at) VALUES
       ('d1','m1','s1','MD711','SIM',1,NULL,80,'${ago(-30)}'),('d2','m1','s2','Y6G','SIM',0,'${ago(2.5)}',25,'${ago(-5)}')`);
-    expect(p(db).device).toEqual({ soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 5, batteryPct: 25 });
+    expect(p(db).device).toEqual({ soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 5, batteryPct: 25, simExpiresAt: ago(-5) }); // F6: renew_sim extends the earliest
   });
   it("override → segment.group = override (confidence 1)", () => {
     const db = mk(); expect(p(db).segment!.group).toBe("B");
@@ -65,4 +66,40 @@ describe("profileOf", () => {
     expect(m.callLog).toMatchObject([{ id: "c1", direction: "outbound", trigger: "nurturing", reason: "r1", startedAt: ago(2), enrich: { summary: "tóm tắt" } }]);
     expect(m.lastProactiveTouchAt).toBe(ago(1));
   });
+  it("lastRecoveryAt = touchpoint recovery mới nhất; không có → bỏ trống", () => {
+    const db = mk(); expect(p(db).lastRecoveryAt).toBeUndefined();
+    db.exec(`INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive) VALUES('m1','${ago(20)}','ai_call','recovery',0),('m1','${ago(5)}','ai_call','recovery',0),('m1','${ago(1)}','ai_call','nurturing',1)`);
+    expect(p(db).lastRecoveryAt).toBe(ago(5));
+  });
+  it("master_data NULL → không có master; có JSON → master đúng object", () => {
+    const db = mk(); expect(p(db).master).toBeUndefined();
+    const master = { source: "Minh họa", profile: { walletYears: 6 }, stores: [{ code: "CH-1", data: { ticketResult: "Tự xử lý" } }] };
+    db.prepare("UPDATE merchants SET master_data = ? WHERE id = 'm1'").run(JSON.stringify(master));
+    expect(p(db).master).toEqual(master);
+  });
+});
+
+it("FR-14 dùng số lần gọi đã đếm từ touchpoint, kể cả khi không có call_id", () => {
+  const db=openDb(":memory:",()=>NOW);
+  try {
+    const id="M-H00001";
+    db.raw.prepare(`INSERT INTO touchpoints(merchant_id,at,channel,trigger,proactive,counts_toward_cap,outcome)
+      VALUES(?,?,'ai_call','nurturing',1,1,'completed')`).run(id,ago(1));
+    db.raw.prepare(`INSERT INTO touchpoints(merchant_id,at,channel,trigger,proactive,counts_toward_cap,outcome)
+      VALUES(?,?,'ai_call','nurturing',1,1,'completed')`).run(id,ago(2));
+    const m=db.repos.profile.get(id)!;
+    expect(m.proactiveCalls30d).toBe(2);
+    expect(planTouch(m,NOW).touch).toMatchObject({channel:"in_app",countsTowardCap:false});
+  } finally { db.close(); }
+});
+
+it("D6: settings lưu và đọc lại firstTxnFollowupDays / recoveryPauseDays; ngoài khoảng → lỗi", () => {
+  const db = openDb(":memory:", () => NOW), { settings } = db.repos;
+  try {
+    const cur = settings.get();
+    settings.put({ ...cur, lifecycle: { ...cur.lifecycle, firstTxnFollowupDays: 10 }, recoveryPauseDays: 0 }, "ops", "thử D6");
+    expect(settings.get()).toMatchObject({ lifecycle: { firstTxnFollowupDays: 10 }, recoveryPauseDays: 0 });
+    expect(() => settings.put({ ...cur, recoveryPauseDays: 61 }, "ops", "quá dài")).toThrow();
+    expect(() => settings.put({ ...cur, lifecycle: { ...cur.lifecycle, firstTxnFollowupDays: 0 } }, "ops", "quá ngắn")).toThrow();
+  } finally { db.close(); }
 });

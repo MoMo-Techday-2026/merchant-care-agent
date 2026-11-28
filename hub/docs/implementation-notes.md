@@ -1,4 +1,4 @@
-> Ghi chú lịch sử. Bản PRD mới dùng A/B/C theo S1–S5; xem `prd-change-checklist.md` và README để biết hành vi hiện tại.
+> Ghi chú lịch sử của Hub trước Phase 3. Xem [README của repo](../../README.md) để chạy phiên bản hiện tại.
 
 # Ghi chú triển khai · Merchant Care Hub v2
 

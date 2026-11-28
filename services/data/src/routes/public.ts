@@ -1,31 +1,91 @@
+import { timingSafeEqual } from "node:crypto";
 import type { Response, Router } from "express";
 import { z } from "zod";
+import { callWindowOff, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT } from "@mca/shared";
 import type { Db } from "../db.js";
+import { HttpErr } from "../repos/ctx.js";
+import { incidentSeverities, incidentSystems } from "../repos/incidents.js";
 import { RuleConfigSchema } from "../repos/settings.js";
+import { DEFAULT_SCHEDULE_REASON } from "../repos/schedules.js";
+import type { AgentAnswer } from "../repos/orchestrations.js";
 
 const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
 const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: Reason, by: By });
 const DncBody = z.object({ doNotCall: z.boolean(), reason: Reason, by: By });
-const IncidentBody = z.object({ title: z.string().trim().min(1).max(200), approvedMessage: z.string().trim().min(1).max(800), etaText: z.string().trim().min(1).max(100) });
+const ScopeList = z.array(z.string().trim().min(1).max(100)).max(20).optional();
+const Message = z.object({
+  approvedMessage: z.string().trim().max(800),
+  soundboxText: z.string().trim().max(220),
+  inapp: z.object({ title: z.string().trim().max(30), body: z.string().trim().max(120) }),
+});
+const IncidentBody = Message.extend({
+  title: z.string().trim().min(6).max(180), description: z.string().trim().max(2000).default(""),
+  severity: z.enum(incidentSeverities), system: z.enum(incidentSystems),
+  scope: z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeList }),
+  etaText: z.string().trim().max(100).default(""), startedAt: z.iso.datetime().optional(), by: By,
+});
+const Version = z.number().int().min(1);
+const ApproveBody = z.object({
+  action: z.enum(["approve","reject","changes"]), expectedVersion: Version, by: By, reason: Reason.optional(),
+  message: z.union([z.string().trim().min(1).max(800),Message]).optional(),
+}).refine(b=>b.action==="approve" || !!b.reason);
+const StatusBody = z.object({ status:z.enum(["MITIGATED","RESOLVED","FOLLOWING_UP","CLOSED"]), expectedVersion:Version, by:By });
+const IdempotencyKey=z.string().trim().min(1).max(100);
 const TakeBody = z.object({ by: By });
-const DoneBody = z.object({ by: By, note: Reason });
+const DoneBody = z.object({ by: By, note: Reason, result: z.enum(HANDOFF_RESULTS) }); // flow v2: the result is required (it is written back)
 const SettingsBody = z.object({ rules: RuleConfigSchema, reason: Reason, by: By });
 const Merchants = z.object({ review: z.literal("1").optional(), group: z.enum(["A", "B", "C"]).optional(), q: z.string().max(100).optional() });
+const MasterQuery = z.object({ q: z.string().max(100).optional(), source: z.enum(["Minh họa", "Đăng ký từ form"]).optional(), group: z.enum(["A", "B", "C"]).optional(),
+  page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(50).default(20) });
+const Lookup = z.object({ q: z.string().max(40).default("") });
 const Calls = z.object({ merchantId: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
+const ScheduleBody = z.object({ merchantIds: z.array(z.string().trim().min(1).max(40)).min(1).max(20), dueAt: z.iso.datetime({ offset: true }).optional(), reason: Reason.optional(), by: By });
+// D7 registration form: Vietnamese messages per field so the form can show them next to the input
+const text = (label: string, min: number, max: number) => z.string({ error: `Vui lòng nhập ${label}` }).trim().min(min, `Vui lòng nhập ${label}`).max(max, `${label[0]!.toUpperCase()}${label.slice(1)} tối đa ${max} ký tự`);
+const pick = <T extends readonly [string, ...string[]]>(values: T, label: string) => z.enum(values, { error: `Vui lòng chọn ${label}` });
+const NewMerchantBody = z.object({
+  storeName: text("tên cửa hàng", 2, 80), industry: pick(OPT.industry, "lĩnh vực kinh doanh"), businessType: pick(OPT.businessType, "loại hình kinh doanh"), segment: pick(OPT.segment, "phân khúc"),
+  ownerName: text("họ tên chủ ví", 2, 60), phone: z.string({ error: "Vui lòng nhập số điện thoại" }).trim().regex(/^0\d{9}$/, "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0"),
+  province: text("tỉnh / thành", 2, 40), district: text("quận / huyện", 2, 40), ward: text("phường / xã", 0, 40), street: text("tên đường", 0, 80), houseNumber: text("số nhà", 0, 20),
+  addressType: pick(OPT.addressType, "loại địa chỉ"), operator: pick(OPT.operator, "người thao tác thường xuyên"), purchaseChannel: pick(OPT.purchaseChannel, "kênh mua loa"),
+  registeredBy: pick(OPT.registeredBy, "người đăng ký"), serial: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{6,24}$/, "Serial loa gồm 6–24 ký tự chữ, số hoặc dấu gạch ngang").optional(),
+  model: pick(OPT.model, "dòng loa").optional(), acceptedTerms: z.literal(true, { error: "Cần đồng ý điều khoản để đăng ký" }), by: By.optional(),
+}).refine(b => !b.serial === !b.model, { message: "Cần nhập cả serial và dòng loa", path: ["serial"] });
 const Handoffs = z.object({ status: z.enum(["open", "all"]).default("open"), team: z.enum(["CS", "CS_PAYMENT", "RETENTION", "RISK", "TELESALE", "FO", "INCIDENT_P1"]).optional() });
 
-export function registerPublic(r: Router, db: Db) {
-  const { merchants, calls, handoffs, incidents, settings } = db.repos;
+/** Asks the ai-service's orchestrator agent about a just-registered merchant (internal route + token). */
+export type Orchestrate = (merchantId: string) => Promise<AgentAnswer>;
+
+export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrate?: Orchestrate, waitUntil?: (p: Promise<unknown>) => void) {
+  const { master, merchants, calls, handoffs, incidents, settings, views, schedules, replay, orchestrations } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
+  r.get("/master-data/catalog", (_q, res) => res.json({ groups: MASTER_GROUPS, fields: MASTER_FIELDS }));
+  r.get("/master-data", (req, res) => { const q = MasterQuery.safeParse(req.query); return q.success ? res.json(master.page(q.data)) : bad(res); });
+
   r.get("/merchants", (req, res) => {
     const q = Merchants.safeParse(req.query); if (!q.success) return bad(res);
+    orchestrations.expireStale(); // the Hub polls this list while a registration is pending
     res.json({ items: merchants.rows({ review: !!q.data.review, group: q.data.group, q: q.data.q }), serverNow: db.now().toISOString() });
   });
-  r.get("/merchants/lookup", (req, res) => res.json({ items: merchants.lookup(String(req.query.q ?? "").slice(0, 40)) })); // before /:id
-  r.get("/merchants/:id", (req, res) => { const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
+  r.post("/merchants", (req, res) => { // D7: M4B registration; label on read. Flow v2: the orchestrator agent runs right away, the create never waits for it or fails on it.
+    const b = NewMerchantBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_request", fields: Object.fromEntries(b.error.issues.map(i => [String(i.path[0] ?? "body"), i.message]).reverse()) });
+    let id: string;
+    try { id = merchants.create(b.data).id; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, id: (e as { id?: string }).id }); throw e; }
+    if (orchestrate) {
+      orchestrations.start(id);
+      const answer = orchestrate(id).catch((e): AgentAnswer => { console.error("orchestrate_failed", e); return { status: "fallback", reason: "error" }; });
+      const work = answer.then(a => { orchestrations.finish(id, a); }).catch(e => console.error("orchestrate_finish_failed", e));
+      waitUntil?.(work); // the agent answers after the 201: the instance must stay alive until finish() has written the actions
+    }
+    res.status(201).json({ id });
+  });
+  r.get("/merchants/lookup", (req, res) => { const q = Lookup.safeParse(req.query); return q.success ? res.json({ items: merchants.lookup(q.data.q) }) : bad(res); }); // before /:id
+  r.get("/merchants/:id", (req, res) => { replay.sync(); const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
 
   r.patch("/merchants/:id/group", (req, res) => { // FR-04: override needs a reason; the reason is kept as a learning label
     const b = GroupBody.safeParse(req.body); if (!b.success) return bad(res);
@@ -41,8 +101,15 @@ export function registerPublic(r: Router, db: Db) {
   });
   r.get("/dnc", (_q, res) => res.json({ items: merchants.dncList() }));
 
-  r.get("/calls", (req, res) => { const q = Calls.safeParse(req.query); return q.success ? res.json({ items: calls.list(q.data) }) : bad(res); });
-  r.get("/calls/:id", (req, res) => { const v = calls.view(req.params.id); return v ? res.json(v) : notFound(res); }); // polled by the console to resync after a dropped SSE stream (CR-A#2)
+  // F8: replayed calls that hung up are written to the history lazily, on the reads that show calls
+  r.get("/calls", (req, res) => { const q = Calls.safeParse(req.query); if (!q.success) return bad(res); replay.sync(); res.json({ items: calls.list(q.data) }); });
+  r.get("/notifications", (req, res) => { const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) }).safeParse(req.query); return q.success ? res.json({ items: merchants.notifications(q.data.limit) }) : bad(res); });
+  r.get("/calls/active", (_q, res) => { // F7/F8 live board (real + replayed calls), before /calls/:id
+    replay.sync();
+    const real = calls.active(), items = [...real, ...replay.live(new Set(real.map(c => c.merchantId)))].sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id));
+    res.json({ items, serverNow: db.now().toISOString() });
+  });
+  r.get("/calls/:id", (req, res) => { replay.sync(); const v = calls.view(req.params.id) ?? replay.view(req.params.id); return v ? res.json(v) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream (CR-A#2)
 
   r.get("/handoffs", (req, res) => { const q = Handoffs.safeParse(req.query); return q.success ? res.json({ items: handoffs.list(q.data.status === "open", q.data.team) }) : bad(res); });
   r.post("/handoffs/:id/take", (req, res) => {
@@ -54,7 +121,7 @@ export function registerPublic(r: Router, db: Db) {
   });
   r.post("/handoffs/:id/done", (req, res) => {
     const b = DoneBody.safeParse(req.body); if (!b.success) return bad(res);
-    const h = handoffs.done(Number(req.params.id), b.data.by, b.data.note);
+    const h = handoffs.done(Number(req.params.id), b.data.by, b.data.note, b.data.result);
     if (h === undefined) return notFound(res);
     if (h === "not_taken") return res.status(409).json({ error: "not_taken" });
     res.json(h);
@@ -64,7 +131,50 @@ export function registerPublic(r: Router, db: Db) {
   r.put("/settings", (req, res) => { const b = SettingsBody.safeParse(req.body); if (!b.success) return bad(res); res.json(settings.put(b.data.rules, b.data.by, b.data.reason)); });
   r.get("/users", (_q, res) => res.json({ items: merchants.users() }));
 
-  r.post("/incident", (req, res) => { const b = IncidentBody.safeParse(req.body); return b.success ? res.json(incidents.openAll(b.data)) : bad(res); }); // legacy broadcast-all until T7
-  r.delete("/incident", (_q, res) => res.json({ closed: incidents.closeAll() }));
-  r.post("/reset", (_q, res) => res.json({ merchants: db.reset() }));
+  r.get("/incidents", (_q, res) => res.json({ items: incidents.list(), serverNow: db.now().toISOString() }));
+  r.get("/views/dashboard", (_q, res) => res.json(views.dashboard()));
+  r.get("/incidents/catalog", (_q,res)=>res.json(incidents.catalog()));
+  r.get("/incidents/:id", (req,res)=>{
+    const value=incidents.get(req.params.id); return value?res.json(value):notFound(res);
+  });
+  const write=(res:Response, operation:()=>unknown)=>{
+    try { return res.json(operation()); }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({error:e.code}); throw e; }
+  };
+  r.post("/incidents", (req,res)=>{
+    const b=IncidentBody.safeParse(req.body),key=IdempotencyKey.safeParse(req.get("Idempotency-Key"));
+    if (!b.success || !key.success) return bad(res);
+    return write(res,()=>incidents.create(b.data,key.data));
+  });
+  r.post("/incidents/:id/approve", (req,res)=>{
+    const b=ApproveBody.safeParse(req.body);
+    return b.success?write(res,()=>incidents.approve(req.params.id,b.data)):bad(res);
+  });
+  r.post("/incidents/:id/status", (req,res)=>{
+    const b=StatusBody.safeParse(req.body);
+    return b.success?write(res,()=>incidents.status(req.params.id,b.data.status,b.data.expectedVersion,b.data.by)):bad(res);
+  });
+  // FR-20/US-09: no dueAt = "Gọi ngay" (due now, runs on the Hub's next tick)
+  r.get("/schedules", (_q, res) => {
+    schedules.recoverExpired();
+    schedules.followUp(); // flow v2 A loop: the Hub polls this read, so a not-done notification becomes a due call here
+    res.json({ items: schedules.list(), due: schedules.dueCount(), traffic: schedules.trafficDue(), serverNow: db.now().toISOString(), callWindowOff: callWindowOff() });
+  });
+  r.post("/schedules", (req, res) => {
+    const b = ScheduleBody.safeParse(req.body); if (!b.success) return bad(res);
+    try { res.json({ items: schedules.create(b.data.merchantIds, new Date(b.data.dueAt ?? db.now()).toISOString(), b.data.reason ?? DEFAULT_SCHEDULE_REASON, b.data.by) }); }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, missing: (e as { missing?: string[] }).missing }); throw e; }
+  });
+  r.post("/schedules/:id/cancel", (req, res) => {
+    const b = TakeBody.safeParse(req.body); if (!b.success) return bad(res);
+    return write(res, () => schedules.cancel(Number(req.params.id), b.data.by));
+  });
+
+  // Reset wipes every viewer's state (R32): needs ADMIN_CODE on top of the shared access code; off when ADMIN_CODE is unset. 403, not 401: 401 makes the Hub re-ask for the access code.
+  r.post("/reset", (req, res) => {
+    if (!adminCode) return res.status(403).json({ error: "reset_disabled" });
+    const given = Buffer.from(req.header("x-admin-code") ?? ""), want = Buffer.from(adminCode);
+    if (given.length !== want.length || !timingSafeEqual(given, want)) return res.status(403).json({ error: "admin_code" });
+    res.json({ merchants: db.reset() });
+  });
 }

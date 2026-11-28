@@ -1,10 +1,10 @@
-export const ANCHOR = new Date('2026-11-25T14:30:00+07:00');
-const boot=Date.now();
-export const now=()=>new Date(ANCHOR.getTime()+Date.now()-boot);
+// Sync browser and server clocks so countdowns agree with server-side SLA checks.
+let skew=0;
+export const syncClock=(serverNow:string)=>{const at=Date.parse(serverNow);if(Number.isFinite(at))skew=at-Date.now();};
+export const now=()=>new Date(Date.now()+skew);
 export const num=(n:number)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(n);
 export const pct=(n:number)=>`${num(n)}%`;
-export const date=(d?:string)=>d?new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d)):'—';
+export const date=(d?:string|null)=>d?new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d)):'—';
 export const shortDate=(d:string)=>new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d));
-export const daysAgo=(n:number)=>new Date(ANCHOR.getTime()-n*86400000).toISOString();
-export const relative=(d?:string)=>{if(!d)return'Chưa chăm sóc';const n=Math.floor((now().getTime()-new Date(d).getTime())/86400000);return n<=0?'Hôm nay':`${n} ngày trước`;};
+export const relative=(d?:string|null)=>{if(!d)return'Chưa chăm sóc';const n=Math.floor((now().getTime()-new Date(d).getTime())/86400000);return n<=0?'Hôm nay':`${n} ngày trước`;};
 export const duration=(n:number)=>`${Math.floor(n/60).toString().padStart(2,'0')}:${Math.floor(n%60).toString().padStart(2,'0')}`;

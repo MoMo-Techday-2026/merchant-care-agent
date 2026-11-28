@@ -1,0 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { actionCards, scriptChip } from './callActions';
+
+const j = (o: object) => JSON.stringify(o);
+describe('F6 thẻ "Bot đã làm"', () => {
+  it('gia hạn SIM, reset, gửi link, ticket (có mã + link hàng đợi); bỏ qua tool lỗi và tool chỉ đọc', () => {
+    expect(actionCards([
+      { tool: 'verify_caller', input: {}, result: j({ verified: true }) },
+      { tool: 'renew_sim', input: {}, result: 'consent_required: đọc lại {"price":50000}' },
+      { tool: 'renew_sim', input: {}, result: j({ renewed: true, months: 12, price: 50000, newExpiry: '03/12/2027', charge: 'trừ ví MoMo' }) },
+      { tool: 'remote_reset_device', input: {}, result: j({ ok: true, soundboxOnline: true }) },
+      { tool: 'send_self_service_link', input: {}, result: j({ sent: true, screen: 'wifi_setup', title: 'Cài Wi-Fi' }) },
+      { tool: 'create_ticket', input: {}, result: j({ created: true, team: 'TELESALE', contactWithin: 'trong 4 giờ', ticketId: 42 }) },
+      { tool: 'schedule_fo', input: {}, result: j({ scheduled: true, team: 'FO', contactWithin: 'trong 48 giờ' }) },
+      { tool: 'create_ticket', input: {}, result: j({ created: true, team: 'RISK', contactWithin: 'trong 15 phút', ticketId: 7, existing: true }) },
+    ])).toEqual([
+      { icon: '✅', text: 'Gia hạn SIM 12 tháng → hết hạn 03/12/2027 · trừ ví MoMo' },
+      { icon: '🔄', text: 'Reset loa từ xa · loa online lại' },
+      { icon: '📩', text: 'Đã gửi link Cài Wi-Fi (in-app)' },
+      { icon: '🎫', text: 'Ticket TELESALE #42 · SLA trong 4 giờ', to: '/queues/telesale' },
+      { icon: '🎫', text: 'Ticket FO · SLA trong 48 giờ', to: '/queues/field' },
+      { icon: '🎫', text: 'Ticket RISK #7 (đã mở trước) · SLA trong 15 phút', to: '/ai-calls?tab=handoffs' },
+    ]);
+  });
+  it('chip kịch bản', () => {
+    expect(scriptChip({ group: 'B', reason: 'Loa offline lúc đang bán', salutation: 'chị Ba' })).toBe('Nhóm B · Loa offline lúc đang bán · Xưng chị Ba');
+    expect(scriptChip({ group: null, reason: 'Merchant gọi tổng đài' })).toBe('Merchant gọi tổng đài');
+  });
+});
+
+describe('F6 nhãn', () => {
+  it('bỏ "Dữ liệu giả lập" ở topbar và Incident Console; giữ ghi chú biểu đồ với "bộ case mẫu"', () => {
+    const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+    for (const f of ['../App.tsx', '../pages/IncidentConsole.tsx']) expect(src(f), f).not.toContain('Dữ liệu giả lập');
+    const charts = src('../components/charts.tsx');
+    expect(charts).toContain('bộ case mẫu'); expect(charts).not.toContain('bộ case demo');
+  });
+});

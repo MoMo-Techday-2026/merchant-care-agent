@@ -4,14 +4,40 @@ import type { MerchantProfile, Touch, TouchDecision, TouchTrigger, Channel } fro
 
 const DAY = 86400000;
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
+/** Lifecycle + nurturing: these wait for the merchant's own hours (CG44); urgent triggers call anyway and the call asks for 30 s at peak. */
+const NON_URGENT: TouchTrigger[] = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing"];
 
 export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
-  return m.callLog.filter(c => c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger as TouchTrigger)
+  return m.proactiveCalls30d ?? m.callLog.filter(c => c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger as TouchTrigger)
     && now.getTime() - new Date(c.startedAt).getTime() <= 30 * DAY).length;
 }
 
 function vnHour(now: Date) { return (now.getUTCHours() + 7) % 24; }
+/** Demo switch: env CALL_WINDOW=off lets judges try outbound calls at any hour. Default keeps the window rule. */
+export const callWindowOff = () => process.env.CALL_WINDOW === "off";
+export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG) => { if (callWindowOff()) return true; const h = vnHour(now); return h >= cfg.callWindow.startHour && h < cfg.callWindow.endHour; };
+export function outboundExclusion({ flags }: MerchantProfile) {
+  if (flags.suspectedFraud) return "suspected_fraud";
+  if (flags.doNotCall) return "do_not_call";
+  if (flags.holdout) return "holdout";
+}
 const days = (from: string | undefined, now: Date) => from ? (now.getTime() - new Date(from).getTime()) / DAY : Infinity;
+
+/** "14:00–16:00, 18:00-19:00" → minute ranges; missing or unparseable → undefined (no limit). */
+function ranges(v: unknown): [number, number][] | undefined {
+  if (typeof v !== "string") return undefined;
+  const ms = v.split(",").map(s => s.trim().match(/^(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})$/));
+  return ms.every(Boolean) ? ms.map(x => [+x![1] * 60 + +x![2], +x![3] * 60 + +x![4]]) : undefined;
+}
+const inRanges = (min: number, rs: [number, number][]) => rs.some(([a, b]) => (a <= b ? a <= min && min < b : min >= a || min < b)); // a > b wraps midnight
+/** CG44: Characteristic Guideline §4 — group 9 bestCallTime (usual pickup window), group 6 peakHours (busy selling). */
+function merchantWindowSkip(m: MerchantProfile, now: Date): string | undefined {
+  // shortcut: first store's window; per-store windows when calls carry a store code
+  const at = (k: "bestCallTime" | "peakHours") => ranges(m.master?.stores[0]?.data[k] ?? m.master?.profile[k]);
+  const min = vnHour(now) * 60 + now.getUTCMinutes(), best = at("bestCallTime"), peak = at("peakHours");
+  if (best && !inRanges(min, best)) return "outside_merchant_window";
+  if (peak && inRanges(min, peak)) return "peak_hours";
+}
 
 export function txnDropped(m: MerchantProfile, now: Date, cfg: RuleConfig = CONFIG): boolean {
   const last7 = m.transactions.filter(t => t.status === "success" && days(t.at, now) <= 7).length;
@@ -35,14 +61,31 @@ function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger:
     return { trigger: "sim_expiring", reason: `SIM hết hạn sau ${m.device.simExpiresInDays} ngày` };
   if (m.device.batteryPct <= cfg.anomaly.batteryLowPct) return { trigger: "battery_low", reason: `Pin loa còn ≤ ${cfg.anomaly.batteryLowPct}%` };
   if (txnDropped(m, now, cfg)) return { trigger: "txn_drop", reason: `Giao dịch 7 ngày giảm ≥ ${cfg.anomaly.txnDropPct}% so với thói quen` };
-  const { purchasedAt, mappedAt, firstTxnAt } = m.lifecycle;
-  if (!mappedAt && days(purchasedAt, now) <= 1) return { trigger: "welcome", reason: "Vừa nhận loa" };
-  if (!mappedAt && days(purchasedAt, now) >= cfg.lifecycle.mapReminderDays) return { trigger: "map_reminder", reason: "Chưa map loa sau 2 ngày" };
+  const { purchasedAt, deliveredAt, mappedAt, firstTxnAt } = m.lifecycle; // no deliveredAt = REGISTERED: same cadence, wording asks to get a speaker
+  if (!mappedAt && days(purchasedAt, now) <= 1) return { trigger: "welcome", reason: deliveredAt ? "Vừa nhận loa" : "Mới đăng ký, chưa có loa" };
+  if (!mappedAt && days(purchasedAt, now) >= cfg.lifecycle.mapReminderDays) return { trigger: "map_reminder", reason: deliveredAt ? "Chưa map loa sau 2 ngày" : "Chưa có loa sau 2 ngày đăng ký" };
   if (mappedAt && !firstTxnAt && days(mappedAt, now) >= cfg.lifecycle.firstTxnCheckDays) return { trigger: "first_txn_check", reason: "Đã map nhưng chưa có giao dịch đầu" };
+  const sinceFirst = days(firstTxnAt, now); // Mc-flow GĐ1 1C: D+7 after the first txn, while still in the 14-day ACTIVATED stage
+  if (sinceFirst >= cfg.lifecycle.firstTxnFollowupDays && sinceFirst < 14 && days(m.lastProactiveTouchAt, now) >= sinceFirst)
+    return { trigger: "first_txn_followup", reason: "Hỏi thăm sau giao dịch đầu tiên" };
+  if (days(m.lastRecoveryAt, now) < cfg.recoveryPauseDays) return null; // Mc-flow: GĐ4 done → GĐ2 paused
   const cadence = cadenceFor(m, cfg);
   if (days(m.lastProactiveTouchAt, now) >= cadence) return { trigger: "nurturing", reason: `Đến kỳ hỏi thăm (${cadence} ngày)` };
   return null;
 }
+
+/** Flow v2 "Merchant làm xong?": the guidance notifications whose fix shows in the data. true = still not done; undefined = nothing to check (info-only message). */
+export function stillOpen(trigger: string, m: MerchantProfile, cfg: RuleConfig = CONFIG): boolean | undefined {
+  switch (trigger) {
+    case "welcome": case "map_reminder": return !m.lifecycle.mappedAt;
+    case "first_txn_check": return !m.lifecycle.firstTxnAt;
+    case "sim_expiring": return m.device.simExpiresInDays <= cfg.anomaly.simExpiringDays;
+    case "soundbox_offline_while_selling": return !m.device.soundboxOnline;
+    case "battery_low": return m.device.batteryPct <= cfg.anomaly.batteryLowPct;
+    default: return undefined;
+  }
+}
+export const FOLLOW_UP_TRIGGERS = ["welcome", "map_reminder", "first_txn_check", "sim_expiring", "soundbox_offline_while_selling", "battery_low"] as const;
 
 export const nextNurtureAt = (m: MerchantProfile, cfg: RuleConfig = CONFIG) => new Date(new Date(m.lastProactiveTouchAt!).getTime() + cadenceFor(m, cfg) * DAY);
 
@@ -50,21 +93,22 @@ export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleC
   if (m.flags.suspectedFraud) return { touch: null, skipped: "suspected_fraud" };
   const picked = pickTrigger(m, now, cfg);
   if (!picked) return { touch: null };
-  const group = (m.segment ?? segment(m, now, cfg)).group;
-  const muted = m.flags.doNotCall || m.flags.holdout;
-  if (muted && picked.trigger !== "incident") return { touch: null, skipped: m.flags.doNotCall ? "do_not_call" : "holdout" };
+  if (m.flags.holdout && picked.trigger !== "incident") return { touch: null, skipped: "holdout" };
+  const seg = m.segment ?? segment(m, now, cfg);
 
   const lightOnly = picked.trigger === "welcome"
     || (m.sentimentHistory === "positive" && picked.trigger === "nurturing"); // G1
-  let channel: Channel = group === "A" || lightOnly || muted ? "in_app" : "ai_call";
+  // docx: do-not-call keeps its label but hears only in-app + speaker; B+ tries the deep link before a guided call
+  let channel: Channel = seg.group === "A" || seg.band === "B+" || lightOnly || m.flags.doNotCall || m.flags.holdout ? "in_app" : "ai_call";
   const countsTowardCap = channel === "ai_call" && !NOT_COUNTED.includes(picked.trigger);
   if (countsTowardCap && proactiveCalls30d(m, now) >= cfg.maxProactiveCalls30d) channel = "in_app";
 
-  const h = vnHour(now);
-  if (channel === "ai_call" && (h < cfg.callWindow.startHour || h >= cfg.callWindow.endHour)) {
+  if (channel === "ai_call" && !inCallWindow(now, cfg)) {
     if (picked.trigger !== "incident") return { touch: null, skipped: "outside_call_window" };
     channel = "in_app"; // spec: sự cố hệ thống luôn ưu tiên
   }
+  const waitFor = channel === "ai_call" && NON_URGENT.includes(picked.trigger) && !callWindowOff() ? merchantWindowSkip(m, now) : undefined;
+  if (waitFor) return { touch: null, skipped: waitFor };
   const touch: Touch = { ...picked, channel, countsTowardCap: channel === "ai_call" && countsTowardCap };
   return { touch };
 }

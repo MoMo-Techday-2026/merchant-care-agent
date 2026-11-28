@@ -52,7 +52,7 @@
 - **Untrusted source:** Task 1 copies the Hub source and its `package.json` only. Never copy its `node_modules`, lockfile or scripts. `npm install` runs from our root against the public registry. Before the first install, check every Hub dependency name/version in review (all are mainstream packages; review §Not checked).
 - Rulings preserved: **R14** (verify before money/actions; the Hub regex bot is deleted), **R18** (busy turn commits nothing, same `seq` retry), **R20b/R31** (system prompt constant within a call: profile + rule values frozen at call start), **R26** (`/tts` exempt from limits), **R27** (CCCD last-4 visible on Merchant 360), **R32** (one shared DB: Reset/incident affect every viewer; README), **M4** (incident writes behind `x-access-code` + per-minute limit; PIC = named actor, see Risks), **M5** (every hand-written or non-derivable number carries the `minh họa` badge or is hidden; list in §"Fields the Hub needs that our domain lacks").
 - **R7:** amend the single branch commit; each task's "Commit" line is the Key-changes line. Stage this plan file in the first amend.
-- **Clock:** one demo clock, `demoNow()` (today 12:00 VN). Lộc's seed timestamps are stored as offsets from his `ANCHOR` (2026-11-25 14:30 +07) and re-based on `demoNow()` at seed time. This fixes review S7. The Hub's `now()` (T5) adds the skew between the browser clock and `serverNow` from the first `/merchants` response, so "x giờ trước" and SLA countdowns agree with the server's `overdue`.
+- **Clock:** one demo clock, `demoNow()` (today 12:00 VN). Lộc's seed timestamps are stored as offsets from his `ANCHOR` (2026-11-25 14:30 +07) and re-based on `demoNow()` at seed time. This fixes review S7. The Hub's `now()` (T5) adds the skew between the browser clock and `serverNow` from the first `/merchants` response, so "x giờ trước" and SLA countdowns agree with the server's `overdue`. (I1) At runtime the data clock starts at `demoNow()` when the process boots and advances with elapsed time (`demoClock()`), so calling hours hold at any wall time and handoffs can go overdue.
 
 ## Contract changes
 
@@ -203,18 +203,20 @@ Bodies are unchanged from Phase 2. Only the paths move.
 | Method + path | Body | 200 response | Errors |
 |---|---|---|---|
 | `GET /agent-context/:merchantId?direction=` | — | `AgentContext = {profile: MerchantProfile, plan: Touch \| null, skipped?: string, rules: RuleConfig, now: string}` | 404 |
+| `POST /calls/:id/start` | `{merchantId}` | Outbound call reserved at sequence 0 | 404, 409 `no_call_planned` |
+| `POST /agent-context/:merchantId/dnc` | `{reason}` | `{doNotCall:true}` | 404 |
 | `GET /calls/:id` | — | `{merchantId, seq, ended, agentState: unknown, finished?: CallFinished}` | 404 |
 | `PUT /calls/:id/turn` | `TurnCommit = {expectedSeq, merchantId, direction, trigger, reason, startedAt, agentState, lines: {role,text}[], actions: ToolAction[], ended, patch: {deviceReset?: true, doNotCall?: {reason}}}` | `{seq}` | 409 `stale_seq`, 409 `call_ended` |
 | `POST /calls/:id/finish` | `{enrich: EnrichResult, enrichFailed: boolean, handoff?: Handoff}` | `CallFinished` (idempotent) | 404 |
 
-`PUT /turn` writes everything in one transaction: the call row, the new lines, the actions, the device reset (device online), and DNC (flag + `dnc_on` audit "Agent: …"). It is the R34 transaction moved across the boundary.
+Data-service reserves the outbound attempt in the same transaction as the merchant call-plan check. Retries with the same call ID reuse the reservation. The turn transaction commits transcript, tool actions, device changes and any handoff before AI announces the transfer. Opt-out is idempotent and takes effect before Enrich, including on a busy or mixed handoff turn.
 
 `POST /finish` runs one transaction. It assembles the profile, calls `applyEnrich` (reused, unchanged semantics), then diffs before and after into rows:
 - a `care_events` row per selfServe delta;
 - a `touchpoints` row with sentiment, `proactive = direction==="outbound" && trigger ∉ {incident, recovery}`, and `counts_toward_cap`;
 - DNC flag + audit;
 - a `group_auto` audit when the group changed;
-- a `handoffs` row with `sla_due_at = created + slaMinutes[to]`;
+- the handoff summary on the queue row created at turn commit, preserving the promised SLA;
 - the Enrich columns on `calls`.
 
 ## Cut line (applied)
@@ -522,7 +524,7 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
   - `calls`: `get`, `view`, `commitTurn`, `finish`, `list`. `finish` = assemble profile → `applyEnrich` → diff into rows (§API ai→data).
   - `handoffs`: `add(h)` sets `sla_due_at`/`escalate_to` from `slaFor`. `list(openOnly, team?, now)` first runs `escalateOverdue(now)`: an open row whose `sla_due_at < now` and `escalated_at IS NULL` gets `escalated_at` + a notification `{recipients: [team, escalateTo], message: "<id> quá SLA chưa nhận; tự leo thang."}`, inside `tx`, once. Also `take`, `done`.
   - `incidents`: T7.
-  - `settings`: `get()` = row JSON merged over `CONFIG` (new keys get defaults); `put` validates with the zod schema `RuleConfigSchema` (ints, ranges: `maxProactiveCalls30d` 1–4, `amountHandoffThreshold` 100k–50M, hours 0–23 with `startHour < endHour`) and writes an audit row with before/after.
+  - `settings`: `get()` = row JSON merged over `CONFIG` (new keys get defaults); `put` validates with the zod schema `RuleConfigSchema` (ints, ranges: `maxProactiveCalls30d` 1–2 theo FR-14, `amountHandoffThreshold` 100k–50M, hours 0–23 with `startHour < endHour`) and writes an audit row with before/after.
   - `audit`: `add`, `list(entity?, id?)`.
 - [ ] **Step 5: Seed export (run once, dev only).** `services/data/seed/export-hub.ts` imports `../../../hub/src/mocks/db.ts` and writes `loc29.json` in **our** domain shape. It is a reviewed mapping, not a port of the Hub's rules:
 
@@ -571,7 +573,7 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
 **Files:**
 - Create: `services/data/src/repos/views.ts` (+ test), `hub/src/services/http.ts`, `hub/src/arch.test.ts`, `hub/src/lib/careLabels.ts`
 - Move (`git mv`): `web/src/{sse,turn,voice}.ts` and `web/src/{sse,turn,voice}.test.ts` → `hub/src/services/` (fix import paths only; T6 builds `call.ts` on them)
-- Modify: `hub/src/services/api.ts` (rewrite), `hub/src/App.tsx` (nav cut + access-code gate + Reset), `hub/src/lib/format.ts` (`now = () => new Date(Date.now() + skew)`, `skew` = `Date.parse(serverNow) − Date.now()` captured from the first `/merchants` response), root `package.json` (drop `web` from `workspaces` and from the `build` script), `vitest.config.ts` (drop the web globs and the T1 Hub `exclude`), pages/components that imported logic: `CareSummary`, `CareRouting`, `Handoffs`, `CallDrawer`, `ui.tsx`, `Dashboard`, `Merchants`, `Orchestrator`, `Queues`, `Settings`, `Incidents` (full: imports of `createIncident/approveIncident/changeIncident/toggleIncidentTemplate`; remove the template-toggle button), `IncidentConsole` (import switch off `services/incidents`), `ConversationPanel` (drop imports of `lib/conversation`, `lib/care`, `startSupportSession/simulateReply/finishSupportSession`; render the existing empty-state copy; T6 fills it), `AiCalls` (history tab; default tab `'playbooks'` → `'live'`), `Orchestrator` (check its default tab `'routing'` against the removed "rules" tab)
+- Modify: `hub/src/services/api.ts` (rewrite), `hub/src/App.tsx` (nav cut + access-code gate + Reset), `hub/src/lib/format.ts` (`now = () => new Date(Date.now() + skew)`, `skew` = `Date.parse(serverNow) − Date.now()` captured from `/merchants` and `/incidents` responses), root `package.json` (drop `web` from `workspaces` and from the `build` script), `vitest.config.ts` (drop the web globs and the T1 Hub `exclude`), pages/components that imported logic: `CareSummary`, `CareRouting`, `Handoffs`, `CallDrawer`, `ui.tsx`, `Dashboard`, `Merchants`, `Orchestrator`, `Queues`, `Settings`, `Incidents` (full: imports of `createIncident/approveIncident/changeIncident/toggleIncidentTemplate`; remove the template-toggle button), `IncidentConsole` (import switch off `services/incidents`), `ConversationPanel` (drop imports of `lib/conversation`, `lib/care`, `startSupportSession/simulateReply/finishSupportSession`; render the existing empty-state copy; T6 fills it), `AiCalls` (history tab; default tab `'playbooks'` → `'live'`), `Orchestrator` (check its default tab `'routing'` against the removed "rules" tab)
 - Delete: `hub/src/lib/{care,scoring,journey,handoff,orchestrator,conversation,analytics,prd-metrics,merchant-map,merchant-activity}.ts`, `hub/src/mocks/`, `hub/src/services/{incidents.ts,api.test.ts}`, `services/data/seed/export-hub.ts`, `web/` (whole workspace; fallback = tag `p2/final`), `hub/src/**/*.test.ts` of deleted modules, `hub/src/components/MerchantMap.tsx`, `hub/src/pages/{Analytics,Insights,Comms,ActionRequests}.tsx`; drop `@faker-js/faker` from `hub/package.json`
 
 **Interfaces:**

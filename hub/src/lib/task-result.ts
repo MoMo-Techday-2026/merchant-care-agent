@@ -1,5 +1,0 @@
-import type {HumanTask} from '../types/domain';
-export type TaskResult=NonNullable<HumanTask['result']>;
-export type TaskResultDraft=Omit<TaskResult,'reached'|'nextStep'|'satisfaction'>&{reached:TaskResult['reached']|'';nextStep:TaskResult['nextStep']|'';satisfaction?:TaskResult['satisfaction']|''};
-export function taskResultErrors(r:TaskResultDraft){const errors:string[]=[];if(!['YES','NO_ANSWER','CALLBACK'].includes(r.reached))errors.push('Chọn kết quả liên lạc.');if(!['BACK_TO_AI','TO_FIELD','CREATE_ACTION','CLOSE'].includes(r.nextStep))errors.push('Chọn bước tiếp theo.');if(r.reached==='YES'&&(!r.satisfaction||Number(r.satisfaction)<1||Number(r.satisfaction)>5))errors.push('Chọn mức hài lòng merchant đã trả lời.');if(r.reached==='CALLBACK'&&!r.callbackAt)errors.push('Chọn giờ hẹn lại.');return errors;}
-export function normalizeTaskResult(r:TaskResultDraft):TaskResult {const errors=taskResultErrors(r);if(errors.length)throw Error(errors.join(' '));return{...r,reached:r.reached as TaskResult['reached'],nextStep:r.nextStep as TaskResult['nextStep'],satisfaction:r.reached==='YES'?Number(r.satisfaction) as 1|2|3|4|5:undefined};}

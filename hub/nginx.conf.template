@@ -2,6 +2,7 @@ server {
   listen ${PORT};
   root /usr/share/nginx/html;
   location = /healthz { return 200 'ok'; }
+  location = /internal { return 404; }
   location /internal/ { return 404; }
   location /api/ai/ {
     proxy_pass ${AI_URL};            # e.g. http://ai:8082  (NO trailing slash/path on AI_URL and DATA_URL: `proxy_pass https://x/` would rewrite /api/ai/... to /...)

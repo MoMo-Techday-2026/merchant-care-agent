@@ -1,2 +1,7 @@
+.gcloudignore
 #!include:.gitignore
-!services/ai/src/kb/kb.json
+.env
+.env.*
+**/.env
+**/.env.*
+.superpowers

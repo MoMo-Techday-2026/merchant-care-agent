@@ -1,11 +1,12 @@
 import type {Role} from '../types/domain';
-export type Module='dashboard'|'insights'|'merchants'|'orchestrator'|'ai-calls'|'incidents'|'telesale'|'field'|'action-requests'|'comms'|'analytics'|'settings';
+export type Module='dashboard'|'insights'|'merchants'|'master-data'|'orchestrator'|'ai-calls'|'incidents'|'telesale'|'field'|'action-requests'|'comms'|'analytics'|'settings';
 type Access='E'|'V'|'-';
 // Ops team combines the former operations and incident responsibilities.
 const matrix:Record<Module,Record<Role,Access>>={
  insights:{OPS_TEAM:'E',TELESALE:'-',FIELD_SALE:'-',ADMIN:'V'},
  dashboard:{OPS_TEAM:'E',TELESALE:'-',FIELD_SALE:'-',ADMIN:'V'},
  merchants:{OPS_TEAM:'E',TELESALE:'V',FIELD_SALE:'V',ADMIN:'V'},
+ 'master-data':{OPS_TEAM:'V',TELESALE:'-',FIELD_SALE:'-',ADMIN:'V'},
  orchestrator:{OPS_TEAM:'E',TELESALE:'-',FIELD_SALE:'-',ADMIN:'E'},
  'ai-calls':{OPS_TEAM:'E',TELESALE:'V',FIELD_SALE:'-',ADMIN:'E'},
  incidents:{OPS_TEAM:'E',TELESALE:'-',FIELD_SALE:'-',ADMIN:'E'},

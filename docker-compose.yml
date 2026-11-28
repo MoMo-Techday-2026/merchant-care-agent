@@ -1,0 +1,52 @@
+x-build-args: &build-args
+  KB_MODE: ${KB_MODE:-}
+  VITE_ADMIN_RESET: ${VITE_ADMIN_RESET:-}
+
+services:
+  data:
+    build:
+      context: .
+      target: data
+      args: *build-args
+    environment:
+      ACCESS_CODE: ${ACCESS_CODE:?set ACCESS_CODE}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN}
+      ADMIN_CODE: ${ADMIN_CODE:-}
+      AI_URL: http://ai:8082
+    ports:
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+  ai:
+    build:
+      context: .
+      target: ai
+      args: *build-args
+    environment:
+      ACCESS_CODE: ${ACCESS_CODE:?set ACCESS_CODE}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?set INTERNAL_TOKEN}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-haiku-5-5}
+      TTS_DISABLED: ${TTS_DISABLED:-1}
+      DATA_URL: http://data:8081
+    depends_on:
+      data:
+        condition: service_healthy
+
+  hub:
+    build:
+      context: .
+      target: hub
+      args: *build-args
+    environment:
+      AI_URL: http://ai:8082
+      DATA_URL: http://data:8081
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - data
+      - ai

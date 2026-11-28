@@ -1,0 +1,28 @@
+import { CONFIG, type RuleConfig } from "./config.js";
+import { outboundExclusion } from "./journey.js";
+import { segment } from "./segment.js";
+import type { MerchantProfile, SegmentResult } from "./types.js";
+
+/** Flow v2 "AI 2 · Center Agent": A (and B+, the D6 in-app-first band) → guidance notification; B and C → Agent Voice call (Tiến 28/11: the bot helps C first;
+ * a Sale/FO task with a dossier comes only from the call's own escalation when the bot cannot solve it). */
+export type OrchestrationRoute = "notify" | "call";
+export const CARE_LABEL = { A: "Tự xử lý được", B: "Tự xử lý được nếu được hỗ trợ", C: "Không tự xử lý được" } as const;
+
+export function routeFor(m: MerchantProfile, seg: SegmentResult): OrchestrationRoute {
+  if (seg.group === "A" || seg.band === "B+" || outboundExclusion(m)) return "notify"; // never queue a call for DNC / holdout / fraud
+  return "call";
+}
+
+/** What the orchestrator's tools return to the model; the data service executes the same route (the model never picks the action). */
+export function routeText(route: OrchestrationRoute, m: MerchantProfile, seg: SegmentResult, cfg: RuleConfig = CONFIG): string {
+  const speaker = m.lifecycle.deliveredAt ? "app MoMo và loa" : "app MoMo";
+  const window = `${cfg.callWindow.startHour}:00–${cfg.callWindow.endHour}:00`;
+  return route === "notify" ? `Gửi ngay thông báo hướng dẫn qua ${speaker}. Nếu merchant chưa làm xong, AI gọi hướng dẫn theo nhịp chăm sóc (sau ${cfg.lifecycle.mapReminderDays} ngày).`
+    : `Gửi tin chào mừng trong app ngay và xếp cuộc gọi ${seg.group === "C" ? "hỗ trợ từ xa" : "hướng dẫn"} của AI, gọi trong khung giờ ${window}. Nếu cuộc gọi chưa xử lý được, hệ thống chuyển Sale/FO kèm hồ sơ chi tiết.`;
+}
+
+/** Tool result of "AI 1 · Phân loại": the team engine's label, nothing invented. */
+export function scoreFor(m: MerchantProfile, now: Date, cfg: RuleConfig = CONFIG) {
+  const s = segment(m, now, cfg);
+  return { group: s.group, band: s.band ?? null, provisional: !!s.provisional, careLabel: CARE_LABEL[s.group], score: s.score ?? null, coverage: s.coverage ?? null, reasons: s.reasons };
+}

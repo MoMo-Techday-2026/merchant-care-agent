@@ -1,12 +1,30 @@
-import {privateProfile} from '../lib/care';
-import {useState,useEffect} from 'react';
-import {Link,useSearchParams} from 'react-router-dom';
-import {Play,Pause,Bot,MessageSquare,Check,Speaker,ShieldCheck} from 'lucide-react';
-import {useData,saveQa} from '../services/api';
-import {useRoleStore} from '../stores';
-import {can} from '../lib/permissions';
-import {date,duration,num} from '../lib/format';
-import {label} from '../lib/labels';
-import {Modal,Button,Badge,Field,EmptyState,Reasons,useAction} from './ui';
-import {TrendChart} from './charts';
-export default function CallDrawer(){const [p,setP]=useSearchParams(),{data:d}=useData();const call=d?.calls.find(c=>c.id===p.get('callId'));const [playing,setPlaying]=useState(false),[pos,setPos]=useState(Number(p.get('t'))||0),[note,setNote]=useState(call?.qa?.note||'');const {run,pending}=useAction(),role=useRoleStore(s=>s.role);useEffect(()=>{setNote(call?.qa?.note||'');setPlaying(false);},[call?.id]);useEffect(()=>setPos(Number(p.get('t'))||0),[p.get('t'),p.get('callId')]);useEffect(()=>{if(!playing||!call)return;const i=setInterval(()=>setPos(v=>{if(v>=call.durationSec){setPlaying(false);return v;}return v+1;}),1000);return()=>clearInterval(i);},[playing,call?.id]);const close=()=>{const n=new URLSearchParams(p);n.delete('callId');n.delete('t');setP(n);};if(!call||!d)return <Modal drawer open onClose={close} title="Chi tiết cuộc gọi"><EmptyState title="Không tìm thấy cuộc gọi"/></Modal>;const m=d.merchants.find(m=>m.id===call.merchantId)!;const context=call.agentContextSnapshot;return <Modal drawer open onClose={close} title={`${call.id} · ${m.storeName}`} description={`${call.direction||'OUTBOUND'} · ${call.transport==='CHAT'?'Chat':'Voice'} · ${label(call.playbook)} · ${date(call.startedAt)} · ${duration(call.durationSec)} · ${label(call.outcome)}`}><div className="audio-player"><Button variant="primary" small aria-label={playing?'Tạm dừng audio mô phỏng':'Phát audio mô phỏng'} onClick={()=>setPlaying(!playing)}>{playing?<Pause size={15}/>:<Play size={15}/>}</Button><div className="waveform" aria-label="Waveform audio giả lập">{Array.from({length:70},(_,i)=><span key={i} style={{height:5+Math.abs(Math.sin(i*2.2))*23,opacity:i/70<=pos/call.durationSec?1:.35}}/>)}</div><span className="audio-time">{duration(pos)} / {duration(call.durationSec)}</span></div><div className="call-columns"><section><h3 className="mb16">Hội thoại & ngữ cảnh</h3><div className="transcript">{!call.transcript.length&&<EmptyState title="Chưa có hội thoại" text="Cuộc gọi chưa kết nối nên chưa ghi nhận nội dung hoặc đánh giá."/>}{call.transcript.map((t,i)=><div key={i} className={`bubble ${t.speaker==='MERCHANT'?'merchant':''} ${t.tags?.includes('CHURN_SIGNAL')?'churn':''} ${t.tags?.includes('ACTION')?'action':''} ${t.tags?.includes('CONFIRMATION')?'confirm':''}`}><div className="bubble-label">{t.speaker==='MERCHANT'?'Merchant':'MoMo Care AI'}<button onClick={()=>{setPos(t.t);setPlaying(false);}}>{duration(t.t)}</button>{t.tags?.includes('CONFIRMATION')&&<ShieldCheck size={12}/>}</div><div className="bubble-content">{t.text}{t.churnSignal&&<div className="mt8"><Badge value={t.churnSignal} tone="red"/></div>}</div></div>)}</div></section><aside className="call-side"><div className="qa-panel"><h4>Kiểm tra chất lượng AI (QA)</h4><Field label="Ghi chú đánh giá"><textarea className="mt8" value={note} disabled={!can(role,'ai-calls','edit')} onChange={e=>setNote(e.target.value)} placeholder="Nhận xét về cách AI phân loại…"/></Field><div className="inline mt12"><Button small variant={call.qa?.correct?'primary':'secondary'} disabled={pending||!can(role,'ai-calls','edit')} onClick={()=>run(()=>saveQa(call.id,true,note),'Đã lưu đánh giá QA')}>Phân loại đúng</Button><Button small variant={call.qa&&!call.qa.correct?'danger':'secondary'} disabled={pending||!can(role,'ai-calls','edit')} onClick={()=>run(()=>saveQa(call.id,false,note),'Đã lưu đánh giá QA')}>Cần chỉnh sửa</Button></div>{call.qa&&<p>Đã đánh giá bởi {d.users.find(u=>u.id===call.qa?.reviewerId)?.name||label(call.qa.reviewerId)}</p>}</div><div className="context-block"><h4>Tóm tắt AI</h4><p>{call.summary}</p></div><div><h4>Dữ liệu đã thu thập</h4>{Object.entries(call.captured).map(([key,v])=><div className="kv" key={key}><span>{({satisfaction:'Hài lòng',deviceStable:'Loa ổn định',preferredWindow:'Giờ ưa thích'} as any)[key]||key}</span><strong>{typeof v==='boolean'?v?'Có':'Không':String(v)}</strong></div>)}<div className="inline wrap mt8">{call.churnSignals.map(s=><Badge key={s} value={s}/>)}</div><div className="notice warning mt12">Churn risk: {call.riskBefore}% → <strong>{call.riskAfter}%</strong></div></div><details className="context-block"><summary>Agent biết gì khi gọi?</summary><p>{context.merchant.storeName} · {context.merchant.salutation}<br/>{privateProfile(m,role).address}<br/>Giờ: {context.merchant.contactPreference.preferredWindow?.from}–{context.merchant.contactPreference.preferredWindow?.to}</p>{context.devices.map(dev=><p key={dev.id}>{dev.model} · {dev.serial}<br/>SIM: {dev.sim?.provider} · Hạn {date(dev.sim?.expiresAt)}<br/>Bảo hành: {date(dev.warranty.endsAt)}</p>)}</details><div><h4>Cảm xúc trong cuộc gọi</h4><TrendChart domain={[-1,1]} height={135} data={call.sentimentTimeline.map(v=>({name:duration(v.t),value:v.v}))} keys={[{key:'value',name:'Cảm xúc',color:'#c795c8'}]}/></div><div><h4>Yêu cầu tạo ra</h4>{call.actionRequestIds.length?call.actionRequestIds.map(id=><Link onClick={close} to={`/action-requests?requestId=${id}`} key={id} className="link inline mt8"><Check size={14}/>{id} · {label(d.actions.find(a=>a.id===id)?.type)}</Link>):<p className="tiny muted mt8">Chưa có yêu cầu thực thi.</p>}</div>{call.id==='CALL-88213'&&<div className="context-block"><h4>Quyết định tiếp: Telesale P1</h4><div className="mt8"><Reasons items={['Rủi ro 81%','Đang dùng thử bên khác','Loa mất kết nối']}/></div><Link className="link inline mt12" to="/queues/telesale" onClick={close}>Xem hàng đợi</Link></div>}<Link className="link" to={`/merchants/${m.id}`} onClick={close}>Mở Merchant 360</Link></aside></div></Modal>;}
+import { Link, useSearchParams } from 'react-router-dom';
+import { useCallView, useMerchant } from '../services/api';
+import { date } from '../lib/format';
+import { label } from '../lib/labels';
+import { Badge, EmptyState, Modal, Skeleton } from './ui';
+import { ActionCards, EnrichCard } from './ConversationPanel';
+
+export default function CallDrawer() {
+  const [params,setParams]=useSearchParams();
+  const query=useCallView(params.get('callId')??'');
+  const call=query.data;
+  const {data:merchant}=useMerchant(call?.merchantId??'');
+  function close() {const next=new URLSearchParams(params);next.delete('callId');setParams(next);}
+  return <Modal open drawer onClose={close} title={merchant?.row.storeName??'Chi tiết cuộc gọi'}
+    description={call&&`${call.direction==='inbound'?'Gọi đến':'Gọi ra'} · ${date(call.startedAt)}`}>
+    {query.isPending?<Skeleton/>: !call?<EmptyState title="Không tìm thấy cuộc gọi"/>:
+      <div className="stack">
+        <p>{call.reason||label(call.trigger)}</p>
+        <Link className="link" to={'/merchants/'+call.merchantId}>Mở Merchant 360</Link>
+        {call.transcript.map((line,i)=><div key={i} className="context-block">
+          <strong>{line.role==='agent'?'Cuộc gọi AI':'Merchant'}</strong><p>{line.text}</p>
+        </div>)}
+        {!!call.actions.length&&<div className="inline wrap">{call.actions.map((a,i)=><Badge key={i} value={a.tool}/>)}</div>}
+        <ActionCards actions={call.actions}/>
+        {call.finished?<EnrichCard result={call.finished}/>:call.enrich&&<div className="context-block">
+          <strong>{call.enrich.summary}</strong><p>{call.enrich.actionTaken}</p><Badge value={call.enrich.sentiment}/>
+        </div>}
+      </div>}
+  </Modal>;
+}

@@ -1,14 +1,15 @@
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from "vitest";
 import request from "supertest";
 import Anthropic from "@anthropic-ai/sdk";
 import { createApp } from "@mca/http";
-import { demoNow } from "@mca/shared";
+import { CONFIG, demoNow } from "@mca/shared";
+import { openTurn, paceMs, runTurn } from "./callService.js";
 import { registerRoutes } from "./routes.js";
 import type { Llm, TurnMsg } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false }); },
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
   async text() { return "Dạ ổn em"; },
 };
 import { startData } from "./data.testkit.js";
@@ -31,7 +32,7 @@ const turn = (app: unknown, b: object) => request(app as never).post("/api/ai/ca
 const ev = (text: string, name: string) => text.split("\n\n").filter(b => b.startsWith(`event: ${name}`)).map(b => JSON.parse(b.split("data: ")[1]!));
 const endTurn: Llm = { ...llm, async streamTurn(_p, t) { const u = { id: "e", name: "end_call", input: { outcome: "ok" } }; t(""); return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] }; } };
 
-describe("call (server-held)", () => {
+describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a data service: give CPU-loaded runs room
   it("lượt đầu outbound: SSE say + end{seq:1}; state lưu ở server", async () => {
     const { app, kit } = await mk(llm); const callId = uuid();
     const r = await turn(app, { callId });
@@ -40,12 +41,175 @@ describe("call (server-held)", () => {
     const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
     expect(v).toMatchObject({ seq: 1, ended: false, transcript: [{ role: "agent", text: "Dạ em chào chị." }] });
   });
+  it("FR-14: các tab đặt trần theo merchant trước khi trả lời; retry giữ nguyên lượt", async () => {
+    const { app, db } = await mk(llm);
+    const callIds = [uuid(), uuid(), uuid()];
+    const responses = await Promise.all(callIds.map(callId => turn(app, { callId })));
+    expect(responses.map(r => r.status).sort()).toEqual([200, 200, 200]); // the one past the cap runs as an uncounted check-in
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    const successfulId = callIds[responses.findIndex(r => r.status === 200)];
+    await turn(app, { callId: successfulId, seq: 1, utterance: "alo" }).expect(200);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    await request(app).post(`/api/ai/calls/${successfulId}/end`).set(H).send({}).expect(200);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+  });
+
+  it("handoff tồn tại khi finalize lỗi; lời hẹn và hạn dùng SLA lúc bắt đầu", async () => {
+    const { kit, db } = await mk(llm);
+    db.repos.settings.put({ ...CONFIG, slaMinutes: { ...CONFIG.slaMinutes, CS: 5 } }, "ops", "SLA lúc bắt đầu");
+    const id = uuid();
+    const state = await openTurn(kit.port, { callId: id, merchantId: "M-H00002", direction: "inbound", seq: 0 });
+    db.repos.settings.put({ ...CONFIG, slaMinutes: { ...CONFIG.slaMinutes, CS: 12 } }, "ops", "SLA mới");
+    const broken = { ...kit.port, async finish() { throw new Error("finish unavailable"); } };
+    const spoken: string[] = [];
+    await expect(runTurn({ llm, port: broken, kb: [] }, id, state, "cho tôi gặp nhân viên", e => {
+      if (e.type === "say") spoken.push(e.text);
+      if (e.type === "handoff") expect(db.repos.handoffs.list(false).some(h => h.callId === id)).toBe(true);
+    })).rejects.toThrow("finish unavailable");
+    const h = db.repos.handoffs.list(false).filter(h => h.callId === id);
+    expect(h).toHaveLength(1);
+    expect(h[0].slaDueAt).toBe(new Date(NOW.getTime() + 5 * 60_000).toISOString());
+    expect(spoken.join(" ")).toContain("trong 5 phút");
+  });
+
+  it("FR-19: chuyển người và yêu cầu không gọi cùng lượt đều được lưu", async () => {
+    const { app, db } = await mk(llm);
+    const id = uuid();
+    await turn(app, { callId: id, merchantId: "M-H00002", direction: "inbound",
+      utterance: "cho tôi gặp nhân viên và đừng gọi nữa" }).expect(200);
+    expect(db.repos.handoffs.list(false).some(h => h.callId === id)).toBe(true);
+    expect(db.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true);
+  });
+
+  it("FR-13: lượt tới sau deadline kết thúc mà không gọi LLM", async () => {
+    let now = NOW;
+    const kit = await startData(() => now); kits.push(kit);
+    let streamed = 0;
+    const l: Llm = { ...llm, streamTurn(p, t) { streamed++; return llm.streamTurn(p, t); } };
+    const { app } = await mk(l, kit);
+    const callId = uuid();
+    await turn(app, { callId }).expect(200);
+    now = new Date(NOW.getTime() + CONFIG.maxCallMinutes * 60_000);
+    const res = await turn(app, { callId, seq: 1, utterance: "alo" }).expect(200);
+    expect(ev(res.text, "end")[0]).toMatchObject({ ended: true });
+    expect(streamed).toBe(1);
+  });
+
+  it.each([
+    ["kiểm tra khoản 999.999đ", false],
+    ["kiểm tra khoản 1.000.000đ", false],
+    ["kiểm tra khoản 1.000.001đ", true],
+    ["khách chuyển hai triệu mà chưa thấy về", true],
+  ])("FR-11: ngưỡng thanh toán được quyết định trước LLM: %s", async (utterance, over) => {
+    const { app } = await mk(llm);
+    const r = await turn(app, { callId: uuid(), merchantId: "M-H00002", direction: "inbound", utterance }).expect(200);
+    expect(ev(r.text, "handoff").some(e => e.handoff.to === "CS_PAYMENT")).toBe(over);
+  });
+
+  it("đóng sau lời chào tính lượt gọi, chưa tính kết nối hay hỗ trợ incident", async () => {
+    const { app, db } = await mk(llm);
+    const incident = db.repos.incidents.create({
+      title: "Lỗi loa kiểm tra kết nối", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY",
+      scope: { merchantIds: ["M-H00001"] }, by: "Ops A", approvedMessage: "Đang xử lý sự cố.", soundboxText: "", inapp: { title: "", body: "" },
+    }, "no-answer");
+    expect(incident.startedAt).toBe(NOW.toISOString());
+    db.repos.incidents.approve(incident.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
+    const before = db.repos.views.dashboard().firstTouch;
+    const id = uuid();
+    await turn(app, { callId: id }).expect(200);
+    await request(app).post(`/api/ai/calls/${id}/end`).set(H).send({}).expect(200);
+    expect(db.repos.incidents.get(incident.id)!.progress).toMatchObject({ called: 1, connected: 0 });
+    expect(db.repos.views.dashboard().firstTouch).toEqual(before);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(0);
+  });
+
+  it("F6: renew SIM + reset + link ghi thật, cuộc gọi tiếp tục; Tiến 28/11: ticket (mã ticket, audit, hồ sơ) kết thúc cuộc gọi, tóm tắt ticket giữ nguyên sau Enrich", async () => {
+    let id4 = "";
+    const rounds: { name: string; input: object }[][] = [ // turn 1: verify, quote, reset, link; turn 2 ("đồng ý"): renew + ticket → the call ends
+      [{ name: "verify_caller", input: {} }],
+      [{ name: "renew_sim", input: { months: 12, consentConfirmed: false } }, { name: "remote_reset_device", input: { consentConfirmed: true } },
+        { name: "send_self_service_link", input: { screen: "wifi_setup" } }],
+      [],
+      [{ name: "renew_sim", input: { months: 12, consentConfirmed: true } }, { name: "create_ticket", input: { team: "TELESALE", category: "hkd_upgrade", summary: "Muốn lên hộ kinh doanh" } }],
+    ];
+    let n = 0;
+    const l: Llm = { ...llm, async streamTurn(_p, t) {
+      const uses = (rounds[n++] ?? []).map((u, k) => ({ id: `u${n}${k}`, ...u, input: u.name === "verify_caller" ? { idLast4: id4 } : u.input }));
+      if (!uses.length) { t("Dạ em đã xong ạ."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em đã xong ạ." }], toolUses: [] }; }
+      return { stopReason: "tool_use", content: uses.map(u => ({ type: "tool_use", ...u })), toolUses: uses };
+    }};
+    const { app, kit, db } = await mk(l);
+    const m = db.repos.profile.get("M-H00001")!; id4 = m.idLast4;
+    const before = m.device.simExpiresAt!, callId = uuid();
+    const res = await turn(app, { callId }).expect(200);
+    expect(ev(res.text, "end")[0]).toEqual({ type: "end", seq: 1, ended: false });
+    expect(db.repos.profile.get("M-H00001")!.device.simExpiresAt).toBe(before); // quote only
+    const t2 = await turn(app, { callId, seq: 1, utterance: "ừ chị đồng ý" }).expect(200);
+    expect(ev(t2.text, "end")[0]).toEqual({ type: "end", seq: 2, ended: true });
+    expect(ev(t2.text, "say").at(-1)).toMatchObject({ text: expect.stringMatching(/^Dạ em đã ghi nhận, bên tư vấn MoMo sẽ liên hệ .+ trong 3–7 ngày ạ\./) });
+    const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
+    const ticket = db.repos.handoffs.forMerchant("M-H00001").find(h => h.callId === callId)!;
+    expect(ticket).toMatchObject({ to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "Muốn lên hộ kinh doanh", priority: "normal",
+      dossier: { issue: "Muốn lên hộ kinh doanh", tried: ["Xác thực người gọi", "Báo giá / gia hạn SIM", "Reset loa từ xa", "Gửi đường dẫn tự xử lý"], merchantId: "M-H00001", callId } });
+    expect(JSON.parse(v.actions.find((a: { tool: string }) => a.tool === "create_ticket").result)).toMatchObject({ created: true, ticketId: ticket.id });
+    const after = new Date(before); after.setUTCMonth(after.getUTCMonth() + 12);
+    const v360 = (await data(kit).get("/api/v1/merchants/M-H00001").set(D).expect(200)).body;
+    expect(v360.devices[0]).toMatchObject({ simExpiresAt: after.toISOString(), online: true, lastHeartbeatAt: NOW.toISOString() });
+    expect(v360.touchpoints).toEqual(expect.arrayContaining([expect.objectContaining({ channel: "in_app", trigger: "self_service_link", outcome: "sent" })])); // the ended call's own touchpoint is newer
+    expect(v360.audit.map((a: { kind: string }) => a.kind)).toEqual(expect.arrayContaining(["sim_renewed", "device_reset", "inapp_sent"]));
+    expect(db.repos.audit.list("handoff", String(ticket.id))[0]).toMatchObject({ kind: "ticket_created", actor: "agent", after: "TELESALE" });
+    const renewed = v.actions.filter((a: { tool: string }) => a.tool === "renew_sim").map((a: { result: string }) => a.result);
+    expect(renewed[0]).toMatch(/^consent_required/);
+    expect(JSON.parse(renewed[1])).toMatchObject({ renewed: true, expiresAt: after.toISOString() }); // the commit's real expiry is written back
+    expect((await data(kit).get(`/internal/v1/calls/${callId}`).set({ "x-internal-token": "t" }).expect(200)).body.agentState.guards).toMatchObject({ simRenewed: true });
+    await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200);
+    const hs = db.repos.handoffs.forMerchant("M-H00001").filter(h => h.callId === callId);
+    expect(hs.map(h => [h.to, h.summary])).toEqual([["TELESALE", "Muốn lên hộ kinh doanh"]]);
+  });
+
+  it("F6 fix 2: cuộc gọi nền (deps.background) → renew_sim bị chặn bằng code, noCharge lưu trong agentState cho các lượt sau", async () => {
+    const use = { id: "r", name: "renew_sim", input: { months: 12, consentConfirmed: true } };
+    let n = 0;
+    const l: Llm = { ...llm, async streamTurn(_p, t) {
+      if (n++ % 2) { t("Dạ."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ." }], toolUses: [] }; }
+      return { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] };
+    }};
+    const { kit } = await mk(l); const callId = uuid(), events: { type: string; name?: string; result?: string }[] = [];
+    const d = { port: kit.port, llm: l, kb: [], background: true };
+    await runTurn(d, callId, await openTurn(kit.port, { callId, merchantId: "M-H00001", direction: "inbound", seq: 0 }), "gia hạn SIM giùm chị", e => events.push(e));
+    expect(events.find(e => e.type === "tool")?.result).toMatch(/^no_charge/);
+    expect((await kit.port.getCall(callId))!.agentState.guards).toMatchObject({ noCharge: true });
+  });
+
+  it("FR-19: tool không gọi vẫn có hiệu lực khi vòng LLM sau đó bị 429", async () => {
+    let n = 0;
+    const l: Llm = { ...llm, async streamTurn() {
+      if (n++ > 0) throw new Anthropic.RateLimitError(429, {}, "busy", new Headers());
+      const tool = { id: "dnc", name: "add_to_do_not_call", input: { reason: "merchant xin dừng cuộc gọi" } };
+      return { stopReason: "tool_use", content: [{ type: "tool_use", ...tool }], toolUses: [tool] };
+    }};
+    const { app, db } = await mk(l);
+    const id = uuid();
+    const res = await turn(app, { callId: id, direction: "inbound", utterance: "chị xin ngưng nhận thông tin chăm sóc" }).expect(200);
+    expect(ev(res.text, "error")).toContainEqual(expect.objectContaining({ code: "busy" }));
+    expect(db.repos.calls.get(id)).toBeUndefined();
+    expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
+  });
+
   it("seq lệch → 409 stale_seq; body sai → 400; merchant lạ → 404", async () => {
     const { app, kit } = await mk(llm); const callId = uuid();
     await turn(app, { callId });
     await turn(app, { callId, seq: 0, utterance: "alo" }).expect(409, { error: "stale_seq" });
     await turn(app, { callId: "x" }).expect(400);
     await turn(app, { callId: uuid(), merchantId: "constructor", direction: "inbound" }).expect(404);
+  });
+  it("gọi ra từ portal luôn chạy: đã đủ trần 30 ngày (không còn kế hoạch AI gọi) → hỏi thăm định kỳ, không tính trần", async () => {
+    const { app, db } = await mk(llm);
+    for (let i = 0; i < 2; i++) await turn(app, { callId: uuid() }).expect(200); // the two planned calls fill the cap
+    const callId = uuid();
+    await turn(app, { callId }).expect(200);
+    expect(db.repos.calls.get(callId)).toMatchObject({ direction: "outbound", trigger: "nurturing", reason: "Hỏi thăm định kỳ", seq: 1 });
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
   });
   it("CR-B#3: outbound khi planTouch không đề xuất gọi (DNC) → 409 no_call_planned", async () => {
     const { app, db } = await mk(llm);
@@ -81,12 +245,15 @@ describe("call (server-held)", () => {
   it("US-08: escalation → handoff vào hàng chờ với tóm tắt Enrich", async () => {
     const { app, kit } = await mk(llm); const callId = uuid();
     await turn(app, { callId, merchantId: "M-H00002", direction: "inbound", utterance: "cho tôi gặp nhân viên" });
-    expect((await data(kit).get("/api/v1/handoffs").set(D)).body.items[0]).toMatchObject({ callId, to: "CS", summary: "ổn", group: "A" });
+    const items: { callId: string | null }[] = (await data(kit).get("/api/v1/handoffs").set(D)).body.items; // urgent seeded tickets sort first
+    expect(items.find(h => h.callId === callId)).toMatchObject({ callId, to: "CS", summary: "ổn", group: "A", priority: "normal",
+      dossier: { issue: 'Merchant nói: "cho tôi gặp nhân viên"', whyFailed: "Merchant xin gặp người", merchantId: "M-H00002", callId } });
   });
   it("Enrich lỗi: hàng chờ giữ tóm tắt handoff của agent, không phải câu báo lỗi", async () => {
     const { app, kit } = await mk({ ...llm, async parse() { throw new Error("enrich down"); } });
-    await turn(app, { callId: uuid(), merchantId: "M-H00002", direction: "inbound", utterance: "cho tôi gặp nhân viên" });
-    const row = (await data(kit).get("/api/v1/handoffs").set(D)).body.items[0];
+    const callId = uuid();
+    await turn(app, { callId, merchantId: "M-H00002", direction: "inbound", utterance: "cho tôi gặp nhân viên" });
+    const row = (await data(kit).get("/api/v1/handoffs").set(D)).body.items.find((h: { callId: string | null }) => h.callId === callId);
     expect(row.summary).toBeTruthy(); expect(row.summary).not.toMatch(/Enrich lỗi/);
   });
   it("add_to_do_not_call trong cuộc gọi → cờ DNC + audit ngay, có lý do của agent", async () => {
@@ -97,14 +264,56 @@ describe("call (server-held)", () => {
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
     expect(db.repos.audit.list("merchant", "M-H00001")[0]).toMatchObject({ kind: "dnc_on", reason: "Agent: khách bận" });
   });
+  it("FR-19 giữ yêu cầu không gọi khi Ops bỏ cờ trong lúc agent trả lời", async () => {
+    const kit=await startData(()=>NOW); kits.push(kit);
+    const id="M-H00001";
+    kit.db.repos.merchants.setDnc(id,true,"Cờ đã có","Ops");
+    let issued=false;
+    const l: Llm={...llm, async streamTurn(p,t) {
+      if (issued) return llm.streamTurn(p,t);
+      issued=true;
+      kit.db.repos.merchants.setDnc(id,false,"Ops gỡ giữa lượt","Ops");
+      const u={id:"d",name:"add_to_do_not_call",input:{reason:"merchant xin không gọi"}};
+      return {stopReason:"tool_use",content:[{type:"tool_use",...u}],toolUses:[u]};
+    }};
+    const {app}=await mk(l,kit);
+    await turn(app,{callId:uuid(),merchantId:id,direction:"inbound",utterance:"chị muốn dừng nhận các cuộc chăm sóc"}).expect(200);
+    expect(kit.db.repos.profile.get(id)!.flags.doNotCall).toBe(true);
+    expect(kit.db.repos.audit.list("merchant",id)[0]).toMatchObject({kind:"dnc_on",reason:"Agent: merchant xin không gọi"});
+  });
   it("R31: đổi nhóm / mở sự cố giữa cuộc gọi không đổi system của các lượt sau", async () => {
     const systems: string[] = [];
     const l: Llm = { ...llm, async streamTurn(p, t) { systems.push(JSON.stringify(p.system)); return llm.streamTurn(p, t); } };
     const { app, db } = await mk(l); const callId = uuid();
     await turn(app, { callId });
-    db.repos.merchants.setGroup("M-H00001", "C", "Care lead", "ops"); db.repos.incidents.openAll({ title: "Sự cố mới", approvedMessage: "x", etaText: "1h" });
+    db.repos.merchants.setGroup("M-H00001", "C", "Care lead", "ops");
+    const draft = db.repos.incidents.create({ title: "Sự cố mới", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY",
+      scope: { merchantIds: ["M-H00001"] }, approvedMessage: "x", etaText: "1h", soundboxText: "", inapp: {title:"",body:""}, by:"ops" }, "frozen-call");
+    db.repos.incidents.approve(draft.id,{action:"approve",expectedVersion:draft.version,by:"PIC"});
     await turn(app, { callId, seq: 1, utterance: "alo" }).expect(200);
     expect(systems).toHaveLength(2); expect(systems[1]).toBe(systems[0]);
+  });
+  it("P4-A2 R31: master data đổi giữa cuộc gọi không đổi system (thẻ voice dựng 1 lần)", async () => {
+    const systems: string[] = [];
+    const l: Llm = { ...llm, async streamTurn(p, t) { systems.push(JSON.stringify(p.system)); return llm.streamTurn(p, t); } };
+    const { app, db } = await mk(l); const callId = uuid();
+    const r = await turn(app, { callId });
+    db.raw.prepare("UPDATE merchants SET master_data = ? WHERE id = 'M-H00001'").run(JSON.stringify({ source: "Minh họa", profile: { storeCount: 4, phoneModel: "Android đời cũ" },
+      stores: [{ code: "CH-1", data: { model: "Y6W", serial: "SN0801", operator: "Người nhà", annualRevenue: 900_000_000 } }] }));
+    expect(db.repos.profile.get("M-H00001")!.master).toBeDefined();
+    const r2 = await turn(app, { callId, seq: 1, utterance: "alo" }).expect(200);
+    expect(systems).toHaveLength(2); expect(systems[1]).toBe(systems[0]); expect(systems[0]).not.toContain("Y6W");
+    expect(ev(r2.text, "voice")).toEqual(ev(r.text, "voice")); // TTS rate from the frozen profile too
+  });
+  it("P4-A2: lượt gửi đúng 1 sự kiện voice (tốc độ đọc theo nhãn) trước câu nói đầu", async () => {
+    const { app } = await mk(llm);
+    const r = await turn(app, { callId: uuid() }).expect(200);
+    const names = r.text.split("\n\n").filter(Boolean).map(b => b.split("\n")[0]!.slice("event: ".length));
+    expect(names.filter(n => n === "voice")).toHaveLength(1);
+    expect(names.indexOf("voice")).toBeLessThan(names.indexOf("say"));
+    const [v] = ev(r.text, "voice");
+    expect(v).toEqual({ type: "voice", rate: expect.any(Number) });
+    expect([0.85, 0.95, 1.05]).toContain(v.rate);
   });
   it("2 request cùng callId song song → 409 call_busy", async () => {
     let release!: () => void; const gate = new Promise<void>(r => { release = r; });
@@ -152,8 +361,199 @@ describe("routes", () => {
     const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts: async () => Buffer.from("x"), port: {} as never }) });
     const r = await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200); expect(r.headers["content-type"]).toMatch(/audio\/mpeg/);
   });
+  it("tts hết ngân sách ký tự trong ngày → 204, không gọi Google", async () => {
+    const tts = vi.fn(async () => Buffer.from("x"));
+    const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port: {} as never, ttsDailyChars: 12 }) });
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200); // 8 of 12 chars
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204);
+    await request(a).post("/api/ai/tts").set(H).send({ text: "dạ" }).expect(200);
+    expect(tts).toHaveBeenCalledTimes(2);
+  });
+  it("P4-A2: tts nhận rate 0.8–1.1 và chuyển tiếp; rate 2 → 400", async () => {
+    const tts = vi.fn(async (_t: string, _s?: AbortSignal, _r?: number) => Buffer.from("x"));
+    const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port: {} as never }) });
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào", rate: 2 }).expect(400);
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào", rate: 0.85 }).expect(200);
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200);
+    expect(tts.mock.calls.map(c => c[2])).toEqual([0.85, undefined]);
+  });
+  it("tts: trình duyệt ngắt (barge-in) → huỷ request Google", async () => {
+    let signal: AbortSignal | undefined;
+    const tts = (_t: string, s?: AbortSignal) => { signal = s; return new Promise<null>(done => s!.addEventListener("abort", () => done(null))); };
+    const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port: {} as never }) });
+    await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).timeout(200).catch(() => undefined);
+    await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+  });
+  describe("stt", () => {
+    const fetchStt = vi.fn<typeof fetch>();
+    const sttApp = (deps: Parameters<typeof registerRoutes>[1] = {}) => createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], port: {} as never, ...deps }) });
+    const speak = (a: unknown, type = "audio/webm;codecs=opus") => request(a as never).post("/api/ai/stt").set(H).set("Content-Type", type).send(Buffer.from("OpusHead-audio"));
+    const billed = (transcript: string, seconds: number) => Response.json({ results: [{ alternatives: [{ transcript }] }], totalBilledTime: `${seconds}s` });
+    beforeEach(() => { fetchStt.mockReset(); vi.stubGlobal("fetch", fetchStt); vi.stubEnv("GOOGLE_API_KEY", "test-key"); });
+    afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+    it("audio thô → Google → { text }; cần mã truy cập", async () => {
+      fetchStt.mockResolvedValueOnce(billed("loa không kêu", 2));
+      const a = sttApp();
+      expect((await speak(a).expect(200)).body).toEqual({ text: "loa không kêu" });
+      expect(JSON.parse(fetchStt.mock.calls[0]![1]!.body as string).config.encoding).toBe("WEBM_OPUS");
+      await request(a).post("/api/ai/stt").set("Content-Type", "audio/webm").send(Buffer.from("x")).expect(401);
+    });
+    it("sai định dạng hoặc rỗng → 400, không gọi Google", async () => {
+      const a = sttApp();
+      await speak(a, "audio/mp4").expect(400);
+      await request(a).post("/api/ai/stt").set(H).send({ text: "x" }).expect(400);
+      await request(a).post("/api/ai/stt").set(H).set("Content-Type", "audio/webm").expect(400);
+      expect(fetchStt).not.toHaveBeenCalled();
+    });
+    it("không có khóa hoặc Google lỗi → 503 stt_unavailable", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const a = sttApp();
+      fetchStt.mockResolvedValueOnce(new Response("{}", { status: 500 }));
+      expect((await speak(a).expect(503)).body).toEqual({ error: "stt_unavailable" });
+      vi.stubEnv("GOOGLE_API_KEY", undefined);
+      await speak(a).expect(503);
+      expect(fetchStt).toHaveBeenCalledOnce();
+    });
+    it("hết ngân sách giây trong ngày → 429 stt_budget, không gọi Google", async () => {
+      fetchStt.mockImplementation(async () => billed("dạ", 3));
+      const a = sttApp({ sttDailySeconds: 5 });
+      await speak(a).expect(200); // 3 of 5 s
+      await speak(a).expect(200); // 6 of 5 s: charged after Google bills it
+      expect((await speak(a).expect(429)).body).toEqual({ error: "stt_budget" });
+      expect(fetchStt).toHaveBeenCalledTimes(2);
+    });
+    it("trình duyệt ngắt → huỷ request Google", async () => {
+      let signal: AbortSignal | undefined;
+      const stt = (_a: Buffer, _t: string, s?: AbortSignal) => { signal = s; return new Promise<null>(done => s!.addEventListener("abort", () => done(null))); };
+      await speak(sttApp({ stt })).timeout(200).catch(() => undefined);
+      await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+    });
+  });
   it("kb inject rỗng không throw", () => { expect(() => registerRoutes(stub as never, { llm, kb: [], port: {} as never })).not.toThrow(); });
+  it("KB_MODE=mock nạp kịch bản giả lập trên cuộc gọi", async () => {
+    vi.stubEnv("KB_MODE", "mock");
+    try {
+      const seen: string[] = [];
+      const model: Llm = { ...llm, streamTurn(p, onText) {
+        seen.push(JSON.stringify(p.system));
+        return llm.streamTurn(p, onText);
+      }};
+      const { kit } = await mk(llm);
+      const app = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai",
+        routes: r => registerRoutes(r, { llm: model, port: kit.port }) });
+      await turn(app, { callId: uuid() }).expect(200);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("demo-soundbox-offline");
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("lý do gọi dữ liệu không tới model: prompt chỉ có lý do an toàn theo mã trigger", async () => {
+    const seen: string[] = [];
+    const model: Llm = { ...llm, streamTurn(p, onText) { seen.push(JSON.stringify(p.system[1])); // dynamic block only: the static rules list "giảm" as a forbidden word
+       return llm.streamTurn(p, onText); } };
+    const { kit } = await mk(llm);
+    const app = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm: model, port: kit.port }) });
+    await turn(app, { callId: uuid() }).expect(200);
+    expect(seen[0]).toContain("loa báo tiền đang không có mạng"); expect(seen[0]).not.toMatch(/Loa offline|giảm/);
+  });
   it("không inject kb và kb.json thiếu → throw", () => {
     expect(() => registerRoutes(stub as never, { llm, kbPath: "./kb/does-not-exist.json" })).toThrow("kb.json missing: run npm run kb");
+  });
+});
+
+describe("schedules/run-due (FR-20)", () => {
+  it("chạy lịch quá hạn như cuộc gọi mô phỏng: transcript lưu, Enrich xong, done + callId; hết lịch → ran null", async () => {
+    const { app, kit, db } = await mk(llm);
+    const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
+    expect(r.ran).toMatchObject({ merchantId: "M-H00002", status: "done" });
+    const s = db.repos.schedules.list().find(x => x.callId === r.ran.callId)!;
+    expect(s.status).toBe("done");
+    const v = (await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body;
+    expect(v).toMatchObject({ ended: true, trigger: "scheduled", direction: "outbound", finished: { enrich: { summary: "ổn" } } });
+    expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(6); // turn cap
+    expect(v.transcript.filter((l: { role: string }) => l.role === "agent").length).toBeGreaterThan(6);
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ merchantId: "M-000001", status: "done" });
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body).toEqual({ ran: null });
+  });
+  it("agent kết thúc sớm (end_call) → done sau 1 lượt", async () => {
+    const { app, kit } = await mk(endTurn);
+    const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
+    expect(r.ran.status).toBe("done");
+    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D)).body).toMatchObject({ ended: true, seq: 1 });
+  });
+  it("LLM lỗi → failed kèm lý do, cuộc gọi vẫn được đóng", async () => {
+    const broken: Llm = { ...llm, async streamTurn() { throw new Error("boom"); } };
+    const { app, db } = await mk(broken);
+    const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
+    expect(r.ran.status).toBe("failed");
+    expect(db.repos.schedules.list().find(x => x.id === r.ran.id)).toMatchObject({ status: "failed", note: "Cuộc gọi lỗi" });
+    expect(db.repos.calls.get(r.ran.callId)!.ended).toBe(true);
+  });
+});
+
+describe("F7 traffic on the run-due tick", { timeout: 20_000 }, () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const never: Llm = { async streamTurn() { throw new Error("no LLM call expected"); }, async parse() { throw new Error("no LLM call expected"); }, async text() { throw new Error("no LLM call expected"); } };
+  const appWith = async (agent: Llm, sim: Llm, scheduleCap = Infinity) => {
+    const kit = await startData(() => NOW); kits.push(kit);
+    kit.db.raw.exec("DELETE FROM schedules"); // no due schedule: the tick falls through to traffic
+    return { kit, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai",
+      routes: r => registerRoutes(r, { llm: agent, simLlm: sim, kb: [], tts: async () => null, port: kit.port, scheduleCap }) }) };
+  };
+  const tick = (app: unknown) => request(app as never).post("/api/ai/schedules/run-due").set(H).send({});
+
+  it("cuộc gọi đến: merchant (SIM model) nêu vấn đề theo dữ liệu, agent đi đường gọi thường, Enrich xong; tick sau chờ SIM_INTERVAL_SEC", async () => {
+    vi.stubEnv("SIM_TRAFFIC", "on");
+    const prompts: string[] = [];
+    const sim: Llm = { ...never, async text(p) { prompts.push(p.system); return "Alo em, cho chị hỏi chút"; } };
+    const agent: Llm = { ...llm, async text() { throw new Error("merchant side must use the SIM model"); } };
+    const { app, kit } = await appWith(agent, sim);
+    const r = (await tick(app).expect(200)).body;
+    expect(r.ran).toMatchObject({ direction: "inbound", status: "done", merchantId: expect.not.stringMatching(/^M-H/) });
+    const v = (await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body;
+    expect(v).toMatchObject({ direction: "inbound", trigger: "inbound", ended: true, finished: { enrich: { summary: "ổn" } } });
+    expect(v.transcript[0]).toEqual({ role: "agent", text: "Dạ em chào chị." });
+    expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(6);
+    expect(prompts[0]).toMatch(/đang gọi lên tổng đài MoMo[\s\S]*Mong muốn: Gọi lên/);
+    expect((await tick(app).expect(200)).body).toEqual({ ran: null });
+  });
+  it("SIM_TRAFFIC=off hoặc hết SCHEDULE_DAILY_CAP → không tạo cuộc gọi, không gọi LLM", async () => {
+    const off = await appWith(never, never);
+    expect((await tick(off.app).expect(200)).body).toEqual({ ran: null }); // vitest env: SIM_TRAFFIC=off
+    vi.stubEnv("SIM_TRAFFIC", "on");
+    const capped = await appWith(never, never, 0);
+    expect((await tick(capped.app).expect(200)).body).toEqual({ ran: null });
+    expect((await data(capped.kit).get("/api/v1/calls/active").set(D).expect(200)).body.items).toEqual([]);
+  });
+  it("agent lỗi giữa chừng → failed, cuộc gọi được đóng (không treo trên bảng)", async () => {
+    vi.stubEnv("SIM_TRAFFIC", "on");
+    const { app, kit } = await appWith({ ...llm, async streamTurn() { throw new Error("boom"); } }, llm);
+    const r = (await tick(app).expect(200)).body;
+    expect(r.ran).toMatchObject({ status: "failed" });
+    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D)).body).toMatchObject({ ended: true });
+    expect((await data(kit).get("/api/v1/calls/active").set(D)).body.items).toEqual([]);
+  });
+});
+
+describe("F7 server-side pacing", { timeout: 20_000 }, () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it("paceMs: 800 ms + 70 ms/ký tự của các câu agent mới, không vượt thời gian còn lại trước phần giữ cho Enrich", () => {
+    expect(paceMs(0, 60_000)).toBe(800);
+    expect(paceMs(100, 60_000)).toBe(7800);
+    expect(paceMs(100, 5000)).toBe(5000); // capped by what is left
+    expect(paceMs(100, -1)).toBe(0); // past the cap: no wait
+  });
+  it("chạy nền: merchant trả lời sau khi câu agent có thể đã nói xong (song song với LLM merchant)", async () => {
+    vi.stubEnv("SIM_TRAFFIC", "on"); vi.stubEnv("SIM_PACE", "on");
+    const kit = await startData(() => NOW); kits.push(kit); kit.db.raw.exec("DELETE FROM schedules");
+    let turns = 0; // agent says 10 chars, then ends the call on its 2nd model call: exactly one paced merchant reply
+    const agent: Llm = { ...llm, async streamTurn(p, t) { if (++turns > 1) return endTurn.streamTurn(p, t); t("Dạ em nghe"); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em nghe" }], toolUses: [] }; } };
+    const sim: Llm = { ...llm, async text() { return "Alo em"; } };
+    const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: agent, simLlm: sim, kb: [], tts: async () => null, port: kit.port }) });
+    const t0 = Date.now();
+    const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
+    expect(r.ran).toMatchObject({ status: "done" });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(paceMs("Dạ em nghe".length, Infinity)); // 1500 ms
+    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body.transcript.filter((l: { role: string }) => l.role === "merchant")).toEqual([{ role: "merchant", text: "Alo em" }]);
   });
 });

@@ -1,13 +1,25 @@
-import {useState} from 'react';
-import {careFor,careTypes,careLabels,sentimentFor,outboundCadence} from '../lib/care';
-import {now,date} from '../lib/format';
-import {CareBadge,Confidence} from './CareRouting';
-import {Card,Badge,Button,Select,Field,Modal,useAction} from './ui';
-import {overrideCareType} from '../services/api';
-import {can} from '../lib/permissions';
-import type {Merchant,Role,CareType,Settings} from '../types/domain';
-import type {Database} from '../mocks/db';
-export function CareSummary({m,db,role}:{m:Merchant;db:Database;role:Role}){const c=careFor(m,db,now()),[open,setOpen]=useState(false),[type,setType]=useState<CareType>(c.type),[reason,setReason]=useState(''),{run,pending}=useAction();return <><Card title="Phân luồng" action={<Button small disabled={!can(role,'orchestrator','edit')} onClick={()=>{setType(c.type);setReason('');setOpen(true);}}>{c.needsReview?'Duyệt / đổi nhóm':'Đổi nhóm'}</Button>}><div className="card-body"><CareBadge care={c}/><p className="mt16"><strong>Luật {c.matchedRule}</strong> · Tự xử lý {c.selfSuccess} lần · Hướng dẫn thất bại {c.guidanceFailures} lần / 180N</p><div className="care-contributions mt16">{c.reasons.map(r=><p key={r}>{r}</p>)}</div><Confidence value={c.confidence}/>{c.insufficient&&<p className="notice warning mt12">Chưa đủ dữ liệu · Xét S2, S4; còn lại B</p>}{c.repeatedIssue&&<p className="notice danger mt12">Lỗi lặp — chuyển Product/Ops</p>}{m.careOverride&&<p className="muted mt12">Ops đã đổi kiểu: {m.careOverride.reason}<br/>{db.users.find(u=>u.id===m.careOverride?.by)?.name||m.careOverride.by} · {date(m.careOverride.at)}</p>}<p className="muted mt12">Nhóm chỉ theo khả năng tự xử lý; loại vấn đề quyết định cách hỗ trợ.</p></div></Card><Modal open={open} onClose={()=>setOpen(false)} title={`Đổi kiểu · ${m.storeName}`}><div className="stack"><p>Bằng chứng và luật đã khớp được giữ trong hồ sơ. Lựa chọn của Ops được áp dụng cho phân luồng và đề xuất chưa thực hiện, kèm lịch sử thay đổi.</p><Field label="Kiểu chăm sóc"><Select value={type} onChange={e=>setType(e.target.value as CareType)} options={careTypes.map(k=>[k,`${k} · ${careLabels[k]}`])}/></Field><Field label="Lý do bắt buộc"><textarea value={reason} onChange={e=>setReason(e.target.value)} placeholder="Tín hiệu nào khiến bạn đổi cách chăm sóc?"/></Field></div><div className="modal-actions"><Button onClick={()=>setOpen(false)}>Hủy</Button><Button variant="primary" disabled={pending||!reason.trim()||type===c.type&&!c.needsReview} onClick={()=>run(()=>overrideCareType(m.id,type,reason),'Đã cập nhật kiểu và ghi Nhật ký',()=>setOpen(false))}>Xác nhận nhóm chăm sóc</Button></div></Modal></>;}
-export function CareQuickMetrics({m,db}:{m:Merchant;db:Database}){const c=careFor(m,db,now());return <div className="care-quick-metrics section-gap">{[['Ngày mở app 30N',c.appDays],['Lần tự xử lý',c.selfSuccess],['Cuộc gọi vào CS',c.csCalls],['Ticket · Tạo / Xong / Mở lại',`${c.ticketCount} / ${c.resolvedTickets} / ${c.reopenedTickets}`],['Lỗi 30N',c.errorCount]].map(([l,v])=><div key={String(l)}><span>{l}</span><strong>{v}</strong></div>)}</div>;}
+import type { Merchant360 } from '@mca/shared';
+import { Badge, Card, Reasons } from './ui';
+import { careLabels } from '../lib/careLabels';
+import { label } from '../lib/labels';
+import { date, pct } from '../lib/format';
 
-export function SentimentSummary({m,settings}:{m:Merchant;settings?:Settings}){const s=sentimentFor(m,now()),cadence=outboundCadence(m,now(),settings);return <Card title="Sentiment lịch sử" action={<Badge tone={s.value==='NEGATIVE'?'red':s.value==='POSITIVE'?'green':'gray'}>{s.label}</Badge>}><div className="card-body stack"><p>Nhịp liên hệ: <strong>{cadence.days} ngày</strong>{s.value==='NEGATIVE'&&` · Nhắc lại sau ${cadence.retryDays} ngày`}</p>{s.records.slice(0,3).map(r=><div key={r.id} className="context-block"><p title={r.reason}>{r.reason.length>150?r.reason.slice(0,150)+'…':r.reason}</p><small className="muted">{date(r.at)}</small></div>)}{!s.records.length&&<p className="muted">Chưa đủ trải nghiệm; nhịp mặc định 30 ngày.</p>}</div></Card>;}
+export default function CareSummary({ view }: { view: Merchant360 }) {
+  const { row, segment, nextNurtureAt, merchant, decision } = view;
+  return <Card title="Phân nhóm tự xử lý & nhịp chăm sóc"><div className="card-body stack">
+    <div className="inline wrap">
+      <Badge value={row.group}>{row.band ?? row.group}</Badge><strong>{careLabels[row.group]}</strong>
+      {row.provisional && <Badge tone="orange">tạm tính</Badge>}<Badge>{label(row.rule)}</Badge><span>{pct(segment.confidence * 100)} tin cậy</span>
+      {row.needsReview && <Badge tone="orange">Cần duyệt</Badge>}{row.overridden && <Badge tone="purple">Đã ghi đè</Badge>}
+    </div>
+    {segment.score !== undefined && segment.coverage !== undefined && <span className="muted">{`Điểm ${segment.score.toFixed(2)} · độ phủ ${segment.coverage}`}</span>}
+    <Reasons items={segment.reasons}/>
+    <div className="spread"><span>Thao tác tự xử lý thành công / thất bại</span><strong>{merchant.selfServe.success180} / {merchant.selfServe.fail180}</strong></div>
+    <div className="spread"><span>Nhân viên hỗ trợ trực tiếp</span><strong>{merchant.selfServe.foVisits180}</strong></div>
+    <div className="spread"><span>Cảm xúc gần đây</span><Badge value={row.sentiment}/></div>
+    <div className="spread"><span>Đợt nuôi dưỡng kế tiếp</span><strong>{date(nextNurtureAt)}</strong></div>
+    <div className="notice"><strong>Kế hoạch tiếp theo</strong><p>{decision.touch?.reason ?? (decision.skipped ? label(decision.skipped) : 'Chưa có kế hoạch')}</p>
+      {decision.touch && <Badge>{decision.touch.channel === 'ai_call' ? 'AI gọi' : 'Thông báo in-app'}</Badge>}
+    </div>
+  </div></Card>;
+}

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { CONFIG, type Group, type RuleConfig } from "@mca/shared";
-import { HEROES } from "./heroes.js";
+import { CONFIG, slaFor, type Dossier, type Group, type MasterData, type MasterValues, type RuleConfig } from "@mca/shared";
+import { HEROES, SIM_STORY } from "./heroes.js";
+import { ARCHETYPE_OF, m4b30, masterFor, type M4bRow } from "./archetype.js";
+import { SEED_TICKETS } from "./tickets.js";
 
 /** Seed timestamps are minutes from the seed anchor (Lộc's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on the demo clock. */
 export interface Off { offsetMin: number }
@@ -20,7 +22,7 @@ export interface SeedMerchant {
   ledger: { offsetMin: number; count: number; amount: number }[];
   receipts?: { at: Off; amount: number }[];
   touchpoints: { at: Off; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; outcome?: string; sentiment?: "positive" | "neutral" | "negative" | null; summary?: string; callId?: string; incidentId?: string }[];
-  calls: SeedCall[]; handoffs: SeedHandoff[];
+  calls: SeedCall[]; handoffs: SeedHandoff[]; master?: MasterData;
 }
 export interface SeedIncident { id: string; title: string; description: string; severity: "P1" | "P2" | "P3" | "P4"; system: string;
   status: "PENDING_APPROVAL" | "NOTIFYING" | "MITIGATED" | "RESOLVED" | "FOLLOWING_UP" | "CLOSED" | "REJECTED"; scope: object; etaText: string; approvedMessage: string; soundboxText: string; inappTitle: string; inappBody: string;
@@ -30,23 +32,68 @@ export interface SeedData { users: SeedUser[]; incidents: SeedIncident[]; mercha
 
 export const loc29 = (): SeedData => JSON.parse(readFileSync(new URL("./loc29.json", import.meta.url), "utf8"));
 
-const TABLES = ["handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
+/** Hero stories the archetype must tell (H1/H2 need none: their archetypes already match). */
+export const HERO_PATCH: Readonly<Record<string, MasterValues>> = { "M-H00003": { simRenewal: "Được gia hạn hộ", ticketResult: "Cần FO" } };
+const day = (n: number): Off => ({ offsetMin: -n * 1440 });
+const INDUSTRY: Record<string, string> = { "Ăn uống": "FNB", "Tạp hóa": "GROCERY", "Bán lẻ": "RETAIL", "Nhà thuốc": "RETAIL" };
+/** A v13 row as a seed merchant (deterministic): the operational tables get only what its master data implies. */
+function fromM4b({ id, source, master }: M4bRow, i: number): SeedMerchant {
+  const s0 = master.stores[0].data, str = (v: unknown) => (typeof v === "string" ? v : ""), owner = str(master.profile.ownerName), phone = str(master.profile.phone);
+  const active = typeof s0.activeDays28 === "number" ? s0.activeDays28 : 0, devs = master.stores.filter(s => s.data.serial);
+  return { id, storeName: str(s0.storeName), ownerName: owner, salutation: `${owner.includes(" Thị ") ? "chị" : "anh"} ${owner.split(" ").at(-1)}`, phone, phoneMasked: `09xx xxx ${phone.slice(-3)}`,
+    idLast4: String(3001 + i), industry: INDUSTRY[str(s0.industry)] ?? "SERVICE", province: s0.province === "TP. Hồ Chí Minh" ? "TP.HCM" : str(s0.province), district: str(s0.district), address: str(s0.address),
+    purchaseChannel: s0.purchaseChannel === "Tự mua in-app" ? "in_app" : "sale", // shortcut: "Chưa mua loa" seeds as sale; the master keeps the real value
+    appOpenDays30: Math.min(30, active),
+    lifecycle: source === "Đăng ký từ form" ? { purchasedAt: day(1) } // new, unmapped: the new-merchant flow
+      : { purchasedAt: day(120), deliveredAt: day(119), ...(devs.length && { mappedAt: day(118) }), ...(master.stores.some(s => s.data.firstTransactionHours !== undefined) && { firstTxnAt: day(118) }) },
+    devices: devs.map(({ code, data: d }) => {
+      const sim = d.simRenewal !== undefined, online = d.connectivity !== "Mất kết nối";
+      return { id: `DEV-${code}`, serial: str(d.serial), model: str(d.model), connection: sim ? "SIM" : "WIFI", online, ...(!online && { offlineSince: day(1) }), batteryPct: 80,
+        ...(sim && { simProvider: "Viettel", simExpiresAt: day(-(SIM_STORY[id] ?? 60)) }), firmware: "v2.6.1", lastHeartbeatAt: day(online ? 0 : 1) };
+    }),
+    ledger: Array.from({ length: Math.min(28, active) }, (_, k) => ({ offsetMin: -k * 1440, count: 5, amount: 5 * RECEIPT })),
+    flags: master.profile.doNotContact === "Có" ? [{ flag: "do_not_call" }] : [], careEvents: [], touchpoints: [], calls: [], handoffs: [], master };
+}
+
+const TABLES = ["schedules", "handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
   "group_overrides", "merchant_flags", "devices", "transactions", "merchants", "users"];
 /** Children first (owner_user_id has no CASCADE). Settings and their audit rows survive. Caller wraps this in a tx. */
 export function clearAll(db: DatabaseSync): void {
-  for (const t of TABLES) db.exec(`DELETE FROM ${t}`);
-  db.exec("DELETE FROM audit WHERE entity != 'settings'");
+  db.exec(`${TABLES.map(t => `DELETE FROM ${t};`).join("\n")}\nDELETE FROM audit WHERE entity != 'settings';`); // one script: one round trip on a remote DB
 }
 
+type Param = string | number | null;
+// Well under SQLite's 32766 bound-parameter cap, and keeps each remote request a few hundred KB.
+const MAX_PARAMS = 20_000;
+/** One multi-row INSERT per chunk instead of one per row (a remote DB pays one round trip per statement). Returns each row's rowid, in order. */
+function insertMany(db: DatabaseSync, head: string, tuple: string, rows: Param[][]): number[] {
+  const per = Math.max(1, Math.floor(MAX_PARAMS / Math.max(1, rows[0]?.length ?? 1))), ids: number[] = [];
+  for (let i = 0; i < rows.length; i += per) {
+    const chunk = rows.slice(i, i + per), last = Number(db.prepare(`${head} VALUES ${chunk.map(() => tuple).join(",")}`).run(...chunk.flat()).lastInsertRowid);
+    chunk.forEach((_, k) => ids.push(last - chunk.length + 1 + k)); // one statement's rowids are consecutive
+  }
+  return ids;
+}
+
+const SEED_SCHEDULES: [string, number, string][] = [
+  ["M-H00002", -15, "Hỏi thăm trải nghiệm loa và ví sau 3 tháng"], ["M-000001", -5, "Ops hẹn gọi lại theo yêu cầu của Sale"],
+  ["M-000004", 180, "Nhắc gia hạn SIM loa"], ["M-000006", 1440, "Hỏi thăm khách hàng giá trị cao"]];
 const RECEIPT = 35_000, HOUR = 3600_000;
-/** Caller wraps in a tx. Inserts users → merchants (Lộc's 29 + heroes) → children, offsets re-based on `now`. */
+/** Caller wraps in a tx. Inserts users → merchants (heroes + Lộc's 29 + the 30 v13 rows) → children, offsets re-based on `now`. */
 export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): number {
-  const data = loc29(), merchants = [...HEROES, ...data.merchants];
+  const data = loc29(), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
+    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...m4b30().map(fromM4b)];
   const iso = (t: Off) => new Date(now.getTime() + t.offsetMin * 60000).toISOString(), opt = (t?: Off) => (t ? iso(t) : null);
-  const run = (sql: string) => { const s = db.prepare(sql); return (...a: (string | number | null)[]) => s.run(...a); };
+  // Each insert queues its rows; they are flushed at the end in declaration order (parents before children, same per-table order → same rowids as one INSERT per row).
+  type Queued = { head: string; tuple: string; rows: Param[][]; ids?: number[] };
+  const queue: Queued[] = [];
+  const run = (sql: string) => {
+    const v = sql.lastIndexOf("VALUES"), q: Queued = { head: sql.slice(0, v).trimEnd(), tuple: sql.slice(v + 6).trim(), rows: [] }; queue.push(q);
+    return Object.assign((...a: Param[]) => q.rows.push(a) - 1, { q }); // returns the row's index in its queue
+  };
   const insUser = run("INSERT INTO users(id, name, email, role, team, region, active) VALUES(?,?,?,?,?,?,?)");
   const insM = run(`INSERT INTO merchants(id, store_name, owner_name, salutation, phone, phone_masked, id_last4, industry, province, district, address, owner_birth_year, purchase_channel,
-    app_open_days30, purchased_at, delivered_at, mapped_at, first_txn_at, churned_at, owner_user_id, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    app_open_days30, purchased_at, delivered_at, mapped_at, first_txn_at, churned_at, owner_user_id, created_at, master_data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const insFlag = run("INSERT OR IGNORE INTO merchant_flags(merchant_id, flag, set_at, reason) VALUES(?,?,?,?)");
   const insOv = run('INSERT INTO group_overrides(merchant_id, grp, reason, "by", at) VALUES(?,?,?,?,?)');
   const insEv = run("INSERT INTO care_events(merchant_id, at, kind, note) VALUES(?,?,?,?)");
@@ -68,7 +115,8 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
   for (const m of merchants) {
     const L = m.lifecycle;
     insM(m.id, m.storeName, m.ownerName, m.salutation, m.phone, m.phoneMasked, m.idLast4, m.industry, m.province, m.district, m.address, m.birthYear ?? null, m.purchaseChannel,
-      m.appOpenDays30, iso(L.purchasedAt), opt(L.deliveredAt), opt(L.mappedAt), opt(L.firstTxnAt), opt(L.churnedAt), m.ownerUserId && userIds.has(m.ownerUserId) ? m.ownerUserId : null, iso(L.purchasedAt));
+      m.appOpenDays30, iso(L.purchasedAt), opt(L.deliveredAt), opt(L.mappedAt), opt(L.firstTxnAt), opt(L.churnedAt), m.ownerUserId && userIds.has(m.ownerUserId) ? m.ownerUserId : null, iso(L.purchasedAt),
+      m.master ? JSON.stringify(m.master) : null);
     for (const f of m.flags) insFlag(m.id, f.flag, iso(L.purchasedAt), f.reason ?? null);
     if (m.override) insOv(m.id, m.override.grp, m.override.reason, m.override.by, iso(m.override.at));
     for (const e of m.careEvents) insEv(m.id, iso(e.at), e.kind, e.note ?? null);
@@ -97,10 +145,26 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
     for (const t of m.touchpoints) insTp(m.id, iso(t.at), t.channel, t.trigger, t.proactive ? 1 : 0, t.proactive && t.channel === "ai_call" && !NOT_COUNTED.includes(t.trigger) ? 1 : 0,
       t.outcome ?? null, t.sentiment ?? null, t.summary ?? null, t.callId ?? null, t.incidentId ?? null);
     for (const h of m.handoffs) {
-      const id = Number(insH(m.id, h.callId ?? null, h.to, h.reason, h.summary, iso(h.createdAt), iso(h.slaDueAt), h.escalateTo, opt(h.takenAt), h.takenBy ?? null, opt(h.escalatedAt), opt(h.doneAt), h.status).lastInsertRowid);
-      for (const n of h.notifications) insHn(id, iso(n.at), JSON.stringify(n.recipients), n.message);
+      const idx = insH(m.id, h.callId ?? null, h.to, h.reason, h.summary, iso(h.createdAt), iso(h.slaDueAt), h.escalateTo, opt(h.takenAt), h.takenBy ?? null, opt(h.escalatedAt), opt(h.doneAt), h.status);
+      for (const n of h.notifications) insHn(idx, iso(n.at), JSON.stringify(n.recipients), n.message); // handoff row index, swapped for its rowid at flush
     }
   }
-  db.prepare("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'seed')").run(JSON.stringify(cfg), now.toISOString());
+  const insT = run(`INSERT INTO handoffs(merchant_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, taken_at, taken_by, done_at, done_by, done_note, done_result, status, priority, dossier)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const names = new Map(merchants.map(m => [m.id, m.storeName]));
+  for (const t of SEED_TICKETS) {
+    const sla = slaFor(t.to, cfg), minutes = t.priority === "urgent" ? Math.min(sla.minutes, cfg.urgentSlaMinutes) : sla.minutes, at = (min: number) => iso({ offsetMin: -t.ago + min });
+    const dossier: Dossier = { ...t.dossier, merchantId: t.merchantId, storeName: names.get(t.merchantId)!, label: t.label, callId: null };
+    insT(t.merchantId, t.to, t.reason, t.summary, at(0), at(minutes), sla.escalateTo, t.taken ? at(t.taken.after) : null, t.taken?.by ?? null, t.done ? at(t.done.after) : null, t.done ? t.taken!.by : null,
+      t.done?.note ?? null, t.done?.result ?? null, t.done ? "done" : t.taken ? "taken" : "open", t.priority ?? "normal", JSON.stringify(dossier));
+  }
+  // FR-20 demo: two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before the live demo.
+  const insS = run("INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) VALUES(?,?,?, 'Ops (seed)', ?, ?)");
+  for (const [id, min, reason] of SEED_SCHEDULES) insS(id, iso({ offsetMin: min }), reason, iso({ offsetMin: -60 }), iso({ offsetMin: -60 }));
+  run("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'seed')")(JSON.stringify(cfg), now.toISOString());
+  for (const q of queue) {
+    if (q === insHn.q) for (const r of q.rows) r[0] = insH.q.ids![r[0] as number]!;
+    if (q.rows.length) q.ids = insertMany(db, q.head, q.tuple, q.rows);
+  }
   return merchants.length;
 }

@@ -1,5 +1,7 @@
 import type { MerchantProfile, Transaction } from "../shared/src/types.js";
 import { segment } from "../shared/src/segment.js";
+import { masterFor } from "../services/data/seed/archetype.js";
+import { HERO_PATCH } from "../services/data/seed/seed.js";
 
 const DAY = 86400000;
 function rng(seed: number) { return () => ((seed = (seed * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32); }
@@ -30,6 +32,9 @@ function base(id: string, storeName: string, ownerName: string, i: number): Merc
   };
 }
 
+// v13 master data: the archetype of the care group gives each merchant today (generate.test checks they agree)
+function who(m: MerchantProfile) { const [district, province] = m.district.split(", "); return { ...m, province, district, address: m.district, industry: "SERVICE", birthYear: m.ownerBirthYear, doNotCall: m.flags.doNotCall }; }
+
 export function generateMerchants(now: Date): MerchantProfile[] {
   const r = rng(20261129);
   const iso = (d: number) => new Date(now.getTime() - d * DAY).toISOString();
@@ -56,7 +61,8 @@ export function generateMerchants(now: Date): MerchantProfile[] {
     if (kind === 5) Object.assign(m, { selfServe: { success180: 0, fail180: 3, foVisits180: Math.floor(r() * 2) }, appOpenDays30: 1, sentimentHistory: "negative", transactions: sales(r, now, 3, 30) });
     if (kind === 6) Object.assign(m, { flags: { ...m.flags, holdout: true }, transactions: sales(r, now, 5, 30) });
     if (kind === 7) Object.assign(m, { flags: { ...m.flags, suspectedFraud: k % 16 === 7, doNotCall: k % 16 !== 7 }, transactions: sales(r, now, 2, 30) });
-    return m;
+    return { ...m, master: masterFor(kind === 2 ? "A" : kind === 5 ? "C" : "B", who(m)) };
   });
+  heroes.forEach((h, i) => { h.master = masterFor((["B", "A", "C"] as const)[i], who(h), HERO_PATCH[h.id]); });
   return [...heroes, ...rest].map(m => ({ ...m, segment: segment(m, now) }));
 }

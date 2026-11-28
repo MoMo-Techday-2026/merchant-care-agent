@@ -1,6 +1,6 @@
 // ===== Enums =====
 export type Role = 'OPS_TEAM' | 'TELESALE' | 'FIELD_SALE' | 'ADMIN';
-export type LifecycleStage = 'ORDERED' | 'UNMAPPED' | 'MAPPED_NO_TXN' | 'ACTIVATED' | 'ACTIVE' | 'AT_RISK' | 'DORMANT' | 'CHURNED';
+export type LifecycleStage = 'REGISTERED' | 'UNMAPPED' | 'MAPPED_NO_TXN' | 'ACTIVATED' | 'ACTIVE' | 'AT_RISK' | 'DORMANT' | 'CHURNED';
 export type MerchantFlag = 'INCIDENT_AFFECTED' | 'CHURN_INTENT' | 'OPEN_COMPLAINT' | 'DO_NOT_CALL' | 'HIGH_VALUE' | 'HOLDOUT' | 'REPEATED_ISSUE' | 'SUSPENDED';
 export type TrustBand = 'HIGH' | 'MEDIUM' | 'LOW';
 export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
@@ -179,7 +179,6 @@ export interface Decision {
   guardrailsApplied: string[];   // vd 'QUIET_HOURS_SHIFTED', 'PEAK_HOURS_FNB'
   override?: { by: string; at: string; reason: string; from: Partial<Decision> };
   resultTouchpointId?: string;
-  careSnapshot?: CareAssessment;
   careRuleId?: string;
   approvedAt?: string;
   executedAt?: string;
@@ -245,7 +244,6 @@ export interface CommsTemplate {
 export interface User { id: string; name: string; email: string; department?: string; jobTitle?: string; role: Role; region?: string; active: boolean }
 
 export interface Settings {
-  careRouting?: CarePolicy;
   outbound?:{positiveDays:number;neutralDays:number;negativeDays:number;negativeRetryDays:number;postIncidentMinHours:number;postIncidentMaxHours:number};
   paymentEscalationThreshold?:number;
   trustWeights: { careCoverage: number; sentiment: number; incidentExperience: number; usageHealth: number }; // tổng = 100
@@ -272,8 +270,6 @@ export type HistoricalSentiment='POSITIVE'|'NEUTRAL'|'NEGATIVE';
 export type HandoffKind='FRAUD'|'P1_INCIDENT'|'PAYMENT'|'COMPLAINT'|'RETENTION'|'FIELD_HELP'|'HKD'|'GENERAL';
 export interface CareLearning {id:string;at:string;result:'SELF_SUCCESS'|'GUIDANCE_FAILED'|'FO_REQUIRED'|'AGENT_RESOLVED'|'UNRESOLVED';sourceCallId?:string;typeAtTime?:CareType}
 export interface CareData {learning?:CareLearning[];sentiments?:{id:string;at:string;value:HistoricalSentiment;reason:string;sourceCallId?:string}[];purchasedInApp?:boolean;foRequired?:boolean;observedSince:string;events:AppEvent[];tickets:SupportTicket[];supportCalls:SupportCall[];errors:MerchantError[];history:{at:string;from:CareType;to:CareType;reason:string}[];outcomes:{id:string;at:string;type:CareType;channel:Channel;resolvedFirst:boolean;escalated:boolean;selfResolved?:boolean}[]}
-export interface CarePolicy {failureThreshold:number;elderAge:number;rareAppDays:number;successThreshold:number;frequentAppDays:number;historyDays:number;proposalStatus?:'PENDING'|'APPROVED'|'REJECTED'}
-export interface CareAssessment {matchedRule:'S1'|'S2'|'S3'|'S4'|'S5';guidanceFailures:number;everNeededFO:boolean;age?:number;type:CareType;algorithmType:CareType;a:number;b:number;confidence:number;reasons:string[];contributions:{axis:'A'|'B';label:string;points:number}[];insufficient:boolean;needsReview:boolean;appDays:number;selfSuccess:number;csCalls:number;ticketCount:number;resolvedTickets:number;reopenedTickets:number;reopenCount:number;errorCount:number;repeatedIssue:boolean;overridden:boolean}
 
 /** Historical, per-merchant observation retained at the time of an incident. */
 export interface IncidentMerchantOutcome {
