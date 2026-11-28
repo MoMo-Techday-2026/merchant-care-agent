@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endOnLeave, useCall } from "./call.js";
 import { leave, post, send } from "./http.js";
-import { listenOnce, releaseMic, VoiceInputError, type OverAi } from "./voice.js";
+import { listenOnce, pausePlayback, releaseMic, VoiceInputError, type OverAi } from "./voice.js";
 
 // No DOM renderer in this repo: a minimal hook host. State and refs persist across renders, effects run once on mount.
 const host = vi.hoisted(() => ({ slots: [] as unknown[], cursor: 0, cleanups: [] as (() => void)[] }));
@@ -30,7 +30,7 @@ function openSse() {
   const response = new Response(new ReadableStream<Uint8Array>({ start(c) { stream = c; } }));
   return { response, send: (e: string, d: unknown) => stream.enqueue(new TextEncoder().encode(frame(e, d))), close: () => stream.close() };
 }
-type FakeAudio = { play: () => Promise<void>; pause: ReturnType<typeof vi.fn>; onended: (() => void) | null; onerror: (() => void) | null };
+type FakeAudio = { play: ReturnType<typeof vi.fn>; pause: ReturnType<typeof vi.fn>; onended: (() => void) | null; onerror: (() => void) | null };
 
 let turns: Response[], turnBodies: { utterance: string | null; seq: number }[], audios: FakeAudio[];
 let tts: Map<string, AbortSignal>, ttsBodies: unknown[], ttsReply: (text: string, signal: AbortSignal) => Promise<Response>;
@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.mocked(leave).mockReset().mockResolvedValue(new Response(null, { status: 200 }));
   turns = []; turnBodies = []; audios = []; tts = new Map(); ttsBodies = []; ttsReply = mp3;
   vi.stubGlobal("Audio", vi.fn(function () {
-    const audio: FakeAudio = { play: async () => {}, pause: vi.fn(), onended: null, onerror: null };
+    const audio: FakeAudio = { play: vi.fn(async () => {}), pause: vi.fn(), onended: null, onerror: null };
     audios.push(audio);
     return audio;
   }));
@@ -231,54 +231,58 @@ describe("hands-free voice call (useCall)", () => {
     expect(vi.mocked(listenOnce).mock.calls.some(call => call[3] === 3000)).toBe(false); // no extra listen
   });
 
-  it("review 29/11 (duck): Loa ngoài, while STT checks a possible talk-over the AI plays at 25 % volume; echo → full volume, barge-in → stopped and reset", async () => {
+  it("barge-in fix 29/11 (pause): Loa ngoài, while STT checks a possible talk-over the AI is paused; echo → it plays on where it stopped, barge-in → stopped and reset", async () => {
     let watch!: OverAi;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(() => { watch = overAi!; }));
     turns.push(sse(["say", { text: "Câu một." }], ["say", { text: "Câu hai." }], ["end", { seq: 1, ended: false }]));
     await voiceCall();
-    const first = audios[0]! as FakeAudio & { volume?: number };
+    const first = audios[0]!;
     watch.onCheck(true);
-    expect(first.volume).toBe(0.25);
+    expect(first.pause).toHaveBeenCalledOnce(); // silent at once, not 25 %
     watch.onCheck(false);
-    expect(first.volume).toBe(1);
+    expect(first.play).toHaveBeenCalledTimes(2); // started, then resumed (an HTMLAudioElement resumes where it paused)
     watch.onCheck(true);
-    first.onended!(); // the next sentence starts low while the check runs
+    first.onended!();
     await vi.waitFor(() => expect(audios).toHaveLength(2));
-    expect((audios[1] as FakeAudio & { volume?: number }).volume).toBe(0.25);
+    expect(audios[1]!.play).not.toHaveBeenCalled(); // the next sentence waits while the check runs
+    watch.onCheck(false);
+    expect(audios[1]!.play).toHaveBeenCalledOnce();
+    watch.onCheck(true);
     watch.onBargeIn();
-    expect(audios[1]!.pause).toHaveBeenCalled();
+    expect(audios[1]!.pause).toHaveBeenCalledTimes(2); // paused for the check, then cut by the barge-in
+    expect(render()).toMatchObject({ speaking: false });
   });
 
-  it("review 29/11 (duck): the AI never stays at 25 % — listening stopped, the STT failing or a late check after the listen ended restore full volume", async () => {
+  it("barge-in fix 29/11 (pause): the AI never stays paused — listening stopped, the STT failing or a late check after the listen ended let it play on", async () => {
     let watch!: OverAi, fail!: (error: unknown) => void;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise((_ok, reject) => { watch = overAi!; fail = reject; }));
     turns.push(sse(["say", { text: "Câu một." }], ["end", { seq: 1, ended: false }]));
     await voiceCall();
-    const first = audios[0]! as FakeAudio & { volume?: number };
+    const first = audios[0]!;
     watch.onCheck(true);
-    expect(first.volume).toBe(0.25);
+    expect(first.pause).toHaveBeenCalledOnce();
     render().stopListening();
-    expect(first.volume).toBe(1);
-    watch.onCheck(true); // aborted: no duck any more
-    expect(first.volume).toBe(1);
+    expect(first.play).toHaveBeenCalledTimes(2);
+    watch.onCheck(true); // aborted: no pause any more
+    expect(first.pause).toHaveBeenCalledOnce();
 
-    first.volume = 0.25;
+    pausePlayback(true);
     watch.onCheck(false); // the check outlived its listen
-    expect(first.volume).toBe(1);
+    expect(first.play).toHaveBeenCalledTimes(3);
 
-    first.volume = 0.25;
+    pausePlayback(true);
     fail(new VoiceInputError("silence"));
-    await vi.waitFor(() => expect(first.volume).toBe(1));
+    await vi.waitFor(() => expect(first.play).toHaveBeenCalledTimes(4));
   });
 
-  it("review 29/11 (duck): off in this browser with localStorage mca.voice.duck = 0", async () => {
-    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.duck" ? "0" : null, setItem: () => {} });
+  it("barge-in fix 29/11 (pause): off in this browser with localStorage mca.voice.pause = 0 — the AI talks on during the check", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.pause" ? "0" : null, setItem: () => {} });
     let watch!: OverAi;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(() => { watch = overAi!; }));
     turns.push(sse(["say", { text: "Câu một." }], ["end", { seq: 1, ended: false }]));
     await voiceCall();
     watch.onCheck(true);
-    expect((audios[0] as FakeAudio & { volume?: number }).volume).toBeUndefined();
+    expect(audios[0]!.pause).not.toHaveBeenCalled();
   });
 
   it("shows Đang nhận dạng… while the server transcribes, and releases the mic when the call is reset", async () => {
