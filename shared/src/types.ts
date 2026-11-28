@@ -20,7 +20,7 @@ export interface MerchantProfile {
   device: { soundboxOnline: boolean; offlineSinceDays: number; simExpiresInDays: number; batteryPct: number; simExpiresAt?: string }; // simExpiresAt: earliest SIM expiry (renew_sim extends it)
   lifecycle: { purchasedAt: string; deliveredAt?: string; mappedAt?: string; firstTxnAt?: string; churnedAt?: string };
   transactions: Transaction[];
-  openIncident?: { id: string; title: string; approvedMessage: string; etaText: string };
+  openIncident?: { id: string; title: string; approvedMessage: string; etaText: string; inapp?: { title: string; body: string }; notified?: boolean }; // inapp: the PIC-approved in-app notice (QC B2); notified: the merchant already got this incident's notice (QC D1)
   lastIncidentClosedAt?: string;
   lastRecoveryAt?: string;              // newest post-incident (recovery) touch; pauses nurturing (Mc-flow GĐ4)
   lastProactiveTouchAt?: string;
@@ -36,7 +36,18 @@ export interface MerchantProfile {
   segment?: SegmentResult;
   callLog: CallRecord[];
   master?: MasterData;                     // P4: v13 master data (team 28/11); absent = none yet
+  deviceConfirmation?: DeviceConfirmation; // QC 28/11: the latest thing the merchant (or a test sound) confirmed about the speaker
+  shopClosed?: ShopClosed;                 // present only while the pause runs
 }
+
+/** QC 28/11 (qcfix-contract.md §1–3): what the merchant said about the speaker in a call, or the test-sound result. */
+export const DEVICE_CONFIRMATIONS = ["still_works", "not_working", "unsure", "test_sound_heard", "test_sound_not_heard"] as const;
+export type DeviceConfirmationValue = (typeof DEVICE_CONFIRMATIONS)[number];
+/** `source`: ready-to-show line; `mismatch`: merchant-only "still works" while the device is offline (same offline episode). */
+export interface DeviceConfirmation { value: DeviceConfirmationValue; at: string; source: string; mismatch: boolean }
+export const DEVICE_MISMATCH_LABEL = "Lệch dữ liệu – cần kiểm tra kỹ thuật";
+/** `until`: ISO instant the pause ends (reopen day 00:00 VN). */
+export interface ShopClosed { reason: string; until: string }
 
 export interface SegmentResult {
   group: Group;
@@ -91,7 +102,12 @@ export interface EnrichResult {
   stepsDone?: number; stepsTotal?: number;
   helpPhrase?: "self" | "guided" | "cannot";
   issueDescription?: "specific" | "symptom" | "vague";
+  deviceConfirmation?: DeviceConfirmationValue | null;          // QC 28/11: null/absent = not discussed
+  shopClosed?: { reason: string; until: string | null } | null; // until = reopen date "YYYY-MM-DD" (VN) or null = unknown
 }
+
+/** qcfix-contract.md §4: why an outbound call happens, for the opening line (call.trigger is "scheduled" for reminder/Ops calls). null on inbound calls. */
+export interface CallPurpose { source: "plan" | "reminder" | "ops" | "manual"; trigger: TouchTrigger; reason: string; incidentId?: string }
 
 export const TOUCH_TRIGGERS = ["incident", "recovery", "soundbox_offline_while_selling", "sim_expiring", "battery_low", "txn_drop",
   "welcome", "map_reminder", "first_txn_check", "nurturing", "first_txn_followup"] as const;

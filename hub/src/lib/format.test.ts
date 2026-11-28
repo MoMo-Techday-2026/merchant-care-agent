@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { plain } from './format';
+
+describe('plain', () => {
+  it('removes internal names from stored text', () => {
+    expect(plain('Loa offline, Agent Voice reset từ xa 2 lần')).toBe('Loa mất kết nối, AI gọi khởi động lại từ xa 2 lần');
+    expect(plain('Agent xác minh và chuyển Sale/FO')).toBe('AI xác minh và chuyển Sale/FO');
+    expect(plain('Agent: thôi đừng gọi')).toBe('Qua cuộc gọi AI: thôi đừng gọi');
+    expect(plain('Dữ liệu seed: merchant đã yêu cầu trước đây')).toBe('Merchant đã yêu cầu trước đây');
+    expect(plain('Ops (seed)')).toBe('Ops');
+    expect(plain(undefined)).toBe('');
+  });
+});
+
+describe('plain spelling and audit values', () => {
+  it('one spelling, one money form, no English channel names', () => {
+    expect(plain('Xuất hoá đơn 28.000 đồng, báo Trưởng nhóm Risk qua in-app')).toBe('Xuất hóa đơn 28.000đ, báo Trưởng nhóm Rủi ro qua trong ứng dụng');
+  });
+  it('audit: no raw true/false, cut note gets an ellipsis', async () => {
+    const { auditValue } = await import('./format');
+    expect(auditValue('dnc_on', 'true')).toBe('Không gọi');
+    expect(auditValue('settings_update', 'false')).toBe('Tắt');
+    expect(auditValue('x', 'Nếu merchant chưa mở app trong vòng một tuần qua thì AI sẽ gọi nhắc lại nếu merchant chưa')).toMatch(/…$/);
+  });
+});

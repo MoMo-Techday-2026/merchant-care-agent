@@ -4,6 +4,7 @@ import { date } from '../lib/format';
 import { label } from '../lib/labels';
 import { Badge, EmptyState, Modal, Skeleton } from './ui';
 import { ActionCards, EnrichCard } from './ConversationPanel';
+import { toolName } from '../lib/callActions';
 
 export default function CallDrawer() {
   const [params,setParams]=useSearchParams();
@@ -20,7 +21,7 @@ export default function CallDrawer() {
         {call.transcript.map((line,i)=><div key={i} className="context-block">
           <strong>{line.role==='agent'?'Cuộc gọi AI':'Merchant'}</strong><p>{line.text}</p>
         </div>)}
-        {!!call.actions.length&&<div className="inline wrap">{call.actions.map((a,i)=><Badge key={i} value={a.tool}/>)}</div>}
+        {!!call.actions.length&&<div className="inline wrap">{call.actions.map((a,i)=><Badge key={i}>{toolName(a.tool)}</Badge>)}</div>}
         <ActionCards actions={call.actions}/>
         {call.finished?<EnrichCard result={call.finished}/>:call.enrich&&<div className="context-block">
           <strong>{call.enrich.summary}</strong><p>{call.enrich.actionTaken}</p><Badge value={call.enrich.sentiment}/>

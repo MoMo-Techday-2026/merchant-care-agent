@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dynamicSystem, staticSystem } from "./prompts.js";
+import { dropArea, dynamicSystem, staticSystem } from "./prompts.js";
 import { makeMerchant } from "../../../shared/src/testing.js";
 
 describe("F5/F6 prompt", () => {
@@ -16,6 +16,46 @@ describe("F5/F6 prompt", () => {
     expect(s).not.toMatch(/KHÔNG kết thúc cuộc gọi|giữ cuộc gọi/);
     expect(s).toMatch(/Hệ thống tự nói "Dạ em đã ghi nhận, bên \.\.\. sẽ liên hệ[^\n]*KẾT THÚC cuộc gọi/);
     expect(s).toMatch(/không hứa được duyệt/i);
+  });
+});
+
+describe("QC fix: mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép được", () => {
+  const NOW = new Date("2026-11-28T05:00:00Z");
+  const inc = { id: "INC-1", title: "Chậm báo biến động số dư", approvedMessage: "MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn", etaText: "trước 15 giờ" };
+  it("B3: cuộc gọi nhắc nói đúng việc đã nhắn; ghi chú Ops chỉ để hiểu; không hỏi 'đang cần em hỗ trợ việc gì'", () => {
+    const r = dynamicSystem(makeMerchant(), "outbound", "map_reminder", NOW, { source: "reminder", trigger: "map_reminder", reason: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước" });
+    expect(r).toContain("hỗ trợ gắn loa vào cửa hàng"); expect(r).toMatch(/cuộc gọi nhắc: MoMo đã gửi merchant hướng dẫn "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước"/);
+    expect(r).toMatch(/không hỏi merchant "đang cần em hỗ trợ việc gì"/);
+    expect(dynamicSystem(makeMerchant(), "outbound", "nurturing", NOW, { source: "ops", trigger: "nurturing", reason: "Hẹn lại sau khi chủ đi vắng" })).toMatch(/không đọc nguyên văn[^\n]*Hẹn lại sau khi chủ đi vắng/);
+  });
+  it("B4 / TC-304: sự cố mở → nội dung duyệt nằm sẵn trong hồ sơ; cuộc gọi khác lý do vẫn báo sự cố trước", () => {
+    const m = makeMerchant({ openIncident: inc });
+    expect(dynamicSystem(m, "outbound", "incident", NOW)).toContain('"approvedMessage":"MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn","etaText":"trước 15 giờ"');
+    expect(dynamicSystem(m, "outbound", "incident", NOW)).not.toMatch(/báo sự cố trước/);
+    expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toMatch(/báo sự cố trước theo approvedMessage/);
+    expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain("Lý do (nói với merchant đúng ý này): báo về sự cố hệ thống MoMo đang khắc phục, sau đó hỏi thăm định kỳ.");
+  });
+  it("QC retest R-03: sự cố đã báo rồi → cuộc gọi sau mở bằng lý do của chính nó; hồ sơ đánh dấu notified", () => {
+    const m = makeMerchant({ openIncident: { ...inc, notified: true } });
+    const d = dynamicSystem(m, "outbound", "sim_expiring", NOW);
+    expect(d).toContain("Lý do (nói với merchant đúng ý này): mạng của loa sắp hết hạn.");
+    expect(d).not.toMatch(/báo sự cố trước/); expect(d).toContain('"notified":true');
+    expect(staticSystem("")).toMatch(/openIncident\.notified là true[^\n]*không mở đầu bằng sự cố/);
+  });
+  it("QC retest R-05: nội dung duyệt bỏ khu vực khác quán; cùng khu vực thì giữ", () => {
+    const t = "MoMo đang khắc phục sự cố loa báo tiền khu vực TP.HCM đang gián đoạn, tiền vẫn an toàn.";
+    expect(dropArea(t, { district: "Hải Châu", province: "Đà Nẵng" })).toBe("MoMo đang khắc phục sự cố loa báo tiền đang gián đoạn, tiền vẫn an toàn.");
+    expect(dropArea(t, { district: "Q.1, TP.HCM", province: undefined })).toBe(t);
+    expect(dropArea(t, { district: "Quận 3", province: "Hồ Chí Minh" })).toBe(t);
+    expect(dynamicSystem(makeMerchant({ district: "Hải Châu", province: "Đà Nẵng", openIncident: { ...inc, approvedMessage: t } }), "outbound", "incident", NOW)).not.toContain("TP.HCM");
+  });
+  it("B-09/B-10/B-05/B8: xưng hô không gạch chéo; gọi đến không nói 'em gọi về'; không còn ví dụ 0801; cấm nói quy trình nội bộ và hứa tiền trước khi tra", () => {
+    expect(dynamicSystem(makeMerchant({ salutation: "anh/chị" }), "outbound", "nurturing", NOW)).toContain('"salutation":"anh chị"');
+    expect(dynamicSystem(makeMerchant(), "inbound", "inbound", NOW)).toMatch(/không bao giờ nói "em gọi về", "em đang gọi"/);
+    const s = staticSystem("");
+    expect(s).not.toMatch(/0801|về ví đủ|5 giờ chiều/); expect(s).toMatch(/không bao giờ nói "anh\/chị"/);
+    expect(s).toMatch(/em đọc thông báo đã duyệt/); expect(s).toMatch(/chưa verify_caller thành công VÀ chưa tra get_recent_transactions/);
+    expect(s).toMatch(/simExpired là true[^\n]*không reset/); expect(s).toMatch(/play_test_sound/); expect(s).toMatch(/quán vắng giao dịch[^\n]*handoff_human RETENTION/);
   });
 });
 
@@ -150,7 +190,7 @@ describe("P4-A4 voice eval wording (E1–E14)", () => {
   it("E1–E13: xin 1 phút (A gọi ra), số bước + câu hỏi đóng (B), thứ tự lượt đầu (C), xưng con, mốc thời gian khi đang bực, hỏi khi nào chủ ở quán", () => {
     expect(line("- A, báo tin")).toContain('"em xin anh/chị 1 phút được không ạ?"');
     expect(line("- B, cầm tay chỉ việc:")).toMatch(/đúng con số bước[^\n]*câu hỏi đóng kết bằng "chưa ạ\?" hoặc "không ạ\?"/);
-    expect(line("- C, lo giúm:")).toMatch(/xin lỗi \(nếu đang bực\) → câu tiền vẫn về ví đủ → hỏi đèn/);
+    expect(line("- C, lo giúm:")).toMatch(/xin lỗi \(nếu đang bực\) → câu tiền vẫn an toàn → hỏi đèn/);
     expect(line("- Xưng \"em\"")).toMatch(/tự xưng cô, chú, bác[^\n]*xưng "con"/);
     expect(line("- đang bực hoặc đã gọi nhiều lần:")).toMatch(/mốc thời gian cụ thể, không chỉ nói "ngay"/);
     expect(line("- Người đang nghe máy là người nhà")).toMatch(/hỏi khi nào chủ có ở quán/);

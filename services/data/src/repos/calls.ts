@@ -1,14 +1,17 @@
-import { applyEnrich, HKD_TICKET, planTouch, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, HKD_TICKET, planTouch, type CallPurpose, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { AuditInput, AuditRepo } from "./audit.js";
 import type { HandoffsRepo } from "./handoffs.js";
 import type { ProfileRepo } from "./profile.js";
+import { clean, redactEnrich } from "../pii.js";
+import { confirmationSource, shopClosedFrom } from "./careFacts.js";
 
 /** What the ai-service sees through /internal/v1/calls/:id (agentState is opaque to data: the ai-service owns its shape). */
 export interface StoredCall {
   merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   seq: number; ended: boolean; agentState: Record<string, unknown>;
   transcript: CallRecord["transcript"]; actions: ToolAction[]; finished?: CallFinished;
+  purpose: CallPurpose | null; // qcfix-contract.md §4; null = inbound
 }
 export interface TurnInput {
   expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; agentState: Record<string, unknown>;
@@ -18,7 +21,7 @@ export interface FinishInput { enrich: EnrichResult; enrichFailed: boolean; hand
 
 interface CRow { ended_at: string | null; merchant_id: string; direction: StoredCall["direction"]; trigger: string; reason: string; started_at: string; seq: number; ended: number; agent_state: string; issue: EnrichResult["issue"] | null;
   action_taken: string | null; self_resolved: number | null; self_service_outcome: EnrichResult["selfServiceOutcome"] | null; needs_human: number | null; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; dnc_requested: number | null;
-  group_before: Group | null; group_after: Group | null }
+  group_before: Group | null; group_after: Group | null; purpose: string | null; enrich_more: string | null; outbound_slot: number }
 const js = (v: unknown): Param => (v === undefined ? null : JSON.stringify(v));
 const IN = "IN (SELECT value FROM json_each(?))"; // one bound JSON array instead of N placeholders
 /** F6: the tool result (a JSON string) gains what the commit decided (ticket id, real SIM expiry); anything else is stored as sent. */
@@ -32,41 +35,48 @@ const speakMs = (chars: number) => 800 + chars * 70, ANSWER_MS = 3000;
 const ENRICH_WAIT_MS = 60_000;
 
 export const UNRESOLVED_REASON = "AI chưa xử lý được qua điện thoại";
+const CUT_OFF = "Cuộc gọi bị gián đoạn, chưa có kết quả";
 const UNRESOLVED_TEAM: Record<EnrichResult["issue"], "FO" | "TELESALE" | "CS_PAYMENT" | "CS"> = { soundbox: "FO", account_hkd: "TELESALE", payment_status: "CS_PAYMENT", complaint: "CS", none: "CS" };
-const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạng thái loa", remote_reset_device: "Reset loa từ xa", send_self_service_link: "Gửi link tự xử lý", search_kb: "Tra cứu hướng dẫn", get_recent_transactions: "Tra giao dịch gần đây", verify_caller: "Xác minh chủ cửa hàng", renew_sim: "Báo giá gia hạn SIM" };
+const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạng thái loa", remote_reset_device: "Khởi động lại loa từ xa", send_self_service_link: "Gửi link tự xử lý", search_kb: "Tra cứu hướng dẫn", get_recent_transactions: "Tra giao dịch gần đây", verify_caller: "Xác minh chủ cửa hàng", renew_sim: "Báo giá gia hạn SIM" };
 
 export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: HandoffsRepo, audit: AuditRepo, cfg: () => RuleConfig) {
   /** The call row and what the ai-service sees of it. */
   function read(id: string): { c: CRow; call: StoredCall } | undefined {
     const c = row<CRow>(db, "SELECT * FROM calls WHERE id = ?", id); if (!c) return undefined;
     const finished: CallFinished | undefined = c.group_before && c.group_after && c.issue ? { groupBefore: c.group_before, groupAfter: c.group_after,
-      enrich: { issue: c.issue, actionTaken: c.action_taken ?? "", selfResolved: !!c.self_resolved, ...(c.self_service_outcome ? { selfServiceOutcome: c.self_service_outcome } : {}), needsHuman: !!c.needs_human, summary: c.summary ?? "", sentiment: c.sentiment ?? "neutral", satisfaction1to5: c.satisfaction, doNotCallRequested: !!c.dnc_requested } } : undefined;
+      enrich: { issue: c.issue, actionTaken: c.action_taken ?? "", selfResolved: !!c.self_resolved, ...(c.self_service_outcome ? { selfServiceOutcome: c.self_service_outcome } : {}), needsHuman: !!c.needs_human, summary: c.summary ?? "", sentiment: c.sentiment ?? "neutral", satisfaction1to5: c.satisfaction, doNotCallRequested: !!c.dnc_requested,
+        ...(c.enrich_more ? JSON.parse(c.enrich_more) as Pick<EnrichResult, "deviceConfirmation" | "shopClosed"> : {}) } } : undefined;
     return { c, call: { merchantId: c.merchant_id, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.started_at, seq: c.seq, ended: !!c.ended, agentState: JSON.parse(c.agent_state),
       transcript: rows<{ role: "agent" | "merchant"; text: string }>(db, "SELECT role, text FROM call_lines WHERE call_id = ? ORDER BY idx", id),
       actions: rows<{ tool: string; input: string | null; result: string | null }>(db, "SELECT tool, input, result FROM call_actions WHERE call_id = ? ORDER BY idx", id)
         .map(a => ({ tool: a.tool, input: a.input === null ? undefined : JSON.parse(a.input), result: a.result === null ? undefined : JSON.parse(a.result) })),
-      ...(finished ? { finished } : {}) } };
+      purpose: c.purpose ? JSON.parse(c.purpose) as CallPurpose : null, ...(finished ? { finished } : {}) } };
   }
   const get = (id: string): StoredCall | undefined => read(id)?.call;
   /** Sets the flag; the caller writes the returned audit row (with the rest of its tx's audit rows, one statement). */
   const setDnc = (merchantId: string, actor: string, reason: string): AuditInput => {
     run(db, "INSERT OR IGNORE INTO merchant_flags(merchant_id, flag, set_at, reason) VALUES(?, 'do_not_call', ?, ?)", merchantId, now().toISOString(), reason);
-    return { actor, entity: "merchant", entityId: merchantId, action: "dnc_on", before: "false", after: "true", reason };
+    return { actor, entity: "merchant", entityId: merchantId, action: "dnc_on", before: "Cho phép gọi", after: "Không gọi", reason }; // same words as merchants.setDnc (QC D14)
   };
 
   /** Caller holds the tx and has checked the guardrails. Agent state frozen here (R20b/R31). */
-  function insertCall(id: string, merchant: MerchantProfile, direction: StoredCall["direction"], trigger: string, reason: string, countsTowardCap: boolean): StoredCall {
+  function insertCall(id: string, merchant: MerchantProfile, direction: StoredCall["direction"], trigger: string, reason: string, countsTowardCap: boolean, purpose: CallPurpose | null): StoredCall {
     const rules = cfg(), startedAt = now().toISOString();
     const agentState = { profile: { ...merchant, transactions: merchant.transactions.slice(-50) },
       rules, now: startedAt, llmMessages: [], verified: false, verifyFails: 0, misunderstandCount: 0 };
     const state = JSON.stringify(agentState);
-    run(db, `INSERT INTO calls(id,merchant_id,direction,"trigger",reason,started_at,agent_state,outbound_slot)
-      VALUES(?,?,?,?,?,?,?,?)`, id, merchant.id, direction, trigger, reason, startedAt, state, Number(countsTowardCap));
-    return { merchantId: merchant.id, direction, trigger, reason, startedAt, seq: 0, ended: false, agentState: JSON.parse(state), transcript: [], actions: [] }; // what get(id) reads back
+    run(db, `INSERT INTO calls(id,merchant_id,direction,"trigger",reason,started_at,agent_state,outbound_slot,purpose)
+      VALUES(?,?,?,?,?,?,?,?,?)`, id, merchant.id, direction, trigger, reason, startedAt, state, Number(countsTowardCap), js(purpose ?? undefined));
+    return { merchantId: merchant.id, direction, trigger, reason, startedAt, seq: 0, ended: false, agentState: JSON.parse(state), transcript: [], actions: [], purpose }; // what get(id) reads back
   }
-  const insertOutbound = (id: string, merchant: MerchantProfile, trigger: string, reason: string, countsTowardCap: boolean) => insertCall(id, merchant, "outbound", trigger, reason, countsTowardCap);
+  const insertOutbound = (id: string, merchant: MerchantProfile, trigger: string, reason: string, countsTowardCap: boolean, purpose: CallPurpose | null = null) => insertCall(id, merchant, "outbound", trigger, reason, countsTowardCap, purpose);
   /** Open calls younger than the call time limit (older open rows are abandoned tabs or dead runs). */
   const openSince = () => new Date(now().getTime() - cfg().maxCallMinutes * 60_000).toISOString();
+  /** QC R-04: one live call per merchant; two at once overwrite each other's results. Background calls already skip busy merchants (schedules onCall). */
+  const busyCheck = (merchantId: string, id: string) => {
+    if (row(db, "SELECT 1 FROM calls WHERE merchant_id = ? AND id != ? AND ended = 0 AND started_at >= ?", merchantId, id, openSince()))
+      throw new HttpErr(409, "merchant_busy", "Merchant đang trong một cuộc gọi khác, thử lại sau ít phút");
+  };
 
   return {
     get,
@@ -81,16 +91,19 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         }
         const merchant = profile.get(merchantId);
         if (!merchant) throw new HttpErr(404, "not_found");
+        busyCheck(merchantId, id);
         const plan = planTouch(merchant, now(), cfg()).touch;
-        if (plan?.channel === "ai_call") return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap);
+        if (plan?.channel === "ai_call") return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
         // A portal call tests the outbound flow (Tiến 28/11): no planned AI call → a routine check-in outside the 30-day cap. DNC / risk hold are never called.
         if (merchant.flags.doNotCall || merchant.flags.suspectedFraud) throw new HttpErr(409, "no_call_planned");
-        return insertOutbound(id, merchant, "nurturing", "Hỏi thăm định kỳ", false);
+        const inc = merchant.openIncident; // QC B4: an open incident comes first (journey.ts), even on a manual call, until the merchant got its notice (D1)
+        if (inc && !inc.notified) { const reason = `Sự cố đang mở: ${inc.title}`; return insertOutbound(id, merchant, "incident", reason, false, { source: "manual", trigger: "incident", reason, incidentId: inc.id }); }
+        return insertOutbound(id, merchant, "nurturing", "Hỏi thăm định kỳ", false, { source: "manual", trigger: "nurturing", reason: "Hỏi thăm định kỳ" });
       });
     },
     insertOutbound,
     /** F7 traffic: the inbound row exists from the first ring, so the live board shows it before the first turn commits. */
-    insertInbound: (id: string, merchant: MerchantProfile) => insertCall(id, merchant, "inbound", "inbound", INBOUND_REASON, false),
+    insertInbound: (id: string, merchant: MerchantProfile) => insertCall(id, merchant, "inbound", "inbound", INBOUND_REASON, false, null),
     openSince,
     /** F7 live board: every open call, both directions. */
     active(): LiveCall[] {
@@ -122,17 +135,19 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       const closed = !c.finished && (c.ended ? r.summary !== null || (r.ended_at ?? "") <= new Date(now().getTime() - ENRICH_WAIT_MS).toISOString() : c.startedAt < openSince());
       return { seq: c.seq, ended: c.ended, closed, transcript: c.transcript, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich };
     },
+    // QC D18: an open call older than the call time limit was cut off (restart, closed tab): it shows as ended, never "Đang gọi" forever
     list: (o: { merchantId?: string; limit?: number }): CallSummary[] => rows<Omit<CallSummary, "ended" | "needsHuman"> & { ended: number; needsHuman: number }>(db,
-      `SELECT id, merchant_id AS merchantId, direction, "trigger", reason, started_at AS startedAt, ended_at AS endedAt, ended, summary, sentiment, satisfaction, needs_human AS needsHuman, source FROM calls
-       ${o.merchantId ? "WHERE merchant_id = ?" : ""} ORDER BY started_at DESC, id LIMIT ?`, ...(o.merchantId ? [o.merchantId] : []), Math.min(o.limit ?? 50, 100))
+      `SELECT id, merchant_id AS merchantId, direction, "trigger", reason, started_at AS startedAt, ended_at AS endedAt, (ended = 1 OR started_at < ?1) AS ended,
+         CASE WHEN ended = 0 AND started_at < ?1 THEN coalesce(summary, ?2) ELSE summary END AS summary, sentiment, satisfaction, needs_human AS needsHuman, source FROM calls
+       ${o.merchantId ? "WHERE merchant_id = ?4" : ""} ORDER BY started_at DESC, id LIMIT ?3`, openSince(), CUT_OFF, Math.min(o.limit ?? 50, 100), ...(o.merchantId ? [o.merchantId] : []))
       .map(r => ({ ...r, ended: !!r.ended, needsHuman: !!r.needsHuman })),
 
     /** R34: seq check + device/DNC patch + audit + call row + lines + actions commit together. Throws HttpErr (409 stale_seq/call_ended/call_mismatch, 404). */
     commitTurn(id: string, b: TurnInput): { seq: number } {
       return tx(() => {
         // every read the turn needs, in one statement (inside the write lock, so the DNC re-check and counts stay current)
-        const r = row<{ merchant_id: string | null; direction: StoredCall["direction"]; seq: number; ended: number; known: number; dnc: number; nLines: number; nActions: number; renews: string }>(db,
-          `SELECT c.merchant_id, c.direction, c.seq, c.ended, EXISTS(SELECT 1 FROM merchants WHERE id = ?2) AS known, EXISTS(SELECT 1 FROM merchant_flags WHERE merchant_id = ?2 AND flag = 'do_not_call') AS dnc,
+        const r = row<{ merchant_id: string | null; direction: StoredCall["direction"]; seq: number; ended: number; known: number; last4: string | null; dnc: number; nLines: number; nActions: number; renews: string }>(db,
+          `SELECT c.merchant_id, c.direction, c.seq, c.ended, EXISTS(SELECT 1 FROM merchants WHERE id = ?2) AS known, (SELECT id_last4 FROM merchants WHERE id = ?2) AS last4, EXISTS(SELECT 1 FROM merchant_flags WHERE merchant_id = ?2 AND flag = 'do_not_call') AS dnc,
              (SELECT count(*) FROM call_lines WHERE call_id = ?1) AS nLines, (SELECT count(*) FROM call_actions WHERE call_id = ?1) AS nActions,
              (SELECT json_group_array(result) FROM call_actions WHERE call_id = ?1 AND tool = 'renew_sim') AS renews
            FROM (SELECT 1) LEFT JOIN calls c ON c.id = ?1`, id, b.merchantId)!;
@@ -142,13 +157,13 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         if ((c?.seq ?? 0) !== b.expectedSeq) throw new HttpErr(409, "stale_seq");
         if (!r.known) throw new HttpErr(404, "not_found");
         if (!c && b.direction === "outbound") throw new HttpErr(409, "no_call_planned");
+        if (!c) busyCheck(b.merchantId, id); // a portal inbound call starts with its first turn
         const seq = b.expectedSeq + 1, at = now().toISOString();
-        if (b.patch.deviceReset) {
-          run(db, "UPDATE devices SET online = 1, offline_since = NULL, last_heartbeat_at = ? WHERE merchant_id = ?", at, b.merchantId);
-          audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "device_reset", before: "offline", after: "online", reason: "Reset loa từ xa trong cuộc gọi" });
-        }
+        // QC B-01: a reset never brings back a speaker whose SIM has expired (only a renewal does)
+        if (b.patch.deviceReset && Number(run(db, "UPDATE devices SET online = 1, offline_since = NULL, last_heartbeat_at = ?1 WHERE merchant_id = ?2 AND NOT (connection = 'SIM' AND sim_expires_at <= ?1)", at, b.merchantId).changes) > 0)
+          audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "device_reset", before: "Mất kết nối", after: "Đã kết nối", reason: "Khởi động lại loa từ xa trong cuộc gọi" });
         // re-check inside the tx: the ai-service read the flag before its LLM await (FR-19: /dnc shows the agent's reason)
-        if (b.patch.doNotCall && !r.dnc) audits.push(setDnc(b.merchantId, "agent", `Agent: ${b.patch.doNotCall.reason}`));
+        if (b.patch.doNotCall && !r.dnc) audits.push(setDnc(b.merchantId, "agent", `Cuộc gọi AI: ${clean(b.patch.doNotCall.reason, r.last4 ?? undefined)}`)); // model text: no phone / CCCD on the Không gọi tab
         if (!c) run(db, `INSERT INTO calls(id, merchant_id, direction, "trigger", reason, started_at, seq, ended, ended_at, agent_state, source) VALUES(?,?,?,?,?,?,?,?,?,?, 'live')`,
           id, b.merchantId, b.direction, b.trigger, b.reason, b.startedAt, seq, b.ended ? 1 : 0, b.ended ? at : null, JSON.stringify(b.agentState));
         else run(db, "UPDATE calls SET seq = ?, ended = ?, ended_at = ?, agent_state = ? WHERE id = ?", seq, b.ended ? 1 : 0, b.ended ? at : null, JSON.stringify(b.agentState), id);
@@ -165,41 +180,38 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
             const next = new Date(Math.max(Date.parse(d.exp), now().getTime())); // re-read in the tx: a renewal committed meanwhile is extended, not lost
             next.setUTCMonth(next.getUTCMonth() + w.months);
             const expiresAt = next.toISOString();
-            run(db, "UPDATE devices SET sim_expires_at = ? WHERE id = ?", expiresAt, d.id);
-            commits.set(w.action, { expiresAt, newExpiry: vnDate(expiresAt) });
+            // QC B-02: the renewed SIM reconnects in this commit (mock delay 0); the AI may promise "khoảng 1 phút", never more (qcfix-contract.md §5)
+            run(db, "UPDATE devices SET sim_expires_at = ?, online = CASE WHEN coalesce(battery_pct, 1) > 0 THEN 1 ELSE online END, offline_since = CASE WHEN coalesce(battery_pct, 1) > 0 THEN NULL ELSE offline_since END, last_heartbeat_at = ? WHERE id = ?", expiresAt, at, d.id);
+            commits.set(w.action, { expiresAt, newExpiry: vnDate(expiresAt), reconnectMinutes: 1 });
             audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "sim_renewed", before: d.exp, after: expiresAt, reason: `Gia hạn SIM ${w.months} tháng, ${w.price.toLocaleString("vi-VN")}đ trừ ví MoMo` });
           } else if (w.kind === "inapp_link") {
             run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", outcome, summary) VALUES(?,?, 'in_app', 'self_service_link', 'sent', ?)`, b.merchantId, at, `AI gửi link tự xử lý trong cuộc gọi: ${w.screen}`);
             audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "inapp_sent", after: w.screen, reason: "Gửi link tự xử lý trong cuộc gọi" });
           } else {
             // an unfinished (open or taken) ticket for the same merchant, team and reason is linked, and gets this call's details appended
-            const open = row<{ id: number }>(db, "SELECT id FROM handoffs WHERE merchant_id = ? AND to_team = ? AND reason = ? AND status != 'done' ORDER BY id DESC LIMIT 1", b.merchantId, w.to, w.reason);
-            // an upgrade to urgent also gets the urgent deadline (never a later one than it had)
-            if (open) run(db, "UPDATE handoffs SET summary = summary || ?1, priority = CASE WHEN ?2 = 'urgent' THEN 'urgent' ELSE priority END, sla_due_at = CASE WHEN ?2 = 'urgent' THEN min(sla_due_at, ?3) ELSE sla_due_at END WHERE id = ?4",
-              ` | Cuộc gọi ${vnTime(at)}: ${w.summary}`, w.priority ?? "normal", new Date(now().getTime() + cfg().urgentSlaMinutes * 60_000).toISOString(), open.id); // shortcut: grows per linked call; cap it if a ticket links many calls
-            const ticketId = open?.id ?? handoffs.add({ merchantId: b.merchantId, callId: id, to: w.to, reason: w.reason, summary: w.summary, priority: w.priority, dossier: w.dossier,
-              ...(w.to === "TELESALE" && w.reason === HKD_TICKET.reason && { slaMinutes: HKD_TICKET.slaMinutes }) }).id; // HKD: the agent promised 3–7 days
-            commits.set(w.action, open ? { ticketId, existing: true } : { ticketId });
-            if (!open) audits.push({ actor: "agent", entity: "handoff", entityId: String(ticketId), action: "ticket_created", after: w.to, reason: w.reason });
+            const { ticket, existing } = handoffs.addOrLink({ merchantId: b.merchantId, callId: id, to: w.to, reason: w.reason, summary: w.summary, priority: w.priority, dossier: w.dossier,
+              ...(w.to === "TELESALE" && w.reason === HKD_TICKET.reason && { slaMinutes: HKD_TICKET.slaMinutes }) }); // HKD: the agent promised 3–7 days
+            commits.set(w.action, existing ? { ticketId: ticket.id, existing: true } : { ticketId: ticket.id });
+            if (!existing) audits.push({ actor: "agent", entity: "handoff", entityId: String(ticket.id), action: "ticket_created", after: w.to, reason: w.reason });
           }
         }
         if (b.actions.length) run(db, "INSERT INTO call_actions(call_id, idx, tool, input, result) SELECT ?, ? + key, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?)",
           id, r.nActions, JSON.stringify(b.actions.map((a, k) => { const c = commits.get(k); return [a.tool, js(a.input), js(c ? withCommit(a.result, c) : a.result)]; })));
         audit.addMany(audits);
-        if (b.ended && b.handoff) handoffs.add({ ...b.handoff, merchantId: b.merchantId, callId: id,
-          summary: b.handoff.summary || b.handoff.reason });
+        if (b.ended && b.handoff) handoffs.addOrLink({ ...b.handoff, merchantId: b.merchantId, callId: id, summary: b.handoff.summary || b.handoff.reason }); // QC B5: a repeat "xin gặp người" joins the open ticket
         return { seq };
       });
     },
 
     /** One tx: assemble the profile → applyEnrich → diff into rows (care events, touchpoint, DNC + audits, handoff, Enrich columns). Idempotent. undefined = unknown call. */
     finish(id: string, f: FinishInput): CallFinished | undefined {
-      const c = get(id); if (!c) return undefined;
+      const rc = read(id); if (!rc) return undefined;
+      const c = rc.call;
       if (c.finished) return c.finished;
       return tx(() => {
         if (c.trigger === "scheduled" && row(db, "SELECT 1 FROM schedules WHERE call_id = ? AND status = 'failed'", id)) return undefined;
-        const e = f.enrich, h = (c.agentState.handoff as Handoff | undefined) ?? f.handoff, rules = cfg();
         const m = profile.get(c.merchantId); if (!m) throw new Error("merchant vanished");
+        const e = redactEnrich(f.enrich, m.idLast4), h = (c.agentState.handoff as Handoff | undefined) ?? f.handoff, rules = cfg(); // Enrich read the raw transcript: its text can repeat the CCCD digits or a phone
         const call: CallRecord = { id, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, reason: c.reason, transcript: c.transcript, actions: c.actions, handedOff: h };
         // F7: random background traffic is logged but never moves master data or labels; a planned touch run by the traffic queue (still noCharge) measures
         const background = randomTraffic((c.agentState.guards as { noCharge?: boolean } | undefined)?.noCharge, c);
@@ -211,8 +223,10 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const kinds = [...ev("self_success", after.selfServe.success180 - m.selfServe.success180), ...ev("guidance_failed", after.selfServe.fail180 - m.selfServe.fail180)];
         if (kinds.length) run(db, "INSERT INTO care_events(merchant_id, at, kind, source_call_id) SELECT ?, ?, value, ? FROM json_each(?)", m.id, c.startedAt, id, JSON.stringify(kinds));
         const proactive = c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger);
+        // QC B-03: only a call that reserved a cap slot at start counts toward the 30-day cap (a portal check-in did not)
+        const counted = proactive && rc.c.outbound_slot === 1;
         const startedProfile = c.agentState.profile as MerchantProfile | undefined;
-        const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : undefined;
+        const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : c.purpose?.incidentId; // an Ops call about the incident counts for it too
         const incident = incidentId && row(db, "SELECT 1 FROM incident_merchants WHERE incident_id = ? AND merchant_id = ?", incidentId, m.id) ? incidentId : null;
         const reached = c.transcript.some(line => line.role === "merchant");
         // flow v2 "Agent Voice xử lý được? → không → giao người": Enrich says a person is needed but the call left no transfer and no ticket → one task with a dossier
@@ -221,26 +235,40 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const unresolved = reached && !h && e.needsHuman && !f.enrichFailed && !background && !ticketed();
         const outcome = reached ? (h || unresolved ? "escalated" : "completed") : "no_answer";
         run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?, 'ai_call', ?,?,?,?,?,?,?,?)`,
-          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, proactive ? 1 : 0, outcome, reached && !f.enrichFailed ? e.sentiment : null, e.summary, id, incident);
-        const audits: AuditInput[] = [];
-        if (after.flags.doNotCall && !m.flags.doNotCall) audits.push(setDnc(m.id, "agent", "Enrich: merchant yêu cầu không gọi"));
+          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, counted ? 1 : 0, outcome, reached && !f.enrichFailed ? e.sentiment : null, e.summary, id, incident);
+        const audits: AuditInput[] = [], at = now().toISOString();
+        // qcfix-contract.md §1: the speaker confirmation and a shop closure (simulated background traffic writes neither)
+        const said = background ? undefined : e.deviceConfirmation, saved = m.deviceConfirmation;
+        const tested = saved?.value === "test_sound_heard" && saved.at >= c.startedAt; // a test sound played during this call: keep that system evidence
+        if (said && !(tested && (said === "test_sound_heard" || said === "still_works"))) {
+          const value = said === "test_sound_heard" ? "still_works" : said, source = confirmationSource(value, at); // "heard" with no test sound played = the merchant's word only
+          run(db, "UPDATE merchants SET device_confirmation = ? WHERE id = ?", JSON.stringify({ value, at, source }), m.id);
+          audits.push({ actor: "agent", entity: "merchant", entityId: m.id, action: "device_confirmed", after: value, reason: source });
+        }
+        if (e.shopClosed && !background) {
+          const sc = shopClosedFrom(e.shopClosed, now());
+          run(db, "UPDATE merchants SET shop_closed = ? WHERE id = ?", JSON.stringify(sc), m.id);
+          audits.push({ actor: "agent", entity: "merchant", entityId: m.id, action: "shop_closed", after: sc.until, reason: `Quán tạm nghỉ đến ${vnTime(sc.until).slice(6)}: ${sc.reason}` });
+        }
+        if (after.flags.doNotCall && !m.flags.doNotCall) audits.push(setDnc(m.id, "agent", "Merchant yêu cầu không gọi nữa (qua cuộc gọi AI)"));
         if (finished.groupBefore !== finished.groupAfter) // FR-05: group change history
           audits.push({ actor: "agent", entity: "merchant", entityId: m.id, action: "group_auto", before: finished.groupBefore, after: finished.groupAfter, reason: `Sau cuộc gọi: ${e.summary}` });
         // US-08 / CR-B#8: the queue gets the Enrich summary, not the raw utterance
         if (unresolved) {
           const to = UNRESOLVED_TEAM[e.issue], tried = [e.actionTaken, ...c.actions.map(x => TOOL_DONE[x.tool]).filter((t): t is string => !!t)].filter(Boolean);
-          const t = handoffs.add({ merchantId: m.id, callId: id, to, reason: UNRESOLVED_REASON, summary: e.summary || c.reason,
+          const { ticket: t, existing } = handoffs.addOrLink({ merchantId: m.id, callId: id, to, reason: UNRESOLVED_REASON, summary: e.summary || c.reason,
             dossier: { issue: (e.summary || c.reason).slice(0, 300), tried: [...new Set(tried)].slice(0, 10).map(x => x.slice(0, 200)), whyFailed: "Merchant cần người hỗ trợ, AI chưa xử lý xong trong cuộc gọi",
               nextStep: to === "FO" ? "Ghé quán kiểm tra và xử lý tại chỗ" : "Gọi lại merchant, xử lý tiếp theo hồ sơ" } });
-          audits.push({ actor: "agent", entity: "handoff", entityId: String(t.id), action: "ticket_created", after: to, reason: UNRESOLVED_REASON });
+          if (!existing) audits.push({ actor: "agent", entity: "handoff", entityId: String(t.id), action: "ticket_created", after: to, reason: UNRESOLVED_REASON });
         }
         if (h) {
           const summary = (!f.enrichFailed && e.summary) || h.summary || h.reason;
-          if (!handoffs.updateCallSummary(id, h.to, summary)) handoffs.add({ ...h, merchantId: m.id, callId: id, summary });
+          if (!handoffs.updateCallSummary(id, h.to, summary)) handoffs.addOrLink({ ...h, merchantId: m.id, callId: id, summary });
         }
+        const more = e.deviceConfirmation || e.shopClosed ? JSON.stringify({ deviceConfirmation: e.deviceConfirmation ?? null, shopClosed: e.shopClosed ?? null }) : null;
         run(db, `UPDATE calls SET ended = 1, ended_at = coalesce(ended_at, ?), issue = ?, action_taken = ?, self_resolved = ?, self_service_outcome = ?, needs_human = ?, summary = ?, sentiment = ?, satisfaction = ?, dnc_requested = ?,
-          group_before = ?, group_after = ?, finished_at = ? WHERE id = ?`, now().toISOString(), e.issue, e.actionTaken, e.selfResolved ? 1 : 0, e.selfServiceOutcome ?? null, e.needsHuman ? 1 : 0, e.summary, e.sentiment, e.satisfaction1to5,
-          e.doNotCallRequested ? 1 : 0, finished.groupBefore, finished.groupAfter, now().toISOString(), id);
+          group_before = ?, group_after = ?, finished_at = ?, enrich_more = ? WHERE id = ?`, now().toISOString(), e.issue, e.actionTaken, e.selfResolved ? 1 : 0, e.selfServiceOutcome ?? null, e.needsHuman ? 1 : 0, e.summary, e.sentiment, e.satisfaction1to5,
+          e.doNotCallRequested ? 1 : 0, finished.groupBefore, finished.groupAfter, now().toISOString(), more, id);
         audit.addMany(audits);
         return finished;
       });

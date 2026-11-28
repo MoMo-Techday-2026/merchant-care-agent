@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { runTool, TOOL_DEFS, HKD_CONTACT_WINDOW, type CallSession } from "./tools.js";
+import { cleanText, runTool, TOOL_DEFS, HKD_CONTACT_WINDOW, type CallSession } from "./tools.js";
 import { makeMerchant } from "../../../shared/src/testing.js";
 
 const kb = [{ intent: "loa-soundbox-ho-tro-ky-thuat-loa", sheet: "s", text: "Loa không kêu: kiểm tra nguồn | reset loa" }];
@@ -25,7 +25,7 @@ describe("runTool", () => {
   });
   it("xác thực sai", () => { expect(JSON.parse(runTool(sess(), "verify_caller", { idLast4: "0000" }, kb).content).verified).toBe(false); });
   it("reset loa cần consent = true", () => {
-    const s = sess(); s.verified = true;
+    const s = sess(); s.verified = true; s.tried = ["Kiểm tra trạng thái loa"];
     expect(runTool(s, "remote_reset_device", { consentConfirmed: false }, kb).isError).toBe(true);
     runTool(s, "remote_reset_device", { consentConfirmed: true }, kb);
     expect(s.patch.device?.soundboxOnline).toBe(true);
@@ -43,8 +43,35 @@ describe("runTool", () => {
   });
   it("INVALID_INPUT kèm lý do", () => { expect(runTool(sess(), "get_recent_transactions", { limit: "x" }, kb).content).toMatch(/INVALID_INPUT .*: \S/); });
   it("reset khi chưa xác thực → lỗi", () => { expect(runTool(sess(), "remote_reset_device", { consentConfirmed: true }, kb).isError).toBe(true); });
+  it("QC B-01: reset cần kiểm tra loa trước; SIM hết hạn thì không reset (đề nghị gia hạn), gia hạn trong cuộc gọi thì được", () => {
+    const s = sess(); s.verified = true;
+    expect(runTool(s, "remote_reset_device", { consentConfirmed: true }, kb).content).toMatch(/^device_check_required/);
+    const dead = simSess("2026-11-27T00:00:00Z"); dead.verified = true;
+    expect(JSON.parse(runTool(dead, "get_device_status", {}, kb).content).simExpired).toBe(true);
+    dead.tried = ["Kiểm tra trạng thái loa"];
+    expect(runTool(dead, "remote_reset_device", { consentConfirmed: true }, kb).content).toMatch(/^sim_expired: .*renew_sim/);
+    expect(dead.patch.device).toBeUndefined();
+    dead.guards.simRenewed = true;
+    expect(runTool(dead, "remote_reset_device", { consentConfirmed: true }, kb).isError).toBe(false);
+    const noDate = sess(); noDate.verified = true; noDate.tried = ["Kiểm tra trạng thái loa"]; noDate.merchant = { ...noDate.merchant, device: { ...noDate.merchant.device, simExpiresInDays: 0 } };
+    expect(runTool(noDate, "remote_reset_device", { consentConfirmed: true }, kb).content).toMatch(/^sim_expired/);
+  });
+  it("QC B-04/B8: chữ lưu vào ticket bỏ thẻ model, che số CCCD đã đọc, không chữ agent", () => {
+    const s = sess(); runTool(s, "verify_caller", { idLast4: "1111" }, kb);
+    expect(cleanText(s, 'agent đã thử 1111 và 4321, năm 2027, 200.000đ.</summary> <parameter name="tried">["x"]')).toBe("AI đã thử **** và ****, năm 2027, 200.000đ.");
+    const w = runTool(s, "create_ticket", { team: "CS", category: "other", summary: "Sai CCCD 1111 ba lần</summary><parameter name=\"tried\">", tried: ["Xác thực lần 1: 1111, không thành công"] }, kb).write as { summary: string; dossier: { issue: string; tried: string[] } };
+    expect(w.summary).toBe("Sai CCCD **** ba lần"); expect(w.dossier.issue).toBe("Sai CCCD **** ba lần"); expect(w.dossier.tried).toEqual(["Xác thực lần 1: ****, không thành công"]);
+  });
+  it("QC 28/11 phát âm thanh thử: không cần xác thực; nghe được = loa online trong lượt; SIM hết hạn → gia hạn, không reset; chưa phát được → lỗi", () => {
+    const s = sess(); s.sound = { delivered: true, reason: "played" };
+    expect(JSON.parse(runTool(s, "play_test_sound", {}, kb).content)).toMatchObject({ delivered: true });
+    expect(s.sound).toBeUndefined(); expect(JSON.parse(runTool(s, "get_device_status", {}, kb).content).soundboxOnline).toBe(true); expect(s.patch.device).toBeUndefined(); // not a reset
+    const dead = sess(); dead.sound = { delivered: false, reason: "sim_expired" };
+    expect(JSON.parse(runTool(dead, "play_test_sound", {}, kb).content)).toMatchObject({ delivered: false, reason: "sim_expired", note: expect.stringMatching(/renew_sim.*không reset/) });
+    expect(runTool(sess(), "play_test_sound", {}, kb).content).toMatch(/^test_sound_unavailable/);
+  });
   it("reset sau xác thực + consent → online", () => {
-    const s = sess(); runTool(s, "verify_caller", { idLast4: "4321" }, kb);
+    const s = sess(); runTool(s, "verify_caller", { idLast4: "4321" }, kb); runTool(s, "get_device_status", {}, kb); s.tried = ["Kiểm tra trạng thái loa"];
     expect(runTool(s, "remote_reset_device", { consentConfirmed: true }, kb).isError).toBe(false);
     expect(s.patch.device?.soundboxOnline).toBe(true);
   });
@@ -76,7 +103,7 @@ describe("runTool", () => {
       const s = verifiedSim();
       renew(s, 12, false, 2);
       const r = renew(s, 12, true, 4);
-      expect(JSON.parse(r.content)).toEqual({ renewed: true, months: 12, price: 50000, newExpiry: "28/12/2027", charge: "trừ ví MoMo" });
+      expect(JSON.parse(r.content)).toEqual({ renewed: true, months: 12, price: 50000, newExpiry: "28/12/2027", charge: "trừ ví MoMo", reconnectMinutes: 1 });
       expect(r.write).toEqual({ kind: "sim_renewal", months: 12, price: 50000 });
       const next = { ...verifiedSim(), guards: s.guards }; // next turn: new session, same AgentState guards
       expect(renew(next, 12, false, 6).content).toMatch(/already_renewed/);
@@ -128,7 +155,7 @@ describe("runTool", () => {
   });
   it("Tiến 28/11 hồ sơ: tool đã chạy trong cuộc gọi + agent nêu; giới hạn hợp đồng (≤ 10 × 200, không rỗng)", () => {
     const s = sess(); s.tried = ["Kiểm tra trạng thái loa", "Reset loa từ xa"];
-    const w = runTool(s, "schedule_fo", { reason: "Loa không lên nguồn", preferredTime: "sáng mai", tried: ["Reset loa từ xa", "Hướng dẫn rút điện cắm lại", "  "], whyFailed: "Reset xong loa vẫn tắt" }, kb).write as { dossier: unknown };
+    const w = runTool(s, "schedule_fo", { reason: "Loa không lên nguồn", preferredTime: "sáng mai", tried: ["Reset loa từ xa", "Hướng dẫn rút điện cắm lại", "  ", "kiểm tra trạng thái loa."], whyFailed: "Reset xong loa vẫn tắt" }, kb).write as { dossier: unknown }; // QC D29: wording variants dedupe
     expect(w.dossier).toEqual({ issue: "Loa không lên nguồn", tried: ["Reset loa từ xa", "Hướng dẫn rút điện cắm lại", "Kiểm tra trạng thái loa"], whyFailed: "Reset xong loa vẫn tắt", nextStep: "Đến quán xử lý, khung giờ sáng mai" });
     expect(s.ended).toBe(true); expect(s.recorded).toMatchObject({ to: "FO", within: "trong 48 giờ" });
   });

@@ -1,10 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
-import { randomTraffic, segment, sentimentFrom, type CallRecord, type EnrichResult, type Group, type MasterData, type MerchantProfile, type RuleConfig, type Sentiment } from "@mca/shared";
+import { randomTraffic, segment, sentimentFrom, type CallRecord, type DeviceConfirmation, type ShopClosed, type EnrichResult, type Group, type MasterData, type MerchantProfile, type RuleConfig, type Sentiment } from "@mca/shared";
 import { row, rows, type Ctx } from "./ctx.js";
 
 const DAY = 86400000;
 interface MRow { id: string; store_name: string; owner_name: string; salutation: string | null; phone: string; id_last4: string; industry: string | null; province: string | null; district: string; owner_birth_year: number | null;
-  purchase_channel: MerchantProfile["purchaseChannel"]; app_open_days30: number; purchased_at: string; delivered_at: string | null; mapped_at: string | null; first_txn_at: string | null; churned_at: string | null; master_data: string | null }
+  purchase_channel: MerchantProfile["purchaseChannel"]; app_open_days30: number; purchased_at: string; delivered_at: string | null; mapped_at: string | null; first_txn_at: string | null; churned_at: string | null; master_data: string | null;
+  device_confirmation: string | null; shop_closed: string | null }
 interface DevRow { online: number; offline_since: string | null; battery_pct: number | null; connection: string; sim_expires_at: string | null }
 const opt = <K extends string>(k: K, v: string | null) => (v ? { [k]: v } : {}) as { [P in K]?: string };
 
@@ -33,9 +34,11 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
   const devsOf = by(rows<DevRow & { mid: string }>(db, `SELECT merchant_id AS mid, online, offline_since, battery_pct, connection, sim_expires_at FROM devices WHERE merchant_id ${IN} ORDER BY rowid`, j));
   const txns = by(rows<MerchantProfile["transactions"][number] & { mid: string }>(db,
     `SELECT merchant_id AS mid, at, amount, status FROM transactions WHERE merchant_id ${IN} AND at BETWEEN ? AND ? ORDER BY merchant_id, at, rowid`, j, ago(30), at));
-  const incs = one(rows<{ mid: string; id: string; title: string; approvedMessage: string; etaText: string }>(db, `SELECT mid, id, title, approvedMessage, etaText FROM (
-    SELECT im.merchant_id AS mid, i.id, i.title, i.approved_message AS approvedMessage, i.eta_text AS etaText, row_number() OVER (PARTITION BY im.merchant_id ORDER BY i.created_at DESC, i.rowid DESC) AS rn
-    FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id ${IN} AND i.status IN ('NOTIFYING','MITIGATED')) WHERE rn = 1`, j));
+  // notified (QC D1): an in-app notice or an answered call about this incident already reached the merchant
+  const incs = one(rows<{ mid: string; id: string; title: string; approvedMessage: string; etaText: string; inappTitle: string; inappBody: string; notified: number }>(db, `SELECT mid, id, title, approvedMessage, etaText, inappTitle, inappBody,
+    EXISTS(SELECT 1 FROM touchpoints t WHERE t.merchant_id = x.mid AND t.incident_id = x.id AND (t.channel = 'in_app' OR (t.channel = 'ai_call' AND coalesce(t.outcome, '') != 'no_answer'))) AS notified FROM (
+    SELECT im.merchant_id AS mid, i.id, i.title, i.approved_message AS approvedMessage, i.eta_text AS etaText, i.inapp_title AS inappTitle, i.inapp_body AS inappBody, row_number() OVER (PARTITION BY im.merchant_id ORDER BY i.created_at DESC, i.rowid DESC) AS rn
+    FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id ${IN} AND i.status IN ('NOTIFYING','MITIGATED')) x WHERE rn = 1`, j));
   const closedOf = one(rows<{ mid: string; at: string | null }>(db, `SELECT im.merchant_id AS mid, max(i.resolved_at) AS at FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id ${IN} GROUP BY im.merchant_id`, j));
   const sents = by(rows<{ mid: string; at: string; sentiment: Sentiment }>(db, `SELECT merchant_id AS mid, at, sentiment FROM touchpoints WHERE merchant_id ${IN} AND sentiment IS NOT NULL ORDER BY merchant_id, at, id`, j));
   const lasts = one(rows<{ mid: string; pro: string | null; rec: string | null }>(db,
@@ -63,10 +66,13 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
 }
 
 function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; at: string } | undefined, ev: Record<string, number>, devs: DevRow[], transactions: MerchantProfile["transactions"],
-  inc: { id: string; title: string; approvedMessage: string; etaText: string } | undefined, closed: string | null | undefined, sent: ReturnType<typeof sentimentFrom>,
+  inc: { id: string; title: string; approvedMessage: string; etaText: string; inappTitle: string; inappBody: string; notified: number } | undefined, closed: string | null | undefined, sent: ReturnType<typeof sentimentFrom>,
   lastPro: string | null | undefined, lastRec: string | null | undefined, proactiveCalls30d: number, callLog: CallRecord[], now: Date, cfg: RuleConfig): MerchantProfile {
   const off = devs.filter(d => !d.online), sims = devs.filter(d => d.connection === "SIM" && d.sim_expires_at), bats = devs.flatMap(d => (d.battery_pct == null ? [] : [d.battery_pct]));
   const offSince = Math.min(...off.map(d => (d.offline_since ? new Date(d.offline_since).getTime() : now.getTime())));
+  // a "still works" claim is about the offline episode it was made in: back online, or offline again later, clears the mismatch
+  const confirmed = m.device_confirmation ? JSON.parse(m.device_confirmation) as Omit<DeviceConfirmation, "mismatch"> : undefined;
+  const closedShop = m.shop_closed ? JSON.parse(m.shop_closed) as ShopClosed : undefined;
   const p: MerchantProfile = {
     id: m.id, storeName: m.store_name, ownerName: m.owner_name, phone: m.phone, idLast4: m.id_last4, district: m.district, purchaseChannel: m.purchase_channel, appOpenDays30: m.app_open_days30,
     selfServe: { success180: ev.self_success ?? 0, fail180: ev.guidance_failed ?? 0, foVisits180: ev.fo_visit ?? 0 },
@@ -74,10 +80,12 @@ function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; 
       simExpiresInDays: sims.length ? Math.min(...sims.map(d => Math.floor((new Date(d.sim_expires_at!).getTime() - now.getTime()) / DAY))) : 9999, // no SIM device: never "expiring"
       batteryPct: bats.length ? Math.min(...bats) : 100, ...(sims.length ? { simExpiresAt: sims.map(d => d.sim_expires_at!).sort()[0] } : {}) },
     lifecycle: { purchasedAt: m.purchased_at, ...opt("deliveredAt", m.delivered_at), ...opt("mappedAt", m.mapped_at), ...opt("firstTxnAt", m.first_txn_at), ...opt("churnedAt", m.churned_at) },
-    transactions, proactiveCalls30d, ...(inc ? { openIncident: inc } : {}), ...(closed ? { lastIncidentClosedAt: closed } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(lastRec ? { lastRecoveryAt: lastRec } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
+    transactions, proactiveCalls30d, ...(inc ? { openIncident: { id: inc.id, title: inc.title, approvedMessage: inc.approvedMessage, etaText: inc.etaText, ...(inc.inappTitle || inc.inappBody ? { inapp: { title: inc.inappTitle, body: inc.inappBody } } : {}), ...(inc.notified ? { notified: true } : {}) } } : {}), ...(closed ? { lastIncidentClosedAt: closed } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(lastRec ? { lastRecoveryAt: lastRec } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
     ...(m.salutation ? { salutation: m.salutation } : {}), ...(m.province ? { province: m.province } : {}), ...(m.industry ? { industry: m.industry } : {}), ...(m.owner_birth_year ? { ownerBirthYear: m.owner_birth_year } : {}),
     sentimentHistory: sent.value, flags: { doNotCall: flags.has("do_not_call"), holdout: flags.has("holdout"), suspectedFraud: flags.has("suspected_fraud") },
     ...(ov ? { groupOverride: ov } : {}), callLog, ...(m.master_data ? { master: JSON.parse(m.master_data) as MasterData } : {}),
+    ...(confirmed ? { deviceConfirmation: { ...confirmed, mismatch: confirmed.value === "still_works" && off.length > 0 && Date.parse(confirmed.at) >= offSince } } : {}),
+    ...(closedShop && closedShop.until > now.toISOString() ? { shopClosed: closedShop } : {}),
   };
   return { ...p, segment: segment(p, now, cfg) };
 }

@@ -68,7 +68,7 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
   const [action,setAction]=useState<'approve'|'reject'|'changes'>('approve');
   const [drafting,setDrafting]=useState(false);
   const [draftError,setDraftError]=useState('');
-  const by=actor||catalog?.actors[0]?.name||'';
+  const by=actor;
 
   async function suggest() {
     setDrafting(true);setDraftError('');
@@ -93,7 +93,7 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
         {draftError&&<p className="error-text" role="alert">{draftError}</p>}
         {incident.version!==version&&<div className="notice warning">Incident vừa thay đổi. <Button type="button" small onClick={()=>{setVersion(incident.version);setMessage(incident);}}>Tải bản mới</Button></div>}
         <div className="inline wrap"><Badge value={incident.severity}/><strong>Người tạo: {incident.createdBy}</strong></div>
-        <Field label="Người duyệt (PIC)"><Select value={by} options={(catalog?.actors??[]).map(a=>[a.name,a.name])}
+        <Field label="Người duyệt (PIC)"><Select value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).map(a=>[a.name,a.name] as [string,string])]}
           onChange={e=>setActor(e.target.value)}/></Field>
         <Field label="Quyết định"><Select value={action} onChange={e=>setAction(e.target.value as typeof action)}
           options={[[ 'approve','Duyệt'],['changes','Yêu cầu chỉnh sửa'],['reject','Từ chối']]}/></Field>
@@ -102,7 +102,7 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
         <Button type="submit" variant="primary" disabled={pending||drafting||!by||incident.version!==version||
           (action==='approve'?!message.approvedMessage.trim():reason.trim().length<3)}>Xác nhận</Button>
       </form>
-    </Card>:<EmptyState title="Incident hiện không thể duyệt"/>}
+    </Card>:<EmptyState title="Incident này không còn chờ duyệt" text="Có thể người khác đã duyệt hoặc xử lý. Mở chi tiết incident để xem trạng thái mới nhất." action={<Link className="btn" to={'/incidents/'+incident.id}>Xem chi tiết</Link>}/>}
   </>;
 }
 
@@ -134,15 +134,15 @@ export function IncidentDetail() {
       <Card title={inc.status==='PENDING_APPROVAL'?'Nội dung dự thảo':'Nội dung thông báo'}><div className="card-body stack">
         <p><strong>AI gọi</strong> · {inc.approvedMessage||'—'}</p>
         <p><strong>Loa</strong> · {inc.soundboxText||'—'}</p>
-        <p><strong>In-app</strong> · {[inc.inapp.title,inc.inapp.body].filter(Boolean).join(' · ')||'—'}</p>
+        <p><strong>Trong ứng dụng</strong> · {[inc.inapp.title,inc.inapp.body].filter(Boolean).join(' · ')||'—'}</p>
       </div></Card>
     </div>
     <div className="kpi-grid section-gap">
       <Kpi title="Merchant bị ảnh hưởng" value={inc.affectedCount}/>
       <Kpi title="Đã gọi / kết nối" value={progress.called+' / '+progress.connected}/>
-      <Kpi title="Đã gửi in-app" value={progress.inappSent}/>
+      <Kpi title="Đã gửi trong ứng dụng" value={progress.inappSent}/>
       <Kpi title="Đã phát loa" value={<>{progress.soundboxPlayed??'—'} <Badge>minh họa</Badge></>}/>
-      <Kpi title="Đã mở in-app" value={<>{progress.inappOpened??'—'} <Badge>minh họa</Badge></>}/>
+      <Kpi title="Đã mở trong ứng dụng" value={<>{progress.inappOpened??'—'} <Badge>minh họa</Badge></>}/>
       <Kpi title="Hài lòng trung bình" value={progress.avgSatisfaction===null?'—':num(progress.avgSatisfaction)+' / 5'}/>
     </div>
     <div className="grid2 section-gap">

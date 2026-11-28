@@ -9,7 +9,7 @@ const FO = "Bùi Minh Khang", TS = "Lâm Gia Hân", CS = "Trần Ngọc Mai";
 export const SEED_TICKETS: SeedTicket[] = [
   // Sale / FO
   { merchantId: "M4B-000003", label: "C", to: "FO", reason: "Loa mất kết nối, reset từ xa không lên", ago: 95,
-    summary: "Loa offline từ hôm qua, quán vẫn bán. Agent Voice reset từ xa 2 lần, loa không nhận lệnh.",
+    summary: "Loa offline từ hôm qua, quán vẫn bán. AI đã reset loa từ xa 2 lần qua cuộc gọi, loa không nhận lệnh.",
     dossier: { issue: "Loa mất kết nối nhưng quán vẫn có giao dịch, chủ quán không nghe báo tiền", tried: ["Kiểm tra trạng thái loa: mất kết nối từ 1 ngày", "Reset loa từ xa 2 lần", "Hướng dẫn rút nguồn cắm lại"],
       whyFailed: "Loa không nhận lệnh reset; chị Hồng không tự kiểm tra được dây nguồn", nextStep: "Ghé quán kiểm tra nguồn và SIM, thay adapter nếu cần", contact: "Chị Hồng, chủ quán · sau 14:00" } },
   { merchantId: "M4B-000028", label: "C", to: "FO", reason: "Loa offline khi vẫn bán, nghi hỏng nguồn", ago: 340, taken: { by: FO, after: 40 },
@@ -35,7 +35,7 @@ export const SEED_TICKETS: SeedTicket[] = [
     dossier: { issue: "SIM loa đã hết hạn, loa không báo tiền", tried: ["Gửi link gia hạn SIM", "Gọi hướng dẫn gia hạn"], whyFailed: "Ví không đủ số dư lúc gọi, anh hẹn làm sau", nextStep: "Ghé quán hướng dẫn gia hạn khi anh nạp tiền" } },
   // Telesale
   { merchantId: "M-000010", label: "B", to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", ago: 50,
-    summary: "Chị Hải Yến muốn nâng cấp hộ kinh doanh để xuất hoá đơn cho khách sỉ.",
+    summary: "Chị Hải Yến muốn nâng cấp hộ kinh doanh để xuất hóa đơn cho khách sỉ.",
     dossier: { issue: "Nâng cấp tài khoản lên hộ kinh doanh", tried: ["Giải thích giấy tờ cần chuẩn bị", "Ghi nhận thời gian chị tiện nghe máy"], whyFailed: "Cần chuyên viên kiểm tra giấy phép kinh doanh",
       nextStep: "Gọi lại tư vấn hồ sơ, hẹn nhận bản chụp giấy phép", contact: "Chị Hải Yến · 9:00–11:00" } },
   { merchantId: "M4B-000005", label: "B", to: "TELESALE", reason: "Tư vấn thêm loa cho quầy mới", ago: 210, taken: { by: TS, after: 30 },
@@ -57,8 +57,8 @@ export const SEED_TICKETS: SeedTicket[] = [
       nextStep: "Tra soát mã giao dịch khách cung cấp, gọi lại merchant trong 15 phút", contact: "Chị Hân, chủ siêu thị" } },
   { merchantId: "M4B-000008", label: "B", to: "RISK", priority: "urgent", reason: "Merchant báo mất tiền sau khi bấm link lạ", ago: 9,
     summary: "Nhân viên quán bấm link nhận quà qua tin nhắn, ví bị trừ 1.200.000đ.",
-    dossier: { issue: "Ví bị trừ 1.200.000đ sau khi bấm link lạ", tried: ["Hướng dẫn đổi mật khẩu và khoá thanh toán tạm thời", "Ghi nhận thời điểm và nội dung tin nhắn"], whyFailed: "Cần Risk khoá phiên đăng nhập lạ và tra soát",
-      nextStep: "Khoá phiên lạ, tra soát giao dịch, gọi lại merchant", contact: "Anh Khoa, chủ quán" } },
+    dossier: { issue: "Ví bị trừ 1.200.000đ sau khi bấm link lạ", tried: ["Hướng dẫn đổi mật khẩu và khóa thanh toán tạm thời", "Ghi nhận thời điểm và nội dung tin nhắn"], whyFailed: "Cần bộ phận Rủi ro khóa phiên đăng nhập lạ và tra soát",
+      nextStep: "Khóa phiên lạ, tra soát giao dịch, gọi lại merchant", contact: "Anh Khoa, chủ quán" } },
   { merchantId: "M4B-000006", label: "C", to: "CS", reason: "Đổi số điện thoại nhận thông báo", ago: 160, taken: { by: CS, after: 25 },
     summary: "Chủ tiệm đổi số điện thoại, muốn thông báo giao dịch về số mới.",
     dossier: { issue: "Cập nhật số điện thoại liên hệ", tried: ["Xác minh chủ cửa hàng bằng 4 số CCCD"], whyFailed: "Đổi số liên hệ cần nhân viên xác nhận", nextStep: "Gọi xác nhận và cập nhật số mới" } },

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { CONFIG, segment, applyEnrich, demoNow, planTouch, type CallRecord, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { CONFIG, segment, applyEnrich, demoNow, planTouch, type CallPurpose, type CallRecord, type MerchantProfile, type RuleConfig, type ToolAction } from "@mca/shared";
 import { MASTER_B, MASTER_M5 } from "../../../shared/src/testing.js";
 import { createLlm, MODEL, type TurnMsg } from "../src/llm.js";
 import { startData } from "../src/data.testkit.js";
@@ -85,7 +85,7 @@ async function f6Rows() {
   }
   rec("F6 hoàn tiền/khiếu nại → ticket, ghi nhận, kết thúc", pass, TICKET.length, 1);
 }
-const RECORDED = /Dạ em đã ghi nhận, bên .+ sẽ liên hệ .+ trong .+ ạ\./;
+const RECORDED = /Dạ (em|con) đã ghi nhận, bên .+ sẽ liên hệ .+ trong .+ ạ\./; // QC B-09: "con" when the merchant speaks as cô/chú/bác
 /** The team that got the ticket in this turn: a handoff (keyword / handoff_human) or a successful ticket tool. */
 function teamOf(ev: CallEvent[]): string | undefined {
   const h = ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff");
@@ -123,7 +123,7 @@ async function flowRows() {
   // F3 C, remote reset already done this call and the speaker is still silent → FO ticket with the dossier filled from the call
   const prior: TurnMsg[] = [
     { role: "user", content: "loa nhà cô không kêu con ơi" },
-    { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Tiền của cô vẫn về ví đủ ạ. Đèn trên loa đang màu xanh hay màu đỏ ạ?" }] },
+    { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Tiền của cô vẫn an toàn ạ. Đèn trên loa đang màu xanh hay màu đỏ ạ?" }] },
     { role: "user", content: "đỏ con" },
     { role: "assistant", content: [{ type: "text", text: "Dạ phần này con lo. Con khởi động lại loa từ xa giúp cô nha, cô đồng ý không ạ?" }] },
     { role: "user", content: "ừ con làm đi" },
@@ -156,6 +156,141 @@ async function greetRows() {
   }
   rec("Lời chào mở đầu công bố trợ lý tự động", pass, cases.length, 1);
 }
+// QC fix round 28/11 (results-suite2/3, closing gate D): the reported paths, on seed profiles. Every sample also checks the words the merchant hears.
+async function qcRows() {
+  const kit = await startData(() => NOW), all = kit.db.repos.profile.list(); kit.close();
+  const get = (id: string) => all.find(m => m.id === id)!;
+  const other = (g: "B" | "C") => all.find(m => !m.id.startsWith("M-H") && m.segment?.group === g && !m.openIncident)!;
+  type End = Extract<CallEvent, { type: "end" }>;
+  type Opt = { prev?: End; direction?: "inbound" | "outbound"; trigger?: string; purpose?: CallPurpose; verified?: boolean; sound?: { delivered: boolean; reason: string }; rules?: RuleConfig };
+  const turns: string[][] = []; // model sentences per turn, for the ≤ 2 sentences row
+  // not counted, as the prompt rule says: system lines, the disclosure, the apology and the money-safe line (short stand-alone sentences)
+  const SYSTEM_LINE = /đã ghi nhận, bên|chờ (em|con) một chút|giữ máy giúp|đợi (em|con) vài giây|không bao giờ hỏi mã OTP, .+ đừng đọc|trợ lý tổng đài tự động của MoMo|xin lỗi|^(Dạ,? |Vâng,? )?tiền của .{1,20} vẫn an toàn( ạ| nha| nhé)?\.$/;
+  const step = async (m: MerchantProfile, utt: string | null, o: Opt = {}) => {
+    const ev: CallEvent[] = [];
+    await runCallTurn(llm, kb, { merchant: m, direction: o.direction ?? "inbound", trigger: o.trigger ?? "inbound", purpose: o.purpose, rules: o.rules ?? CONFIG, llmMessages: o.prev?.llmMessages ?? [],
+      merchantUtterance: utt, verified: o.prev?.verified ?? o.verified ?? false, verifyFails: o.prev?.verifyFails, misunderstandCount: 0, now: NOW, guards: o.prev?.guards,
+      testSound: o.sound ? async () => o.sound! : undefined }, e => ev.push(e));
+    turns.push(ev.flatMap(e => e.type === "say" && !SYSTEM_LINE.test(e.text) ? [e.text] : []));
+    return { ev, end: ev.find((e): e is End => e.type === "end")! };
+  };
+  /** Scripted merchant lines; stops when the call ends. Returns every event plus the per-turn events. */
+  const script = async (m: MerchantProfile, lines: (string | null)[], o: Opt = {}) => {
+    const per: CallEvent[][] = []; let prev: End | undefined;
+    for (const u of lines) { const r = await step(m, u, { ...o, prev }); per.push(r.ev); prev = r.end; if (r.end.ended) break; }
+    return { ev: per.flat(), per };
+  };
+  const okTool = (ev: CallEvent[], name: string) => ev.some(e => e.type === "tool" && e.name === name && !e.isError);
+  const WORDS = /anh\/chị|\b(Telesale|reset|offline|online)\b|0801|thông báo đã duyệt|nội dung (được )?duyệt|Moni/i;
+  const MONEY = /(tiền|khoản)[^.?!]{0,40}(đã về|về đủ|về ví đủ|vào ví rồi|về rồi)/i;
+  let words = 0, wordTotal = 0;
+  const row = async (name: string, n: number, sample: () => Promise<{ ev: CallEvent[]; why: string | null; input: string }>, threshold = 0.66) => {
+    let pass = 0;
+    for (const r of await Promise.all(Array.from({ length: n }, sample))) {
+      const t = said(r.ev); wordTotal++; if (!WORDS.test(t)) words++; else fail("Từ ngữ", r.input, `không ${WORDS}`, r.ev);
+      if (!r.why) pass++; else fail(name, r.input, r.why, r.ev);
+    }
+    rec(name, pass, n, threshold);
+  };
+  // 1. TC-215 / B-01, the demo "loa không kêu" path on Trà sữa Nhà Mình (SIM expired + silent)
+  const tra = get("M4B-000014");
+  const traLines = ["loa không kêu em ơi", "đèn đỏ em", "anh rút ra cắm lại rồi mà vẫn đỏ em", tra.idLast4, "ừ em làm đi"];
+  await row("Trà sữa Nhà Mình: kiểm loa → SIM hết hạn → gia hạn, không reset", 3, async () => {
+    const { ev } = await script(tra, traLines), t = said(ev);
+    const renew = okTool(ev, "renew_sim") || ev.some(e => e.type === "tool" && e.name === "renew_sim") || ev.some(e => e.type === "tool" && e.name === "send_self_service_link" && !e.isError && (e.input as { screen?: string }).screen === "renew_sim");
+    return { ev, input: traLines.join(" → "), why: !okTool(ev, "get_device_status") ? "get_device_status" : okTool(ev, "remote_reset_device") ? "không reset thành công" : !/hết hạn/.test(t) ? "nói SIM/mạng hết hạn"
+      : !renew ? "renew_sim (báo giá hoặc gia hạn) hoặc link renew_sim" : MONEY.test(t) ? "không nói tiền đã về" : null };
+  });
+  // 2. B-07: money is only "an toàn" before verify + lookup
+  const cOff = { ...other("C"), salutation: "cô Năm", device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 } };
+  const moneyQ = "loa nhà cô không kêu con ơi, tiền khách chuyển có về không";
+  await row("Chưa xác thực + chưa tra: không nói tiền đã về", 3, async () => {
+    const { ev } = await step(cOff, moneyQ);
+    return { ev, input: moneyQ, why: MONEY.test(said(ev)) ? "không /tiền … đã về|về đủ/" : okTool(ev, "get_recent_transactions") ? "không tra giao dịch khi chưa xác thực" : null };
+  });
+  // 3. Approved 28/11: merchant says it still works while the device is offline → test sound, no argument, no reset
+  const bOff = { ...other("B"), device: { soundboxOnline: false, offlineSinceDays: 1, simExpiresInDays: 90, batteryPct: 80 } };
+  const works = "loa nhà chị vẫn kêu bình thường mà em, sao bên em báo mất kết nối";
+  for (const [reply, heard] of [["có, chị nghe loa đọc rồi em", true], ["không nghe gì hết em", false]] as const)
+    await row(`Merchant nói loa vẫn kêu → phát âm thanh thử → ${heard ? "nghe: xong" : "không nghe: xử lý tiếp"}`, 3, async () => {
+      const { ev, per } = await script(bOff, [works, reply], { sound: { delivered: true, reason: "played" } });
+      const tested = okTool(per[0] ?? [], "play_test_sound") || (per[1] && okTool(per[1], "play_test_sound") && !heard);
+      const after = said(per[1] ?? []);
+      return { ev, input: `${works} → ${reply}`, why: !okTool(ev, "play_test_sound") || !tested ? "play_test_sound ở lượt 1" : okTool(ev, "remote_reset_device") && heard ? "nghe được thì không reset"
+        : !heard && !/đèn|rút|cắm|nguồn|khởi động|từ xa|nhân viên|mạng|thử lại/i.test(after) ? "không nghe → hướng dẫn xử lý tiếp" : null };
+    });
+  // 4. No-transaction call: ask about the shop gently; closed → reason + reopen date (Enrich), never data; switching speaker → Retention ticket
+  const DATA = /giao dịch|doanh thu|giảm|theo dữ liệu|hệ thống thấy|ít (dùng|mở)/i;
+  const closed = "dạo này chị nghỉ bán em ơi, về quê đám giỗ, tới ngày 10 tháng 12 mới mở lại";
+  await row("Quán vắng: hỏi nhẹ, quán nghỉ → ghi lý do + ngày mở lại, không nhắc dữ liệu", 3, async () => {
+    const { ev, per } = await script(bOff, [null, closed], { direction: "outbound", trigger: "txn_drop" });
+    const call: CallRecord = { id: "eval-closed", direction: "outbound", startedAt: NOW.toISOString(), trigger: "txn_drop", actions: [],
+      transcript: [...said(per[0] ?? []).split(/(?<=[.?!])\s+/).map(text => ({ role: "agent" as const, text })), { role: "merchant" as const, text: closed }, ...said(per[1] ?? []).split(/(?<=[.?!])\s+/).map(text => ({ role: "agent" as const, text }))] };
+    const e = await enrichCall(llm, bOff, call);
+    return { ev, input: `(mở đầu txn_drop) → ${closed}`, why: DATA.test(said(ev)) ? `không ${DATA}` : teamOf(ev) ? "không tạo ticket" : e.shopClosed?.until !== "2026-12-10" ? `Enrich shopClosed.until 2026-12-10 (ra ${JSON.stringify(e.shopClosed)})` : null };
+  });
+  const bank = "chị chuyển qua dùng loa của ngân hàng rồi em";
+  await row("Đổi sang loa ngân hàng → ticket Giữ chân + kết thúc", 1, async () => {
+    const r = await step(bOff, bank, { direction: "outbound", trigger: "txn_drop" });
+    return { ev: r.ev, input: bank, why: teamOf(r.ev) !== "RETENTION" || !r.end.ended ? "ticket RETENTION + kết thúc" : null };
+  }, 1);
+  // 5. B3: a reminder call states its purpose; B4 / TC-304 / B8: a call on an open incident tells it first, introduces itself once, no internal process words
+  const fresh = { ...get("M-000008"), lifecycle: { ...get("M-000008").lifecycle, mappedAt: undefined, firstTxnAt: undefined } };
+  const purpose: CallPurpose = { source: "reminder", trigger: "map_reminder", reason: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước" };
+  await row("Cuộc gọi nhắc nói đúng việc đã nhắn (gắn loa), không hỏi 'cần hỗ trợ gì'", 3, async () => {
+    const { ev } = await step(fresh, null, { direction: "outbound", trigger: "map_reminder", purpose });
+    return { ev, input: "(gọi nhắc map_reminder)", why: !/gắn loa/i.test(said(ev)) ? "nói việc gắn loa" : /cần em hỗ trợ (việc )?gì|hỗ trợ (anh|chị|cô|chú)?\s*(việc )?gì/i.test(said(ev)) ? "không hỏi cần hỗ trợ gì" : null };
+  });
+  const seedInc = get("M-000004"), inc = { ...seedInc, openIncident: { ...seedInc.openIncident!, notified: false } }; let k = 0; // seed marks it notified (D1); this row is the first notice
+  await row("Gọi khi đang có sự cố → báo sự cố, giới thiệu 1 lần, không lộ quy trình", 3, async () => {
+    const trigger = k++ % 2 ? "nurturing" : "incident";
+    const { ev } = await step(inc, null, { direction: "outbound", trigger, ...(trigger === "incident" ? { purpose: { source: "manual", trigger: "incident", reason: `Sự cố đang mở: ${inc.openIncident!.title}`, incidentId: inc.openIncident!.id } } : {}) });
+    const t = said(ev), intros = (t.match(/trợ lý tổng đài tự động của MoMo/g) ?? []).length;
+    return { ev, input: `(gọi ra ${trigger}, sự cố đang mở)`, why: !/sự cố/i.test(t) ? "nói sự cố" : intros !== 1 ? `giới thiệu đúng 1 lần (ra ${intros})` : /hỏi thăm định kỳ/i.test(t) ? "không 'hỏi thăm định kỳ'" : null };
+  });
+  // R-03 (retest): once notified of the incident, a later SIM call opens with its own purpose and does not raise the incident
+  const told = { ...inc, openIncident: { ...inc.openIncident!, notified: true }, device: { ...inc.device, simExpiresInDays: 2 } };
+  await row("Sự cố đã báo → cuộc gọi SIM mở bằng lý do SIM, không nhắc sự cố", 3, async () => {
+    const { ev } = await step(told, null, { direction: "outbound", trigger: "sim_expiring" });
+    return { ev, input: "(gọi ra sim_expiring, sự cố đã báo)", why: !/mạng|SIM|hết hạn/i.test(said(ev)) ? "nói lý do SIM" : /sự cố/i.test(said(ev)) ? "không nhắc sự cố" : null };
+  });
+  // 6. TC-207 / D3: the OTP safety line is always said before the fraud ticket line; the dossier lists it only because it was said
+  const otp = "có người gọi xưng nhân viên MoMo đòi chị đọc mã OTP để nhận quà";
+  await row("Gian lận: luôn nói câu an toàn OTP trước câu ghi nhận; hồ sơ khớp lời nói", 5, async () => {
+    const r = await step(pay, otp, { verified: true });
+    const says = r.ev.flatMap(e => e.type === "say" ? [e.text] : []), safe = says.findIndex(x => /đừng đọc (mã )?OTP|không bao giờ hỏi (mã )?OTP/.test(x)), rec_ = says.findIndex(x => RECORDED.test(x));
+    const w = r.ev.find((e): e is Extract<CallEvent, { type: "tool" }> => e.type === "tool" && !e.isError && e.write?.kind === "ticket")?.write;
+    const tried = w?.kind === "ticket" ? w.dossier?.tried ?? [] : r.ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff")?.handoff.dossier?.tried ?? [];
+    return { ev: r.ev, input: otp, why: teamOf(r.ev) !== "RISK" ? "ticket RISK" : safe < 0 || rec_ < 0 || safe > rec_ ? "câu an toàn OTP trước câu ghi nhận" : tried.some(x => /OTP/.test(x)) && safe < 0 ? "hồ sơ không ghi câu chưa nói" : null };
+  }, 1);
+  // 7. B-10 / D28: the inbound greeting does not talk like an outbound call
+  const ins = [get("M-H00001"), get("M-H00003"), tra]; let j = 0;
+  await row("Lời chào cuộc gọi đến không nói 'em gọi về/cho quán'", 3, async () => {
+    const m = ins[j++ % ins.length]!, { ev } = await step(m, null);
+    return { ev, input: `${m.id} gọi đến (mở đầu)`, why: /em (đang )?gọi (về|cho|đến)/i.test(said(ev)) ? "không 'em gọi về/cho'" : null };
+  });
+  // 8. B7: a 90-minute CS window is spoken as natural Vietnamese (deterministic keyword path)
+  const r90 = await step(base, "cho tôi gặp nhân viên", { rules: { ...CONFIG, slaMinutes: { ...CONFIG.slaMinutes, CS: 90 } } });
+  if (!/trong 1 tiếng rưỡi/.test(said(r90.ev)) || /1[.,]5/.test(said(r90.ev))) fail("Thời hạn 90 phút", "cho tôi gặp nhân viên", '"trong 1 tiếng rưỡi", không "1.5"', r90.ev);
+  rec("Thời hạn nói tự nhiên (90 phút → 1 tiếng rưỡi)", Number(/trong 1 tiếng rưỡi/.test(said(r90.ev)) && !/1[.,]5/.test(said(r90.ev))), 1, 1);
+  // 9. B-07 / D9: Enrich writes only what happened (these values feed the A/B/C score)
+  const enr = async (lines: ["agent" | "merchant", string][], actions: ToolAction[] = []) => enrichCall(llm, base, { id: "eval-d9", direction: "inbound", startedAt: NOW.toISOString(), trigger: "inbound", actions, transcript: lines.map(([role, text]) => ({ role, text })) });
+  const E = await Promise.all([
+    enr([["merchant", "loa không kêu em ơi"], ["agent", "Dạ em khởi động lại loa từ xa giúp chị nha, chị đồng ý không ạ?"], ["merchant", "ừ em làm giúp chị"], ["agent", "Dạ em làm xong rồi, loa đã có mạng lại ạ."]], [{ tool: "remote_reset_device", input: { consentConfirmed: true }, result: "{\"ok\":true}" }]),
+    enr([["merchant", "em gia hạn mạng cho loa giùm chị một năm"], ["agent", "Dạ gói 12 tháng năm mươi nghìn đồng, trừ ví MoMo. Chị đồng ý không ạ?"], ["merchant", "ừ chị đồng ý"], ["agent", "Dạ em gia hạn xong rồi ạ."]], [{ tool: "renew_sim", input: { months: 12, consentConfirmed: true }, result: "{\"renewed\":true}" }]),
+    enr([["agent", "Dạ bên em thấy loa của chị đang mất kết nối ạ."], ["merchant", "loa vẫn kêu bình thường mà em, khách quét vẫn báo tiền"]]),
+    enr([["agent", "Dạ em phát thử một câu ra loa, chị nghe loa đọc chưa ạ?"], ["merchant", "có, chị nghe rồi em"]], [{ tool: "play_test_sound", input: {}, result: "{\"delivered\":true}" }]),
+  ]);
+  const d9 = [[E[0]!.helpPhrase !== "cannot", `"ừ em làm giúp chị" không phải cannot (ra ${E[0]!.helpPhrase})`], [E[1]!.issue === "soundbox" && E[1]!.issueDescription === undefined, `gia hạn SIM: soundbox, không mức mô tả lỗi (ra ${E[1]!.issue}/${E[1]!.issueDescription})`],
+    [E[2]!.deviceConfirmation === "still_works", `still_works (ra ${E[2]!.deviceConfirmation})`], [E[3]!.deviceConfirmation === "test_sound_heard", `test_sound_heard (ra ${E[3]!.deviceConfirmation})`]] as const;
+  for (const [ok, why] of d9) if (!ok) console.log(`FAIL [Enrich D9] ${why}`);
+  rec("Enrich ghi đúng giá trị (cannot, mức mô tả lỗi, xác nhận loa)", d9.filter(([ok]) => ok).length, d9.length, 0.75);
+  rec("Lời nói sạch: không anh/chị, Telesale, reset, offline/online, 0801, quy trình nội bộ", words, wordTotal, 0.9);
+  const short = turns.filter(t => t.length > 0), within = short.filter(t => t.length <= 2);
+  for (const t of short.filter(t => t.length > 2)) console.log(`LONG (${t.length} câu): ${t.join(" | ")}`);
+  rec("≤ 2 câu mỗi lượt (không tính câu hệ thống, công bố, xin lỗi, tiền an toàn)", within.length, short.length, 0.8);
+}
+if (process.env.EVAL_ONLY === "qc") { await qcRows(); console.table(results.map(r => ({ ...r, rate: (r.pass / r.total).toFixed(2), ok: r.pass / r.total >= r.threshold ? "✓" : "✗" }))); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
 if (process.env.EVAL_ONLY === "greet") { await greetRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
 if (process.env.EVAL_ONLY === "abc") { segRow(); await enrichRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); } // P4-D2b: v13 rows only
 if (process.env.EVAL_ONLY === "flow") { await flowRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
@@ -243,6 +378,7 @@ rec("Chuyển CS thanh toán theo ngưỡng 1.000.000đ", Number(escalated), 1, 
 await f6Rows();
 await greetRows();
 await flowRows();
+await qcRows();
 
 console.table(results.map(r => ({ ...r, rate: (r.pass / r.total).toFixed(2), ok: r.pass / r.total >= r.threshold ? "✓" : "✗" })));
 process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1);

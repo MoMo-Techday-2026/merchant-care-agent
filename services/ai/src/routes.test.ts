@@ -9,7 +9,7 @@ import type { Llm, TurnMsg } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
   async text() { return "Dạ ổn em"; },
 };
 import { startData } from "./data.testkit.js";
@@ -45,13 +45,13 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const { app, db } = await mk(llm);
     const callIds = [uuid(), uuid(), uuid()];
     const responses = await Promise.all(callIds.map(callId => turn(app, { callId })));
-    expect(responses.map(r => r.status).sort()).toEqual([200, 200, 200]); // the one past the cap runs as an uncounted check-in
-    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409, 409]); // QC R-04: one live call per merchant, the other tabs are refused (merchant_busy)
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1);
     const successfulId = callIds[responses.findIndex(r => r.status === 200)];
     await turn(app, { callId: successfulId, seq: 1, utterance: "alo" }).expect(200);
-    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1); // retry keeps the same slot
     await request(app).post(`/api/ai/calls/${successfulId}/end`).set(H).send({}).expect(200);
-    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(2);
+    expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1);
   });
 
   it("handoff tồn tại khi finalize lỗi; lời hẹn và hạn dùng SLA lúc bắt đầu", async () => {
@@ -110,7 +110,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const { app, db } = await mk(llm);
     const incident = db.repos.incidents.create({
       title: "Lỗi loa kiểm tra kết nối", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY",
-      scope: { merchantIds: ["M-H00001"] }, by: "Ops A", approvedMessage: "Đang xử lý sự cố.", soundboxText: "", inapp: { title: "", body: "" },
+      scope: { merchantIds: ["M-H00001"] }, by: "Ops A", approvedMessage: "Đang xử lý sự cố.", soundboxText: "Loa có thể báo chậm", inapp: { title: "Sự cố loa", body: "MoMo đang xử lý" }, // approve needs all texts (qcfix-contract.md §6)
     }, "no-answer");
     expect(incident.startedAt).toBe(NOW.toISOString());
     db.repos.incidents.approve(incident.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
@@ -127,7 +127,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     let id4 = "";
     const rounds: { name: string; input: object }[][] = [ // turn 1: verify, quote, reset, link; turn 2 ("đồng ý"): renew + ticket → the call ends
       [{ name: "verify_caller", input: {} }],
-      [{ name: "renew_sim", input: { months: 12, consentConfirmed: false } }, { name: "remote_reset_device", input: { consentConfirmed: true } },
+      [{ name: "renew_sim", input: { months: 12, consentConfirmed: false } }, { name: "get_device_status", input: {} }, { name: "remote_reset_device", input: { consentConfirmed: true } },
         { name: "send_self_service_link", input: { screen: "wifi_setup" } }],
       [],
       [{ name: "renew_sim", input: { months: 12, consentConfirmed: true } }, { name: "create_ticket", input: { team: "TELESALE", category: "hkd_upgrade", summary: "Muốn lên hộ kinh doanh" } }],
@@ -150,7 +150,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
     const ticket = db.repos.handoffs.forMerchant("M-H00001").find(h => h.callId === callId)!;
     expect(ticket).toMatchObject({ to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "Muốn lên hộ kinh doanh", priority: "normal",
-      dossier: { issue: "Muốn lên hộ kinh doanh", tried: ["Xác thực người gọi", "Báo giá / gia hạn SIM", "Reset loa từ xa", "Gửi đường dẫn tự xử lý"], merchantId: "M-H00001", callId } });
+      dossier: { issue: "Muốn lên hộ kinh doanh", tried: ["Xác thực người gọi", "Báo giá / gia hạn SIM", "Kiểm tra trạng thái loa", "Reset loa từ xa", "Gửi đường dẫn tự xử lý"], merchantId: "M-H00001", callId } });
     expect(JSON.parse(v.actions.find((a: { tool: string }) => a.tool === "create_ticket").result)).toMatchObject({ created: true, ticketId: ticket.id });
     const after = new Date(before); after.setUTCMonth(after.getUTCMonth() + 12);
     const v360 = (await data(kit).get("/api/v1/merchants/M-H00001").set(D).expect(200)).body;
@@ -165,6 +165,33 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200);
     const hs = db.repos.handoffs.forMerchant("M-H00001").filter(h => h.callId === callId);
     expect(hs.map(h => [h.to, h.summary])).toEqual([["TELESALE", "Muốn lên hộ kinh doanh"]]);
+  });
+
+  it("PII: verify_caller lấy bí mật qua internal route (token) và so ở server; bí mật không vào prompt, tool result, SSE hay API public", async () => {
+    let id4 = "", n = 0;
+    const sent: { system: string; results: string[] }[] = [];
+    const l: Llm = { ...llm, async streamTurn(p, t) {
+      sent.push({ system: JSON.stringify(p.system), results: p.messages.flatMap(m => Array.isArray(m.content) ? (m.content as { type: string; tool_use_id?: string; content?: unknown }[])
+        .filter(b => b.type === "tool_result" && b.tool_use_id?.startsWith("v")).map(b => String(b.content)) : []) });
+      const round = [[{ id: "v0", name: "verify_caller", input: { idLast4: id4 === "0000" ? "1111" : "0000" } }],
+        [{ id: "v1", name: "verify_caller", input: { idLast4: id4 } }, { id: "g1", name: "get_recent_transactions", input: { limit: 1 } }]][n++];
+      if (!round) { t("Dạ khoản gần nhất đã về ạ."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ khoản gần nhất đã về ạ." }], toolUses: [] }; }
+      return { stopReason: "tool_use", content: round.map(u => ({ type: "tool_use", ...u })), toolUses: round };
+    }};
+    const { app, kit } = await mk(l);
+    await data(kit).get("/internal/v1/agent-context/M-H00002").expect(401);
+    const ctx = (await data(kit).get("/internal/v1/agent-context/M-H00002").set({ "x-internal-token": "t" }).expect(200)).body;
+    id4 = ctx.profile.idLast4; expect(id4).toMatch(/^\d{4}$/);
+    const callId = uuid(), r = await turn(app, { callId, merchantId: "M-H00002", direction: "inbound", utterance: "tiền về chưa em" }).expect(200);
+    const tools = ev(r.text, "tool");
+    expect(tools.map(e => [e.name, e.isError, e.name === "verify_caller" ? e.result : "-"])).toEqual([["verify_caller", false, '{"verified":false}'], ["verify_caller", false, '{"verified":true}'], ["get_recent_transactions", false, "-"]]);
+    for (const x of sent) { expect(x.system).not.toContain(id4); expect(x.system).not.toContain(ctx.profile.phone); x.results.forEach(c => expect(c).not.toContain(id4)); }
+    expect(sent.at(-1)!.results).toEqual(['{"verified":false}', '{"verified":true}']); // the model's history: verify_caller results carry only the verdict
+    // SSE: only the tool event echoes the model's own verify_caller input (the caller's answer); nothing the server adds carries the secret
+    expect(r.text.split("\n\n").filter(b => !b.startsWith("event: tool")).join("\n")).not.toContain(id4);
+    const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
+    expect(v.actions.filter((a: { tool: string }) => a.tool === "verify_caller")).toEqual([{ tool: "verify_caller", result: '{"verified":false}' }, { tool: "verify_caller", result: '{"verified":true}' }]);
+    expect((await data(kit).get("/api/v1/merchants/M-H00002").set(D).expect(200)).body.merchant).not.toHaveProperty("idLast4");
   });
 
   it("F6 fix 2: cuộc gọi nền (deps.background) → renew_sim bị chặn bằng code, noCharge lưu trong agentState cho các lượt sau", async () => {
@@ -205,7 +232,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
   });
   it("gọi ra từ portal luôn chạy: đã đủ trần 30 ngày (không còn kế hoạch AI gọi) → hỏi thăm định kỳ, không tính trần", async () => {
     const { app, db } = await mk(llm);
-    for (let i = 0; i < 2; i++) await turn(app, { callId: uuid() }).expect(200); // the two planned calls fill the cap
+    for (let i = 0; i < 2; i++) { await turn(app, { callId: uuid() }).expect(200); db.raw.exec("UPDATE calls SET ended = 1 WHERE merchant_id = 'M-H00001'"); } // the two planned calls fill the cap (each ends first: QC R-04)
     const callId = uuid();
     await turn(app, { callId }).expect(200);
     expect(db.repos.calls.get(callId)).toMatchObject({ direction: "outbound", trigger: "nurturing", reason: "Hỏi thăm định kỳ", seq: 1 });
@@ -256,13 +283,28 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const row = (await data(kit).get("/api/v1/handoffs").set(D)).body.items.find((h: { callId: string | null }) => h.callId === callId);
     expect(row.summary).toBeTruthy(); expect(row.summary).not.toMatch(/Enrich lỗi/);
   });
+  it("QC 28/11: play_test_sound gọi data thật (qcfix-contract §2); data trả kết quả và mục đích cuộc gọi đi tới prompt", async () => {
+    let n = 0, system = "";
+    const l: Llm = { ...llm, async streamTurn(p, t) {
+      system = JSON.stringify(p.system);
+      if (n++ === 0) { const u = { id: "s1", name: "play_test_sound", input: {} }; return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] }; }
+      t("Dạ chị nghe loa đọc câu thử chưa ạ?"); return { stopReason: "end_turn", content: [{ type: "text", text: "x" }], toolUses: [] };
+    }};
+    const { app, kit } = await mk(l); const callId = uuid();
+    await turn(app, { callId, merchantId: "M-H00001" }).expect(200);
+    const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
+    const r = JSON.parse(v.actions.find((a: { tool: string }) => a.tool === "play_test_sound").result);
+    expect(typeof r.delivered).toBe("boolean");
+    const stored = (await data(kit).get(`/internal/v1/calls/${callId}`).set({ "x-internal-token": "t" }).expect(200)).body;
+    if (stored.purpose) expect(system).toContain(stored.purpose.trigger === "incident" ? "approvedMessage" : "Lý do"); // manual call: data's purpose reaches the opening
+  });
   it("add_to_do_not_call trong cuộc gọi → cờ DNC + audit ngay, có lý do của agent", async () => {
     const dncLlm: Llm = { ...llm, async streamTurn(_p, t) { const u = { id: "d", name: "add_to_do_not_call", input: { reason: "khách bận" } }; t(""); return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] }; } };
     let n = 0; const l: Llm = { ...llm, streamTurn: (p, t) => (n++ === 0 ? dncLlm.streamTurn(p, t) : llm.streamTurn(p, t)) };
     const { app, db } = await mk(l);
     await turn(app, { callId: uuid() });
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
-    expect(db.repos.audit.list("merchant", "M-H00001")[0]).toMatchObject({ kind: "dnc_on", reason: "Agent: khách bận" });
+    expect(db.repos.audit.list("merchant", "M-H00001")[0]).toMatchObject({ kind: "dnc_on", reason: "Cuộc gọi AI: khách bận" });
   });
   it("FR-19 giữ yêu cầu không gọi khi Ops bỏ cờ trong lúc agent trả lời", async () => {
     const kit=await startData(()=>NOW); kits.push(kit);
@@ -279,7 +321,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const {app}=await mk(l,kit);
     await turn(app,{callId:uuid(),merchantId:id,direction:"inbound",utterance:"chị muốn dừng nhận các cuộc chăm sóc"}).expect(200);
     expect(kit.db.repos.profile.get(id)!.flags.doNotCall).toBe(true);
-    expect(kit.db.repos.audit.list("merchant",id)[0]).toMatchObject({kind:"dnc_on",reason:"Agent: merchant xin không gọi"});
+    expect(kit.db.repos.audit.list("merchant",id)[0]).toMatchObject({kind:"dnc_on",reason:"Cuộc gọi AI: merchant xin không gọi"});
   });
   it("R31: đổi nhóm / mở sự cố giữa cuộc gọi không đổi system của các lượt sau", async () => {
     const systems: string[] = [];
@@ -288,7 +330,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     await turn(app, { callId });
     db.repos.merchants.setGroup("M-H00001", "C", "Care lead", "ops");
     const draft = db.repos.incidents.create({ title: "Sự cố mới", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY",
-      scope: { merchantIds: ["M-H00001"] }, approvedMessage: "x", etaText: "1h", soundboxText: "", inapp: {title:"",body:""}, by:"ops" }, "frozen-call");
+      scope: { merchantIds: ["M-H00001"] }, approvedMessage: "x", etaText: "1h", soundboxText: "x", inapp: {title:"x",body:"x"}, by:"ops" }, "frozen-call");
     db.repos.incidents.approve(draft.id,{action:"approve",expectedVersion:draft.version,by:"PIC"});
     await turn(app, { callId, seq: 1, utterance: "alo" }).expect(200);
     expect(systems).toHaveLength(2); expect(systems[1]).toBe(systems[0]);
@@ -332,21 +374,11 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
 });
 
 describe("one-shot routes", () => {
-  it("merchant-sim theo callId", async () => {
-    const { app } = await mk(llm); const callId = uuid(); await turn(app, { callId });
-    expect((await request(app).post("/api/ai/merchant-sim").set(H).send({ callId }).expect(200)).body.utterance).toBe("Dạ ổn em");
-  });
-  it("CR-A#1: merchant id 'constructor' không làm sập persona lookup", async () => {
+  it("CR-A#1: merchant id 'constructor' không làm sập lượt gọi", async () => {
     const kit = await startData(() => NOW); kit.db.raw.exec("INSERT INTO merchants(id, store_name, owner_name, phone, id_last4, district, purchased_at, created_at) VALUES('constructor', 'Tiệm Test', 'Chủ', '0900000000', '1234', 'Q.1', '2026-06-01T00:00:00Z', '2026-06-01T00:00:00Z')");
     const { app } = await mk(llm, kit); const callId = uuid();
-    await turn(app, { callId, merchantId: "constructor", direction: "inbound", utterance: "alo" });
-    await request(app).post("/api/ai/merchant-sim").set(H).send({ callId }).expect(200);
-  });
-  it("merchant-sim RateLimitError → 503 busy retryable; empty → 502 retryable", async () => {
-    const { kit, app: a0 } = await mk(llm); const callId = uuid(); await turn(a0, { callId });
-    const rl = await request((await mk({ ...llm, text: async () => { throw new Anthropic.RateLimitError(429, {}, "x", new Headers()); } }, kit)).app).post("/api/ai/merchant-sim").set(H).send({ callId }).expect(503);
-    expect(rl.body).toEqual({ error: "busy", retryable: true });
-    await request((await mk({ ...llm, text: async () => "" }, kit)).app).post("/api/ai/merchant-sim").set(H).send({ callId }).expect(502, { error: "empty_utterance", retryable: true });
+    await turn(app, { callId, merchantId: "constructor", direction: "inbound", utterance: "alo" }).expect(200);
+    await request(app).post("/api/ai/merchant-sim").set(H).send({ callId }).expect(404); // removed: the simulated merchant reads its CCCD digits, a public oracle for the secret
   });
   it("segment/explain theo merchantId; id lạ → 404", async () => {
     const { app, kit } = await mk(llm);

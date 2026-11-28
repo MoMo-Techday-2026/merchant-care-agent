@@ -15,18 +15,21 @@ const fake = (parsed: unknown, text = "Dạ loa vẫn im em ơi"): Llm => ({
 const call = { id: "c", direction: "outbound" as const, startedAt: "2026-11-27T05:00:00Z", trigger: "t", transcript: [{ role: "agent" as const, text: "Chào chị" }], actions: [] };
 
 describe("one-shot agents", () => {
-  const SCORING_NULL = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null };
+  const SCORING_NULL = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null };
   it("enrich trả đúng schema", async () => {
     const out = { issue: "soundbox", actionTaken: "reset từ xa", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Loa offline, reset xong", sentiment: "neutral", satisfaction1to5: 4, doNotCallRequested: false };
     expect(await enrichCall(fake({ ...out, ...SCORING_NULL }), makeMerchant(), call)).toEqual({ ...out, listener: "unknown" });
   });
   it("P4-A6: enrich trả 4 trường chấm điểm §13; null → bỏ trường", async () => {
     const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: true, selfServiceOutcome: "succeeded", needsHuman: false, summary: "Loa im, tự cắm lại", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false };
-    const full = { listener: "family", stepsDone: 2, stepsTotal: 3, helpPhrase: "guided", issueDescription: "symptom" };
+    const full = { listener: "family", stepsDone: 2, stepsTotal: 3, helpPhrase: "guided", issueDescription: "symptom", deviceConfirmation: "still_works", shopClosed: { reason: "Về quê", until: "2026-12-10" } };
     expect(await enrichCall(fake({ ...out, ...full }), makeMerchant(), call)).toEqual({ ...out, ...full });
     const r = await enrichCall(fake({ ...out, ...SCORING_NULL, stepsTotal: 3 }), makeMerchant(), call);
     expect(r).toMatchObject({ listener: "unknown", stepsTotal: 3 });
-    for (const k of ["stepsDone", "helpPhrase", "issueDescription"]) expect(r, k).not.toHaveProperty(k);
+    for (const k of ["stepsDone", "helpPhrase", "issueDescription", "deviceConfirmation", "shopClosed"]) expect(r, k).not.toHaveProperty(k);
+    // qcfix-contract §1: until must be YYYY-MM-DD or null; an empty reason never reaches the data zod (min 1); "agent" never stored
+    const odd = await enrichCall(fake({ ...out, ...SCORING_NULL, summary: "Agent đã reset loa.</summary>", shopClosed: { reason: " ", until: "mùng 10" } }), makeMerchant(), call);
+    expect(odd).toMatchObject({ summary: "AI đã reset loa.", shopClosed: { reason: "Merchant báo quán tạm nghỉ", until: null } });
   });
   it("P4-A6: input của Enrich nêu mức v13 (B+ tạm tính), không nêu 'nhóm'", async () => {
     let user = "";
@@ -36,8 +39,24 @@ describe("one-shot agents", () => {
     await enrichCall(llm, makeMerchant({ segment: { group: "C", rule: "C1", reasons: [], confidence: 1, insufficientData: false } }), call);
     expect(user).toContain("mức C\n");
   });
+  it("QC B-07 / D9: luật Enrich cho các trường chấm điểm: đồng ý cho AI làm giúp không phải 'cannot'; không tả lỗi → null; SIM là soundbox; transcript ghi 'AI' không 'Agent'", async () => {
+    let system = "", user = "";
+    const llm: Llm = { ...fake(null), async parse(p) { system = p.system; user = p.user; return p.schema.parse({ issue: "soundbox", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL }); } };
+    await enrichCall(llm, makeMerchant(), call);
+    expect(system).toMatch(/cannot CHỈ khi chính merchant nói[^\n]*"ừ em làm giúp chị"\) không phải cannot/);
+    expect(system).toMatch(/issueDescription: chỉ khi chính merchant tả một lỗi[^\n]*chỉ gia hạn SIM[^\n]*thì null/);
+    expect(system).toMatch(/gia hạn mạng cho loa[^\n]*"soundbox" \(không phải account_hkd\)/);
+    expect(user).toContain("AI: Chào chị"); expect(user).not.toMatch(/Agent:/); expect(user).toContain("Ngày gọi: 12:00 27/11 (giờ Việt Nam, năm 2026)");
+  });
+  it("QC retest: cuộc gọi gian lận (ticket RISK) không bao giờ ghi vấn đề hộ kinh doanh", async () => {
+    const out = { issue: "account_hkd", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: true, summary: "Nghi gian lận", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
+    const risk = { ...call, actions: [{ tool: "create_ticket", input: { team: "RISK", category: "fraud", summary: "x" }, result: "{}" }] };
+    expect((await enrichCall(fake(out), makeMerchant(), risk)).issue).toBe("complaint");
+    expect((await enrichCall(fake(out), makeMerchant(), { ...call, handedOff: { to: "RISK", reason: "Nghi gian lận" } })).issue).toBe("complaint");
+    expect((await enrichCall(fake(out), makeMerchant(), call)).issue).toBe("account_hkd");
+  });
   it("I2: enrich thiếu selfServiceOutcome → throw (không mặc định not_attempted)", async () => {
-    const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: false, needsHuman: false, summary: "Loa im", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false };
+    const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: false, needsHuman: false, summary: "Loa im", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null };
     await expect(enrichCall(fake(out), makeMerchant(), call)).rejects.toThrow();
     expect(EnrichSchema.safeParse({ ...out, selfServiceOutcome: "failed", ...SCORING_NULL }).success).toBe(true);
   });
@@ -75,6 +94,6 @@ describe("one-shot agents", () => {
     expect(out).toBe("Lưu ý: x Nhóm A vì tự phục vụ tốt. Dấu hiệu: đổi nhóm khi fail.");
   });
   it("EnrichSchema chặn satisfaction ngoài 1–5", () => {
-    expect(EnrichSchema.safeParse({ issue: "none", actionTaken: "", selfResolved: false, needsHuman: false, summary: "", sentiment: "neutral", satisfaction1to5: 9, doNotCallRequested: false }).success).toBe(false);
+    expect(EnrichSchema.safeParse({ issue: "none", actionTaken: "", selfResolved: false, needsHuman: false, summary: "", sentiment: "neutral", satisfaction1to5: 9, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null }).success).toBe(false);
   });
 });

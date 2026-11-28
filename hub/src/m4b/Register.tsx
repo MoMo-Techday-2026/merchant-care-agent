@@ -15,7 +15,7 @@ const OPT: typeof NEW_MERCHANT_OPTIONS = {
 };
 type Key = Exclude<keyof NewMerchantBody, 'acceptedTerms' | 'by'>;
 const empty = Object.fromEntries((['storeName', 'industry', 'businessType', 'segment', 'ownerName', 'phone', 'province', 'district', 'ward', 'street', 'houseNumber',
-  'addressType', 'operator', 'purchaseChannel', 'registeredBy', 'serial', 'model'] as Key[]).map(k => [k, k === 'addressType' ? OPT.addressType[0] : ''])) as Record<Key, string>;
+  'addressType', 'operator', 'purchaseChannel', 'registeredBy', 'serial', 'model', 'cccdLast4'] as Key[]).map(k => [k, k === 'addressType' ? OPT.addressType[0] : ''])) as Record<Key, string>;
 
 export default function Register() {
   const [form, setForm] = useState(empty), [terms, setTerms] = useState(false);
@@ -26,10 +26,11 @@ export default function Register() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (form.cccdLast4 && !/^\d{4}$/.test(form.cccdLast4)) { setErrors({ cccdLast4: '4 số cuối CCCD gồm đúng 4 chữ số' }); setError({ text: 'Vui lòng kiểm tra lại thông tin.' }); return; }
     setBusy(true); setError(undefined); setErrors({});
     try {
       // blank optional device fields are left out so the API sees "no speaker" rather than an invalid serial
-      const r = await post('/api/v1/merchants', { ...form, serial: form.serial || undefined, model: form.model || undefined, acceptedTerms: terms });
+      const r = await post('/api/v1/merchants', { ...form, serial: form.serial || undefined, cccdLast4: form.cccdLast4 || undefined, model: form.model || undefined, acceptedTerms: terms });
       const body = await r.json().catch(() => null) as { id?: string; error?: string; fields?: Record<string, string> } | null;
       if (r.status === 201 && body?.id) {
         await client.invalidateQueries();
@@ -53,7 +54,7 @@ export default function Register() {
         ? <><select id={id} value={form[k]} required={required} aria-invalid={!!err} aria-describedby={err ? id + '-err' : undefined} onChange={e => set(k, e.target.value)}>
             <option value="" disabled={required}>{required ? 'Chọn' : 'Chưa có'}</option>{options.map(v => <option key={v} value={v}>{v}</option>)}
           </select><ChevronDown size={17} aria-hidden="true"/></>
-        : <input id={id} value={form[k]} required={required} placeholder={o.placeholder} inputMode={o.numeric ? 'numeric' : undefined} autoComplete="off"
+        : <input id={id} value={form[k]} required={required} placeholder={o.placeholder} inputMode={o.numeric ? 'numeric' : undefined} maxLength={k === 'cccdLast4' ? 4 : undefined} autoComplete="off"
             aria-invalid={!!err} aria-describedby={err ? id + '-err' : undefined} onChange={e => set(k, e.target.value)}/>}
       {err && <small id={id + '-err'} className="m4b-field-error">{err}</small>}
     </div>;
@@ -95,6 +96,7 @@ export default function Register() {
           <section className="m4b-form-card" aria-labelledby="reg-owner"><div className="m4b-card-title"><h3 id="reg-owner">Chủ ví & thông tin đăng ký</h3></div>
             {field('ownerName', 'Họ tên chủ merchant')}
             {field('phone', 'Số điện thoại liên hệ', { numeric: true, placeholder: '10 chữ số, bắt đầu bằng 0' })}
+            {field('cccdLast4', '4 số cuối CCCD (dùng khi xác thực cuộc gọi)', { numeric: true, required: false, placeholder: '4 chữ số' })}
             {field('operator', 'Người thao tác thường xuyên', { options: OPT.operator })}
             {field('registeredBy', 'Người đăng ký', { options: OPT.registeredBy })}
             {field('purchaseChannel', 'Kênh mua loa', { options: OPT.purchaseChannel })}

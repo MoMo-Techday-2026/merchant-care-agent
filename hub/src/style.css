@@ -102,3 +102,9 @@ input,select,textarea{font-size:14px;color:#1F1F24;border-color:#D9DAE1}input::p
 .live-column-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding-bottom:10px;border-bottom:1px solid #eee1ef;font-size:14px;font-weight:650;color:#3d2a40}
 .live-column-head .badge{animation:fadein .3s ease-out}
 @media(max-width:760px){.live-columns{grid-template-columns:1fr}}
+/* Merchant tables: the name column stays in view while the wide table scrolls sideways. */
+.sticky-first .table-scroll{overflow-x:auto}.sticky-first th:first-child,.sticky-first td:first-child{position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 #ECECF0}.sticky-first th:first-child{background:#FAFAFC;z-index:3}
+.sticky-first .ai-note{min-width:200px!important;max-width:280px!important}.sticky-first td{vertical-align:top}
+.sticky-first th,.sticky-first td{white-space:normal;padding-left:10px;padding-right:10px}.sticky-first th:first-child,.sticky-first td:first-child{min-width:230px}.sticky-first td .inline.wrap{gap:6px}
+.sticky-first table{min-width:0!important;width:100%}.sticky-first th,.sticky-first td{white-space:normal!important}.sticky-first td:nth-child(2) .inline{flex-wrap:wrap}
+.sticky-first .badge{white-space:normal;text-align:left}.sticky-first th:first-child,.sticky-first td:first-child{min-width:210px}

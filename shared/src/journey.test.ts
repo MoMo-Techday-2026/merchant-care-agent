@@ -211,3 +211,35 @@ describe("D6: luật chăm sóc theo tài liệu team", () => {
     try { expect(planTouch(win, vn("12:00")).touch!.channel).toBe("ai_call"); } finally { vi.unstubAllEnvs(); }
   });
 });
+
+describe("QC 28/11: merchant confirmation + shop closed", () => {
+  const offSelling = { device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(1), sale(0)], master: MASTER_B };
+  const claim = (d: number, mismatch = true) => ({ deviceConfirmation: { value: "still_works" as const, at: daysAgo(d), source: "s", mismatch } });
+  it("mismatch pauses the offline trigger 7 days, then it comes back; no mismatch → no pause", () => {
+    expect(planTouch(makeMerchant({ ...offSelling, ...claim(6.9) }), NOON).touch?.trigger).not.toBe("soundbox_offline_while_selling");
+    expect(planTouch(makeMerchant({ ...offSelling, ...claim(7) }), NOON).touch?.trigger).toBe("soundbox_offline_while_selling");
+    expect(planTouch(makeMerchant({ ...offSelling, ...claim(1, false) }), NOON).touch?.trigger).toBe("soundbox_offline_while_selling");
+  });
+  it("shop closed → no touch until the reopen instant, except an incident notice", () => {
+    const closed = (until: string) => ({ shopClosed: { reason: "Về quê", until } });
+    expect(planTouch(makeMerchant({ ...offSelling, ...closed(daysAgo(-1)) }), NOON)).toEqual({ touch: null, skipped: "shop_closed" });
+    expect(planTouch(makeMerchant({ ...offSelling, ...closed(daysAgo(0)) }), NOON).touch?.trigger).toBe("soundbox_offline_while_selling");
+    expect(planTouch(makeMerchant({ ...offSelling, ...closed(daysAgo(-1)), openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "" } }), NOON).touch?.trigger).toBe("incident");
+  });
+});
+
+describe("QC D1/D2: once per incident, once per recovery", () => {
+  const inc = (notified?: boolean) => ({ openIncident: { id: "I1", title: "Chậm báo số dư", approvedMessage: "m", etaText: "", ...(notified ? { notified } : {}) }, master: MASTER_B });
+  it("D1: an incident is raised once; after the notice normal care resumes and that incident never comes back", () => {
+    expect(planTouch(makeMerchant(inc()), NOON).touch?.trigger).toBe("incident");
+    expect(planTouch(makeMerchant({ ...inc(true), lastProactiveTouchAt: daysAgo(1) }), NOON)).toEqual({ touch: null, skipped: "incident_notified" }); // nothing else due
+    const sim = { device: { soundboxOnline: true, offlineSinceDays: 0, simExpiresInDays: 3, batteryPct: 80 } };
+    expect(planTouch(makeMerchant({ ...inc(true), ...sim }), NOON).touch?.trigger).toBe("sim_expiring");
+  });
+  it("D2: one follow-up per resolved incident, then the 14-day nurture pause", () => {
+    const closed = { lastIncidentClosedAt: daysAgo(30 / 24), master: MASTER_B, lastProactiveTouchAt: daysAgo(60) };
+    expect(planTouch(makeMerchant(closed), NOON).touch?.trigger).toBe("recovery");
+    expect(planTouch(makeMerchant({ ...closed, lastRecoveryAt: daysAgo(40 / 24) }), NOON).touch?.trigger).toBe("recovery"); // a recovery from an older incident
+    expect(planTouch(makeMerchant({ ...closed, lastRecoveryAt: daysAgo(1 / 24) }), NOON).touch).toBeNull();
+  });
+});

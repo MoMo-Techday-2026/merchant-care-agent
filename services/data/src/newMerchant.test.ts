@@ -46,7 +46,7 @@ describe("D7 new-merchant autopilot", () => {
     expect(id).toMatch(/^M4B-[0-9A-F]{10}$/);
     const d = (await request(app).get(`/api/v1/merchants/${id}`).set(H).expect(200)).body;
     expect(d.row).toMatchObject({ group: "B", band: "B+", provisional: true, needsReview: true, salutation: "chị Hoa", phoneMasked: "09xx xxx 678", industry: "FNB", province: "TP.HCM" });
-    expect(d.merchant.master).toMatchObject({ source: "Đăng ký từ form", profile: { registeredBy: "Tự đăng ký", walletId: `WALLET-${id}` }, stores: [{ code: `CH-${id.slice(4)}`, data: { serial: "MM26-NEW-0001", address: "215A Ba Tháng Hai, Phường 12, Quận 10, TP. Hồ Chí Minh" } }] });
+    expect(d.merchant.master).toMatchObject({ source: "Đăng ký từ form", profile: { registeredBy: "Tự đăng ký", walletId: `••••${id.slice(-4)}`, phone: "09xx xxx 678" }, stores: [{ code: `CH-${id.slice(4)}`, data: { serial: "MM26-NEW-0001", address: "215A Ba Tháng Hai, Phường 12, Quận 10, TP. Hồ Chí Minh" } }] });
     expect(d.devices).toMatchObject([{ id: `DEV-${id}`, connection: "WIFI", online: true, batteryPct: 100 }]);
     expect(d.decision.touch).toMatchObject({ trigger: "welcome", channel: "in_app" });
     expect(d.audit[0]).toMatchObject({ kind: "merchant_created", actor: "M4B", after: SELF.storeName, reason: "Đăng ký từ form" });
@@ -117,7 +117,7 @@ describe("D7 new-merchant autopilot", () => {
     expect((await request(app).get("/api/v1/merchants").set(H)).body.items.find((r: { id: string }) => r.id === id).score).toBeCloseTo(after.segment!.score!, 6);
   });
 
-  it("zod: thiếu đồng ý điều khoản / SĐT sai → 400 kèm lỗi từng trường; trùng SĐT → 409; hero không bao giờ nhận tin in-app tự động", async () => {
+  it("zod: thiếu đồng ý điều khoản / SĐT sai → 400 kèm lỗi từng trường; trùng SĐT → 409; merchant demo vẫn nhận tin in-app", async () => {
     vi.stubEnv("SIM_TRAFFIC", "on");
     const { clock, db, app } = mk();
     const post = (b: object) => request(app).post("/api/v1/merchants").set(H).send(b);
@@ -134,6 +134,6 @@ describe("D7 new-merchant autopilot", () => {
     const heroTouches = () => db.raw.prepare(`SELECT count(*) AS n FROM touchpoints WHERE channel = 'in_app' AND merchant_id IN (${[...HERO_IDS].map(() => "?").join(",")})`).get(...HERO_IDS) as { n: number };
     const before = heroTouches().n;
     for (let k = 0; k < 40; k++) { clock.t += TICK + k * 3 * 3600_000; db.repos.schedules.claimTraffic(true); }
-    expect(heroTouches().n).toBe(before);
+    expect(heroTouches().n).toBeGreaterThan(before); // QC 28/11: demo merchants get their in-app guidance (Cà phê Trạm Sáng, video 2:40); only background calls skip them
   });
 });

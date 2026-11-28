@@ -1,6 +1,7 @@
 import { MASTER_FIELDS, normalizeVi } from "@mca/shared";
 import type { MasterKey, MasterRow, MasterValue, MerchantProfile } from "@mca/shared";
 import { rows, type Ctx } from "./ctx.js";
+import { phoneQuery } from "../pii.js";
 
 const NONE = "Chưa có dữ liệu";
 const fmt = (v: MasterValue | undefined): string =>
@@ -28,9 +29,9 @@ export function masterRepo(ctx: Ctx, list: () => MerchantProfile[]) {
 
   return {
     page(o: { q?: string; source?: string; group?: string; page: number; size: number }) {
-      const ph = masked(), q = o.q ? normalizeVi(o.q) : "";
+      const ph = masked(), q = o.q ? normalizeVi(o.q) : "", byPhone = o.q ? phoneQuery(o.q) : undefined;
       const all = list().filter(p => (!o.source || p.master?.source === o.source) && (!o.group || p.segment?.group === o.group)
-        && (!q || [p.id, p.storeName, p.ownerName, p.district].some(s => normalizeVi(s).includes(q))));
+        && (!q || [p.id, p.storeName, p.ownerName, p.district].some(s => normalizeVi(s).includes(q)) || !!byPhone?.(p.phone)));
       return { items: all.slice((o.page - 1) * o.size, o.page * o.size).map(p => toRow(p, ph.get(p.id) ?? "")), total: all.length, page: o.page, size: o.size };
     },
   };

@@ -13,4 +13,5 @@ function stmt(db: DatabaseSync, sql: string): StatementSync {
   let s = m.get(sql); if (!s) m.set(sql, s = db.prepare(sql));
   return s;
 }
-export class HttpErr extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
+/** `detail`: a Vietnamese line the Hub can show as is. */
+export class HttpErr extends Error { constructor(readonly status: number, readonly code: string, readonly detail?: string) { super(code); } }

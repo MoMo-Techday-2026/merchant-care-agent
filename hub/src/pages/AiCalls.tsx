@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { cancelSchedule, useActor, useCalls, useDnc, useHandoffs, useMerchants, useNotifications, useSchedules } from '../services/api';
 import { label } from '../lib/labels';
-import { date } from '../lib/format';
+import { date, plain } from '../lib/format';
 import { Badge, Button, Card, DataTable, ErrorState, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
 import ScheduleCall from '../components/ScheduleCall';
 import ConversationPanel from '../components/ConversationPanel';
@@ -33,8 +33,8 @@ function History() {
   if (isPending)return <Skeleton/>;
   if (!data)return <ErrorState onRetry={()=>void refetch()}/>;
   const rows: ActivityRow[]=[
-    ...data.items.map(c=>({key:'c'+c.id,merchantId:c.merchantId,at:c.startedAt,channel:c.direction==='inbound'?'Gọi đến':'Gọi ra',agent:'Cuộc gọi AI',content:c.reason||label(c.trigger),result:c.summary??(c.ended?'Đã kết thúc':'Đang gọi'),callId:c.id})),
-    ...(notes?.items??[]).map(n=>({key:'n'+n.id,merchantId:n.merchantId,at:n.at,channel:label(n.channel),agent:n.outcome==='self_done'?'Cập nhật hồ sơ':'AI thao tác hệ thống',content:n.summary??label(n.trigger),result:label(n.outcome??'sent')})),
+    ...data.items.map(c=>({key:'c'+c.id,merchantId:c.merchantId,at:c.startedAt,channel:c.direction==='inbound'?'Gọi đến':'Gọi ra',agent:'Cuộc gọi AI',content:plain(c.reason)||label(c.trigger),result:plain(c.summary)||(c.ended?'Đã kết thúc':'Đang gọi'),callId:c.id})),
+    ...(notes?.items??[]).map(n=>({key:'n'+n.id,merchantId:n.merchantId,at:n.at,channel:label(n.channel),agent:n.outcome==='self_done'?'Cập nhật hồ sơ':'AI thao tác hệ thống',content:plain(n.summary)||label(n.trigger),result:label(n.outcome??'sent')})),
   ].sort((a,b)=>b.at.localeCompare(a.at));
   return <Card title="Nhật ký chăm sóc" description="Cuộc gọi và thông báo hướng dẫn (trong ứng dụng, loa) gửi tới merchant."><DataTable data={rows} columns={[
     {accessorKey:'merchantId',header:'Merchant',cell:({row:{original:c}})=><Link className="link" to={'/merchants/'+c.merchantId}>{names.get(c.merchantId)??c.merchantId}</Link>},
@@ -56,7 +56,9 @@ function DncList() {
   return isPending?<Skeleton/>:!data?<ErrorState onRetry={()=>void refetch()}/>:<Card title="Danh sách không gọi"><DataTable data={data.items} columns={[
     {accessorKey:'storeName',header:'Merchant',cell:({row:{original:d}})=><Link className="link" to={'/merchants/'+d.id}>{d.storeName}</Link>},
     {accessorKey:'doNotCall',header:'Trạng thái',cell:({row})=><Badge>{row.original.doNotCall?'Không gọi':'Đã cho phép gọi'}</Badge>},
-    {accessorKey:'reason',header:'Lý do'},{accessorKey:'at',header:'Thời gian',cell:({row})=>date(row.original.at)},
+    {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
+    {accessorKey:'by',header:'Người làm',cell:({row})=>plain(row.original.by)||'—'},
+    {accessorKey:'at',header:'Thời gian',cell:({row})=>date(row.original.at)},
   ]}/></Card>;
 }
 
@@ -69,13 +71,13 @@ function Schedules() {
   const editable=useRoleStore(s=>can(s.role,'ai-calls','edit'));
   if (isPending)return <Skeleton/>;
   if (!data)return <ErrorState onRetry={()=>void refetch()}/>;
-  return <Card title="Lịch gọi" description="Đến giờ, AI tự gọi khi Hub đang mở; kết quả vào Nhật ký cuộc gọi." action={<ScheduleCall/>}><DataTable data={data.items} columns={[
+  return <Card title="Lịch gọi" description="Đến giờ, AI tự gọi khi Hub đang mở; kết quả vào Nhật ký chăm sóc." action={<ScheduleCall/>}><DataTable data={data.items} columns={[
     {accessorKey:'storeName',header:'Merchant',cell:({row:{original:s}})=><Link className="link" to={'/merchants/'+s.merchantId}>{s.storeName}</Link>},
     {accessorKey:'dueAt',header:'Giờ hẹn',cell:({row})=>date(row.original.dueAt)},
-    {accessorKey:'reason',header:'Lý do'},
+    {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
     {accessorKey:'status',header:'Trạng thái',cell:({row:{original:s}})=><><Badge tone={scheduleTone[s.status]}>{label(s.status)}</Badge>{s.note&&<small className="muted"> {s.note}</small>}</>},
-    {accessorKey:'createdBy',header:'Người tạo'},
+    {accessorKey:'createdBy',header:'Người tạo',cell:({row})=>plain(row.original.createdBy)},
     {id:'action',header:'',cell:({row:{original:s}})=>s.callId&&s.status!=='running'?<span className="inline"><Button small onClick={()=>{const next=new URLSearchParams(params);next.set('callId',s.callId!);setParams(next);}}>Xem</Button></span>
-      :s.status==='pending'&&editable?<Button small disabled={pending} onClick={()=>void run(()=>cancelSchedule(s.id,by),'Đã huỷ lịch')}>Huỷ</Button>:null},
+      :s.status==='pending'&&editable?<Button small disabled={pending} onClick={()=>void run(()=>cancelSchedule(s.id,by),'Đã hủy lịch')}>Hủy</Button>:null},
   ]}/></Card>;
 }

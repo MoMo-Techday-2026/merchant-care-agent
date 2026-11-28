@@ -2,7 +2,7 @@ import type { Merchant360 } from '@mca/shared';
 import { Badge, Card, Reasons } from './ui';
 import { careLabels } from '../lib/careLabels';
 import { label } from '../lib/labels';
-import { date, pct } from '../lib/format';
+import { date, pct, plain } from '../lib/format';
 
 export default function CareSummary({ view }: { view: Merchant360 }) {
   const { row, segment, nextNurtureAt, merchant, decision } = view;
@@ -18,8 +18,8 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
     <div className="spread"><span>Nhân viên hỗ trợ trực tiếp</span><strong>{merchant.selfServe.foVisits180}</strong></div>
     <div className="spread"><span>Cảm xúc gần đây</span><Badge value={row.sentiment}/></div>
     <div className="spread"><span>Đợt nuôi dưỡng kế tiếp</span><strong>{date(nextNurtureAt)}</strong></div>
-    <div className="notice"><strong>Kế hoạch tiếp theo</strong><p>{decision.touch?.reason ?? (decision.skipped ? label(decision.skipped) : 'Chưa có kế hoạch')}</p>
-      {decision.touch && <Badge>{decision.touch.channel === 'ai_call' ? 'AI gọi' : 'Thông báo in-app'}</Badge>}
+    <div className="notice"><strong>Kế hoạch tiếp theo</strong><p>{plain(decision.touch?.reason) || (decision.skipped ? label(decision.skipped) : 'Chưa có kế hoạch')}</p>
+      {decision.touch && <Badge>{decision.touch.channel === 'ai_call' ? 'AI gọi' : 'Thông báo trong ứng dụng'}</Badge>}
     </div>
   </div></Card>;
 }

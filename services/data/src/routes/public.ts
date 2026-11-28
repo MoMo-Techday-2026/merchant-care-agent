@@ -3,7 +3,8 @@ import type { Response, Router } from "express";
 import { z } from "zod";
 import { callWindowOff, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT } from "@mca/shared";
 import type { Db } from "../db.js";
-import { HttpErr } from "../repos/ctx.js";
+import { HttpErr, rows } from "../repos/ctx.js";
+import { publicCall, redact } from "../pii.js";
 import { incidentSeverities, incidentSystems } from "../repos/incidents.js";
 import { RuleConfigSchema } from "../repos/settings.js";
 import { DEFAULT_SCHEDULE_REASON } from "../repos/schedules.js";
@@ -50,9 +51,14 @@ const NewMerchantBody = z.object({
   province: text("tỉnh / thành", 2, 40), district: text("quận / huyện", 2, 40), ward: text("phường / xã", 0, 40), street: text("tên đường", 0, 80), houseNumber: text("số nhà", 0, 20),
   addressType: pick(OPT.addressType, "loại địa chỉ"), operator: pick(OPT.operator, "người thao tác thường xuyên"), purchaseChannel: pick(OPT.purchaseChannel, "kênh mua loa"),
   registeredBy: pick(OPT.registeredBy, "người đăng ký"), serial: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{6,24}$/, "Serial loa gồm 6–24 ký tự chữ, số hoặc dấu gạch ngang").optional(),
-  model: pick(OPT.model, "dòng loa").optional(), acceptedTerms: z.literal(true, { error: "Cần đồng ý điều khoản để đăng ký" }), by: By.optional(),
+  model: pick(OPT.model, "dòng loa").optional(), cccdLast4: z.string().trim().regex(/^\d{4}$/, "4 số cuối CCCD gồm đúng 4 chữ số").optional(), acceptedTerms: z.literal(true, { error: "Cần đồng ý điều khoản để đăng ký" }), by: By.optional(),
 }).refine(b => !b.serial === !b.model, { message: "Cần nhập cả serial và dòng loa", path: ["serial"] });
 const Handoffs = z.object({ status: z.enum(["open", "all"]).default("open"), team: z.enum(["CS", "CS_PAYMENT", "RETENTION", "RISK", "TELESALE", "FO", "INCIDENT_P1"]).optional() });
+
+const ROLES = ["OPS_TEAM", "TELESALE", "FIELD_SALE", "ADMIN"] as const;
+/** Who may claim a team's tickets (hub/src/lib/permissions.ts: telesale/field queues are E only for their own role; every other team sits in Ops team's action requests). */
+const QUEUE_EDITOR: Record<string, string> = { TELESALE: "TELESALE", FO: "FIELD_SALE" };
+const REASON_MSG = "Lý do cần từ 3 đến 300 ký tự";
 
 /** Asks the ai-service's orchestrator agent about a just-registered merchant (internal route + token). */
 export type Orchestrate = (merchantId: string) => Promise<AgentAnswer>;
@@ -61,6 +67,11 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   const { master, merchants, calls, handoffs, incidents, settings, views, schedules, replay, orchestrations } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
+  const badReason = (res: Response, e: z.ZodError) => e.issues.some(i => i.path[0] === "reason")
+    ? res.status(400).json({ error: "bad_request", message: REASON_MSG, fields: { reason: REASON_MSG } }) : bad(res);
+  /** `by` = a user's name (Hub useActor) or a role code. shortcut: the role comes from the shared-access-code client, so this is a guard against the Hub's read-only roles, not authentication. */
+  const roleOf = (by: string) => (ROLES as readonly string[]).includes(by) ? by : rows<{ role: string }>(db.raw, "SELECT role FROM users WHERE name = ? AND active = 1", by)[0]?.role;
+  const last4 = (ids: string[]) => new Map(rows<{ id: string; s: string }>(db.raw, "SELECT id, id_last4 AS s FROM merchants WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)).map(r => [r.id, r.s]));
 
   r.get("/master-data/catalog", (_q, res) => res.json({ groups: MASTER_GROUPS, fields: MASTER_FIELDS }));
   r.get("/master-data", (req, res) => { const q = MasterQuery.safeParse(req.query); return q.success ? res.json(master.page(q.data)) : bad(res); });
@@ -75,7 +86,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     if (!b.success) return res.status(400).json({ error: "bad_request", fields: Object.fromEntries(b.error.issues.map(i => [String(i.path[0] ?? "body"), i.message]).reverse()) });
     let id: string;
     try { id = merchants.create(b.data).id; }
-    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, id: (e as { id?: string }).id }); throw e; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, id: (e as { id?: string }).id, fields: (e as { fields?: object }).fields }); throw e; }
     if (orchestrate) {
       orchestrations.start(id);
       const answer = orchestrate(id).catch((e): AgentAnswer => { console.error("orchestrate_failed", e); return { status: "fallback", reason: "error" }; });
@@ -88,13 +99,13 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/merchants/:id", (req, res) => { replay.sync(); const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
 
   r.patch("/merchants/:id/group", (req, res) => { // FR-04: override needs a reason; the reason is kept as a learning label
-    const b = GroupBody.safeParse(req.body); if (!b.success) return bad(res);
+    const b = GroupBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
     if (!merchants.exists(req.params.id)) return notFound(res);
     merchants.setGroup(req.params.id, b.data.group, b.data.reason, b.data.by);
     res.json(merchants.detail(req.params.id));
   });
   r.patch("/merchants/:id/dnc", (req, res) => { // FR-19: Ops remove / restore with a reason
-    const b = DncBody.safeParse(req.body); if (!b.success) return bad(res);
+    const b = DncBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
     if (!merchants.exists(req.params.id)) return notFound(res);
     merchants.setDnc(req.params.id, b.data.doNotCall, b.data.reason, b.data.by);
     res.json(merchants.detail(req.params.id));
@@ -107,13 +118,16 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/calls/active", (_q, res) => { // F7/F8 live board (real + replayed calls), before /calls/:id
     replay.sync();
     const real = calls.active(), items = [...real, ...replay.live(new Set(real.map(c => c.merchantId)))].sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id));
-    res.json({ items, serverNow: db.now().toISOString() });
+    const s = last4(items.map(c => c.merchantId));
+    res.json({ items: items.map(c => (c.lastLine ? { ...c, lastLine: { ...c.lastLine, text: redact(c.lastLine.text, s.get(c.merchantId)) } } : c)), serverNow: db.now().toISOString() });
   });
-  r.get("/calls/:id", (req, res) => { replay.sync(); const v = calls.view(req.params.id) ?? replay.view(req.params.id); return v ? res.json(v) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream (CR-A#2)
+  r.get("/calls/:id", (req, res) => { replay.sync(); const v = calls.view(req.params.id) ?? replay.view(req.params.id); return v ? res.json(publicCall(v, last4([v.merchantId]).get(v.merchantId))) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream (CR-A#2)
 
   r.get("/handoffs", (req, res) => { const q = Handoffs.safeParse(req.query); return q.success ? res.json({ items: handoffs.list(q.data.status === "open", q.data.team) }) : bad(res); });
   r.post("/handoffs/:id/take", (req, res) => {
     const b = TakeBody.safeParse(req.body); if (!b.success) return bad(res);
+    const t = handoffs.get(Number(req.params.id)); if (!t) return notFound(res);
+    if (roleOf(b.data.by) !== (QUEUE_EDITOR[t.to] ?? "OPS_TEAM")) return res.status(403).json({ error: "forbidden", message: "Vai trò của bạn chỉ được xem ca này, không nhận ca được" });
     const h = handoffs.take(Number(req.params.id), b.data.by);
     if (h === undefined) return notFound(res);
     if (h === "taken") return res.status(409).json({ error: "already_taken" });
@@ -121,6 +135,9 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   });
   r.post("/handoffs/:id/done", (req, res) => {
     const b = DoneBody.safeParse(req.body); if (!b.success) return bad(res);
+    const t = handoffs.get(Number(req.params.id)); if (!t) return notFound(res);
+    // O7: a claimed ticket is closed by whoever claimed it, or an Admin
+    if (t.takenBy && t.takenBy !== b.data.by && roleOf(b.data.by) !== "ADMIN") return res.status(403).json({ error: "not_claimer", message: "Chỉ người đã nhận ca (hoặc Admin) được đóng ca này" });
     const h = handoffs.done(Number(req.params.id), b.data.by, b.data.note, b.data.result);
     if (h === undefined) return notFound(res);
     if (h === "not_taken") return res.status(409).json({ error: "not_taken" });
@@ -139,7 +156,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   });
   const write=(res:Response, operation:()=>unknown)=>{
     try { return res.json(operation()); }
-    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({error:e.code}); throw e; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({error:e.code, ...(e.detail && { message: e.detail })}); throw e; }
   };
   r.post("/incidents", (req,res)=>{
     const b=IncidentBody.safeParse(req.body),key=IdempotencyKey.safeParse(req.get("Idempotency-Key"));
@@ -158,10 +175,14 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/schedules", (_q, res) => {
     schedules.recoverExpired();
     schedules.followUp(); // flow v2 A loop: the Hub polls this read, so a not-done notification becomes a due call here
+    merchants.mismatchTickets(); // QC 28/11: speaker still offline 3 days after the merchant said it works → technical ticket
     res.json({ items: schedules.list(), due: schedules.dueCount(), traffic: schedules.trafficDue(), serverNow: db.now().toISOString(), callWindowOff: callWindowOff() });
   });
   r.post("/schedules", (req, res) => {
     const b = ScheduleBody.safeParse(req.body); if (!b.success) return bad(res);
+    // QC B4: "Gọi ngay" on a do-not-call / risk-hold merchant is refused up front, not queued and then skipped
+    const blocked = b.data.dueAt ? [] : rows<{ id: string }>(db.raw, "SELECT DISTINCT merchant_id AS id FROM merchant_flags WHERE flag IN ('do_not_call','suspected_fraud') AND merchant_id IN (SELECT value FROM json_each(?))", JSON.stringify(b.data.merchantIds)).map(r => r.id);
+    if (blocked.length) return res.status(409).json({ error: "do_not_call", message: "Merchant đang trong danh sách không gọi, không thể gọi", ids: blocked });
     try { res.json({ items: schedules.create(b.data.merchantIds, new Date(b.data.dueAt ?? db.now()).toISOString(), b.data.reason ?? DEFAULT_SCHEDULE_REASON, b.data.by) }); }
     catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, missing: (e as { missing?: string[] }).missing }); throw e; }
   });

@@ -1,8 +1,9 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { planTouch } from "@mca/shared";
+import { DEVICE_CONFIRMATIONS, planTouch } from "@mca/shared";
 import type { Db } from "../db.js";
 import { HttpErr } from "../repos/ctx.js";
+import { clean } from "../pii.js";
 
 const Line = z.object({ role: z.enum(["agent", "merchant"]), text: z.string().max(4000) });
 const Text = (max: number) => z.string().trim().min(1).max(max);
@@ -31,6 +32,9 @@ const Enrich = z.object({
   // §13 scoring fields (A6): applyEnrich writes them into master_data (K6, H10, H11, H12)
   listener: z.enum(["owner", "family", "staff", "unknown"]).optional(), stepsDone: z.number().int().min(0).max(50).optional(), stepsTotal: z.number().int().min(0).max(50).optional(),
   helpPhrase: z.enum(["self", "guided", "cannot"]).optional(), issueDescription: z.enum(["specific", "symptom", "vague"]).optional(),
+  // qcfix-contract.md §1; a malformed reopen date becomes "unknown" in the data service, it never fails the finish
+  deviceConfirmation: z.enum(DEVICE_CONFIRMATIONS).nullable().optional(),
+  shopClosed: z.object({ reason: z.string().trim().min(1).max(500), until: z.string().max(40).nullable() }).nullable().optional(),
 });
 const FinishBody = z.object({
   enrich: Enrich, enrichFailed: z.boolean(),
@@ -53,21 +57,25 @@ export function registerInternal(r: Router, db: Db) {
     const p = z.object({ reason: DncReason }).safeParse(req.body);
     if (!p.success) return bad(res);
     if (!merchants.exists(req.params.id)) return notFound(res);
-    merchants.setDnc(req.params.id, true, "Agent: " + p.data.reason, "agent");
+    merchants.setDnc(req.params.id, true, "Cuộc gọi AI: " + clean(p.data.reason, profile.get(req.params.id)?.idLast4), "agent");
     return res.json({ doNotCall: true });
   });
   r.post("/calls/:id/start", (req, res) => {
     const p = z.object({ merchantId: z.string().min(1).max(40) }).safeParse(req.body);
     if (!p.success) return bad(res);
     try { return res.json(calls.startOutbound(req.params.id, p.data.merchantId)); }
-    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code }); throw e; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, ...(e.detail && { message: e.detail }) }); throw e; }
+  });
+  r.post("/devices/:merchantId/test-sound", (req, res) => { // qcfix-contract.md §2
+    const r2 = merchants.testSound(req.params.merchantId);
+    return r2 ? res.json(r2) : notFound(res);
   });
   r.get("/calls/:id", (req, res) => { const c = calls.get(req.params.id); return c ? res.json(c) : notFound(res); });
 
   r.put("/calls/:id/turn", (req, res) => {
     const p = TurnBody.safeParse(req.body); if (!p.success) return bad(res);
     try { res.json(calls.commitTurn(req.params.id!, p.data)); }
-    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code }); throw e; }
+    catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, ...(e.detail && { message: e.detail }) }); throw e; }
   });
 
   // FR-20: the ai-service's run-due tick. claim = one tx (guardrails + call row + running); result closes a running row.
@@ -104,8 +112,8 @@ export function registerInternal(r: Router, db: Db) {
     if (!merchants.exists(p.data.merchantId)) return notFound(res);
     if (p.data.callId && calls.get(p.data.callId)?.merchantId !== p.data.merchantId) return bad(res);
     const h = db.tx(() => {
-      const t = handoffs.add(p.data);
-      audit.add({ actor: "agent", entity: "handoff", entityId: String(t.id), action: "ticket_created", after: t.to, reason: t.reason });
+      const { ticket: t, existing } = handoffs.addOrLink(p.data); // QC B5: one open ticket per merchant + team + reason
+      if (!existing) audit.add({ actor: "agent", entity: "handoff", entityId: String(t.id), action: "ticket_created", after: t.to, reason: t.reason });
       return t;
     });
     return res.status(201).json(h);
