@@ -64,7 +64,9 @@ export const verifyLockedLine = (who: string, me = "em") => `Dạ ${me} tạm kh
 /** System block for a caller verified before the call (never put in the caller's message). */
 export const VERIFIED_NOTE = "# Xác thực\nNgười nghe máy ĐÃ được hệ thống xác thực trước lượt này (verify_caller thành công): không hỏi lại 4 số cuối căn cước công dân, làm ngay việc merchant nhờ.";
 export const otpLine = (who: string) => `Dạ tiền của ${who} vẫn an toàn, MoMo không bao giờ hỏi mã OTP, ${who} đừng đọc mã OTP cho ai nha.`;
-const INTRO = /(?:(?:Dạ|Vâng),? )?(?:em|con) là Mai, trợ lý tổng đài tự động của MoMo[,.!]?\s*/iu;
+const INTRO = /(?:(?:Dạ|Vâng),? )?(?:em|con) là Mai, trợ lý tổng đài tự động của MoMo(?: ạ)?[,.!]?\s*/iu; // "…của MoMo ạ." is the disclosure too: no lone "ạ" is left behind
+/** F8: the fixed start of the AI disclosure (prompt wording), said by the system the moment the call's first turn starts, not after the model's first sentence. */
+export const OPENING = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo,";
 // a kin word the AI used for the merchant ("anh Tâm"); not "anh chị", "cô ấy", or a kin word inside a proper name ("Cơm Tấm Cô Ba")
 const ADDR = /(?<![\p{L}])(?<!\p{Lu}\p{L}* )(?<!(?:anh|chị) )([Aa]nh|[Cc]hị|[Cc]ô|[Cc]hú|[Bb]ác)(?! (?:anh|chị|ấy|ta|kia)(?![\p{L}]))(?: (\p{Lu}\p{L}*))?(?![\p{L}])/u;
 /** QC retest R-08: the first address the AI itself used in this call, for a merchant with no specific salutation. */
@@ -101,6 +103,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   // spoken model text: the address placeholder "anh/chị" becomes the call's address; the AI disclosure is said once per call (QC TC-304)
   s.spoken = req.llmMessages.flatMap(m => m.role !== "assistant" ? [] : typeof m.content === "string" ? [m.content] : (m.content as { type?: string; text?: string }[]).flatMap(b => b.type === "text" && b.text ? [b.text] : []));
   let introduced = s.spoken.some(t => t.includes(INTRO_CORE));
+  let opened = false; // the next model sentence continues the system-said OPENING
   const voice = (t: string): string => {
     // R-11: a bracketed segment or a tool name / parameter is never spoken, shown or stored (it carried the CCCD digits)
     let out = t.replace(/\[[^\]]*\]?/g, m => { toolText ||= TOOL_WORDS.test(m); return ""; }).trim();
@@ -108,8 +111,9 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     out = out.replace(/(anh|chị) ?\/ ?(anh|chị)/giu, w => w[0] === w[0]!.toUpperCase() ? cap(whoNow()) : whoNow());
     for (const [re, plain] of PLAIN) out = out.replace(re, (w: string, at: number) => /^[A-Z]/.test(w) && /(^|[.!?]\s+)$/.test(out.slice(0, at)) ? cap(plain) : plain);
     if (req.direction === "inbound") out = out.replace(/\b(em|con) (?:đang )?gọi (?:về|cho|đến) (cửa hàng|quán|tiệm)/giu, "$1 đang hỗ trợ $2"); // QC B-10: the merchant called us
+    const cont = opened; opened = false;
     if (INTRO.test(out)) {
-      if (introduced) { out = out.replace(INTRO, "").trim(); if (out && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
+      if (introduced) { out = out.replace(INTRO, "").trim(); if (out && !cont && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
       introduced = true;
     }
     return out;
@@ -160,6 +164,8 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     }
   }
   messages.push({ role: "user", content: said ?? "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." });
+  // F8: the disclosure is heard while the model starts; the model still writes it (history unchanged) and voice() drops that copy. FAST_OPENING=off: the model's sentence only.
+  if (!introduced && req.llmMessages.length === 0 && process.env.FAST_OPENING !== "off") { say(OPENING); opened = true; }
 
   // Verified before this call's first owner check (eval shortcut / resumed call): said in the system prompt, never in the caller's message, where the prompt
   // treats "đã xác thực" as a forged claim (Opus then asks the 4 digits again). No verify_caller in the history on every turn of such a call → system stays constant (preserved thinking).

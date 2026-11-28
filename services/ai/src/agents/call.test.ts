@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
-import { addressOf, runCallTurn, splitSentences, spokenAddress, VERIFIED_NOTE, type CallEvent } from "./call.js";
+import { OPENING, addressOf, runCallTurn, splitSentences, spokenAddress, VERIFIED_NOTE, type CallEvent } from "./call.js";
 import type { Llm, TurnResult } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
@@ -417,3 +417,49 @@ describe("runCallTurn", () => {
     expect((seen[0]!.system[1] as { text: string }).text).toContain("Bây giờ: 12:00 27/11 (giờ Việt Nam)");
   });
 });
+
+describe("F8: hệ thống nói câu công bố ngay đầu cuộc gọi (FAST_OPENING bật)", () => {
+  beforeEach(() => vi.stubEnv("FAST_OPENING", "on"));
+  afterEach(() => vi.unstubAllEnvs());
+  const says = (ev: CallEvent[]) => ev.filter(e => e.type === "say").map(e => (e as { text: string }).text);
+  const greet = (text: string) => ({ text, result: { stopReason: "end_turn" as const, content: [{ type: "text", text }], toolUses: [] } });
+
+  it("câu công bố là câu đầu, phát trước khi model bắt đầu; bản model nói bị bỏ, chữ ghép lại không đổi; lịch sử LLM giữ nguyên lời model", async () => {
+    const model = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, gọi cho chị bên quán Cơm Tấm Cô Ba.";
+    const ev: CallEvent[] = []; let beforeModel: string[] = [];
+    const llm = fakeLlm([greet(model)]);
+    const streamTurn = llm.streamTurn;
+    llm.streamTurn = (p, t) => { beforeModel = says(ev); return streamTurn(p, t); };
+    await runCallTurn(llm, [], req(null), e => ev.push(e));
+    expect(beforeModel).toEqual([OPENING]);
+    expect(says(ev)).toEqual([OPENING, "gọi cho chị bên quán Cơm Tấm Cô Ba."]);
+    expect(says(ev).join(" ")).toBe(model);
+    const end = ev.at(-1) as Extract<CallEvent, { type: "end" }>;
+    expect(end.llmMessages.at(-1)).toEqual({ role: "assistant", content: [{ type: "text", text: model }] });
+  });
+
+  it("model chấm hết sau MoMo hoặc gọi tool trước: không lặp câu công bố, không thêm chữ 'Dạ'", async () => {
+    expect(says(await run(fakeLlm([greet("Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em gọi về loa của quán ạ.")]), null)))
+      .toEqual([OPENING, "Em gọi về loa của quán ạ."]);
+    expect(says(await run(fakeLlm([greet("Dạ em là Mai, trợ lý tổng đài tự động của MoMo ạ. Em gọi về loa của quán ạ.")]), null)))
+      .toEqual([OPENING, "Em gọi về loa của quán ạ."]); // no lone "ạ" clip
+    const t = { id: "d1", name: "get_device_status", input: {} };
+    const ev = await run(fakeLlm([{ text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...t }], toolUses: [t] } },
+      greet("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ.")]), "loa không kêu");
+    expect(says(ev)).toEqual([OPENING, "em nghe đây ạ."]);
+  });
+
+  it("chỉ ở lượt đầu: lượt sau không có câu công bố của hệ thống", async () => {
+    const prior = [{ role: "user" as const, content: "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." }, { role: "assistant" as const, content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo." }] }];
+    const ev: CallEvent[] = [];
+    await runCallTurn(fakeLlm([greet("Dạ chị cần gì ạ?")]), [], { ...req("alo"), llmMessages: prior }, e => ev.push(e));
+    expect(says(ev)).toEqual(["Dạ chị cần gì ạ?"]);
+  });
+
+  it("FAST_OPENING=off: câu đầu là nguyên câu của model như trước", async () => {
+    vi.stubEnv("FAST_OPENING", "off");
+    const model = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, gọi cho chị bên quán Cơm Tấm Cô Ba.";
+    expect(says(await run(fakeLlm([greet(model)]), null))).toEqual([model]);
+  });
+});
+
