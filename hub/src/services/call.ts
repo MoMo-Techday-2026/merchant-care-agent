@@ -10,7 +10,7 @@ import { bargeInSupported, createSpeechQueue, duckPlayback, listenOnce, releaseM
 export type Direction = 'inbound' | 'outbound';
 export const MAX_UTTERANCE_LENGTH = 1000;
 type Line = { role: 'agent' | 'merchant' | 'tool'; text: string };
-type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean; ending?: boolean; quotaExhausted?: boolean; rate?: number }; // rate: latest server voice event, sent with each TTS request
+type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean; ending?: boolean; quotaExhausted?: boolean; rate?: number; salutation?: string }; // rate: latest server voice event, sent with each TTS request
 type TurnOutcome = 'ok' | 'busy' | 'lost';
 const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
 const view = (id: string) => get<CallView>('/api/v1/calls/'+encodeURIComponent(id));
@@ -18,7 +18,16 @@ const end = (id: string) => send<CallFinished>('POST','/api/ai/calls/'+encodeURI
 /** The server answered 404 for this call: the demo backend restarted or the request reached another instance that never saw it. */
 const isGone = (e: unknown) => e instanceof HttpError && e.code==='not_found';
 const GONE = 'Hệ thống vừa đồng bộ lại nên cuộc gọi này không còn. Vui lòng bấm "Cuộc gọi mới" để gọi lại.';
-const SILENCE_RETRIES = 2; // hands-free: re-listen twice on silence, then show the message
+const SILENCE_RETRIES = 2; // hands-free: re-listen twice on silence, then show the message (nudge: three spoken nudges, the last ends the call)
+const NUDGE_FIRST_MS = 5000; // nudge: the first silence ends after ~5 s, the next ones after the usual 6 s
+/** What the AI says on the step-th silence in a row (1–3), fixed lines, no LLM. Step 1 repeats the AI's last sentence when it was a question. */
+export function nudgeLine(step: number, you: string, lastAgent: string) {
+  if (step===1) {
+    const question=lastAgent.trim().split(/(?<=[.!?…])\s+/).at(-1) ?? '';
+    return question.endsWith('?') ? `Dạ, ${you} còn nghe em không ạ? ${question}` : `Dạ, ${you} cần em hỗ trợ tiếp phần nào ạ?`;
+  }
+  return step===2 ? `Dạ, ${you} còn nghe máy không ạ?` : `Dạ em xin phép kết thúc cuộc gọi, khi cần ${you} gọi lại MoMo nha.`;
+}
 const HEARING = 'Đang nghe…', RECOGNIZING = 'Đang nhận dạng…', GO_AHEAD = 'Chị/anh cứ nói, em đang nghe…';
 const OUTPUT_KEY = 'mca.audioOutput';
 const HOLD_MS = 3000; // a trailing-off utterance ("ờ, để chị xem"): wait up to 3 s more for the rest before the agent answers
@@ -45,6 +54,7 @@ export function useCall() {
   const output = useRef(savedOutput());
   const queuedUtterance = useRef<string>();
   const interruptedTurn = useRef(false);
+  const lastAgent = useRef(''); // the AI's last sentence of the latest turn, for the first nudge
   const [voice, setVoice] = useState(false);
   const [bargeIn, setBargeIn] = useState(true);
   const [audioOutput, setAudioOutput] = useState(output.current);
@@ -120,6 +130,7 @@ export function useCall() {
     setVoiceError('');
     try {
       if (delay) await sleep(delay);
+      const first=!overAi && silenceRetries===SILENCE_RETRIES && voiceFlag('nudge');
       let text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
         output: output.current,
         onCheck: checking=>{
@@ -138,7 +149,7 @@ export function useCall() {
           stopPlayback();
           setListening(GO_AHEAD);
         },
-      } : undefined);
+      } : undefined,first ? NUDGE_FIRST_MS : undefined);
       if (signal.aborted || active.current!==s) return;
       if (voiceFlag('hold') && soundsUnfinished(text)) { // one extra listen, then the turn goes with what was heard
         setListening(HEARING);
@@ -158,6 +169,10 @@ export function useCall() {
       duckPlayback(false); // an STT error mid-check: full volume again
       if (signal.aborted || active.current!==s) return;
       capture.current=undefined;
+      if (error instanceof VoiceInputError && error.code==='silence' && voiceFlag('nudge') && !running.current) {
+        void nudge(s,silenceRetries);
+        return;
+      }
       if (silenceRetries>0 && error instanceof VoiceInputError && error.code==='silence') {
         void listen(s,silenceRetries-1,350);
         return;
@@ -165,6 +180,32 @@ export function useCall() {
       setListening('');
       setVoiceError(error instanceof VoiceInputError ? error.message : 'Chưa nhận được giọng nói. Bạn có thể nhập câu trả lời.');
     }
+  }
+
+  /** The merchant stayed silent: the AI speaks a fixed nudge (shown as its line, never a server turn), then listens again; the third ends the call.
+   * The merchant may talk over it like over any AI sentence. */
+  async function nudge(s: Session, silenceRetries: number) {
+    const text=nudgeLine(SILENCE_RETRIES-silenceRetries+1,s.salutation||'anh/chị',lastAgent.current);
+    setListening('');
+    setCommitted(current=>[...current,{role:'agent',text}]);
+    const audio=speech(s);
+    playback.current=audio;
+    audio.enqueue(text);
+    await audio.drain();
+    if (active.current!==s || playback.current!==audio || s.ended || s.ending) return; // barge-in, Ngắt lời, voice off or the call ended meanwhile
+    stopPlayback();
+    if (silenceRetries>0) void listen(s,silenceRetries-1,350);
+    else void stop();
+  }
+
+  /** The AI's voice for this call; while it plays, the mic listens over it for a barge-in. */
+  function speech(s: Session) {
+    const audio: ReturnType<typeof createSpeechQueue>=createSpeechQueue(playing=>{
+      if (active.current!==s || playback.current!==audio) return;
+      setSpeaking(playing);
+      if (playing && bargeInEnabled.current && bargeInSupported()) void listen(s,SILENCE_RETRIES,0,true); // no-op while already listening
+    },()=>s.rate);
+    return audio;
   }
 
   function interrupt(s: Session) {
@@ -298,11 +339,7 @@ export function useCall() {
       }
       throw new HttpError(response.status,body.error??'http_'+response.status);
     }
-    const audio: ReturnType<typeof createSpeechQueue> | undefined=voiceEnabled.current && !s.ending ? createSpeechQueue(playing=>{
-      if (active.current!==s || playback.current!==audio) return;
-      setSpeaking(playing);
-      if (playing && bargeInEnabled.current && bargeInSupported()) void listen(s,SILENCE_RETRIES,0,true); // no-op while already listening
-    },()=>s.rate) : undefined;
+    const audio=voiceEnabled.current && !s.ending ? speech(s) : undefined;
     playback.current=audio;
     const events: [string, Record<string,unknown>][]=[];
     let capped=false;
@@ -338,6 +375,7 @@ export function useCall() {
     if (actions.some(action=>action.tool==='verify_caller')) setVerified(callerVerified(actions));
     if (transfer) setHandoff(transfer);
     setCommitted(current=>[...current,...lines]);
+    lastAgent.current=lines.filter(line=>line.role==='agent').at(-1)?.text ?? lastAgent.current;
     update(s,outcome.seq,outcome.ended);
     if (result) finish(s,result);
     else if (s.ended) await awaitFinished(s);
@@ -353,6 +391,7 @@ export function useCall() {
     running.current=true;
     interruptedTurn.current=false;
     setBusy(true);
+    stopPlayback(); // a nudge still playing when the merchant types
     stopListening();
     let outcome: TurnOutcome | void = undefined;
     try {
@@ -392,6 +431,7 @@ export function useCall() {
 
   function reset() {
     active.current=undefined;
+    lastAgent.current='';
     stopPlayback();
     stopListening();
     releaseMic();
@@ -399,10 +439,11 @@ export function useCall() {
     setHandoff(undefined);setRetry(undefined);setVerified(false);setStatus('Sẵn sàng');
   }
 
-  function start(merchantId: string,direction: Direction) {
+  /** salutation: how the profile addresses the merchant ("chị Ba"), for the nudges. */
+  function start(merchantId: string,direction: Direction,salutation?: string) {
     if (running.current || (active.current && !active.current.ended && active.current.seq>0)) return;
     reset();
-    const s={id:crypto.randomUUID(),merchantId,direction,seq:0,ended:false};
+    const s: Session={id:crypto.randomUUID(),merchantId,direction,seq:0,ended:false,salutation};
     active.current=s;
     setCall({...s});
     return run(s,()=>turn(s,null));
@@ -433,7 +474,7 @@ export function useCall() {
   return {
     call, start, say, tryAgain, stop, reset, voice, changeVoice, bargeIn, changeBargeIn, audioOutput, changeAudioOutput, speaking, listening: !!listening, stopListening, voiceError,
     interrupt: ()=>{ if (active.current) interrupt(active.current); },
-    mic: ()=>{ if (active.current && !running.current && retry===undefined) void listen(active.current,0); },
+    mic: ()=>{ if (active.current && !running.current && retry===undefined) void listen(active.current,voiceFlag('nudge') ? SILENCE_RETRIES : 0); }, // nudge: a silent press starts the nudges, never ends the call at once
     lines:[...committed,...pending],
     status: call?.ending ? 'Đang kết thúc…' : listening || (speaking ? 'AI đang nói…' : status),
     busy, verified, handoff, finished, retry,

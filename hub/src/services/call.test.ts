@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endOnLeave, useCall } from "./call.js";
-import { leave, post } from "./http.js";
+import { leave, post, send } from "./http.js";
 import { listenOnce, releaseMic, VoiceInputError, type OverAi } from "./voice.js";
 
 // No DOM renderer in this repo: a minimal hook host. State and refs persist across renders, effects run once on mount.
@@ -228,7 +228,7 @@ describe("hands-free voice call (useCall)", () => {
     audios[0]!.onended!();
     await vi.waitFor(() => expect(turnBodies).toHaveLength(2));
     expect(turnBodies[1]).toMatchObject({ utterance: "Ờ để chị xem." });
-    expect(vi.mocked(listenOnce).mock.calls.some(call => call[3] !== undefined)).toBe(false); // no extra listen
+    expect(vi.mocked(listenOnce).mock.calls.some(call => call[3] === 3000)).toBe(false); // no extra listen
   });
 
   it("review 29/11 (duck): Loa ngoài, while STT checks a possible talk-over the AI plays at 25 % volume; echo → full volume, barge-in → stopped and reset", async () => {
@@ -300,7 +300,8 @@ describe("hands-free voice call (useCall)", () => {
     expect(ttsBodies).toEqual([{ text: "Dạ con chào cô.", rate: 0.85 }, { text: "Phần này con lo.", rate: 0.85 }]);
   });
 
-  it("silence: re-listens twice, then stops with a message", async () => {
+  it("nudge off (localStorage mca.voice.nudge = 0) — silence: re-listens twice, then stops with a message", async () => {
+    vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.nudge" ? "0" : null, setItem: () => {} });
     vi.mocked(listenOnce).mockImplementation(silence);
     turns.push(sse(["end", { seq: 1, ended: false }]));
     const call = render();
@@ -311,6 +312,74 @@ describe("hands-free voice call (useCall)", () => {
     await new Promise(resolve => setTimeout(resolve, 400));
     expect(listenOnce).toHaveBeenCalledTimes(3);
     expect(render().listening).toBe(false);
+    expect(ttsBodies).toEqual([]); // nothing spoken
+  });
+
+  describe("nudge: the AI speaks when the merchant stays silent", () => {
+    beforeEach(() => { vi.useFakeTimers(); vi.mocked(send).mockReset(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const lastTts = () => (ttsBodies.at(-1) as { text: string }).text;
+
+    it("3 silences in a row: ~5 s then 6 s, a fixed line each (as the AI's line, no server turn, no message); the third says goodbye and ends the call", async () => {
+      vi.mocked(listenOnce).mockImplementation((_signal, _recognizing, overAi) => overAi ? new Promise(() => {}) : silence());
+      turns.push(sse(["say", { text: "Dạ em chào chị." }], ["say", { text: "Dạ em hiểu. Loa của chị còn báo tiền không ạ?" }], ["end", { seq: 1, ended: false }]));
+      const call = render();
+      call.changeVoice(true);
+      void call.start("M-H00001", "outbound", "chị Ba");
+      await vi.waitFor(() => expect(audios).toHaveLength(1));
+      audios[0]!.onended!();
+      await vi.waitFor(() => expect(audios).toHaveLength(2));
+      audios[1]!.onended!();
+
+      await vi.waitFor(() => expect(audios).toHaveLength(3));
+      const first = "Dạ, chị Ba còn nghe em không ạ? Loa của chị còn báo tiền không ạ?";
+      expect(lastTts()).toBe(first);
+      expect(render().lines.at(-1)).toEqual({ role: "agent", text: first });
+      expect(render()).toMatchObject({ voiceError: "", speaking: true });
+      expect(vi.mocked(listenOnce).mock.calls.filter(c => !c[2]).map(c => c[3])).toEqual([5000]);
+      audios[2]!.onended!();
+
+      await vi.waitFor(() => expect(audios).toHaveLength(4));
+      expect(lastTts()).toBe("Dạ, chị Ba còn nghe máy không ạ?");
+      expect(vi.mocked(listenOnce).mock.calls.filter(c => !c[2]).map(c => c[3])).toEqual([5000, undefined]); // 6 s
+      audios[3]!.onended!();
+
+      await vi.waitFor(() => expect(audios).toHaveLength(5));
+      expect(lastTts()).toBe("Dạ em xin phép kết thúc cuộc gọi, khi cần chị Ba gọi lại MoMo nha.");
+      expect(send).not.toHaveBeenCalled(); // the goodbye is heard before the call ends
+      audios[4]!.onended!();
+      await vi.waitFor(() => expect(send).toHaveBeenCalledWith("POST", `/api/ai/calls/${render().call!.id}/end`, {}));
+      expect(turnBodies).toHaveLength(1); // only the opening turn: the nudges never reach the agent
+      expect(render().voiceError).toBe("");
+    });
+
+    it("the AI's last sentence was not a question: 'cần em hỗ trợ tiếp phần nào'; anh/chị without a salutation; talking over the nudge sends the words as a turn", async () => {
+      const watches: OverAi[] = [], hear: ((text: string) => void)[] = [];
+      vi.mocked(listenOnce).mockImplementation((_signal, _recognizing, overAi) => overAi ? new Promise(resolve => { watches.push(overAi); hear.push(resolve); }) : silence());
+      turns.push(sse(["say", { text: "Dạ em đã gửi tin nhắn hướng dẫn cho mình rồi ạ." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
+      const call = render();
+      call.changeVoice(true);
+      void call.start("M-H00001", "outbound");
+      await vi.waitFor(() => expect(audios).toHaveLength(1));
+      audios[0]!.onended!();
+      await vi.waitFor(() => expect(audios).toHaveLength(2));
+      expect(lastTts()).toBe("Dạ, anh/chị cần em hỗ trợ tiếp phần nào ạ?");
+
+      watches.at(-1)!.onCheck(true); watches.at(-1)!.onBargeIn(); // the merchant talks over the nudge
+      expect(audios[1]!.pause).toHaveBeenCalled();
+      hear.at(-1)!("à chị nghe nè");
+      await vi.waitFor(() => expect(turnBodies).toHaveLength(2));
+      expect(turnBodies[1]).toMatchObject({ utterance: "à chị nghe nè", seq: 1 });
+    });
+
+    it("chế độ gõ: no mic, no nudge", async () => {
+      turns.push(sse(["say", { text: "Chị cần em hỗ trợ gì ạ?" }], ["end", { seq: 1, ended: false }]));
+      await render().start("M-H00001", "outbound", "chị Ba");
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(listenOnce).not.toHaveBeenCalled();
+      expect(ttsBodies).toEqual([]);
+      expect(render().lines).toEqual([{ role: "agent", text: "Chị cần em hỗ trợ gì ạ?" }]);
+    });
   });
 });
 

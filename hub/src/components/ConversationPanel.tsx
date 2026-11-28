@@ -115,7 +115,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         </div>
         {(handoff||call.handoff)&&<div className="notice warning"><strong>Chuyển {handoff?.team??teams[call.handoff?.to??'']??call.handoff?.to}</strong>
           <p>{handoff?.reason??call.handoff?.reason}{handoff&&' · Hạn '+date(handoff.slaDueAt)}</p></div>}
-        {!call.call?.quotaExhausted&&!hasCall&&call.retry===undefined&&!call.busy&&<div><Button variant="primary" disabled={!m||blocked} onClick={()=>void call.start(merchantId,direction)}>Bắt đầu cuộc gọi</Button></div>}
+        {!call.call?.quotaExhausted&&!hasCall&&call.retry===undefined&&!call.busy&&<div><Button variant="primary" disabled={!m||blocked} onClick={()=>void call.start(merchantId,direction,m?.row.salutation)}>Bắt đầu cuộc gọi</Button></div>}
         {call.retry!==undefined&&<div><Button disabled={call.busy} onClick={()=>void call.tryAgain()}>Thử lại</Button></div>}
         {inProgress&&<form className="inline wrap" onSubmit={e=>{e.preventDefault();if(canReply) void reply(message);}}>
           <Field label="Câu của merchant"><input value={message} disabled={!canReply} maxLength={MAX_UTTERANCE_LENGTH} onChange={e=>setMessage(e.target.value)}/></Field>
