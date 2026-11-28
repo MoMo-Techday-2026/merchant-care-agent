@@ -32,7 +32,9 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   const simBase = deps.simLlm ?? deps.llm ?? createLlm(undefined, process.env.SIM_MODEL || "claude-haiku-5-5"); // F7: the merchant side runs on SIM_MODEL, the agent keeps CLAUDE_MODEL
   const live = dailyBudget(deps.dailyCap ?? Infinity), autoBudget = dailyBudget(deps.scheduleCap ?? Infinity);
   const { llm, check: checkBudget } = limitLlm(base, live);
-  const auto = limitLlm(base, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
+  // Owner 28/11: unattended calls (schedules + background traffic) run the agent on Haiku; only live calls a person starts use CLAUDE_MODEL (Opus).
+  const autoBase = deps.llm ?? createLlm(undefined, process.env.AUTO_MODEL || "claude-haiku-5-5");
+  const auto = limitLlm(autoBase, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
   const simAuto = limitLlm(simBase, autoBudget).llm;
   const ttsBudget = dailyBudget(deps.ttsDailyChars ?? Infinity);
   const sttBudget = dailyBudget(deps.sttDailySeconds ?? Infinity);

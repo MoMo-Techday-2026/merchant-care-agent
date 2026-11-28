@@ -17,7 +17,7 @@ Hub dùng HTTP và SSE. Data-service sở hữu cơ sở dữ liệu (SQLite, ho
 | --- | --- | --- |
 | Hub | 8080, Vite 5173 | `DATA_URL`, `AI_URL` cho nginx |
 | Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`, chỉ cho chạy local và Cloud Run), `DB_DRIVER`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_CODE`, `CALL_WINDOW`, `SIM_TRAFFIC`, `SIM_MAX_ACTIVE`, `SIM_INTERVAL_SEC`, `REPLAY_ACTIVE` |
-| AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `SIM_MODEL`, `SCHEDULE_DAILY_CAP`, `GOOGLE_API_KEY`, `TTS_VOICE`, `TTS_DAILY_CHARS`, `TTS_DISABLED`, `STT_DAILY_SECONDS` |
+| AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `AUTO_MODEL`, `SIM_MODEL`, `SCHEDULE_DAILY_CAP`, `GOOGLE_API_KEY`, `TTS_VOICE`, `TTS_DAILY_CHARS`, `TTS_DISABLED`, `STT_DAILY_SECONDS` |
 
 ## Dữ liệu mẫu
 
@@ -133,7 +133,8 @@ Biến môi trường (Production và Preview):
 | `SIM_TRAFFIC` | không | `off` tắt luồng cuộc gọi nền trên tab **Đang diễn ra**. Mặc định bật |
 | `SIM_MAX_ACTIVE` | không | Mặc định 1: chỉ phát sinh cuộc gọi nền khi số cuộc gọi đang mở (kể cả cuộc gọi trực tiếp của giám khảo) ít hơn mức này |
 | `SIM_INTERVAL_SEC` | không | Mặc định 120 giây, tính từ lúc cuộc gọi nền trước kết thúc. Cuộc gọi nền và cuộc gọi theo lịch chạy theo tốc độ nói (merchant trả lời sau thời gian đọc các câu của AI), khoảng 1,5–2 phút mỗi cuộc |
-| `SIM_MODEL` | không | Model đóng vai merchant, mặc định `claude-haiku-5-5`. Agent vẫn dùng `CLAUDE_MODEL` |
+| `AUTO_MODEL` | không | Model của AI trong cuộc gọi tự động (cuộc gọi theo lịch + cuộc gọi nền), mặc định `claude-haiku-5-5`. Cuộc gọi do người bấm gọi dùng `CLAUDE_MODEL` |
+| `SIM_MODEL` | không | Model đóng vai merchant, mặc định `claude-haiku-5-5` |
 | `REPLAY_ACTIVE` | không | Mặc định 8: số cuộc gọi phát lại cùng lúc trên tab **Đang diễn ra** (thư viện transcript có sẵn, không gọi LLM). `0` tắt |
 | `CALL_WINDOW` | không | `off` bỏ khung 08–21 giờ Việt Nam cho cuộc gọi tự động và theo lịch để giám khảo thử bất kỳ lúc nào (gọi trực tiếp không bị khung giờ chặn). Mặc định bật |
 | `PER_MINUTE` | không | Mặc định 60 request ghi/phút **mỗi IP** (GET không tính) |
