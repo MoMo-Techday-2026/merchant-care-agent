@@ -72,6 +72,17 @@ describe("QC fix: remote reset + SIM renewal", () => {
     await request(app).put("/internal/v1/calls/c2/turn").set(I).send({ ...body(0, { deviceReset: true }), merchantId: "M4B-000003" }).expect(200); // SIM valid: reset works as before
     expect(db.repos.profile.get("M4B-000003")!.device.soundboxOnline).toBe(true);
   });
+  it("Dữ liệu merchant: trạng thái kết nối theo thiết bị thật, khớp Merchant 360 sau khi bot gia hạn SIM / khởi động lại loa", async () => {
+    const { app } = mk();
+    const conn = async (id: string) => (await request(app).get("/api/v1/master-data").query({ q: id, page: 1, size: 5 }).set(P).expect(200)).body.items.find((r: { id: string }) => r.id === id).values.connectivity;
+    expect(await conn("M4B-000014")).toBe("Mất kết nối");
+    const renew = { tool: "renew_sim", input: { months: 12, consentConfirmed: true }, result: JSON.stringify({ renewed: true, months: 12 }) };
+    await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turn("M4B-000014"), ended: false, lines: [], actions: [renew], patch: { writes: [{ kind: "sim_renewal", action: 0, months: 12, price: 50000 }] } }).expect(200);
+    expect((await row(app, "M4B-000014")).devices[0].online).toBe(true);
+    expect(await conn("M4B-000014")).toBe("Đang kết nối");
+    await request(app).put("/internal/v1/calls/c2/turn").set(I).send({ ...turn("M4B-000003"), ended: false, lines: [], actions: [], patch: { deviceReset: true } }).expect(200);
+    expect(await conn("M4B-000003")).toBe("Đang kết nối");
+  });
 });
 
 describe("QC fix: mismatch → technical ticket", () => {
@@ -225,7 +236,7 @@ describe("QC fix: incident approval + registration CCCD", () => {
     const form = { storeName: "Tiệm Bánh Mì Hoa Mai", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Nguyễn Thị Mai", phone: "0911222333",
       province: "TP. Hồ Chí Minh", district: "Quận 1", ward: "Bến Nghé", street: "Lê Lợi", houseNumber: "12", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng",
       purchaseChannel: "Tự mua in-app", registeredBy: "Tự đăng ký", acceptedTerms: true };
-    expect((await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "12a4" }).expect(400)).body.fields).toEqual({ cccdLast4: "4 số cuối CCCD gồm đúng 4 chữ số" });
+    expect((await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "12a4" }).expect(400)).body.fields).toEqual({ cccdLast4: "4 số cuối căn cước gồm đúng 4 chữ số" });
     const { id } = (await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "2468" }).expect(201)).body;
     expect(db.repos.profile.get(id)!.idLast4).toBe("2468");
     expect(JSON.stringify((await request(app).get(`/api/v1/merchants/${id}`).set(P).expect(200)).body)).not.toContain("2468");
@@ -246,6 +257,15 @@ describe("QC retest R-04: one live call per merchant", () => {
     db.repos.calls.closeIncomplete("bg", "Đã kết thúc");
     await request(app).post("/internal/v1/calls/c1/start").set(I).send({ merchantId: "M-000020" }).expect(200);
   });
+  it("feedback 29/11: a call whose tab left without /end frees the merchant after 90 s of silence, not after the 4-minute limit", async () => {
+    let t = NOW.getTime();
+    const { app } = mk(() => new Date(t));
+    await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turn("M-000020"), ended: false }).expect(200); // one committed line, then the tab closed
+    t += 60_000;
+    await request(app).put("/internal/v1/calls/c2/turn").set(I).send({ ...turn("M-000020"), startedAt: new Date(t).toISOString() }).expect(409); // still talking a minute ago
+    t += 31_000;
+    await request(app).put("/internal/v1/calls/c2/turn").set(I).send({ ...turn("M-000020"), startedAt: new Date(t).toISOString() }).expect(200);
+  });
 });
 
 describe("QC fix: leftovers", () => {
@@ -263,7 +283,7 @@ describe("QC fix: leftovers", () => {
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turn("M-000020"), ended: false }).expect(200);
     const mine = () => db.repos.calls.list({ merchantId: "M-000020" }).find(c => c.id === "c1")!;
     expect(mine()).toMatchObject({ ended: false, summary: null });
-    t += 5 * 60_000;
+    t += 6 * 60_000; // past the 5-minute call limit
     expect(mine()).toMatchObject({ ended: true, summary: "Cuộc gọi bị gián đoạn, chưa có kết quả" });
   });
 });

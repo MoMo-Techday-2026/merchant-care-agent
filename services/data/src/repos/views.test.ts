@@ -3,7 +3,7 @@ import { demoNow } from "@mca/shared";
 import { openDb } from "../db.js";
 
 describe("views.dashboard", () => {
-  it("tổng khớp rows(); coverage loại holdout; minh họa chỉ nằm dưới illustrative", () => {
+  it("tổng khớp rows(); coverage loại holdout; không còn thẻ số cứng (churn, phút)", () => {
     const db = openDb(":memory:", demoNow), rs = db.repos.merchants.rows(), v = db.repos.views.dashboard();
     expect(v.groups.A + v.groups.B + v.groups.C).toBe(rs.length);
     expect(v.groups.C).toBe(rs.filter(r => r.group === "C").length);
@@ -12,8 +12,8 @@ describe("views.dashboard", () => {
     expect(v.coverage30.eligible).toBe(rs.filter(r => !r.flags.includes("HOLDOUT")).length);
     expect(v.coverage30.cared).toBeGreaterThan(0); expect(v.coverage30.cared).toBeLessThanOrEqual(v.coverage30.eligible);
     expect(v.incidentsActive).toBe(2);
-    expect(Object.keys(v)).toEqual(["groups", "review", "coverage30", "coverageByStage", "firstTouch", "handoffs", "incidentsActive", "touchesPlanned", "illustrative"]);
-    expect(v.illustrative.churnCaredVsHoldout).toEqual({ cared: 0, holdout: 11.1 });
+    expect(Object.keys(v)).toEqual(["groups", "review", "coverage30", "coverageByStage", "handoffs", "incidentsActive", "touchesPlanned", "affected", "resolution", "quality"]);
+    expect(JSON.stringify(v)).not.toMatch(/illustrative|churn|firstTouch/);
   });
   it("handoff quá SLA khi now vượt sla_due_at", () => {
     let t = demoNow(); const db = openDb(":memory:", () => t);
@@ -35,7 +35,7 @@ describe("views.dashboard", () => {
   });
 });
 
-it("dashboard đo lượt đầu tiên từ touchpoint đã hoàn thành và phủ theo chặng", () => {
+it("dashboard: phủ merchant bị ảnh hưởng theo incident_id (tiếp cận / chăm sóc xong) và phủ theo chặng", () => {
   const at = demoNow();
   const db = openDb(":memory:", () => at);
   try {
@@ -44,14 +44,18 @@ it("dashboard đo lượt đầu tiên từ touchpoint đã hoàn thành và ph�
       scope:{merchantIds:["M-H00001"]}, startedAt:new Date(at.getTime()-60*60000).toISOString(), approvedMessage:"Đang khắc phục",
       soundboxText:"Loa có thể báo chậm", inapp:{title:"Mất kết nối loa",body:"MoMo đang khắc phục"}, by:"Ops"}, "dashboard-incident");
     const inc=incidents.approve(draft.id,{action:"approve",expectedVersion:1,by:"PIC"});
-    const baseline=views.dashboard().firstTouch;
+    const baseline=views.dashboard().affected;
+    expect(baseline.reached).toBeLessThanOrEqual(baseline.merchants); expect(baseline.cared).toBeLessThanOrEqual(baseline.reached);
+    db.raw.prepare("DELETE FROM touchpoints WHERE merchant_id = 'M-H00001' AND incident_id = ?").run(inc.id);
+    const fresh=views.dashboard().affected;
     const put=db.raw.prepare("INSERT INTO touchpoints(merchant_id, at, channel, trigger, outcome, incident_id) VALUES('M-H00001',?,'ai_call','incident',?,?)");
-    put.run(new Date(at.getTime()-50*60000).toISOString(),"failed",inc.id);
+    put.run(new Date(at.getTime()-50*60000).toISOString(),"no_answer",inc.id);
+    const tried=views.dashboard().affected;
+    expect(tried).toEqual({ merchants: fresh.merchants, reached: fresh.reached+1, cared: fresh.cared }); // a call attempt reaches, it does not care
     put.run(new Date(at.getTime()-30*60000).toISOString(),"completed",inc.id);
     put.run(new Date(at.getTime()-10*60000).toISOString(),"completed",inc.id);
     const v=views.dashboard();
-    expect(v.firstTouch.incidents).toBe(baseline.incidents+1);
-    expect(v.firstTouch.meanMinutes).toBeCloseTo(((baseline.meanMinutes??0)*baseline.incidents+30)/v.firstTouch.incidents, 0);
+    expect(v.affected).toEqual({ merchants: fresh.merchants, reached: fresh.reached+1, cared: fresh.cared+1 }); // one merchant, counted once
     expect(Object.values(v.coverageByStage).reduce((sum,c)=>sum+c.eligible,0)).toBe(v.coverage30.eligible);
     expect(Object.values(v.coverageByStage).reduce((sum,c)=>sum+c.cared,0)).toBe(v.coverage30.cared);
   } finally {

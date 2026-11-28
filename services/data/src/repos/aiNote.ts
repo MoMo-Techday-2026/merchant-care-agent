@@ -23,14 +23,15 @@ export function aiNoteOf(i: NoteInputs): AiNote | null {
   if (t) {
     const s = short(t.summary ?? "");
     if (t.channel === "in_app") c.push(
-      t.outcome === "self_done" ? { agent: "Cập nhật hồ sơ", text: `Merchant đã làm xong từ hướng dẫn · ${s}`, at: t.at }
+      t.trigger === "noti_response" ? { agent: "Cập nhật hồ sơ", text: short(t.summary ?? "Merchant trả lời thông báo", 120), at: t.at } // the merchant's tap on a notice button (repos/noti.ts)
+      : t.outcome === "self_done" ? { agent: "Cập nhật hồ sơ", text: `Merchant đã làm xong từ hướng dẫn · ${s}`, at: t.at }
       : t.outcome === "not_done" ? { agent: "Lên kế hoạch chăm sóc", text: "Merchant chưa làm sau thông báo · đã chuyển cuộc gọi nhắc", at: t.at }
       : t.outcome === "not_done_no_call" ? { agent: "Lên kế hoạch chăm sóc", text: "Merchant chưa làm sau thông báo · không gọi nhắc", at: t.at }
       : t.outcome === "done_by_agent" ? { agent: "Lên kế hoạch chăm sóc", text: "Đã được AI/FO xử lý sau thông báo", at: t.at }
       : { agent: "AI thao tác hệ thống", text: t.followUp ? `Đã gửi hướng dẫn · chờ merchant làm: ${s}` : `Đã gửi thông báo trong ứng dụng: ${s}`, at: t.at });
     else if (t.channel === "soundbox") c.push({ agent: "AI thao tác hệ thống", text: `Loa đã đọc thông báo: ${s}`, at: t.at });
     else if (t.channel === "ai_call") c.push({ agent: "Cuộc gọi AI", text: t.outcome === "no_answer" ? "AI đã gọi · merchant chưa nghe máy" : `AI đã gọi: ${s || "đã trao đổi với merchant"}`, at: t.at });
-    else if (t.channel === "field" || t.channel === "telesale") c.push({ agent: "Chuyển Sale/FO", text: `${t.channel === "field" ? "FO" : "Telesale"} đã đóng ca: ${s}`, at: t.at });
+    else if (t.channel === "field" || t.channel === "telesale") c.push({ agent: "Chuyển Sale/FO", text: `${t.channel === "field" ? "FO" : "CS"} đã đóng ca: ${s}`, at: t.at });
   }
   const a = i.action;
   if (a?.kind === "device_reset") c.push({ agent: "AI thao tác hệ thống", text: "AI đã khởi động lại loa từ xa · loa đã kết nối lại", at: a.at });

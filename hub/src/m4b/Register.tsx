@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, ChevronDown, LoaderCircle, ShieldCheck, Store, Wallet } from 'lucide-react';
-import type { NEW_MERCHANT_OPTIONS, NewMerchantBody } from '@mca/shared';
+import type { ADDRESS_OPTIONS, NEW_MERCHANT_OPTIONS, NewMerchantBody } from '@mca/shared';
 import { post } from '../services/http';
 import './m4b.css';
 
@@ -13,6 +13,18 @@ const OPT: typeof NEW_MERCHANT_OPTIONS = {
   addressType: ['Địa chỉ cố định', 'Địa chỉ không cố định'], operator: ['Chủ cửa hàng', 'Nhân viên', 'Người nhà'],
   purchaseChannel: ['Tự mua in-app', 'Qua Sale', 'Đại lý', 'Chưa mua loa'], registeredBy: ['Tự đăng ký', 'Sale đăng ký hộ', 'Người nhà đăng ký hộ'], model: ['MT', 'WL', 'Y6W', 'Y6G'],
 };
+const ADDRESS: typeof ADDRESS_OPTIONS = {
+  'TP. Hồ Chí Minh': ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 7', 'Quận 10', 'Quận Bình Thạnh', 'Quận Gò Vấp', 'Quận Phú Nhuận', 'Quận Tân Bình', 'TP. Thủ Đức'],
+  'Hà Nội': ['Quận Ba Đình', 'Quận Cầu Giấy', 'Quận Đống Đa', 'Quận Hai Bà Trưng', 'Quận Hoàn Kiếm', 'Quận Long Biên', 'Quận Thanh Xuân'],
+  'Đà Nẵng': ['Quận Hải Châu', 'Quận Liên Chiểu', 'Quận Ngũ Hành Sơn', 'Quận Sơn Trà', 'Quận Thanh Khê'],
+  'Hải Phòng': ['Quận Hồng Bàng', 'Quận Lê Chân', 'Quận Ngô Quyền'],
+  'Cần Thơ': ['Quận Bình Thủy', 'Quận Cái Răng', 'Quận Ninh Kiều'],
+  'Huế': ['Quận Phú Xuân', 'Quận Thuận Hóa'],
+  'Bình Dương': ['TP. Dĩ An', 'TP. Thủ Dầu Một', 'TP. Thuận An'],
+  'Đồng Nai': ['TP. Biên Hòa', 'TP. Long Khánh'],
+  'Khánh Hòa': ['TP. Cam Ranh', 'TP. Nha Trang'],
+};
+const STEP1: Key[] = ['storeName', 'industry', 'businessType', 'segment', 'province', 'district'], STEP2: Key[] = ['ownerName', 'phone', 'operator', 'registeredBy', 'purchaseChannel'];
 type Key = Exclude<keyof NewMerchantBody, 'acceptedTerms' | 'by'>;
 const empty = Object.fromEntries((['storeName', 'industry', 'businessType', 'segment', 'ownerName', 'phone', 'province', 'district', 'ward', 'street', 'houseNumber',
   'addressType', 'operator', 'purchaseChannel', 'registeredBy', 'serial', 'model', 'cccdLast4'] as Key[]).map(k => [k, k === 'addressType' ? OPT.addressType[0] : ''])) as Record<Key, string>;
@@ -22,11 +34,13 @@ export default function Register() {
   const [errors, setErrors] = useState<Record<string, string>>({}), [error, setError] = useState<{ text: string; id?: string }>();
   const [busy, setBusy] = useState(false);
   const nav = useNavigate(), client = useQueryClient();
-  const set = (k: Key | 'acceptedTerms', v: string) => { if (k !== 'acceptedTerms') setForm(f => ({ ...f, [k]: v })); setErrors(({ [k]: _, ...rest }) => rest); setError(undefined); };
+  // a new province empties the district: its list changes
+  const set = (k: Key | 'acceptedTerms', v: string) => { if (k !== 'acceptedTerms') setForm(f => ({ ...f, [k]: v, ...(k === 'province' ? { district: '' } : {}) })); setErrors(({ [k]: _, ...rest }) => rest); setError(undefined); };
+  const done = (keys: Key[]) => keys.every(k => form[k].trim());
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (form.cccdLast4 && !/^\d{4}$/.test(form.cccdLast4)) { setErrors({ cccdLast4: '4 số cuối CCCD gồm đúng 4 chữ số' }); setError({ text: 'Vui lòng kiểm tra lại thông tin.' }); return; }
+    if (form.cccdLast4 && !/^\d{4}$/.test(form.cccdLast4)) { setErrors({ cccdLast4: '4 số cuối căn cước gồm đúng 4 chữ số' }); setError({ text: 'Vui lòng kiểm tra lại thông tin.' }); return; }
     setBusy(true); setError(undefined); setErrors({});
     try {
       // blank optional device fields are left out so the API sees "no speaker" rather than an invalid serial
@@ -51,8 +65,8 @@ export default function Register() {
     return <div className={'m4b-field' + (options ? ' select' : '') + (err ? ' invalid' : '')}>
       <label htmlFor={id}>{label}{required && <i aria-hidden="true">*</i>}</label>
       {options
-        ? <><select id={id} value={form[k]} required={required} aria-invalid={!!err} aria-describedby={err ? id + '-err' : undefined} onChange={e => set(k, e.target.value)}>
-            <option value="" disabled={required}>{required ? 'Chọn' : 'Chưa có'}</option>{options.map(v => <option key={v} value={v}>{v}</option>)}
+        ? <><select id={id} value={form[k]} required={required} disabled={!options.length} aria-invalid={!!err} aria-describedby={err ? id + '-err' : undefined} onChange={e => set(k, e.target.value)}>
+            <option value="" disabled={required}>{required ? o.placeholder ?? 'Chọn' : 'Chưa có'}</option>{options.map(v => <option key={v} value={v}>{v}</option>)}
           </select><ChevronDown size={17} aria-hidden="true"/></>
         : <input id={id} value={form[k]} required={required} placeholder={o.placeholder} inputMode={o.numeric ? 'numeric' : undefined} maxLength={k === 'cccdLast4' ? 4 : undefined} autoComplete="off"
             aria-invalid={!!err} aria-describedby={err ? id + '-err' : undefined} onChange={e => set(k, e.target.value)}/>}
@@ -67,8 +81,8 @@ export default function Register() {
       <h1>Tạo hồ sơ,<br/> mở cửa<br/> <em>kinh doanh.</em></h1>
       <p>Một vài thông tin để kết nối cửa hàng của bạn với những công cụ quản lý thiết thực.</p>
       <div className="m4b-steps">
-        <div><span><Store size={20}/></span><div><strong>Thông tin cửa hàng</strong><p>Tên, lĩnh vực và địa chỉ</p></div><Check size={16}/></div>
-        <div><span><ShieldCheck size={20}/></span><div><strong>Hồ sơ chủ ví & thiết bị</strong><p>Liên kết chủ merchant với cửa hàng</p></div></div>
+        <div><span><Store size={20}/></span><div><strong>Thông tin cửa hàng</strong><p>Tên, lĩnh vực và địa chỉ</p></div>{done(STEP1) && <Check size={16} aria-label="Đã điền xong"/>}</div>
+        <div><span><ShieldCheck size={20}/></span><div><strong>Hồ sơ chủ ví & thiết bị</strong><p>Liên kết chủ merchant với cửa hàng</p></div>{done(STEP2) && <Check size={16} aria-label="Đã điền xong"/>}</div>
         <div><span><Wallet size={20}/></span><div><strong>Bắt đầu kinh doanh</strong><p>MoMo đồng hành cùng cửa hàng từ ngày đầu</p></div></div>
       </div>
     </aside>
@@ -87,8 +101,8 @@ export default function Register() {
               {OPT.addressType.map(v => <label key={v}><input type="radio" name="addressType" checked={form.addressType === v} onChange={() => set('addressType', v)}/>{v}</label>)}
               {errors.addressType && <small className="m4b-field-error">{errors.addressType}</small>}
             </fieldset>
-            {field('province', 'Tỉnh / Thành phố', { placeholder: 'VD: TP. Hồ Chí Minh' })}
-            {field('district', 'Quận / Huyện')}
+            {field('province', 'Tỉnh / Thành phố', { options: Object.keys(ADDRESS), placeholder: 'Chọn tỉnh / thành phố' })}
+            {field('district', 'Quận / Huyện', { options: ADDRESS[form.province as keyof typeof ADDRESS] ?? [], placeholder: form.province ? 'Chọn quận / huyện' : 'Chọn tỉnh / thành phố trước' })}
             {field('ward', 'Phường / Xã', { required: false })}
             {field('street', 'Tên đường', { required: false })}
             {field('houseNumber', 'Số nhà', { required: false })}
@@ -96,7 +110,7 @@ export default function Register() {
           <section className="m4b-form-card" aria-labelledby="reg-owner"><div className="m4b-card-title"><h3 id="reg-owner">Chủ ví & thông tin đăng ký</h3></div>
             {field('ownerName', 'Họ tên chủ merchant')}
             {field('phone', 'Số điện thoại liên hệ', { numeric: true, placeholder: '10 chữ số, bắt đầu bằng 0' })}
-            {field('cccdLast4', '4 số cuối CCCD (dùng khi xác thực cuộc gọi)', { numeric: true, required: false, placeholder: '4 chữ số' })}
+            {field('cccdLast4', '4 số cuối căn cước công dân (dùng khi xác thực cuộc gọi)', { numeric: true, required: false, placeholder: '4 chữ số' })}
             {field('operator', 'Người thao tác thường xuyên', { options: OPT.operator })}
             {field('registeredBy', 'Người đăng ký', { options: OPT.registeredBy })}
             {field('purchaseChannel', 'Kênh mua loa', { options: OPT.purchaseChannel })}

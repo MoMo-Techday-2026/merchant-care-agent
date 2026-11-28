@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MISMATCH_PAUSE_DAYS, MISMATCH_TICKET_DAYS, nextNurtureAt, normalizeVi, planTouch, stageOf, type DeviceView, type DncRow, type Group, type Merchant360, type MerchantFlag, type MerchantProfile, type MerchantRow, type NewMerchantBody, type NotificationView, type RuleConfig, type TouchpointView, type User } from "@mca/shared";
+import { VERIFY_LOCK, vnTime, MISMATCH_PAUSE_DAYS, MISMATCH_TICKET_DAYS, nextNurtureAt, normalizeVi, planTouch, stageOf, type DeviceView, type DncRow, type Group, type Merchant360, type MerchantFlag, type MerchantProfile, type MerchantRow, type NewMerchantBody, type NotificationView, type RuleConfig, type TouchpointView, type User } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { CallsRepo } from "./calls.js";
@@ -17,6 +17,8 @@ const HUB_FLAG: Record<string, MerchantFlag> = { do_not_call: "DO_NOT_CALL", hol
 /** QC D14: the do-not-call audit reads as words, not true/false. */
 export const DNC_ON = "Không gọi", DNC_OFF = "Cho phép gọi";
 export const TECH_CHECK_REASON = "Lệch dữ liệu loa – cần kiểm tra kỹ thuật";
+/** "Kế hoạch tiếp theo" names the team holding the case, in the Hub's words. */
+const TEAM_NAME: Record<string, string> = { CS: "CS chung", CS_PAYMENT: "CS thanh toán", RISK: "Rủi ro", RETENTION: "Giữ chân", TELESALE: "CS", FO: "Sale / FO", INCIDENT_P1: "Ops trực sự cố" };
 export interface RowFilter { review?: boolean; group?: Group; q?: string }
 
 export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, calls: CallsRepo, handoffs: HandoffsRepo, incidents: IncidentsRepo, cfg: () => RuleConfig) {
@@ -33,7 +35,12 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
     const flags = new Map<string, MerchantFlag[]>();
     for (const r of rows<{ mid: string; flag: string }>(db, `SELECT merchant_id AS mid, flag FROM merchant_flags WHERE merchant_id ${IN} ORDER BY merchant_id, flag`, j)) flags.set(r.mid, [...flags.get(r.mid) ?? [], HUB_FLAG[r.flag]!]);
     const lastTouch = new Map(rows<{ mid: string; at: string | null }>(db, `SELECT merchant_id AS mid, max(at) AS at FROM touchpoints WHERE merchant_id ${IN} AND "trigger" != 'sentiment_history' GROUP BY merchant_id`, j).map(r => [r.mid, r.at]));
-    const open = new Map(rows<{ mid: string; n: number }>(db, `SELECT merchant_id AS mid, count(*) AS n FROM handoffs WHERE merchant_id ${IN} AND status != 'done' GROUP BY merchant_id`, j).map(r => [r.mid, r.n]));
+    const open = new Map<string, { n: number; teams: MerchantRow["openTeams"] }>();
+    for (const r of rows<{ mid: string; to: string; n: number; due: string }>(db, `SELECT merchant_id AS mid, to_team AS "to", count(*) AS n, min(sla_due_at) AS due FROM handoffs
+      WHERE merchant_id ${IN} AND status != 'done' GROUP BY merchant_id, to_team ORDER BY merchant_id, due`, j)) {
+      const o = open.get(r.mid) ?? { n: 0, teams: [] };
+      open.set(r.mid, { n: o.n + r.n, teams: [...o.teams, { team: TEAM_NAME[r.to] ?? r.to, dueAt: r.due }] });
+    }
     const orch = orchestrationsOf(db, ids), incident = new Set(ps.filter(p => p.openIncident).map(p => p.id)), notes = aiNotesFor(db, ids, id => incident.has(id));
     return ps.map(p => {
       const m = ms.get(p.id)!, s = stats.get(p.id), f = flags.get(p.id) ?? [], d = planTouch(p, at, c), seg = p.segment!;
@@ -41,9 +48,9 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         stage: stageOf(p, at), group: seg.group, band: seg.band ?? null, provisional: !!seg.provisional, score: seg.score ?? null, rule: seg.rule, confidence: seg.confidence,
         needsReview: (!!seg.provisional || seg.confidence < c.lowConfidence) && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
         flags: p.openIncident ? [...f, "INCIDENT_AFFECTED"] : f, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
-        lastTouchAt: lastTouch.get(p.id) ?? null,
+        lastTouchAt: lastTouch.get(p.id) ?? null, onboardedAt: p.lifecycle.purchasedAt ?? null,
         stats: { txn7d: s?.n7 ?? 0, txnAvg28d: Math.round((s?.n28 ?? 0) / 4), lastTxnAt: s?.last ?? null }, openIncidentId: p.openIncident?.id ?? null,
-        openHandoffs: open.get(p.id) ?? 0, orchestration: orch.get(p.id) ?? null, aiNote: notes.get(p.id) ?? null,
+        openHandoffs: open.get(p.id)?.n ?? 0, openTeams: open.get(p.id)?.teams ?? [], orchestration: orch.get(p.id) ?? null, aiNote: notes.get(p.id) ?? null,
         deviceConfirmation: p.deviceConfirmation ?? null, shopClosed: p.shopClosed ?? null };
     });
   }
@@ -101,12 +108,23 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       });
     },
     /** FR-19: false when the flag already had that value (no audit row, the shown reason stays). */
-    setDnc(id: string, on: boolean, reason: string, by: string): boolean {
+    setDnc(id: string, on: boolean, reason: string, by: string, unverified = false): boolean { // unverified: quyết định 3, an inbound caller who never passed the owner check
       if (hasDnc(id) === on) return false;
       tx(() => {
-        if (on) run(db, "INSERT INTO merchant_flags(merchant_id, flag, set_at, reason) VALUES(?, 'do_not_call', ?, ?)", id, now().toISOString(), reason);
+        if (on) run(db, "INSERT INTO merchant_flags(merchant_id, flag, set_at, reason, unverified) VALUES(?, 'do_not_call', ?, ?, ?)", id, now().toISOString(), reason, unverified ? 1 : 0);
         else run(db, "DELETE FROM merchant_flags WHERE merchant_id = ? AND flag = 'do_not_call'", id);
         audit.add({ actor: by, entity: "merchant", entityId: id, action: on ? "dnc_on" : "dnc_off", before: on ? DNC_OFF : DNC_ON, after: on ? DNC_ON : DNC_OFF, reason });
+      });
+      return true;
+    },
+    /** Tiến 29/11: Ops/Admin lift the owner-check lock early (the call step only; account and speaker were never locked). false = not locked now. */
+    unlockVerify(id: string, reason: string, by: string): boolean {
+      const until = row<{ u: string | null }>(db, "SELECT verify_locked_until AS u FROM merchants WHERE id = ?", id)?.u, at = now().toISOString();
+      if (!until || until <= at) return false;
+      tx(() => {
+        run(db, "UPDATE merchants SET verify_fails = 0, verify_locked_until = NULL WHERE id = ?", id);
+        audit.add({ actor: by, entity: "merchant", entityId: id, action: "verify_unlocked", before: `Tạm khoá đến ${vnTime(until)}`, after: "Đã mở khoá", reason });
+        run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", outcome, summary) VALUES(?,?, 'ai_call', 'verify_unlocked', 'unlocked', ?)`, id, at, `${by} mở khoá bước xác minh chủ quán: ${reason}`);
       });
       return true;
     },
@@ -116,8 +134,8 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       const ids = new Set([...rows<{ merchant_id: string }>(db, "SELECT merchant_id FROM merchant_flags WHERE flag = 'do_not_call'").map(r => r.merchant_id), ...log.map(a => a.entityId)]);
       return [...ids].flatMap(id => {
         const m = row<{ store_name: string }>(db, "SELECT store_name FROM merchants WHERE id = ?", id); if (!m) return [];
-        const last = log.find(a => a.entityId === id), flag = row<{ at: string }>(db, "SELECT set_at AS at FROM merchant_flags WHERE merchant_id = ? AND flag = 'do_not_call'", id);
-        return [{ id, storeName: m.store_name, doNotCall: !!flag, reason: last?.reason ?? "Merchant đã yêu cầu không gọi", at: last?.at ?? flag?.at ?? null, by: last ? (last.actor === "agent" ? "Cuộc gọi AI" : last.actor) : null }];
+        const last = log.find(a => a.entityId === id), flag = row<{ at: string; unverified: number }>(db, "SELECT set_at AS at, unverified FROM merchant_flags WHERE merchant_id = ? AND flag = 'do_not_call'", id);
+        return [{ id, storeName: m.store_name, doNotCall: !!flag, reason: last?.reason ?? "Merchant đã yêu cầu không gọi", at: last?.at ?? flag?.at ?? null, by: last ? (last.actor === "agent" ? "Cuộc gọi AI" : last.actor) : null, ...(flag?.unverified ? { unverified: true } : {}) }];
       });
     },
 
@@ -133,7 +151,8 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       const r = rowOf(p, c, at);
       return { merchant: publicProfile({ ...p, transactions: p.transactions.slice(-50) }, r.phoneMasked), // the 30-day ledger drives the rules; the screen only needs the recent tail (+ txnDaily)
         row: r, segment: p.segment!, decision: planTouch(p, at, c), nextNurtureAt: p.lastProactiveTouchAt ? nextNurtureAt(p, c).toISOString() : null,
-        devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: handoffs.forMerchant(id), incidents: incidents.forMerchant(id), audit: audit.list("merchant", id) };
+        devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: handoffs.forMerchant(id), incidents: incidents.forMerchant(id), audit: audit.list("merchant", id),
+        verifyLock: p.verifyLockedUntil ? { until: p.verifyLockedUntil, fails: VERIFY_LOCK.fails } : null };
     },
     /** qcfix-contract.md §2 mock: the speaker plays a test sound when its SIM is valid and it has power; played = system evidence → online + confirmation + audit. undefined = unknown merchant. */
     testSound(id: string): { delivered: boolean; reason: "played" | "no_device" | "sim_expired" | "no_power" } | undefined {

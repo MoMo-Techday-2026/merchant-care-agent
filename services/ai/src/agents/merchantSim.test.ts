@@ -11,7 +11,7 @@ describe("F7 inboundIssue: lý do merchant gọi lên lấy từ dữ liệu c�
   it("F6: không có vấn đề nào trong dữ liệu → xoay vòng câu hỏi, hộ kinh doanh chỉ 1/4 (hàng TELESALE không ngập ticket)", () => {
     const facts = Array.from({ length: 8 }, (_, seed) => inboundIssue(makeMerchant(), NOW, seed));
     expect(new Set(facts.map(i => i.kind))).toEqual(new Set(["hkd", "info"]));
-    expect(facts.filter(i => i.kind === "hkd")).toHaveLength(2); expect(new Set(facts.map(i => i.goal)).size).toBe(4);
+    expect(facts.filter(i => i.kind === "hkd")).toHaveLength(1); expect(new Set(facts.map(i => i.goal)).size).toBe(8); // peer review 28b: HKD 1 in 8
   });
   it("loa offline → hỏi loa, kèm số ngày", () => {
     const i = inboundIssue(makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 } }), NOW, 0);

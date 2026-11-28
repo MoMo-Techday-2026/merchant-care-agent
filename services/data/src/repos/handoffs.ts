@@ -1,4 +1,4 @@
-import { HANDOFF_RESULT_LABEL, slaFor, vnTime, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
+import { HANDOFF_RESULT_LABEL, slaFor, vnTime, type TicketInsight, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
 import { row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { InsightRepo } from "./insight.js";
@@ -9,10 +9,13 @@ interface HRow { id: number; merchantId: string; storeName: string; callId: stri
 const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
   h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
 
+/** The Hub prints the recipients right after it (feedback 29/11: the old text began with the ticket number, read as a count). */
+export const FO_NEXT_STEP = "Đến quán hỗ trợ trực tiếp";
+export const ESCALATED_NOTE = "Quá SLA chưa có người nhận, đã tự báo:";
 type AddInput = { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput };
 const SEGMENT = / \| Cuộc gọi \d{2}:\d{2} \d{2}\/\d{2}: /;
 
-export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (merchantIds: string[]) => Map<string, Group | null>, cfg: () => RuleConfig, insight?: InsightRepo) {
+export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (merchantIds: string[]) => Map<string, Group | null>, cfg: () => RuleConfig, insight?: InsightRepo, ticketInsights?: (hs: { id: number }[]) => Map<number, TicketInsight>) {
   const groupOf = (merchantId: string) => groupsOf([merchantId]).get(merchantId) ?? null;
   const last4Of = (merchantId: string) => row<{ l: string }>(db, "SELECT id_last4 AS l FROM merchants WHERE id = ?", merchantId)?.l;
   const toRows = (rs: HRow[], at: Date, known?: Map<string, Group | null>): HandoffRow[] => {
@@ -20,9 +23,10 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     const groups = known ?? groupsOf([...new Set(rs.map(r => r.merchantId))]), c = cfg(), notes = new Map<number, HandoffRow["notifications"]>();
     for (const n of rows<{ hid: number; at: string; recipients: string; message: string }>(db, "SELECT handoff_id AS hid, at, recipients, message FROM handoff_notifications WHERE handoff_id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(rs.map(r => r.id))))
       notes.set(n.hid, [...notes.get(n.hid) ?? [], { at: n.at, recipients: JSON.parse(n.recipients) as string[], message: n.message }]);
+    const insights = ticketInsights?.(rs) ?? new Map<number, TicketInsight>(); // chất lượng 29/11: insight trong hồ sơ ticket
     return rs.map(({ status, dossier, ...r }) =>
       // overdue = unfinished past its SLA (QC O7: a claimed case still runs late; "done" never is)
-      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status !== "done" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null }));
+      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status !== "done" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null, insight: insights.get(r.id) ?? null }));
   };
   const get = (id: number) => toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, id), now())[0];
 
@@ -31,7 +35,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     tx(() => {
       for (const r of rows<{ id: number; to: HandoffTeam; escalateTo: string }>(db, "SELECT id, to_team AS \"to\", escalate_to AS escalateTo FROM handoffs WHERE status = 'open' AND escalated_at IS NULL AND sla_due_at < ?", at.toISOString())) {
         run(db, "UPDATE handoffs SET escalated_at = ? WHERE id = ?", at.toISOString(), r.id);
-        run(db, "INSERT INTO handoff_notifications(handoff_id, at, recipients, message) VALUES(?,?,?,?)", r.id, at.toISOString(), JSON.stringify([slaFor(r.to, cfg()).team, r.escalateTo]), `${r.id} quá SLA chưa nhận; tự leo thang.`);
+        run(db, "INSERT INTO handoff_notifications(handoff_id, at, recipients, message) VALUES(?,?,?,?)", r.id, at.toISOString(), JSON.stringify([slaFor(r.to, cfg()).team, r.escalateTo]), ESCALATED_NOTE);
       }
     });
   }
@@ -98,6 +102,13 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
           run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", outcome, summary) VALUES(?,?,?, 'handoff', ?, ?)`,
             h.merchantId, at, fo ? "field" : "telesale", result === "not_done" ? "ticket_not_done" : result, `${h.reason} · ${label}: ${note}`.slice(0, 500));
           if (ticketResult || visited) insight?.write(h.merchantId, { ...(ticketResult && { set: { ticketResult } }), ...(visited && { inc: { foGuideVisits: 1 } }) }, `Đóng ca ${h.team} (${by}): ${label} · ${note}`);
+        }
+        // Tiến 29/11: CS (TELESALE) called back but could not finish → Sale/FO visits the shop, unless a Sale/FO ticket is already open for this merchant
+        if (h.to === "TELESALE" && result === "not_done" && !row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'", h.merchantId)) {
+          const d = h.dossier, called = `CS đã gọi lại: ${note}`;
+          const fo = repo.add({ merchantId: h.merchantId, callId: h.callId ?? undefined, to: "FO", reason: h.reason, summary: `${h.summary} | ${called}`,
+            dossier: { issue: d?.issue ?? h.summary, tried: [...d?.tried ?? [], called], whyFailed: note, nextStep: FO_NEXT_STEP, ...(d?.contact && { contact: d.contact }) } });
+          audit.add({ actor: "Lên kế hoạch chăm sóc", entity: "handoff", entityId: String(fo.id), action: "ticket_created", after: "FO", reason: h.reason });
         }
         return get(id)!;
       });

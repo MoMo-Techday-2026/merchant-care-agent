@@ -5,7 +5,7 @@ import type { MerchantProfile, Touch, TouchDecision, TouchTrigger, Channel } fro
 const DAY = 86400000;
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
 /** Lifecycle + nurturing: these wait for the merchant's own hours (CG44); urgent triggers call anyway and the call asks for 30 s at peak. */
-const NON_URGENT: TouchTrigger[] = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing"];
+const NON_URGENT: TouchTrigger[] = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing", "win_back"];
 /** QC 28/11 (approved): a merchant-only "speaker still works" against offline telemetry pauses the offline trigger this long; still offline after MISMATCH_TICKET_DAYS → one technical ticket. */
 export const MISMATCH_PAUSE_DAYS = 7, MISMATCH_TICKET_DAYS = 3;
 
@@ -17,7 +17,14 @@ export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
 function vnHour(now: Date) { return (now.getUTCHours() + 7) % 24; }
 /** Demo switch: env CALL_WINDOW=off lets judges try outbound calls at any hour. Default keeps the window rule. */
 export const callWindowOff = () => process.env.CALL_WINDOW === "off";
-export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG) => { if (callWindowOff()) return true; const h = vnHour(now); return h >= cfg.callWindow.startHour && h < cfg.callWindow.endHour; };
+/** Check-ins ("hỏi thăm"), where the AI may suggest a feature, end at callWindow.careEndHour; incident, device and onboarding calls run until endHour. */
+export const CARE_WINDOW_TRIGGERS: readonly string[] = ["nurturing", "txn_drop", "first_txn_followup", "win_back"]; // win_back (giữ chân) is a care call too
+/** `trigger`: the call's purpose; omitted = the wider window (may any call run now). */
+export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG, trigger?: string) => {
+  if (callWindowOff()) return true;
+  const h = vnHour(now), end = trigger && CARE_WINDOW_TRIGGERS.includes(trigger) ? cfg.callWindow.careEndHour : cfg.callWindow.endHour;
+  return h >= cfg.callWindow.startHour && h < end;
+};
 export function outboundExclusion({ flags }: MerchantProfile) {
   if (flags.suspectedFraud) return "suspected_fraud";
   if (flags.doNotCall) return "do_not_call";
@@ -75,6 +82,8 @@ function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger:
     return { trigger: "first_txn_followup", reason: "Hỏi thăm sau giao dịch đầu tiên" };
   if (days(m.lastRecoveryAt, now) < cfg.recoveryPauseDays) return null; // Mc-flow: GĐ4 done → GĐ2 paused
   const cadence = cadenceFor(m, cfg);
+  // peer review 2.4: a merchant who stopped using MoMo is called to win them back (same cadence), never a routine check-in
+  if (m.lifecycle.churnedAt && days(m.lastProactiveTouchAt, now) >= cadence) return { trigger: "win_back", reason: "Giữ chân merchant đã ngừng dùng loa" };
   if (days(m.lastProactiveTouchAt, now) >= cadence) return { trigger: "nurturing", reason: `Đến kỳ hỏi thăm (${cadence} ngày)` };
   return null;
 }
@@ -109,7 +118,7 @@ export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleC
   const countsTowardCap = channel === "ai_call" && !NOT_COUNTED.includes(picked.trigger);
   if (countsTowardCap && proactiveCalls30d(m, now) >= cfg.maxProactiveCalls30d) channel = "in_app";
 
-  if (channel === "ai_call" && !inCallWindow(now, cfg)) {
+  if (channel === "ai_call" && !inCallWindow(now, cfg, picked.trigger)) {
     if (picked.trigger !== "incident") return { touch: null, skipped: "outside_call_window" };
     channel = "in_app"; // spec: sự cố hệ thống luôn ưu tiên
   }

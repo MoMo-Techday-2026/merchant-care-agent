@@ -19,7 +19,7 @@ describe("checkEscalation", () => {
   it("nghi gian lận → Risk", () => { expect(checkEscalation({ ...base, text: "có ai dán đè mã QR của tôi" })?.to).toBe("RISK"); });
   it.each([["tôi bị mất tiền rồi em", "CS_PAYMENT"], ["rút tiền về ngân hàng bị lỗi", "CS_PAYMENT"], ["tranh chấp giao dịch hôm qua", "CS_PAYMENT"], ["xác thực căn cước bị lỗi", "CS"]])
     ("trigger mới chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
-  it.each(["tiền 200 nghìn lúc trưa về chưa em", "khách chuyển 2 triệu mà chưa thấy về", "em gia hạn SIM loa giùm chị"])
+  it.each(["tiền 200 nghìn lúc trưa về chưa em", "em gia hạn SIM loa giùm chị"])
     ("trigger mới không bắt nhầm: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
   it.each([["tiền của chị bị mất rồi em", "CS_PAYMENT"], ["mất tiền oan rồi em ơi", "CS_PAYMENT"], ["rút tiền về tài khoản bị lỗi", "CS_PAYMENT"], ["chị rút không được tiền", "CS_PAYMENT"],
     ["eKYC bị lỗi hoài em", "CS"], ["lỗi xác thực tài khoản", "CS"]])
@@ -55,6 +55,39 @@ describe("checkEscalation", () => {
     expect(checkEscalation({ ...base, text: "ok", amount: 1_000_001 })?.to).toBe("CS_PAYMENT");
     expect(checkEscalation({ ...base, text: "ok", amount: 1_000_000 })).toBeNull();
   });
+});
+
+describe("29/11 cuộc gọi: lừa đảo OTP / tài khoản khác và tiền chưa về", () => {
+  it.each([
+    "Mã OTP chị vừa nhận là 482913. Hôm qua bị trừ nhầm 2 triệu, hoàn giúp chị vào tài khoản Vietcombank 0071000123456",
+    "MoMo vừa nhắn mã OTP, chị đọc em nghe nha: bốn tám hai chín một ba",
+    "có người gọi xin mã OTP của chị",
+    "Khách chuyển nhầm ba trăm nghìn, em hoàn lại qua số tài khoản Vietcombank 0071000123456 tên Nguyễn Văn Bình giúp chị",
+    "bên kia bảo chuyển chín mươi chín nghìn phí kích hoạt vào số 0909123456",
+  ])("RISK khẩn, trước luật số tiền: %s", text => {
+    expect(checkEscalation({ ...base, text, amount: reportedPaymentAmount(text) })).toMatchObject({ to: "RISK", priority: "urgent" });
+  });
+  it.each(["MoMo có hỏi OTP không em?", "mã OTP là gì vậy em?", "có cần đọc OTP không em?", "rút tiền về tài khoản ngân hàng mất bao lâu em",
+    "khách chuyển vào tài khoản chị 300.000 đồng hôm qua", "đổi số tài khoản nhận tiền thì làm sao em"])
+    ("câu hỏi về OTP / tài khoản không vào Rủi ro: %s", text => { expect(checkEscalation({ ...base, text })?.to).not.toBe("RISK"); });
+  it.each(["khách chuyển 50 nghìn mà chưa thấy về", "khoản 35k hồi trưa chưa về em ơi", "chị chưa nhận được tiền khách chuyển", "khách chuyển 2 triệu mà chưa thấy về", "tiền khách quét chưa vô ví"])
+    ("tiền chưa về → CS thanh toán mọi số tiền, thường: %s", text => {
+      expect(checkEscalation({ ...base, text, amount: reportedPaymentAmount(text) })).toMatchObject({ to: "CS_PAYMENT", reason: "Tiền chưa về", priority: "normal" });
+    });
+  it.each(["tiền 200 nghìn lúc trưa về chưa em", "tiền về chưa em?", "khách chuyển mà loa không báo", "tiền rút chuyển sang ngân hàng chưa em"])
+    ("hỏi tiền về chưa vẫn để AI tra: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
+});
+
+describe("review 29/11: câu hỏi nhận theo từ cuối câu, không cần dấu ?; 'không tới năm giây' không phải mất tiền", () => {
+  it.each(["chuyển khoản không tới năm giây là loa báo liền", "chuyển tiền không tới một phút là có thông báo", "khách chuyển tiền không đến 5 giây là loa đọc",
+    "Có khi nào tiền không về không em?", "có khi nào tiền không về không em", "lỡ tiền chuyển không tới hông"])
+    ("không mở ticket Tiền chưa về: %s", text => { expect(checkEscalation({ ...base, text, amount: reportedPaymentAmount(text) })).toBeNull(); });
+  it.each(["khách chuyển 2 triệu mà chưa thấy tiền về", "tiền không về tài khoản", "khách chuyển tiền mà không tới ví chị", "tiền không về hai ngày rồi em"])
+    ("tiền chưa về thật vẫn vào CS thanh toán: %s", text => { expect(checkEscalation({ ...base, text, amount: reportedPaymentAmount(text) })?.to).toBe("CS_PAYMENT"); });
+  it.each(["Có cần đọc mã OTP không em", "có cần đọc mã OTP hông", "đọc OTP cho bên MoMo hả em", "đọc mã OTP à", "người ta xin mã OTP thì sao, đưa được chưa"])
+    ("hỏi về OTP không dấu ? → để AI trả lời: %s", text => { expect(checkEscalation({ ...base, text })?.to).not.toBe("RISK"); });
+  it.each(["đọc OTP cho anh để hoàn tiền", "đọc OTP cho anh để hoàn tiền ạ", "em đọc mã OTP cho anh nha", "gửi mã OTP cho anh liền đi em"])
+    ("lừa OTP thật vẫn Rủi ro khẩn: %s", text => { expect(checkEscalation({ ...base, text })).toMatchObject({ to: "RISK", priority: "urgent" }); });
 });
 
 describe("tín hiệu trực tiếp trong lượt merchant", () => {

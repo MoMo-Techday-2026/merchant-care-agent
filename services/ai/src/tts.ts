@@ -1,3 +1,4 @@
+import { spokenText } from "@mca/shared";
 const ENDPOINT = "https://texttospeech.googleapis.com/v1/text:synthesize";
 const DEFAULT_VOICE = "vi-VN-Chirp3-HD-Aoede";
 const FALLBACK_VOICE = "vi-VN-Wavenet-A";
@@ -16,7 +17,7 @@ export async function synthesize(text: string, client?: AbortSignal, rate = 1.05
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       signal,
       body: JSON.stringify({
-        input: { text },
+        input: { text: spokenText(text) }, // quyết định 2: abbreviations are read as words
         voice: { languageCode: "vi-VN", name },
         audioConfig: { audioEncoding: "MP3", speakingRate: rate },
       }),

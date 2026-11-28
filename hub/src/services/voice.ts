@@ -1,10 +1,29 @@
+import { spokenText } from "../lib/spoken";
 import { post } from "./http";
 
+/** Voice quick wins (architecture review 29/11), on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_DUCK=0,
+ * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "duck"), then reload. */
+export function voiceFlag(name: "hold" | "duck"): boolean {
+  try { const saved = localStorage.getItem(`mca.voice.${name}`); if (saved !== null) return saved !== "0"; } catch { /* no storage: build value */ }
+  return (import.meta.env as Record<string, string | undefined>)[`VITE_VOICE_${name.toUpperCase()}`] !== "0";
+}
+
 if (typeof speechSynthesis !== "undefined") speechSynthesis.getVoices();
+
+let nowPlaying: HTMLAudioElement | undefined, ducked = false;
+const DUCK_VOLUME = 0.25;
+/** Loa ngoài: while the mic checks whether someone talks over the AI, the AI's voice drops at once (and the next sentence starts low);
+ * echo → full volume again, the merchant → the queue is cancelled as before. */
+export function duckPlayback(on: boolean) {
+  ducked = on;
+  if (nowPlaying) nowPlaying.volume = on ? DUCK_VOLUME : 1;
+}
 
 function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean) => void) {
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
+  if (ducked) audio.volume = DUCK_VOLUME;
+  nowPlaying = audio;
   return new Promise<boolean>(resolve => {
     let finished = false;
     function finish(played: boolean) {
@@ -13,6 +32,7 @@ function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean
       signal.removeEventListener("abort", abort);
       audio.onended = audio.onerror = null;
       audio.pause();
+      if (nowPlaying === audio) nowPlaying = undefined;
       URL.revokeObjectURL(url);
       onPlaying(false);
       resolve(played);
@@ -48,7 +68,7 @@ async function browserVoice(text: string, signal: AbortSignal, onPlaying: (playi
   const voice = synth.getVoices().find(v => v.lang.toLowerCase().startsWith("vi"));
   if (!voice || signal.aborted) return;
 
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(spokenText(text)); // quyết định 2: the browser voice reads abbreviations as words too (the server TTS does the same)
   utterance.voice = voice;
   utterance.lang = voice.lang;
   await new Promise<void>(resolve => {
@@ -189,14 +209,28 @@ export function isEcho(heard: string, aiText: string) {
 }
 
 /** End-of-speech decision from the RMS level of each 50 ms frame heard so far. */
-export function vadDecision(levels: readonly number[]): "listen" | "done" | "silence" {
+export function vadDecision(levels: readonly number[], noSpeechFrames = NO_SPEECH_FRAMES): "listen" | "done" | "silence" {
   // 3× the room's quiet floor (10th percentile), kept between a quiet room and normal speech so a noisy hall still ends
   const floor = [...levels].sort((a, b) => a - b)[Math.floor(levels.length / 10)] ?? 0;
   const threshold = Math.min(VAD_MAX, Math.max(VAD_MIN, floor * 3));
   let run = 0, heard = false, quiet = 0;
   for (const level of levels) if (level >= threshold) { quiet = 0; heard ||= ++run >= SPEECH_FRAMES; } else { run = 0; quiet++; }
-  if (!heard) return levels.length >= NO_SPEECH_FRAMES ? "silence" : "listen";
+  if (!heard) return levels.length >= noSpeechFrames ? "silence" : "listen";
   return quiet >= END_FRAMES || levels.length >= MAX_FRAMES ? "done" : "listen";
+}
+
+// Semantic end of turn on the final transcript (no partial transcripts here): the merchant stopped on a filler or a joining word.
+// shortcut: word lists, not a model; upgrade to streaming STT + a turn model (roadmap P2) once latency is measured
+const HESITATION = new Set(["ờ", "ơ", "ừm", "ưm", "ờm", "hừm", "ừ m"]), YES = new Set(["ờ", "ơ", "ừ", "ừm", "ưm", "ờm", "dạ", "vâng", "ạ", "à"]);
+const HANGING = /(?:^|\s)(?:là|thì|của|và|nhưng|vì|nên|hoặc|hay là|với lại|là do|bởi|tại)$/u;
+const THINKING = /(?:^|\s)(?:để (?:chị|em|anh|tôi|tui|cô|chú|bác|con|mình|tao) (?:xem|coi|nghĩ|tìm|nhớ|kiểm tra|check|hỏi)(?: (?:lại|thử|đã|chút|xíu|tí|cái))*|(?:chờ|đợi|khoan) (?:chút|xíu|tí|đã)(?: (?:nha|nhé|đã))?)$/u;
+/** The utterance trails off ("ờ", "để chị xem", "… là"): listen a little longer before the agent answers. A bare "ờ" / "dạ" is an answer. */
+export function soundsUnfinished(text: string): boolean {
+  const t = text.normalize("NFC").toLowerCase().replace(/[\s.,!?…;:"'“”-]+$/u, "").replace(/[,.…]/g, " ").replace(/\s+/g, " ").trim();
+  if (!t) return false;
+  const tokens = t.split(" ");
+  if (tokens.every(w => YES.has(w))) return false;
+  return HESITATION.has(tokens.at(-1)!) || HESITATION.has(tokens.slice(-2).join(" ")) || HANGING.test(t) || THINKING.test(t);
 }
 
 export const inEchoGuard = (now: number, sentenceStartedAt: number, output: AudioOutput = "headset") => now - sentenceStartedAt < BARGE_IN[output].guardMs;
@@ -237,7 +271,7 @@ type Take = { audio: Blob | null; levels: number[]; capped: boolean };
 /** Records until the speaker stops; audio null = nobody spoke. With `watch` the AI is talking: rolling tapes keep the last moments
  * (MediaRecorder cannot pre-roll), and the one that holds the onset is kept when someone talks over the AI; that take ends
  * at end of speech or CHECK_MS after the onset (capped). `levels`: a capped take's frames, so this take's end of speech continues it. */
-function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watch?: Watch, levels: number[] = []) {
+function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watch?: Watch, levels: number[] = [], noSpeechFrames = NO_SPEECH_FRAMES) {
   return new Promise<Take>((resolve, reject) => {
     const context = new AudioContext();
     let tapes: Tape[] = [], timer: ReturnType<typeof setInterval> | undefined;
@@ -301,7 +335,7 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
             levels.push(...watch.frames.slice(-run).map(frame => frame.level)); // the end-of-speech VAD starts from the onset
             watch.onHeld();
           } else levels.push(level);
-          const decision = vadDecision(levels);
+          const decision = vadDecision(levels, noSpeechFrames);
           capped = decision === "listen" && !!watch && BARGE_IN[watch.output].check && now - onsetAt! >= CHECK_MS;
           if (decision === "listen" && !capped) return;
           heard = decision !== "silence";
@@ -326,7 +360,7 @@ async function transcribe(audio: Blob, signal: AbortSignal) {
  * Tai nghe: onBargeIn as soon as someone talks over the AI. */
 export type OverAi = { output: AudioOutput; onCheck: (checking: boolean) => void; onBargeIn: () => void };
 
-async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi) {
+async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi, noSpeechMs?: number) {
   signal.throwIfAborted();
   let stream: MediaStream;
   try {
@@ -337,7 +371,7 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
   }
   signal.throwIfAborted();
   if (!overAi || !BARGE_IN[overAi.output].check) { // a headset plays no echo into the mic: talking over the AI interrupts it at once
-    const { audio } = await record(stream, type, signal, overAi && { output: overAi.output, frames: [], mute: -Infinity, onHeld: overAi.onBargeIn });
+    const { audio } = await record(stream, type, signal, overAi && { output: overAi.output, frames: [], mute: -Infinity, onHeld: overAi.onBargeIn }, [], noSpeechMs ? noSpeechMs / VAD_FRAME_MS : NO_SPEECH_FRAMES);
     if (!audio) throw new VoiceInputError("silence");
     onRecognizing?.();
     const text = await transcribe(audio, signal);
@@ -369,11 +403,11 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
 }
 
 /** One utterance: recorded and transcribed on the server (Google), or Web Speech where the browser cannot record Opus.
- * overAi: listen while the AI talks (server path only); see OverAi. */
-export function listenOnce(signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi): Promise<string> {
+ * overAi: listen while the AI talks (server path only); see OverAi. noSpeechMs: give up sooner than 6 s when nobody speaks (server path). */
+export function listenOnce(signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi, noSpeechMs?: number): Promise<string> {
   const type = recorderType();
   if (overAi && !type) return Promise.reject(new VoiceInputError("unavailable")); // Web Speech would transcribe the AI's own voice
-  return type ? listenOnServer(type, signal, onRecognizing, overAi) : listenInBrowser(signal);
+  return type ? listenOnServer(type, signal, onRecognizing, overAi, noSpeechMs) : listenInBrowser(signal);
 }
 
 function listenInBrowser(signal: AbortSignal): Promise<string> {

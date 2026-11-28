@@ -16,6 +16,19 @@ describe('plain spelling and audit values', () => {
   it('one spelling, one money form, no English channel names', () => {
     expect(plain('Xuất hoá đơn 28.000 đồng, báo Trưởng nhóm Risk qua in-app')).toBe('Xuất hóa đơn 28.000đ, báo Trưởng nhóm Rủi ro qua trong ứng dụng');
   });
+  it('incident timeline wording from seed data', () => {
+    expect(plain('Monitoring phát hiện sự cố')).toBe('Hệ thống giám sát phát hiện sự cố');
+    expect(plain('Chờ PIC duyệt nội dung call-out')).toBe('Chờ người phụ trách duyệt nội dung cuộc gọi thông báo');
+    expect(plain('system')).toBe('Hệ thống giám sát');
+    expect(plain('Xác minh chủ cửa hàng bằng 4 số CCCD')).toBe('Xác minh chủ cửa hàng bằng 4 số căn cước');
+  });
+  it('fold: search ignores accents, đ and case; signed: score with sign and comma', async () => {
+    const { fold, signed } = await import('./format');
+    expect(fold('Cơm Tấm Cô Ba')).toBe('com tam co ba');
+    expect(fold('Đông Hải Yến').includes(fold('dong hai yen'))).toBe(true);
+    expect(fold('Cửa Hàng').includes(fold('cua hang'))).toBe(true);
+    expect([signed(0.12), signed(-0.6), signed(0)]).toEqual(['+0,12', '-0,60', '0,00']);
+  });
   it('audit: no raw true/false, cut note gets an ellipsis', async () => {
     const { auditValue } = await import('./format');
     expect(auditValue('dnc_on', 'true')).toBe('Không gọi');

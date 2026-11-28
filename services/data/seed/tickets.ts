@@ -5,7 +5,7 @@ import type { DossierInput, Group, HandoffPriority, HandoffResult } from "@mca/s
 export interface SeedTicket { merchantId: string; label: Group; to: "CS" | "CS_PAYMENT" | "RISK" | "TELESALE" | "FO"; priority?: HandoffPriority; reason: string; summary: string; dossier: DossierInput;
   ago: number; taken?: { by: string; after: number }; done?: { after: number; result: HandoffResult; note: string } }
 
-const FO = "Bùi Minh Khang", TS = "Lâm Gia Hân", CS = "Trần Ngọc Mai";
+const FO = "Bùi Minh Khang", TS = "Lâm Gia Hân", CS = "Trần Bảo Vy";
 export const SEED_TICKETS: SeedTicket[] = [
   // Sale / FO
   { merchantId: "M4B-000003", label: "C", to: "FO", reason: "Loa mất kết nối, reset từ xa không lên", ago: 95,
@@ -17,9 +17,9 @@ export const SEED_TICKETS: SeedTicket[] = [
     dossier: { issue: "Loa không lên đèn sau khi cúp điện tối qua", tried: ["Kiểm tra trạng thái loa", "Hướng dẫn sạc bằng dây khác"], whyFailed: "Loa không lên nguồn với cả hai dây sạc",
       nextStep: "Mang loa thay thế, đổi máy tại quán nếu hỏng phần cứng", contact: "Anh Bình, quản lý ca · 0909 xxx 214" } },
   { merchantId: "M4B-000012", label: "C", to: "FO", reason: "Cần hướng dẫn map loa tại quán", ago: 600,
-    summary: "Cô Mai nhận loa 3 ngày chưa map. Gửi link hướng dẫn và gọi hướng dẫn từng bước nhưng chưa xong.",
+    summary: "Cô Nga nhận loa 3 ngày chưa map. Gửi link hướng dẫn và gọi hướng dẫn từng bước nhưng chưa xong.",
     dossier: { issue: "Chưa gắn loa vào cửa hàng sau 3 ngày nhận loa", tried: ["Gửi thông báo hướng dẫn trong app", "Gọi hướng dẫn từng bước"], whyFailed: "Cô không thấy mục Quản lý thiết bị trong app, mắt kém khó đọc mã",
-      nextStep: "Ghé quán map loa giúp và chỉ cô thử nhận một giao dịch", contact: "Cô Mai · gọi trước 10:00" } },
+      nextStep: "Ghé quán map loa giúp và chỉ cô thử nhận một giao dịch", contact: "Cô Nga · gọi trước 10:00" } },
   { merchantId: "M-000013", label: "C", to: "FO", reason: "Loa đọc sai số tiền, merchant muốn đổi máy", ago: 1320, taken: { by: FO, after: 180 },
     summary: "Merchant phản ánh loa đọc thiếu số 0 ở các giao dịch lớn. Đã đối chiếu giao dịch: tiền về đủ.",
     dossier: { issue: "Loa đọc sai số tiền ở giao dịch trên 1 triệu", tried: ["Đối chiếu 5 giao dịch gần nhất: tiền về đủ", "Cập nhật firmware từ xa"], whyFailed: "Vẫn đọc sai sau cập nhật; merchant không yên tâm dùng tiếp",

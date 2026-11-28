@@ -37,7 +37,9 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
   const gone = useLeaving(items);
   if (isPending) return <Skeleton/>;
   if (!data) return <ErrorState onRetry={() => void refetch()}/>;
-  const cards = [...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))];
+  // oldest first: a new call joins at the bottom and a finished one fades in place, so "Lắng nghe" never moves under the cursor
+  const cards = [...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]
+    .sort((a, b) => a.call.startedAt.localeCompare(b.call.startedAt) || a.call.id.localeCompare(b.call.id));
   return <div className={listen ? 'grid-main' : undefined}>
     <Card title="Cuộc gọi đang diễn ra" description="Gọi đến và gọi ra giữa AI và merchant, cập nhật liên tục.">
       <div className="card-body">

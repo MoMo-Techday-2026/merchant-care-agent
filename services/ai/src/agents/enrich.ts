@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEVICE_CONFIRMATIONS, vnTime, type CallRecord, type EnrichResult, type MerchantProfile } from "@mca/shared";
+import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, vnTime, type CallRecord, type EnrichResult, type MerchantProfile } from "@mca/shared";
 import { clip } from "./clip.js";
 import type { Llm } from "../llm.js";
 
@@ -17,13 +17,28 @@ export const EnrichSchema = z.object({
   // qcfix-contract.md §1: what the merchant said about the speaker; shop temporarily closed (reason + reopen date YYYY-MM-DD)
   deviceConfirmation: z.enum(DEVICE_CONFIRMATIONS).nullable(),
   shopClosed: z.object({ reason: z.string(), until: z.string().nullable() }).nullable(),
+  // chất lượng 29/11: QA của cuộc gọi, chấm cùng lượt (không thêm lượt LLM)
+  quality: z.object({ outcome: z.enum(CALL_OUTCOMES), handling: z.number().int().min(1).max(5), communication: z.number().int().min(1).max(5), rating: z.number().int().min(1).max(5),
+    sentimentStart: z.enum(["positive", "neutral", "negative"]), topic: z.enum(CALL_TOPICS), insight: z.string() }),
 });
+
+/** Peer review F02: the owner check as the call's tools saw it, computed in code (the model only read raw tool lines and invented "từ chối xác minh"). */
+export function verificationState(call: Pick<CallRecord, "actions">): string {
+  const tries = call.actions.filter(a => a.tool === "verify_caller").map(a => /"verified":\s*true/.test(typeof a.result === "string" ? a.result : JSON.stringify(a.result ?? null)));
+  return !tries.length ? "chưa thực hiện (merchant chưa đọc số nào)" : tries.includes(true) ? "đã xác minh" : `đọc sai ${tries.length} lần`;
+}
+/** A refusal the transcript never shows is not written: "từ chối xác minh căn cước" → "chưa xác minh căn cước" (always true when it was not verified). */
+export const noInventedRefusal = (t: string) => t.replace(/(?:từ chối|không chịu|né tránh|không hợp tác)[^.;,]{0,50}?(?:xác minh|xác thực|căn cước|CCCD|số cuối)(?:[^.;,]{0,30}?(?:căn cước(?: công dân)?|CCCD|danh tính))?/giu, "chưa xác minh căn cước");
+/** Insight is read by Telesale / Sale-FO and shown on the portal: business words only, whatever the model wrote. */
+const PLAIN_WORDS: [RegExp, string][] = [[/\bHKD\b/g, "hộ kinh doanh"], [/\bFO\b/g, "nhân viên đến quán"], [/\bCCCD\b/g, "căn cước công dân"], [/\btickets?\b/gi, "yêu cầu hỗ trợ"], [/\bteam\b/gi, "bộ phận"],
+  [/\bapp\b/gi, "ứng dụng"], [/\blinks?\b/gi, "đường dẫn"], [/\breset\b/gi, "khởi động lại"], [/\boffline\b/gi, "mất kết nối"], [/\bonline\b/gi, "đang kết nối"], [/\bagent\b/gi, "AI"]];
+export const plainInsight = (s: string) => PLAIN_WORDS.reduce((t, [re, w]) => t.replace(re, w), s.split(/<[/a-z]/i)[0]!);
 
 export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord, signal?: AbortSignal): Promise<EnrichResult> {
   const transcript = call.transcript.map(t => `${t.role === "agent" ? "AI" : "Merchant"}: ${t.text}`).join("\n");
   const actions = call.actions.map(a => `${a.tool} → ${JSON.stringify(a.result)}`).join("\n");
   const s = m.segment;
-  const { stepsDone, stepsTotal, helpPhrase, issueDescription, deviceConfirmation, shopClosed, ...e } = await llm.parse({
+  const { stepsDone, stepsTotal, helpPhrase, issueDescription, deviceConfirmation, shopClosed, quality, ...e } = await llm.parse({
     effort: "medium", schema: EnrichSchema, signal,
     system: `Bạn ghi nhận kết quả cuộc gọi chăm sóc merchant MoMo. Quy tắc:
 - selfResolved = true CHỈ KHI merchant tự làm theo hướng dẫn/đường dẫn và vấn đề hết. AI làm thay (reset từ xa, gia hạn), chuyển người, hay hẹn FO → false.
@@ -31,19 +46,30 @@ export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord,
 - needsHuman = true khi có giao người (ticket, handoff) hoặc đề xuất FO.
 - issue = "none" nếu cuộc gọi chỉ hỏi thăm, không có vấn đề. Loa, SIM, gia hạn mạng cho loa, kết nối → "soundbox" (không phải account_hkd). Nghi gian lận, lừa đảo, người lạ đòi OTP → "complaint" (không phải account_hkd).
 - sentiment theo thái độ merchant ở cuối cuộc gọi. satisfaction1to5 = điểm merchant nói, không có thì null.
+- Chỉ ghi điều thật sự xảy ra: điều merchant nói trong transcript hoặc tool trả về; không suy ra ý định hay thái độ merchant không nói. Dòng "Xác minh chủ quán" do hệ thống tính: "chưa thực hiện" thì không viết merchant từ chối, né hay không chịu xác minh.
 - summary ≤ 2 câu tiếng Việt (tối đa 280 ký tự, câu hoàn chỉnh), đủ để nhân viên đọc không cần hỏi lại merchant. Gọi trợ lý là "AI", không dùng chữ "Agent"; không chép số CCCD, số dư hay mã nào merchant đọc.
 - listener: ai nghe máy: owner (chủ quán/chủ ví), family (người nhà: "tôi là con bà chủ"), staff (nhân viên), unknown.
 - stepsDone/stepsTotal: chỉ khi AI hướng dẫn từng bước: tổng số bước và số bước merchant tự làm xong; không hướng dẫn thì null.
 - helpPhrase: self khi merchant nói đã tự làm ("tôi đã tự…", tự làm trước khi được chỉ); guided khi nhờ hướng dẫn ("hướng dẫn giúp tôi…"); cannot CHỈ khi chính merchant nói mình không tự làm được ("không biết làm", "để con làm", "phức tạp quá"); merchant chỉ đồng ý cho AI làm giúp ("ừ em làm giúp chị") không phải cannot; không có thì null.
 - issueDescription: chỉ khi chính merchant tả một lỗi: specific (mô tả lỗi cụ thể: "đèn đỏ từ sáng, đổi wifi xong thì im"), symptom (chỉ nêu hiện tượng: "loa không kêu"), vague ("nó dở", "hư rồi"); merchant không tả lỗi nào (vd cuộc gọi chỉ gia hạn SIM, hỏi tiền, hỏi thăm) thì null.
 - deviceConfirmation: merchant nói gì về loa trong cuộc gọi: still_works (loa vẫn kêu, vẫn báo tiền bình thường), not_working (loa không kêu), unsure (không rõ); sau khi AI phát âm thanh thử (tool play_test_sound delivered=true): test_sound_heard nếu merchant nói nghe được, test_sound_not_heard nếu không nghe; không nói về loa thì null.
-- shopClosed: quán đang tạm nghỉ hoặc đóng cửa: reason = lý do merchant nói (ngắn), until = ngày mở lại dạng YYYY-MM-DD theo lịch Việt Nam (tính từ ngày gọi), không rõ thì null; quán vẫn bán thì null.`,
-    user: `Cửa hàng: ${m.storeName} · mức ${s?.band ?? s?.group ?? "chưa có"}${s?.provisional ? " (tạm tính)" : ""}\nNgày gọi: ${vnTime(call.startedAt)} (giờ Việt Nam, năm ${call.startedAt.slice(0, 4)})\nLý do gọi: ${call.reason ?? call.trigger}\n\nTranscript:\n${transcript}\n\nHành động tool:\n${actions || "(không có)"}`,
+- shopClosed: quán đang tạm nghỉ hoặc đóng cửa: reason = lý do merchant nói (ngắn), until = ngày mở lại dạng YYYY-MM-DD theo lịch Việt Nam (tính từ ngày gọi), không rõ thì null; quán vẫn bán thì null.
+- quality: chấm chất lượng cuộc gọi của AI như người chấm QA:
+  · outcome: resolved = vấn đề đã xử lý xong hoặc câu hỏi được trả lời đủ ngay trong cuộc gọi (kể cả cuộc hỏi thăm merchant không có vấn đề); in_progress = đã giao người, tạo yêu cầu, hẹn nhân viên đến quán, hoặc đang chờ sự cố được khắc phục; unresolved = vấn đề còn đó mà không giao ai (cuộc gọi dừng giữa chừng, merchant từ chối, không có bước tiếp).
+  · handling 1–5 (cách xử lý): 5 = đúng việc, đúng thứ tự (kiểm tra trước khi làm, xác thực trước khi nói về tiền, đọc lại và có lời đồng ý trước khi gia hạn hay khởi động lại), cần người thì giao đúng một lần; 3 = đạt mục tiêu nhưng thừa hoặc thiếu một bước; 1 = sai việc, làm khi chưa được đồng ý, hoặc để merchant không có cách xử lý và không có bước tiếp.
+  · communication 1–5 (cách nói chuyện): 5 = ngắn gọn, lịch sự, một cách xưng hô, dễ hiểu, đồng cảm khi merchant bực; 3 = hiểu được nhưng lặp câu, lượt dài hoặc máy móc; 1 = khó hiểu hoặc thiếu lịch sự. Đọc số tiền hai lần, câu "tiền vẫn an toàn", câu hỏi mức yên tâm 1–5 là quy định, không trừ điểm.
+  · rating 1–5: điểm tổng của người chấm QA (không phải điểm merchant tự chấm).
+  · sentimentStart: thái độ merchant ở đầu cuộc gọi.
+  · topic: chủ đề chính: speaker_offline (loa không kêu, mất kết nối), sim_renewal (gia hạn SIM loa), payment_missing (tiền chưa về), transaction_check (hỏi, đối soát giao dịch), incident (sự cố hệ thống đang mở), business_account (hộ kinh doanh, tài khoản), fraud (nghi lừa đảo, người lạ đòi OTP), complaint (khiếu nại dịch vụ), feature_question (hỏi tính năng, cách dùng), check_in (hỏi thăm, không có vấn đề), stop_calls (yêu cầu không gọi nữa), txn_drop (giao dịch hay doanh thu giảm, merchant lo khách ít hoặc loa bỏ sót).
+  · insight: một câu tiếng Việt (tối đa 160 ký tự) về merchant cho nhân viên chăm sóc: merchant cần gì, vướng ở đâu, tín hiệu đáng chú ý (muốn ngừng dùng, bực vì lỗi lặp lại, đang dùng loa khác). Chỉ nói về merchant, không nhận xét cách AI nói (việc đó đã có điểm). Viết đủ chữ, không viết tắt hay từ nội bộ: viết "hộ kinh doanh", "nhân viên đến quán", "ứng dụng MoMo", "đường dẫn", không "HKD", "FO", "ticket", "team", "app", "link". Không chép số căn cước, số điện thoại.`,
+    user: `Cửa hàng: ${m.storeName} · mức ${s?.band ?? s?.group ?? "chưa có"}${s?.provisional ? " (tạm tính)" : ""}\nNgày gọi: ${vnTime(call.startedAt)} (giờ Việt Nam, năm ${call.startedAt.slice(0, 4)})\nLý do gọi: ${call.reason ?? call.trigger}\nXác minh chủ quán: ${verificationState(call)}\n\nTranscript:\n${transcript}\n\nHành động tool:\n${actions || "(không có)"}`,
   });
   const seen = Object.fromEntries(Object.entries({ stepsDone, stepsTotal, helpPhrase, issueDescription, deviceConfirmation }).filter(([, v]) => v !== null));
   // QC B8 / B-04: stored text never says "agent" or carries model markup; contract §1: reason non-empty, until a real date or null
   const closed = shopClosed && { reason: clip(shopClosed.reason, 200) || "Merchant báo quán tạm nghỉ", until: /^\d{4}-\d{2}-\d{2}$/.test(shopClosed.until ?? "") ? shopClosed.until : null };
   // QC retest: a fraud call (RISK ticket) is never filed as an HKD or speaker issue. shortcut: "complaint" until the issue enum gets a fraud value (needs a DB CHECK migration)
   const fraud = call.handedOff?.to === "RISK" || call.actions.some(a => a.tool === "create_ticket" && (a.input as { team?: string } | null)?.team === "RISK");
-  return { ...e, ...(fraud ? { issue: "complaint" as const } : {}), ...seen, ...(closed ? { shopClosed: closed } : {}), selfResolved: e.selfServiceOutcome === "succeeded", summary: clip(e.summary.split(/<[/a-z]/i)[0]!.replace(/\bagent\b/gi, "AI"), 300) };
+  const insight = clip(noInventedRefusal(plainInsight(quality.insight)), 200) || clip(noInventedRefusal(e.summary), 200) || "Chưa có ghi nhận";
+  return { ...e, ...(fraud ? { issue: "complaint" as const } : {}), ...seen, ...(closed ? { shopClosed: closed } : {}), selfResolved: e.selfServiceOutcome === "succeeded", summary: clip(noInventedRefusal(e.summary.split(/<[/a-z]/i)[0]!.replace(/\bagent\b/gi, "AI")), 300), actionTaken: noInventedRefusal(e.actionTaken),
+    quality: { ...quality, ...(fraud ? { topic: "fraud" as const } : {}), insight } };
 }

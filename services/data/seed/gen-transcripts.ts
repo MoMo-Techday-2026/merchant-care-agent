@@ -20,7 +20,7 @@ function scenarios(m: MerchantProfile, i: number, now: Date): Scenario[] {
   const inbound = [
     m.openIncident && "sự cố: cửa hàng bị ảnh hưởng bởi sự cố đang mở, gọi hỏi bao giờ ổn và cần làm gì",
     !m.device.soundboxOnline && "loa offline: loa không báo tiền, nhờ làm cho loa kêu lại",
-    m.device.simExpiresInDays <= 30 && `SIM hết hạn: loa báo SIM sắp hết hạn (còn ${m.device.simExpiresInDays} ngày), hỏi cách gia hạn`,
+    m.device.simExpiresInDays <= 7 && `SIM hết hạn: loa báo SIM sắp hết hạn (còn ${m.device.simExpiresInDays} ngày), hỏi cách gia hạn`,
     paid && `tiền chưa về: khách vừa chuyển ${paid.amount} đồng, merchant chưa chắc tiền đã về`,
     "hộ kinh doanh: vừa đăng ký hộ kinh doanh, hỏi thủ tục cập nhật thông tin trên MoMo",
     "khiếu nại: bực vì loa báo chậm làm khách cãi nhau, muốn khiếu nại",
@@ -31,7 +31,7 @@ function scenarios(m: MerchantProfile, i: number, now: Date): Scenario[] {
   const plan = planTouch(m, now).touch;
   const outbound = [
     plan && { trigger: plan.trigger, reason: plan.reason, topic: plan.reason },
-    m.device.simExpiresInDays <= 30 && { trigger: "sim_expiring", reason: `SIM hết hạn sau ${m.device.simExpiresInDays} ngày`, topic: "nhắc gia hạn SIM loa" },
+    m.device.simExpiresInDays <= 7 && { trigger: "sim_expiring", reason: `SIM hết hạn sau ${m.device.simExpiresInDays} ngày`, topic: "nhắc gia hạn SIM loa" },
     { trigger: "scheduled", reason: "Ops hẹn gọi lại theo yêu cầu của merchant", topic: "nhắc lịch: gọi lại đúng hẹn, hỏi tiếp tình trạng loa và nhận tiền" },
     { trigger: "nurturing", reason: "Hỏi thăm trải nghiệm loa và ví", topic: "chăm sóc sau bán: hỏi thăm trải nghiệm loa và ví, nhắc tính năng hữu ích" },
   ].filter((s): s is { trigger: string; reason: string; topic: string } => !!s);

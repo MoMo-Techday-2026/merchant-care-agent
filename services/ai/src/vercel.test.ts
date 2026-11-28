@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import request from "supertest";
+import { readdirSync, readFileSync } from "node:fs";
 import handler, { createHandler } from "../../../api/index.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Llm } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null }); }, // P4-A6 scoring fields
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null,
+    quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "Merchant ổn, không cần hỗ trợ thêm." } }); }, // P4-A6 scoring fields; chất lượng 29/11
   async text() { return "Dạ ổn em"; },
 };
 const H = { "x-access-code": "judge" };
@@ -105,7 +107,7 @@ describe("Vercel function (api/index.ts)", () => {
     const fn = await createHandler({ llm: agent, dbPath: ":memory:" });
     await request(fn).post("/internal/v1/orchestrate").set("x-internal-token", "tok").send({ merchantId: "M-000002" }).expect(404, { error: "not_found" });
     const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Tạp Hóa Anh Tuấn", industry: "Tạp hóa", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Đỗ Văn Tuấn",
-      phone: "0987654321", province: "Hà Nội", district: "Cầu Giấy", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
+      phone: "0987654321", province: "Hà Nội", district: "Quận Cầu Giấy", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
       registeredBy: "Sale đăng ký hộ", acceptedTerms: true }).expect(201)).body;
     let row: { orchestration: { status: string; note: string } } | undefined;
     for (let i = 0; i < 100 && row?.orchestration.status !== "done"; i++) {
@@ -120,7 +122,7 @@ describe("Vercel function (api/index.ts)", () => {
       const fn = await createHandler({ llm, dbPath: ":memory:" });
       await request(fn).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" }).expect(200); // spends the only unit
       const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Quán Chè Bà Tư", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Lê Thị Tư",
-        phone: "0977000111", province: "Hà Nội", district: "Đống Đa", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
+        phone: "0977000111", province: "Hà Nội", district: "Quận Đống Đa", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
         registeredBy: "Sale đăng ký hộ", acceptedTerms: true }).expect(201)).body;
       let row: { group: string; orchestration: { status: string; note: string } } | undefined;
       for (let i = 0; i < 100 && (!row || row.orchestration.status === "pending"); i++) {
@@ -129,5 +131,13 @@ describe("Vercel function (api/index.ts)", () => {
       }
       expect(row).toMatchObject({ group: "B", orchestration: { status: "fallback", note: expect.stringContaining("đã dùng hết lượt AI") } });
     } finally { vi.stubEnv("DAILY_CAP", undefined); }
+  });
+  it("vercel.json includeFiles có mọi file JSON mà data-service đọc lúc nạp module (thiếu = Production lỗi khi khởi động)", () => {
+    const root = new URL("../../../", import.meta.url), include = (JSON.parse(readFileSync(new URL("vercel.json", root), "utf8")).functions["api/index.ts"].includeFiles as string);
+    const seedSet = include.match(/services\/data\/seed\/\{([^}]+)\}\.json/)![1]!.split(",");
+    const dir = new URL("services/data/seed/", root), read = [...new Set(readdirSync(dir).filter(f => f.endsWith(".ts") && !f.startsWith("gen-") && !f.endsWith(".test.ts"))
+      .flatMap(f => [...readFileSync(new URL(f, dir), "utf8").matchAll(/new URL\("\.\/(\w+)\.json"/g)].map(m => m[1]!)))];
+    expect(read).toContain("quality");
+    for (const f of [...read, "transcripts"]) expect(seedSet, f).toContain(f); // transcripts.json: read by src/repos/replay.ts
   });
 });

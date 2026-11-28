@@ -19,7 +19,9 @@ export function masterRepo(ctx: Ctx, list: () => MerchantProfile[]) {
     const derived = (k: MasterKey): string | undefined =>
       k === "mid" ? p.id : k === "phone" ? phoneMasked : k === "doNotContact" ? fmt(p.flags.doNotCall)
       : k === "walletId" ? (typeof md.profile.walletId === "string" ? "••••" + md.profile.walletId.slice(-4) : NONE)
-      : k === "ownerAge" ? (md.profile.ownerAge != null ? "Chưa dùng (chờ pháp chế)" : NONE) : undefined;
+      : k === "ownerAge" ? (md.profile.ownerAge != null ? "Chưa dùng (chờ pháp chế)" : NONE)
+      // the live device state (a reset or SIM renewal by the bot shows here as on Merchant 360); no speaker delivered yet keeps the stored "Chưa có loa"
+      : k === "connectivity" && p.lifecycle.deliveredAt ? (p.device.soundboxOnline ? "Đang kết nối" : "Mất kết nối") : undefined;
     const cell = (k: MasterKey, scope: string, data?: Record<string, MasterValue | undefined>) => derived(k) ?? fmt(scope === "store" ? data?.[k] : md.profile[k]);
     const stores = md.stores.map(s => ({ code: s.code, values: Object.fromEntries(MASTER_FIELDS.map(f => [f.key, cell(f.key, f.scope, s.data)])) as Record<MasterKey, string> }));
     const values = Object.fromEntries(MASTER_FIELDS.map(f => [f.key, f.scope === "store" && stores.length > 1 && derived(f.key) === undefined

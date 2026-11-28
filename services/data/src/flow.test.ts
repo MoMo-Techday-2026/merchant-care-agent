@@ -53,6 +53,7 @@ describe("flow v2: A notification loop", () => {
   it("merchant seed đi theo hướng dẫn với tỉ lệ theo nhóm (A ~70%): sửa thật trong dữ liệu rồi mới tính là xong", () => {
     const { db, at, advance } = mk();
     const ids = ["M4B-000015", "M4B-000018"], rules = db.repos.settings.get();
+    db.raw.prepare("UPDATE merchants SET delivered_at = ? WHERE id = 'M4B-000015'").run(at().toISOString()); // seeded without a speaker: it arrives, not mapped yet
     for (let k = 0; k < 20; k++) for (const id of ids) { // many notifications: some follow, some not
       db.raw.prepare("INSERT INTO touchpoints(merchant_id, at, channel, \"trigger\", proactive, outcome, summary, follow_up) VALUES(?,?, 'in_app', 'map_reminder', 1, 'sent', 'x', 1)").run(id, at().toISOString());
     }
@@ -103,6 +104,37 @@ describe("flow v2: Sale/FO close → write-back", () => {
     const k1 = store0(db, "M4B-000005").ticketResult;
     await close("M4B-000005", "not_done");
     expect(store0(db, "M4B-000005").ticketResult).toBe(k1);
+  });
+});
+
+describe("Tiến 29/11: CS đóng 'Chưa xong' → tự mở ca Sale/FO", () => {
+  const openFo = (db: ReturnType<typeof openDb>, id: string) => db.raw.prepare("SELECT id, reason, summary, dossier FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'").all(id) as { id: number; reason: string; summary: string; dossier: string }[];
+  const close = async (app: ReturnType<typeof mk>["app"], h: { id: number }, result: string, note = "Gọi 2 lần, chị chưa làm được trên app") => {
+    await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "LÂM GIA HÂN" }).expect(200);
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "LÂM GIA HÂN", note, result }).expect(200);
+  };
+  const free = (db: ReturnType<typeof openDb>) => (db.raw.prepare("SELECT id FROM merchants m WHERE NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.merchant_id = m.id AND h.status != 'done') ORDER BY id LIMIT 3").all() as { id: string }[]).map(r => r.id);
+  const dossier = { issue: "Cần nâng cấp tài khoản hộ kinh doanh", tried: ["AI gọi hướng dẫn"], whyFailed: "Chị không thao tác được", nextStep: "CS gọi lại", contact: "Gọi sau 14h" };
+  it("Chưa xong → đúng 1 ca FO kèm hồ sơ cũ + 'CS đã gọi lại', lý do = ghi chú, bước tiếp đến quán; audit Lên kế hoạch chăm sóc; ca CS thứ 2 không mở trùng", async () => {
+    const { db, app } = mk();
+    const [id] = free(db);
+    await close(app, db.repos.handoffs.add({ merchantId: id!, to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "s", dossier }), "not_done");
+    const [fo] = openFo(db, id!);
+    expect(fo).toMatchObject({ reason: "Nâng cấp hộ kinh doanh", summary: "s | CS đã gọi lại: Gọi 2 lần, chị chưa làm được trên app" });
+    expect(JSON.parse(fo!.dossier)).toMatchObject({ issue: dossier.issue, tried: ["AI gọi hướng dẫn", "CS đã gọi lại: Gọi 2 lần, chị chưa làm được trên app"], whyFailed: "Gọi 2 lần, chị chưa làm được trên app", nextStep: "Đến quán hỗ trợ trực tiếp", contact: "Gọi sau 14h" });
+    expect(db.raw.prepare("SELECT actor, action, after FROM audit WHERE entity = 'handoff' AND entity_id = ?").get(String(fo!.id))).toEqual({ actor: "Lên kế hoạch chăm sóc", action: "ticket_created", after: "FO" });
+    await close(app, db.repos.handoffs.add({ merchantId: id!, to: "TELESALE", reason: "Đổi tài khoản nhận tiền", summary: "s2" }), "not_done");
+    expect(openFo(db, id!)).toHaveLength(1);
+  });
+  it("Đã xong (mọi kết quả khác) → không mở ca FO; ca FO / CS khác đóng Chưa xong → không mở", async () => {
+    const { db, app } = mk();
+    const [a, b] = free(db);
+    for (const result of ["merchant_guided", "done_for_merchant"]) await close(app, db.repos.handoffs.add({ merchantId: a!, to: "TELESALE", reason: `r ${result}`, summary: "s" }), result);
+    expect(openFo(db, a!)).toHaveLength(0);
+    const cs = db.repos.handoffs.add({ merchantId: b!, to: "CS", reason: "Khiếu nại", summary: "s" });
+    await request(app).post(`/api/v1/handoffs/${cs.id}/take`).set(H).send({ by: "OPS_TEAM" }).expect(200);
+    await request(app).post(`/api/v1/handoffs/${cs.id}/done`).set(H).send({ by: "OPS_TEAM", note: "Chưa liên lạc được", result: "not_done" }).expect(200);
+    expect(openFo(db, b!)).toHaveLength(0);
   });
 });
 

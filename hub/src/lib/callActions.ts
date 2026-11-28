@@ -1,5 +1,5 @@
 import type { ToolAction } from '@mca/shared';
-import { labels } from './labels';
+import { labels, teams } from './labels';
 
 /** F6 "Bot đã làm": one card per successful agent action, read from the call's stored tool results (failed tools carry plain error text, not JSON). */
 export type ActionCard = { icon: string; text: string; to?: string };
@@ -17,7 +17,7 @@ export function actionCards(actions: ToolAction[]): ActionCard[] {
     if (a.tool === 'remote_reset_device' && r.ok) return [{ icon: '🔄', text: 'Khởi động lại loa từ xa · loa đã kết nối lại' }];
     if (a.tool === 'send_self_service_link' && r.sent) return [{ icon: '📩', text: `Đã gửi link ${r.title ?? r.screen} (trong ứng dụng)` }];
     if ((a.tool === 'create_ticket' || a.tool === 'schedule_fo') && typeof r.team === 'string')
-      return [{ icon: '🎫', text: `Ticket ${r.team}${r.ticketId ? ' #' + r.ticketId : ''}${r.existing ? ' (đã mở trước)' : ''} · SLA ${r.contactWithin}`, to: QUEUE[r.team] ?? '/ai-calls?tab=handoffs' }];
+      return [{ icon: '🎫', text: `Ticket ${teams[r.team] ?? r.team}${r.ticketId ? ' #' + r.ticketId : ''}${r.existing ? ' (đã mở trước)' : ''} · SLA ${r.contactWithin}`, to: QUEUE[r.team] ?? '/ai-calls?tab=handoffs' }];
     return [];
   });
 }

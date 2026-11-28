@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { HandoffResult, HandoffRow, HandoffTeam } from '@mca/shared';
 import { label } from '../lib/labels';
 import { acceptHandoff, completeHandoff, useActor } from '../services/api';
@@ -7,6 +7,7 @@ import { date, plain } from '../lib/format';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { Badge, Button, Card, EmptyState, Field, Modal, Select, Sla, useAction } from './ui';
+import { OutcomeBadge, SentimentBadge } from './Quality';
 
 /** Flow v2 "Giao Sale/FO": the dossier Agent Voice hands over, so the person picking it up does not ask the merchant again. */
 function Dossier({ h }: { h: HandoffRow }) {
@@ -18,6 +19,18 @@ function Dossier({ h }: { h: HandoffRow }) {
     {!!d.tried.length && <div><small className="muted">AI đã thử</small><ul>{d.tried.map((t,i)=><li key={i}>{plain(t)}</li>)}</ul></div>}
     <div><small className="muted">Vì sao chưa xong</small><p>{plain(d.whyFailed)}</p></div>
     <div><small className="muted">Đề xuất bước tiếp</small><p>{plain(d.nextStep)}</p></div>
+  </div>;
+}
+
+/** Chất lượng 29/11: what the AI learned on the ticket's call (or the merchant's newest scored call), so Telesale / Sale-FO know the merchant before calling. */
+function TicketInsight({ h }: { h: HandoffRow }) {
+  const [params, setParams] = useSearchParams();
+  const i = h.insight;
+  if (!i) return null;
+  return <div className="notice stack" data-testid="ticket-insight">
+    <strong>{i.own ? 'Insight từ cuộc gọi tạo ca' : 'Insight cuộc gọi AI gần nhất với merchant'} · {date(i.at)}</strong><p>{i.text}</p>
+    <span className="inline wrap"><OutcomeBadge outcome={i.outcome}/><SentimentBadge value={i.sentiment}/><small className="muted">Điểm {i.rating}/5</small>
+      <Button small variant="ghost" onClick={() => { const next = new URLSearchParams(params); next.set('callId', i.callId); setParams(next); }}>Xem cuộc gọi</Button></span>
   </div>;
 }
 
@@ -36,21 +49,22 @@ export default function Handoffs({ items, queue }: { items: HandoffRow[]; queue?
   const canEdit = (h: HandoffRow) => can(role, h.to === 'FO' ? 'field' : h.to === 'TELESALE' ? 'telesale' : 'ai-calls', 'edit');
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (closing && result) void run(()=>completeHandoff(closing.id,by,note.trim(),result),'Đã đóng ca · đã cập nhật hồ sơ',()=>setClosing(undefined));
+    if (closing && result) void run(()=>completeHandoff(closing.id,by,note.trim(),result),closing.to==='TELESALE'&&result==='not_done'?'Đã đóng ca · Đã chuyển Sale/FO':'Đã đóng ca · đã cập nhật hồ sơ',()=>setClosing(undefined));
   }
-  return <Card title="Giao ca & SLA"><div className="card-body stack">
-    {!items.length && <EmptyState title="Chưa có ca trong hàng đợi"/>}
+  return <Card title="Chuyển người xử lý" description="Việc AI chuyển cho nhân viên, kèm hồ sơ cuộc gọi và hạn xử lý (SLA)."><div className="card-body stack">
+    {!items.length && <EmptyState title="Chưa có ca trong hàng đợi" text="Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi."/>}
     {items.map(h=><article className="context-block stack" key={h.id}>
       <div className="spread wrap">
         <span className="inline wrap">{h.priority==='urgent' && !h.doneAt && <Badge tone="red">Khẩn</Badge>}<Link className="link" to={'/merchants/'+h.merchantId}>{h.storeName}</Link></span>
-        <div className="inline wrap"><Badge>{label(h.team)}</Badge>
-          {h.doneAt ? <Badge tone="green">Đã xong</Badge> : h.takenAt ? <Badge tone="blue">Đã nhận</Badge> : <Sla due={h.slaDueAt}/>}
-          {h.overdue && <Badge tone="red">Quá SLA</Badge>}
+        <div className="inline wrap"><Badge>{h.team}</Badge>
+          {h.doneAt ? <Badge tone="gray">Đã đóng</Badge> : h.takenAt ? <Badge tone="blue">Đã nhận</Badge> : <Sla due={h.slaDueAt}/>}
+          {h.overdue && h.takenAt && <Badge tone="red">Quá SLA</Badge>}{/* not taken: the countdown already reads "Quá SLA …" */}
         </div>
       </div>
       <div><strong>{plain(h.reason)}</strong><p>{plain(h.summary)}</p><small className="muted">Tạo {date(h.createdAt)} · Hạn {date(h.slaDueAt)} · Báo {plain(h.escalateTo)}{h.takenBy && ' · Đã nhận: '+h.takenBy}</small></div>
       <Dossier h={h}/>
-      {h.doneAt && <p className="inline wrap"><Badge tone="green">{h.doneResult ? resultLabel(h.doneResult) : 'Đã xong'}</Badge>{h.doneNote && <span>{plain(h.doneNote)}</span>}<small className="muted">{date(h.doneAt)}</small></p>}
+      <TicketInsight h={h}/>
+      {h.doneAt && <p className="inline wrap"><Badge tone={h.doneResult==='not_done' ? 'orange' : 'green'}>{h.doneResult ? resultLabel(h.doneResult) : 'Đã đóng'}</Badge>{h.doneNote && <span>{plain(h.doneNote)}</span>}<small className="muted">{date(h.doneAt)}</small></p>}
       {h.notifications.map((n,i)=><p className="notice warning" key={i}>{plain(n.message)} {plain(n.recipients.join(', '))} · {date(n.at)}</p>)}
       {!h.doneAt && canEdit(h) && <div className="inline">
         {h.takenAt ? <Button small onClick={()=>{setNote('');setResult('');setClosing(h);}}>Đóng ca</Button> :

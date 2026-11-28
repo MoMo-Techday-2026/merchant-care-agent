@@ -8,11 +8,12 @@ import { auditValue, date, num, pct, plain, relative } from '../lib/format';
 import { label, stages } from '../lib/labels';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Flags, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
 import { closedNote, deviceNote, MISMATCH_TEXT } from '../lib/deviceConfirm';
-import CareRouting from '../components/CareRouting';
+import CareRouting, { VerifyLock } from '../components/CareRouting';
 import CareSummary from '../components/CareSummary';
 import ScheduleCall from '../components/ScheduleCall';
 import Handoffs from '../components/Handoffs';
 import OrchestrationNote from '../components/OrchestrationNote';
+import { OutcomeBadge } from '../components/Quality';
 
 export const merchantColumns: ColumnDef<MerchantRow>[] = [
   { id:'merchant', accessorKey:'storeName', header:'Merchant', cell:({row})=><MerchantLink m={row.original}/> },
@@ -25,12 +26,17 @@ export const merchantColumns: ColumnDef<MerchantRow>[] = [
   { accessorKey:'stage', header:'Chặng', cell:({row})=><Badge value={row.original.stage}/> },
   { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày' },
   { accessorKey:'district', header:'Khu vực', cell:({row:{original:m}})=><>{[m.district,m.province].filter(Boolean).join(', ')}</> },
-  { id:'orchestration', header:'Điều phối', cell:({row:{original:m}})=>m.orchestration?.status==='pending' ? <span className="muted">Đang phân nhóm…</span> : null },
-  { id:'flags', header:'Cờ', cell:({row})=><span className="inline">{deviceNote(row.original).mismatch&&<Badge tone="red">Lệch dữ liệu</Badge>}<Flags items={row.original.flags} compact/></span> },
+  { id:'orchestration', header:'Điều phối', cell:({row:{original:m}})=>{
+    const notes=[m.orchestration?.status==='pending'&&<span key="p" className="muted inline"><LoaderCircle className="spin" size={14}/>Đang phân nhóm…</span>,
+      m.needsReview&&<Badge key="r" tone="orange">Chờ duyệt nhóm</Badge>, m.overridden&&<Badge key="o" tone="purple">Nhóm do người chốt</Badge>,
+      m.openHandoffs>0&&<Badge key="h" tone="blue">{m.openHandoffs} việc đã chuyển người</Badge>].filter(Boolean);
+    return notes.length ? <span className="inline wrap">{notes}</span> : <span className="muted">Tự động</span>; } },
+  { id:'flags', header:'Cờ', cell:({row})=>{const m=row.original,mismatch=deviceNote(m).mismatch;
+    return mismatch||m.flags.length ? <span className="inline wrap">{mismatch&&<Badge tone="red">Lệch dữ liệu</Badge>}<Flags items={m.flags}/></span> : <span className="muted">—</span>; } },
 ];
 
 /** Flow v2: which agent acted on each journey row. */
-const touchAgent = (t: TouchpointView) => t.channel==='ai_call' ? 'Cuộc gọi AI' : t.channel==='field'||t.channel==='telesale' ? 'Chuyển Sale/FO' : t.outcome==='self_done' ? 'Cập nhật hồ sơ' : t.outcome==='not_done' ? 'Lên kế hoạch chăm sóc' : 'AI thao tác hệ thống';
+const touchAgent = (t: TouchpointView) => t.trigger==='noti_response' ? 'Merchant trả lời thông báo' : t.trigger==='verify_unlocked' ? 'Ops mở khoá xác minh' : t.channel==='ai_call' ? 'Cuộc gọi AI' : t.channel==='field'||t.channel==='telesale' ? 'Chuyển Sale/FO' : t.outcome==='self_done' ? 'Cập nhật hồ sơ' : t.outcome==='not_done' ? 'Lên kế hoạch chăm sóc' : 'AI thao tác hệ thống';
 
 export default function Merchants() {
   const [params, setParams] = useSearchParams();
@@ -55,12 +61,12 @@ export default function Merchants() {
     </div></Card>
     <div className="section-gap">{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> : <>
       {items.some(m=>m.orchestration?.status==='pending') && <div className="notice info mb16" role="status"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</div>}
-      <p className="muted mb16">{items.length} merchant</p><DataTable className="sticky-first" data={items} columns={merchantColumns}/>
+      <p className="muted mb16">{items.length} merchant</p><DataTable className="sticky-first" data={items} columns={merchantColumns} empty={{title:'Không có merchant phù hợp',text:'Thử đổi từ khóa hoặc bộ lọc.'}}/>
     </>}</div>
   </>;
 }
 
-const tabs = [['map','Bản đồ 360'],['journey','Hành trình'],['device','Thiết bị & dịch vụ'],['transactions','Giao dịch'],['care','Chăm sóc & cuộc gọi'],['incidents','Incidents'],['audit','Nhật ký']];
+const tabs = [['map','Bản đồ 360'],['journey','Hành trình'],['device','Thiết bị & dịch vụ'],['transactions','Giao dịch'],['care','Chăm sóc & cuộc gọi'],['incidents','Sự cố'],['audit','Nhật ký']];
 export const auditColumns: ColumnDef<AuditRow>[] = [
   {accessorKey:'at',header:'Thời gian',cell:({row})=>date(row.original.at)}, {accessorKey:'actor',header:'Người thực hiện',cell:({row})=>plain(row.original.actor)},
   {accessorKey:'kind',header:'Thao tác',cell:({row})=>label(row.original.kind)}, {accessorKey:'before',header:'Trước',cell:({row:{original:a}})=>auditValue(a.kind,a.before)}, {accessorKey:'after',header:'Sau',cell:({row:{original:a}})=>auditValue(a.kind,a.after)}, {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
@@ -72,7 +78,7 @@ export function Merchant360() {
   const [params, setParams] = useSearchParams();
   const tab = tabs.find(t=>t[0]===params.get('tab'))?.[0] ?? 'map';
   if (isPending) return <Skeleton/>;
-  if (!v) return error && 'status' in error && error.status === 404 ? <EmptyState title="Không tìm thấy merchant"/> : <ErrorState onRetry={()=>void refetch()}/>;
+  if (!v) return error && 'status' in error && error.status === 404 ? <EmptyState title="Không tìm thấy merchant" text="Mã merchant không đúng hoặc hồ sơ không còn."/> : <ErrorState onRetry={()=>void refetch()}/>;
   const { row, merchant, devices, txnDaily, touchpoints, audit, calls, incidents, handoffs } = v;
   const openCall = (id:string) => { const next = new URLSearchParams(params); next.set('callId',id); setParams(next); };
   const note = deviceNote(row), closed = closedNote(row);
@@ -95,7 +101,7 @@ export function Merchant360() {
   return <>
     <Link className="link" to="/merchants">← Danh sách merchant</Link>
     <PageTitle title={row.storeName} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
-    <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{label(row.industry)}</span>{closed && <Badge tone="orange">{closed.text}</Badge>}{closed?.reason && <small className="muted">{closed.reason}</small>}</div>
+    <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{label(row.industry)}</span>{closed && <Badge tone="orange">{closed.text}</Badge>}{closed?.reason && <small className="muted">{closed.reason}</small>}<VerifyLock key={v.verifyLock?.until} id={row.id} lock={v.verifyLock}/></div>
     <Tabs items={tabs} value={tab}/>
     <div className="section-gap stack">
       {tab==='map' && <><div className="grid2">{profile}{summary}</div>{row.orchestration && <OrchestrationNote o={row.orchestration}/>}{deviceList}</>}
@@ -106,10 +112,10 @@ export function Merchant360() {
       {tab==='transactions' && <Card title="Giao dịch theo ngày" description={`7 ngày: ${row.stats.txn7d} giao dịch · Gần nhất ${date(row.stats.lastTxnAt)}`}>
         <DataTable data={txnDaily} columns={[{accessorKey:'date',header:'Ngày'},{accessorKey:'count',header:'Số giao dịch'},{accessorKey:'amount',header:'Số tiền',cell:({row:r})=>num(r.original.amount)+'đ'}]}/>
       </Card>}
-      {tab==='care' && <>{summary}{row.orchestration && <OrchestrationNote o={row.orchestration}/>}<Card title="Lịch sử cuộc gọi"><div className="card-body stack">{calls.map(c=><div className="spread" key={c.id}><span>{date(c.startedAt)} · {plain(c.reason) || label(c.trigger)}</span><Button small onClick={()=>openCall(c.id)}>Chi tiết</Button></div>)}
+      {tab==='care' && <>{summary}{row.orchestration && <OrchestrationNote o={row.orchestration}/>}<Card title="Lịch sử cuộc gọi"><div className="card-body stack">{calls.map(c=><div className="spread" key={c.id}><span style={{whiteSpace:'normal'}}>{date(c.startedAt)} · {plain(c.reason) || label(c.trigger)} <OutcomeBadge outcome={c.outcome}/>{c.insight && <><br/><small className="muted">Insight: {c.insight}</small></>}</span><Button small onClick={()=>openCall(c.id)}>Chi tiết</Button></div>)}
         {!calls.length && <EmptyState title="Chưa có cuộc gọi"/>}</div></Card><Handoffs items={handoffs}/></>}
-      {tab==='incidents' && <Card title="Incident ảnh hưởng"><div className="card-body stack">{incidents.map(i=><Link className="feed-item" key={i.id} to={'/incidents/'+i.id}><Badge value={i.severity}/>{i.title}<Badge value={i.status}/></Link>)}
-        {!incidents.length && <EmptyState title="Chưa có incident"/>}</div></Card>}
+      {tab==='incidents' && <Card title="Sự cố ảnh hưởng"><div className="card-body stack">{incidents.map(i=><Link className="feed-item" key={i.id} to={'/incidents/'+i.id}><Badge value={i.severity}/>{i.title}<Badge value={i.status}/></Link>)}
+        {!incidents.length && <EmptyState title="Chưa có sự cố"/>}</div></Card>}
       {tab==='audit' && <Card title="Nhật ký thay đổi"><DataTable data={audit} columns={auditColumns}/></Card>}
     </div>
   </>;

@@ -20,4 +20,4 @@ const matrix:Record<Module,Record<Role,Access>>={
 export const roleList:Role[]=['OPS_TEAM','TELESALE','FIELD_SALE','ADMIN'];
 export const defaults:Record<Role,string>={OPS_TEAM:'/dashboard',TELESALE:'/queues/telesale',FIELD_SALE:'/queues/field',ADMIN:'/settings'};
 export const can=(role:Role,module:Module,action:'view'|'edit'='view')=>{const access=matrix[module]?.[role];return action==='edit'?access==='E':access==='E'||access==='V';};
-export const moduleOf=(path:string):Module=>path.startsWith('/queues/')?path.split('/')[2] as Module:path.split('/')[1]==='analytics'?'dashboard':path.split('/')[1] as Module;
+export const moduleOf=(path:string):Module=>path.startsWith('/queues/')?path.split('/')[2] as Module:path.split('/')[1]==='analytics'?'dashboard':path.split('/')[1]==='noti'?'comms':path.split('/')[1] as Module;

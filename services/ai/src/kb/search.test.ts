@@ -33,5 +33,6 @@ describe("mock kb công khai", () => {
     expect(searchKb(mockKb, "đổi chủ cửa hàng")[0].intent).toBe("demo-doi-thong-tin");
     expect(searchKb(mockKb, "rút tiền về ngân hàng")[0].intent).toBe("demo-tien-ve-dau");
     expect(searchKb(mockKb, "có ai hỏi mã OTP")[0].intent).toBe("demo-an-toan-otp");
+    expect(searchKb(mockKb, "loa có tốn phí hàng tháng không")[0].intent).toBe("demo-phi-gia-loa");
   });
 });

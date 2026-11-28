@@ -1,4 +1,4 @@
-import type { AgentWrite, CallFinished, CallPurpose, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
+import type { AgentWrite, CallFinished, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
 import type { CallGuards } from "./tools.js";
 
@@ -15,7 +15,7 @@ export class CallError extends Error { constructor(readonly status: number, read
 export interface DataPort {
   context(merchantId: string, direction: "outbound" | "inbound"): Promise<AgentContext | null>;
   startOutbound(id: string, merchantId: string): Promise<StoredCall | null>;
-  markDoNotCall(merchantId: string, reason: string): Promise<void>;
+  markDoNotCall(merchantId: string, reason: string, unverified?: boolean): Promise<void>; // unverified: quyết định 3, an inbound caller who never passed the owner check
   getCall(id: string): Promise<StoredCall | null>;
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
   finish(id: string, f: { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }): Promise<CallFinished>;
@@ -26,6 +26,10 @@ export interface DataPort {
   /** qcfix-contract.md §2: play a test sound on the merchant's speaker; delivered → data sets it online and records the confirmation. */
   testSound(merchantId: string): Promise<{ delivered: boolean; reason: string }>;
   transcript(id: string): Promise<{ transcript: CallRecord["transcript"]; actions: ToolAction[]; trigger: string; direction: "outbound" | "inbound"; startedAt: string } | null>;
+  /** Shared daily budget in the data DB: adds n to today's `kind` unless that passes `cap` (no cap = always adds; n = 0 reads). Absent = per-instance memory budget. */
+  spend?(kind: "live" | "auto" | "tts" | "stt", n: number, cap?: number): Promise<{ ok: boolean; left: number }>;
+  /** Đánh giá độc lập 29/11: stores the judge's scores on the finished call. */
+  saveJudge?(id: string, j: Omit<CallJudge, "at">): Promise<void>;
 }
 
 export function httpPort(baseUrl: string, token: string): DataPort {
@@ -41,8 +45,8 @@ export function httpPort(baseUrl: string, token: string): DataPort {
   return {
     context: (id, direction) => call("GET", `/agent-context/${enc(id)}?direction=${direction}`) as Promise<AgentContext | null>,
     startOutbound: (id, merchantId) => call("POST", `/calls/${enc(id)}/start`, { merchantId }) as Promise<StoredCall | null>,
-    markDoNotCall: async (merchantId, reason) => {
-      if (!(await call("POST", `/agent-context/${enc(merchantId)}/dnc`, { reason }))) throw new CallError(404, "not_found");
+    markDoNotCall: async (merchantId, reason, unverified) => {
+      if (!(await call("POST", `/agent-context/${enc(merchantId)}/dnc`, { reason, ...(unverified ? { unverified: true } : {}) }))) throw new CallError(404, "not_found");
     },
     getCall: id => call("GET", `/calls/${enc(id)}`) as Promise<StoredCall | null>,
     commitTurn: async (id, t) => {
@@ -64,6 +68,8 @@ export function httpPort(baseUrl: string, token: string): DataPort {
       if (!r) throw new CallError(404, "not_found");
       return r as { delivered: boolean; reason: string };
     },
+    saveJudge: async (id, j) => { await call("POST", `/calls/${enc(id)}/judge`, j); },
+    spend: (kind, n, cap) => call("POST", "/spend", { kind, n, ...(cap === undefined || !Number.isFinite(cap) ? {} : { cap }) }) as Promise<{ ok: boolean; left: number }>,
     transcript: async id => {
       const c = await call("GET", `/calls/${enc(id)}`) as StoredCall & { transcript: CallRecord["transcript"]; actions: ToolAction[] } | null;
       return c && { transcript: c.transcript, actions: c.actions, trigger: c.trigger, direction: c.direction, startedAt: c.startedAt };

@@ -23,8 +23,22 @@ Hub dùng HTTP và SSE. Data-service sở hữu cơ sở dữ liệu (SQLite, ho
 
 - Seed 62 merchant: 29 từ Hub của Lộc, 3 hero `M-H00001`–`M-H00003` và 30 merchant theo bộ dữ liệu v13. Tên, điện thoại, CCCD và giao dịch dùng dữ liệu giả lập. Seed 40 merchant dùng ở các hàng eval luật. Eval cuộc gọi sử dụng các hero từ data-service.
 - Dữ liệu dùng chung giữa các phiên. Nút **Đặt lại dữ liệu** (vai trò Admin) đưa merchant, incident, cuộc gọi và hàng chờ về seed, giữ cấu hình. Nút chỉ hiện khi Hub được build với `VITE_ADMIN_RESET` và server có `ADMIN_CODE`; **Production không bật**, nên chỉ dùng khi chạy local, lúc không còn cuộc gọi nào đang chạy.
-- Thẻ churn so với holdout trên Dashboard là kịch bản dựng sẵn và có nhãn **minh họa**. Chỉ số phát loa và mở in-app hiện trống và có cùng nhãn. Phủ chăm sóc, nhóm và hàng chờ đọc từ DB. Audio được phát trong phiên, transcript và kết quả được lưu.
-- Các vai trò Hub và danh tính PIC là danh tính demo. Mã truy cập dùng chung bảo vệ API công khai. Bản thử nội bộ có thể chuyển sang đăng nhập theo vai trò và IAM giữa các service khi dùng dữ liệu thật.
+- Thẻ churn so với holdout trên Dashboard là kịch bản dựng sẵn và có nhãn **minh họa**. Số merchant đã nghe loa và đã mở tin trong ứng dụng của mỗi incident đọc từ nhật ký chăm sóc. Phủ chăm sóc, nhóm và hàng chờ đọc từ DB. Audio được phát trong phiên, transcript và kết quả được lưu.
+- Hub chưa đăng nhập theo từng người: mọi người dùng chung một mã truy cập (bảo vệ toàn bộ API công khai); ô **Đang xem với vai trò** mở đúng màn hình của Ops, CS, Sale/FO, Admin. Khi chạy dữ liệu thật sẽ đăng nhập SSO, phân quyền theo vai trò và dùng IAM giữa các service.
+
+## AI làm được gì
+
+Mọi mục dưới đây chạy thật trong bản này (Claude qua `services/ai`, dữ liệu qua `services/data`):
+
+- **Gọi điện bằng giọng nói tiếng Việt**: gọi ra theo kế hoạch chăm sóc hoặc lịch hẹn, nhận cuộc gọi đến, nghe merchant (Google Speech-to-Text), đọc câu trả lời (Google Text-to-Speech), cho merchant nói chen để ngắt lời. Cách xưng hô và giọng theo vùng của merchant.
+- **Thao tác hệ thống ngay trong cuộc gọi**: kiểm tra loa, phát âm thanh thử ra loa, khởi động lại loa từ xa, gia hạn SIM (một lần mỗi cuộc gọi), xem giao dịch gần đây, kiểm tra sự cố đang mở, tra cứu hướng dẫn, gửi link tự xử lý, tạo ticket, đặt lịch Sale/FO đến quán, ghi nhận merchant không muốn được gọi. Hub hiện từng thao tác đã thực hiện.
+- **Xác minh chủ cửa hàng** bằng 4 số cuối căn cước công dân trước khi đọc giao dịch, gia hạn SIM, khởi động lại loa hoặc gửi link; sai 3 lần thì chuyển người.
+- **Chuyển người đúng lúc**: luật cố định chạy trước model (nghi lừa đảo → Rủi ro; mất tiền, tranh chấp, số tiền lớn → CS thanh toán; muốn rời → Giữ chân; khiếu nại, xin gặp người → CS). Mỗi ca có hạn xử lý, quá hạn tự báo trưởng nhóm.
+- **Ghi kết quả sau cuộc gọi**: tóm tắt, vấn đề, cảm xúc, mức hài lòng, merchant đã tự làm được hay chưa; cập nhật hồ sơ và chấm lại nhóm tự xử lý. Ca chuyển Sale/FO kèm hồ sơ: vấn đề, AI đã thử gì, vì sao chưa xong, bước tiếp theo.
+- **Phân nhóm tự xử lý A/B/C** theo mô hình 29 tín hiệu và 3 luật cứng, kèm lý do; giải thích nhóm bằng lời cho Ops.
+- **Lên kế hoạch chăm sóc**: chọn kênh (tin trong ứng dụng hoặc AI gọi), lý do, nhịp theo cảm xúc, khung giờ gọi, tối đa 2 cuộc gọi chủ động trong 30 ngày, tôn trọng danh sách không gọi và nhóm đối chứng; kiểm tra merchant đã làm xong sau khi nhận tin, chưa xong thì gọi nhắc.
+- **Điều phối merchant mới đăng ký**: chấm nhóm tạm, chọn lượt chăm sóc đầu tiên và ghi chú cho Ops.
+- **Soạn thông báo sự cố**: kịch bản AI gọi, câu loa đọc và tin trong ứng dụng; PIC duyệt trước khi gửi, rồi AI báo từng merchant theo nhóm.
 
 ## Chạy cục bộ
 
@@ -170,5 +184,5 @@ vercel deploy --prod  # khi preview ổn
 1. Mở **Thống kê**. Kiểm tra tổng 62 merchant và thẻ churn minh họa.
 2. Mở **Cơm Tấm Cô Ba** trong Merchant 360. Xem nhóm B, tình trạng loa và lý do AI gọi. Thử đổi nhóm, xem nhật ký rồi đưa về theo luật.
 3. Mở **AI Call Center → Đang diễn ra**. Đợi thẻ cuộc gọi xuất hiện (tối đa khoảng 15 giây sau khi mở Hub), bấm **Lắng nghe**: nghe giọng AI, lời merchant hiện dạng chữ sau dấu đang gõ; có thể tắt tiếng hoặc **Dừng nghe**, kết quả Enrich hiện khi cuộc gọi kết thúc. Sau đó mở **Lịch gọi** trong giờ làm việc. Xem lịch mẫu chuyển trạng thái và mở transcript cuộc gọi mô phỏng từ nhật ký.
-4. Trong **Gọi trực tiếp**, chọn **VOICE**, tìm hero 2 theo 3 số cuối `802` và bấm **Bắt đầu cuộc gọi**. Cấp quyền micro và nói khi thấy **Đang nghe** (Hub ghi âm và nhận dạng bằng Google Speech-to-Text ở server; trình duyệt không ghi được Opus, như Safari bản cũ, thì dùng nhận dạng của trình duyệt). Ngừng nói khoảng 0,8 giây thì Hub hiện **Đang nhận dạng…** rồi gửi câu. Muốn ngắt lời thì cứ nói chen khi AI đang nói (**Cho phép ngắt lời bằng giọng**, bật sẵn; nên đeo tai nghe), hoặc bấm **Ngắt lời**. Hỏi khoản 200.000 đồng, đọc 4 số cuối CCCD giả lập khi được yêu cầu (hero 2 Tạp Hóa Minh Anh: `1074`; hero 1 Cơm Tấm Cô Ba: `1037`; hero 3 Trà Sữa Mây: `1111`; merchant tạo qua form: 4 số đã nhập ở ô **4 số cuối CCCD**). Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca.
+4. Trong **Gọi trực tiếp**, chọn **VOICE**, tìm hero 2 theo 3 số cuối `802` và bấm **Bắt đầu cuộc gọi**. Cấp quyền micro và nói khi thấy **Đang nghe** (Hub ghi âm và nhận dạng bằng Google Speech-to-Text ở server; trình duyệt không ghi được Opus, như Safari bản cũ, thì dùng nhận dạng của trình duyệt). Ngừng nói khoảng 0,8 giây thì Hub hiện **Đang nhận dạng…** rồi gửi câu. Muốn ngắt lời thì cứ nói chen khi AI đang nói (**Cho phép ngắt lời bằng giọng**, bật sẵn; nên đeo tai nghe), hoặc bấm **Ngắt lời**. Hỏi khoản 200.000 đồng, đọc 4 số cuối căn cước công dân khi được yêu cầu (hero 2 Tạp Hóa Minh Anh: `1074`; hero 1 Cơm Tấm Cô Ba: `1037`; hero 3 Trà Sữa Mây: `1111`; merchant tạo qua form: 4 số đã nhập ở ô **4 số cuối căn cước công dân**). Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca.
 5. Tạo incident cho hero 1. Chọn PIC khác người tạo, duyệt nội dung, gọi ra theo kế hoạch incident rồi đánh dấu đã xử lý.

@@ -3,8 +3,9 @@ import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
 import type { KbEntry } from "./kb/search.js";
-import { runCallTurn, type CallEvent } from "./agents/call.js";
+import { runCallTurn, sanitizeUtterance, type CallEvent } from "./agents/call.js";
 import { enrichCall } from "./agents/enrich.js";
+import { judgeCall } from "./agents/judge.js";
 import { merchantReply, type Persona } from "./agents/merchantSim.js";
 import { voiceCard } from "./voiceCard.js";
 
@@ -15,8 +16,10 @@ export interface CallState {
   seq: number; ended: boolean; agentState: AgentState; purpose?: CallPurpose | null;
 }
 export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq: number; ended: boolean } | ({ type: "enriched" } & CallFinished) | { type: "voice"; rate: number };
-/** `background`: F7 traffic call; its agent can never charge (guards.noCharge, kept in AgentState). */
-export interface CallDeps { port: DataPort; llm: Llm; kb: KbEntry[]; background?: boolean }
+/** `background`: F7 traffic call; its agent can never charge (guards.noCharge, kept in AgentState). `enrichLlm`: chất lượng 29/11, Enrich + chấm điểm run on AUTO_MODEL. */
+export interface CallDeps { port: DataPort; llm: Llm; kb: KbEntry[]; background?: boolean; enrichLlm?: Llm;
+  /** Đánh giá độc lập 29/11: JUDGE_MODEL on the auto budget; `waitUntil` keeps the instance alive while it scores after the response. */
+  judgeLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void }
 
 const locks = new Set<string>();
 // shortcut: in-process lock, correct only with --max-instances 1 (same as the DB); one request per call at a time
@@ -49,12 +52,15 @@ export async function openTurn(port: DataPort, b: { callId: string; merchantId: 
 
 export async function runTurn(d: CallDeps, callId: string, c: CallState, utterance: string | null, emit: (e: WireEvent) => void, deadline?: AbortSignal): Promise<void> {
   deadline?.throwIfAborted();
+  if (utterance !== null) utterance = sanitizeUtterance(utterance) || "…"; // the stored line, the opt-out check and the model all see the cleaned words (review-security §6.1, H4a)
   const a = c.agentState;
   const trigger = c.purpose?.trigger ?? c.trigger; // qcfix-contract.md §4: a reminder / Ops call ("scheduled") speaks about its care step
   emit({ type: "voice", rate: voiceCard(a.profile, c.direction, trigger, new Date(a.now)).ttsRate }); // frozen profile → same rate every turn (R31)
   const ctx = await d.port.context(c.merchantId, c.direction);
   if (!ctx) throw new CallError(404, "not_found");
-  if (utterance && isExplicitDoNotCall(utterance)) await d.port.markDoNotCall(c.merchantId, utterance.slice(0, 300));
+  // quyết định 3: an opt-out is honoured at once; from an inbound caller who has not passed the owner check it is flagged "chưa xác thực" for Ops
+  const unverified = (verified: boolean) => c.direction === "inbound" && !verified;
+  if (utterance && isExplicitDoNotCall(utterance)) await d.port.markDoNotCall(c.merchantId, utterance.slice(0, 300), unverified(a.verified));
   const remaining = Date.parse(c.startedAt) + a.rules.maxCallMinutes * 60_000 - Date.parse(ctx.now);
   const callLimit = remaining <= 0 ? AbortSignal.abort() : AbortSignal.timeout(remaining);
   const signal = deadline ? AbortSignal.any([deadline, callLimit]) : callLimit;
@@ -62,6 +68,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
   let end: Extract<CallEvent, { type: "end" }> | undefined;
   let handoff: Handoff | undefined, doNotCallReason: string | undefined, busy = false, capped = false, agentFailed = false;
   await runCallTurn(d.llm, d.kb, { merchant: ctx.profile, profile: a.profile, rules: a.rules, direction: c.direction, trigger, purpose: c.purpose, testSound: () => d.port.testSound(c.merchantId),
+    verifyLock: async () => (await d.port.context(c.merchantId, c.direction))?.profile.verifyLockedUntil,
     now: new Date(a.now), signal, llmMessages: a.llmMessages, merchantUtterance: remaining > 0 ? utterance : null,
     verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount, guards: d.background ? { ...a.guards, noCharge: true } : a.guards }, e => {
     if (e.type === "end") { end = e; return; } // replaced by the slim wire end below
@@ -81,7 +88,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
     if (handoff && (e.type === "handoff" || e.type === "say")) handoffEvents.push(e);
     else emit(e);
   });
-  if (doNotCallReason) await d.port.markDoNotCall(c.merchantId, doNotCallReason.trim().slice(0, 300) || "merchant yêu cầu trong cuộc gọi");
+  if (doNotCallReason) await d.port.markDoNotCall(c.merchantId, doNotCallReason.trim().slice(0, 300) || "merchant yêu cầu trong cuộc gọi", unverified((end as { verified?: boolean } | undefined)?.verified ?? a.verified));
   if (capped) throw new DailyCapError();
   deadline?.throwIfAborted();
   // A busy turn keeps its sequence. Already recorded opt-outs remain effective.
@@ -110,12 +117,31 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
   const before = (await d.port.context(c.merchantId, c.direction))?.profile;
   if (!before) throw new CallError(404, "not_found");
   let failed = false; // I1: a failed Enrich must not replace the agent's handoff summary
-  const enrich = await enrichCall(d.llm, before, call, deadline).catch(err => {
+  // the auto budget ran out: score on the call's own model rather than lose the result
+  const enrich = await enrichCall(d.enrichLlm ?? d.llm, before, call, deadline).catch(err => err instanceof DailyCapError && d.enrichLlm ? enrichCall(d.llm, before, call, deadline) : Promise.reject(err)).catch(err => {
     if (deadline) throw err; // a scheduled run reports failure and preserves any committed turns
     console.error("enrich_failed", err); failed = true; return enrichFailed(before);
   });
   deadline?.throwIfAborted();
-  return d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });
+  const finished = await d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });
+  if (!failed && d.judgeLlm && d.port.saveJudge && call.transcript.some(l => l.role === "merchant")) {
+    const job = judgeFinished(d.judgeLlm, d.port, before, call);
+    if (d.waitUntil) d.waitUntil(job); else void job;
+  }
+  return finished;
+}
+
+const JUDGE_MS = 90_000;
+/** Đánh giá độc lập 29/11: runs after the call is stored and never fails it; budget out / model error / timeout = no independent score for this call. */
+export async function judgeFinished(llm: Llm, port: DataPort, m: MerchantProfile, call: CallRecord): Promise<boolean> {
+  try {
+    const j = await judgeCall(llm, m, call, AbortSignal.timeout(JUDGE_MS));
+    await port.saveJudge!(call.id, { ...j, model: process.env.JUDGE_MODEL || "claude-sonnet-5-5" });
+    return true;
+  } catch (e) {
+    console.error("judge_skipped", call.id, e instanceof DailyCapError ? "daily_cap" : e instanceof Error ? e.message : e);
+    return false;
+  }
 }
 
 /** F7 pacing: the merchant answers after the agent's new lines could have been spoken (800 ms + 70 ms/char), never past `left` ms (time kept for Enrich). */

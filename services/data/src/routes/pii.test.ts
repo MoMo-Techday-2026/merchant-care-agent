@@ -6,7 +6,7 @@ import { demoNow, type NewMerchantBody } from "@mca/shared";
 import { registerPublic } from "./public.js";
 import { openDb } from "../db.js";
 import { rows } from "../repos/ctx.js";
-import { clean, redact } from "../pii.js";
+import { clean, maskSecrets, redact } from "../pii.js";
 
 // The shared access code is not an identity (judges hold it too): no public response may carry verify_caller's secret (CCCD last 4) or a full phone.
 const H = { "x-access-code": "c" };
@@ -24,7 +24,7 @@ function leaks(v: unknown, secret: Map<string, string>, phones: string[], path =
     const o = v as Record<string, unknown>, here = typeof o.merchantId === "string" ? o.merchantId : typeof o.id === "string" && secret.has(o.id) ? o.id : mid;
     return Object.entries(o).flatMap(([k, x]) => [...(/idlast4|id_last4|cccd/i.test(k) ? [`${path}.${k} (key)`] : []), ...leaks(x, secret, phones, `${path}.${k}`, here)]);
   }
-  if (typeof v !== "string") return [];
+  if (typeof v !== "string" || /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v)) return []; // a call id (UUID) is not a phone even when its hex holds 0 + 9 digits
   const out: string[] = [], s = secret.get(mid ?? "");
   if (/(?<!\d)0\d{9}(?!\d)/.test(v.replace(/[ .-]/g, "")) || phones.some(p => v.includes(p))) out.push(`${path} phone: ${v}`);
   if ([...secret.values()].includes(v.trim())) out.push(`${path} idLast4 value: ${v}`);
@@ -116,5 +116,24 @@ describe("redact: closing-gate C1 gaps", () => {
   });
   it("stored ticket text masks phones too (clean)", () => {
     expect(clean("Chị nhờ gọi lại số 0909-123-456 hoặc +84 912 345 678", "1074")).toBe("Chị nhờ gọi lại số 09xx xxx 456 hoặc 09xx xxx 678");
+  });
+});
+
+describe("29/11 cuộc gọi: che mã OTP và số tài khoản (review-security §6.3)", () => {
+  it("OTP đọc bằng số hoặc bằng chữ, số tài khoản sau 'tài khoản' / STK, dãy 12+ số", () => {
+    expect(maskSecrets("Mã OTP chị vừa nhận là 482913. Hoàn giúp chị vào tài khoản Vietcombank 0071000123456 nha"))
+      .toBe("Mã OTP chị vừa nhận là ••••••. Hoàn giúp chị vào tài khoản Vietcombank ••••456 nha");
+    expect(maskSecrets("MoMo vừa nhắn mã OTP, chị đọc em nghe: bốn tám hai chín một ba")).toBe("MoMo vừa nhắn mã OTP, chị đọc em nghe: ••••••");
+    expect(maskSecrets("STK 1903 4567 8901 tên Bình")).toBe("STK ••••901 tên Bình");
+    expect(maskSecrets("số tài khoản không không bảy một không không không một")).toBe("số tài khoản ••••");
+    expect(maskSecrets("chuyển vào 0071000123456 giúp")).toBe("chuyển vào ••••456 giúp");
+  });
+  it("không che số tiền, giờ, câu dặn OTP", () => {
+    for (const t of ["Dạ tiền của chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, chị đừng đọc mã OTP cho ai nha.", "Khách chuyển 300.000 đồng vào tài khoản của chị lúc 12:05",
+      "rút 2.000.000 về tài khoản ngân hàng", "tài khoản có 10.000.000 đồng", "mã OTP, khách chuyển 200.000 đồng"]) expect(maskSecrets(t)).toBe(t);
+  });
+  it("lời thoại công khai, ticket và tóm tắt đều qua lớp che (redact / clean)", () => {
+    expect(redact("OTP là 482913", "1074")).toBe("OTP là ••••••");
+    expect(clean('Merchant nói: "hoàn vào tài khoản 0071000123456"', "1074")).toBe('Merchant nói: "hoàn vào tài khoản ••••456"');
   });
 });

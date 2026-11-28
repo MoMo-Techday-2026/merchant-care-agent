@@ -1,6 +1,6 @@
 // Vercel: one Node function serves both public APIs (/api/v1 → data app, /api/ai → ai app).
 // The ai app reaches the data app's /internal/v1 API on an in-instance localhost port, never through the public URL.
-// shortcut: SQLite in /tmp, locks and rate limits live per instance and reset on cold start; move to a shared DB/Redis if state must survive.
+// shortcut: per-minute rate limits and call locks live per instance and reset on cold start; the daily spend caps are in the DB (shared on Turso).
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
@@ -11,7 +11,7 @@ import { createApp } from "@mca/http";
 import { envNum } from "@mca/shared";
 import { aiOrchestrator, createDataApp } from "../services/data/src/app.js";
 import { openDb } from "../services/data/src/db.js";
-import { registerRoutes } from "../services/ai/src/routes.js";
+import { COSTLY_ROUTES, registerRoutes } from "../services/ai/src/routes.js";
 import { httpPort } from "../services/ai/src/dataPort.js";
 import type { Llm } from "../services/ai/src/llm.js";
 
@@ -33,8 +33,9 @@ export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Pro
   server.unref();
   const port = httpPort(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, internalToken);
   const internal = express.Router({ strict: true, caseSensitive: true }); // the orchestrator agent: reached by the data app on localhost only
-  const ai = createApp({ ...limits, mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, port, dailyCap: limits.dailyCap,
-    scheduleCap: envNum(env.SCHEDULE_DAILY_CAP, 300), ttsDailyChars: envNum(env.TTS_DAILY_CHARS, 200_000), sttDailySeconds: envNum(env.STT_DAILY_SECONDS, 3600), internal }) });
+  // every route that spends Claude or Google also has its own per-IP window (COST_PER_MINUTE, /tts included); the daily caps are shared across instances in the DB
+  const ai = createApp({ ...limits, costly: COSTLY_ROUTES, costPerMinute: envNum(env.COST_PER_MINUTE, 120), mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, port, dailyCap: limits.dailyCap,
+    scheduleCap: envNum(env.SCHEDULE_DAILY_CAP, 300), ttsDailyChars: envNum(env.TTS_DAILY_CHARS, 200_000), sttDailySeconds: envNum(env.STT_DAILY_SECONDS, 3600), internal, waitUntil }) });
   const aiServer = ai.listen(0, "127.0.0.1");
   await once(aiServer, "listening");
   aiServer.unref();

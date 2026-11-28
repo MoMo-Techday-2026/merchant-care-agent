@@ -5,7 +5,7 @@ import { row, rows, type Ctx } from "./ctx.js";
 const DAY = 86400000;
 interface MRow { id: string; store_name: string; owner_name: string; salutation: string | null; phone: string; id_last4: string; industry: string | null; province: string | null; district: string; owner_birth_year: number | null;
   purchase_channel: MerchantProfile["purchaseChannel"]; app_open_days30: number; purchased_at: string; delivered_at: string | null; mapped_at: string | null; first_txn_at: string | null; churned_at: string | null; master_data: string | null;
-  device_confirmation: string | null; shop_closed: string | null }
+  device_confirmation: string | null; shop_closed: string | null; verify_locked_until?: string | null }
 interface DevRow { online: number; offline_since: string | null; battery_pct: number | null; connection: string; sim_expires_at: string | null }
 const opt = <K extends string>(k: K, v: string | null) => (v ? { [k]: v } : {}) as { [P in K]?: string };
 
@@ -86,6 +86,7 @@ function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; 
     ...(ov ? { groupOverride: ov } : {}), callLog, ...(m.master_data ? { master: JSON.parse(m.master_data) as MasterData } : {}),
     ...(confirmed ? { deviceConfirmation: { ...confirmed, mismatch: confirmed.value === "still_works" && off.length > 0 && Date.parse(confirmed.at) >= offSince } } : {}),
     ...(closedShop && closedShop.until > now.toISOString() ? { shopClosed: closedShop } : {}),
+    ...(m.verify_locked_until && m.verify_locked_until > now.toISOString() ? { verifyLockedUntil: m.verify_locked_until } : {}),
   };
   return { ...p, segment: segment(p, now, cfg) };
 }

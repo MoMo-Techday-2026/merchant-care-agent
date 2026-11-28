@@ -8,11 +8,12 @@ import { can } from '../lib/permissions';
 import { roles } from '../lib/labels';
 import { date, plain } from '../lib/format';
 import { Badge, Button, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
+import NotiSettings from '../components/NotiSettings';
 
 const groups: {title: string; fields: [string,string][]}[] = [
   {title:'Phân nhóm A/B/C (chấm điểm 29 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng cần duyệt (0–1)']]},
   {title:'Nhịp chăm sóc & giới hạn gọi',fields:[
-    ['callWindow.startHour','Giờ bắt đầu'],['callWindow.endHour','Giờ kết thúc'],
+    ['callWindow.startHour','Giờ bắt đầu'],['callWindow.endHour','Giờ kết thúc gọi sự cố, thiết bị'],['callWindow.careEndHour','Giờ kết thúc gọi hỏi thăm, gợi ý tính năng'],
     ['maxProactiveCalls30d','Số cuộc chủ động / 30 ngày'],['maxCallMinutes','Thời lượng tối đa (phút)'],
     ['cadenceDays.positive','Nhịp tích cực (ngày)'],['cadenceDays.neutral','Nhịp trung tính (ngày)'],['cadenceDays.negative','Nhịp tiêu cực (ngày)'],
     ['inAppFollowupMinutes','Thời gian chờ trước khi gọi nhắc nhóm A (phút)'],['negativeRetryDays','Chờ sau phản hồi tiêu cực (ngày)'],['recoveryPauseDays','Tạm dừng hỏi thăm sau sự cố (ngày)'],['sentiment.windowDays','Cửa sổ cảm xúc (ngày)'],['sentiment.latest','Số lượt cảm xúc gần nhất'],
@@ -24,8 +25,8 @@ const groups: {title: string; fields: [string,string][]}[] = [
   ]},
   {title:'Chuyển người & SLA',fields:[
     ['amountHandoffThreshold','Ngưỡng chuyển CS thanh toán (đ)'],['slaMinutes.CS_PAYMENT','CS thanh toán (phút)'],['slaMinutes.RISK','Rủi ro (phút)'],
-    ['slaMinutes.CS','Chăm sóc khách hàng (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale / FO (phút)'],
-    ['slaMinutes.TELESALE','Telesale (phút)'],['slaMinutes.INCIDENT_P1','Incident P1 (phút)'],['urgentSlaMinutes','Ca khẩn: mất tiền / gian lận (phút)'],
+    ['slaMinutes.CS','CS chung (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale / FO (phút)'],
+    ['slaMinutes.TELESALE','CS (phút)'],['slaMinutes.INCIDENT_P1','Sự cố P1 (phút)'],['urgentSlaMinutes','Ca khẩn: mất tiền / gian lận (phút)'],
   ]},
 ];
 
@@ -40,7 +41,8 @@ function ruleValues(rules: RuleConfig): Values {
 const fieldTitle = (key: string) => groups.flatMap(g => g.fields).find(f => f[0] === key)?.[1] ?? key;
 function invalid(v: Values): string | undefined {
   const n = (k: string) => Number(v[k]);
-  if (n('callWindow.startHour') >= n('callWindow.endHour')) return `${fieldTitle('callWindow.startHour')} phải nhỏ hơn ${fieldTitle('callWindow.endHour').toLowerCase()}.`;
+  if (n('callWindow.startHour') >= n('callWindow.careEndHour')) return `${fieldTitle('callWindow.startHour')} phải nhỏ hơn ${fieldTitle('callWindow.careEndHour').toLowerCase()}.`;
+  if (n('callWindow.careEndHour') > n('callWindow.endHour')) return `${fieldTitle('callWindow.careEndHour')} không được muộn hơn ${fieldTitle('callWindow.endHour').toLowerCase()}.`;
   if (n('lowConfidence') < 0 || n('lowConfidence') > 1) return `${fieldTitle('lowConfidence')} phải nằm trong khoảng từ 0 đến 1.`;
   if (n('recoveryWindowHours.min') > n('recoveryWindowHours.max')) return `${fieldTitle('recoveryWindowHours.min')} không được lớn hơn ${fieldTitle('recoveryWindowHours.max').toLowerCase()}.`;
   return undefined;
@@ -83,11 +85,11 @@ export default function SettingsPage() {
   const { data: users } = useUsers();
   const [params] = useSearchParams();
   const role = useRoleStore(s=>s.role);
-  const tab = params.get('tab')==='users'?'users':'rules';
+  const tab = params.get('tab')==='users'?'users':params.get('tab')==='noti'?'noti':'rules';
   return <>
     <PageTitle title="Cấu hình chung"/>
-    <Tabs items={[[ 'rules','Luật chăm sóc'],['users','Người dùng']]} value={tab}/>
-    {tab==='rules' ? (isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
+    <Tabs items={[[ 'rules','Luật chăm sóc'],['noti','Tin nhắn chăm sóc'],['users','Người dùng']]} value={tab}/>
+    {tab==='noti' ? <NotiSettings/> : tab==='rules' ? (isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
       <RulesForm key={JSON.stringify(data)} settings={data} edit={can(role,'settings','edit')}/>) :
       <div className="section-gap"><DataTable data={users?.items??[]} columns={[
         {accessorKey:'name',header:'Tên'},{accessorKey:'email',header:'Email'},{accessorKey:'role',header:'Vai trò',cell:({row})=>roles[row.original.role]},

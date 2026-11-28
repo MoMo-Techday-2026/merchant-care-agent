@@ -1,9 +1,10 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { DEVICE_CONFIRMATIONS, planTouch } from "@mca/shared";
+import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch } from "@mca/shared";
 import type { Db } from "../db.js";
 import { HttpErr } from "../repos/ctx.js";
 import { clean } from "../pii.js";
+import { SPEND_KINDS } from "../repos/spend.js";
 
 const Line = z.object({ role: z.enum(["agent", "merchant"]), text: z.string().max(4000) });
 const Text = (max: number) => z.string().trim().min(1).max(max);
@@ -35,7 +36,12 @@ const Enrich = z.object({
   // qcfix-contract.md §1; a malformed reopen date becomes "unknown" in the data service, it never fails the finish
   deviceConfirmation: z.enum(DEVICE_CONFIRMATIONS).nullable().optional(),
   shopClosed: z.object({ reason: z.string().trim().min(1).max(500), until: z.string().max(40).nullable() }).nullable().optional(),
+  // chất lượng 29/11: AI chấm cùng lượt Enrich
+  quality: z.object({ outcome: z.enum(CALL_OUTCOMES), handling: z.number().int().min(1).max(5), communication: z.number().int().min(1).max(5), rating: z.number().int().min(1).max(5),
+    sentimentStart: z.enum(["positive", "neutral", "negative"]), topic: z.enum(CALL_TOPICS), insight: z.string().trim().min(1).max(300) }).optional(),
 });
+const Crit = z.object({ score: z.number().int().min(1).max(5), reason: z.string().trim().min(1).max(300) });
+const JudgeBody = z.object({ outcome: z.enum(CALL_OUTCOMES), overall: z.number().int().min(1).max(5), scores: z.object({ task: Crit, tools: Crit, talk: Crit, safety: Crit }), model: z.string().min(1).max(60) }); // đánh giá độc lập 29/11
 const FinishBody = z.object({
   enrich: Enrich, enrichFailed: z.boolean(),
   handoff: Handoff.optional(),
@@ -54,10 +60,11 @@ export function registerInternal(r: Router, db: Db) {
     res.json({ profile: { ...m, transactions: m.transactions.slice(-50) }, plan: d.touch, skipped: d.skipped, rules, now: now.toISOString() });
   });
   r.post("/agent-context/:id/dnc", (req, res) => {
-    const p = z.object({ reason: DncReason }).safeParse(req.body);
+    const p = z.object({ reason: DncReason, unverified: z.boolean().optional() }).safeParse(req.body);
     if (!p.success) return bad(res);
     if (!merchants.exists(req.params.id)) return notFound(res);
-    merchants.setDnc(req.params.id, true, "Cuộc gọi AI: " + clean(p.data.reason, profile.get(req.params.id)?.idLast4), "agent");
+    const why = "Cuộc gọi AI: " + clean(p.data.reason, profile.get(req.params.id)?.idLast4);
+    merchants.setDnc(req.params.id, true, p.data.unverified ? `${why.slice(0, 260)} · người gọi chưa xác thực` : why, "agent", p.data.unverified); // quyết định 3: Ops reviews it
     return res.json({ doNotCall: true });
   });
   r.post("/calls/:id/start", (req, res) => {
@@ -97,6 +104,12 @@ export function registerInternal(r: Router, db: Db) {
     if (!p.success) return bad(res);
     res.json({ claimed: schedules.claimTraffic(p.data.hold) });
   });
+  // shared daily budgets (Claude calls, voice-out characters, voice-in seconds): one counter for every instance, kept across restarts
+  r.post("/spend", (req, res) => {
+    const p = z.object({ kind: z.enum(SPEND_KINDS), n: z.number().min(0).max(1_000_000), cap: z.number().min(0).max(1e12).optional() }).safeParse(req.body);
+    if (!p.success) return bad(res);
+    res.json(db.repos.spend.take(p.data.kind, p.data.n, p.data.cap));
+  });
   r.post("/calls/:id/close", (req, res) => {
     const p = z.object({ note: z.string().trim().min(3).max(300) }).safeParse(req.body);
     if (!p.success) return bad(res);
@@ -123,5 +136,9 @@ export function registerInternal(r: Router, db: Db) {
     const p = FinishBody.safeParse(req.body); if (!p.success) return bad(res);
     const f = calls.finish(req.params.id!, { enrich: p.data.enrich, enrichFailed: p.data.enrichFailed, handoff: p.data.handoff });
     return f ? res.json(f) : notFound(res);
+  });
+  r.post("/calls/:id/judge", (req, res) => { // đánh giá độc lập 29/11: the judge's scores, after the call is finished
+    const p = JudgeBody.safeParse(req.body); if (!p.success) return bad(res);
+    return db.repos.quality.saveJudge(req.params.id!, p.data) ? res.json({ ok: true }) : notFound(res);
   });
 }

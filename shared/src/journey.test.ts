@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { planTouch, proactiveCalls30d, nextNurtureAt } from "./journey.js";
+import { planTouch, proactiveCalls30d, nextNurtureAt, inCallWindow } from "./journey.js";
+import { CONFIG } from "./config.js";
 import { MASTER_A, MASTER_B, makeMerchant } from "./testing.js";
 import type { MasterData, MasterValues } from "./master.js";
 import type { SegmentResult } from "./types.js";
@@ -63,6 +64,12 @@ describe("planTouch", () => {
     const m = makeMerchant({ sentimentHistory: "positive", lastProactiveTouchAt: daysAgo(61), master: MASTER_B });
     expect(planTouch(m, NOON).touch!.channel).toBe("in_app");
   });
+  it("peer review 2.4: merchant đã rời bỏ → gọi giữ chân (win_back), không phải hỏi thăm; cùng chu kỳ", () => {
+    const churned = (d: number) => makeMerchant({ sentimentHistory: "neutral", lastProactiveTouchAt: daysAgo(d), master: MASTER_B,
+      lifecycle: { purchasedAt: daysAgo(200), deliveredAt: daysAgo(199), mappedAt: daysAgo(199), firstTxnAt: daysAgo(198), churnedAt: daysAgo(40) } });
+    expect(planTouch(churned(31), NOON).touch).toMatchObject({ trigger: "win_back", reason: "Giữ chân merchant đã ngừng dùng loa" });
+    expect(planTouch(churned(29), NOON).touch).toBeNull();
+  });
   it("sentiment trung tính: 31 ngày → nurturing, 29 ngày → không", () => {
     expect(planTouch(makeMerchant({ sentimentHistory: "neutral", lastProactiveTouchAt: daysAgo(31) }), NOON).touch!.trigger).toBe("nurturing");
     expect(planTouch(makeMerchant({ sentimentHistory: "neutral", lastProactiveTouchAt: daysAgo(29) }), NOON).touch).toBeNull();
@@ -106,12 +113,24 @@ describe("guardrails (FR-14)", () => {
     const m = makeMerchant({ callLog: [call("incident", 3), call("recovery", 5), call("nurturing", 10), call("nurturing", 40)] });
     expect(proactiveCalls30d(m, NOON)).toBe(1);
   });
-  it("gọi được tới 20:59, 21:00 thì ngoài khung", () => {
-    const m = makeMerchant({ master: MASTER_B });
-    expect(planTouch(m, VN_0800).touch!.channel).toBe("ai_call");
+  it("gọi thiết bị được tới 20:59, 21:00 thì ngoài khung", () => {
+    const m = makeMerchant({ master: MASTER_B, device: { soundboxOnline: true, offlineSinceDays: 0, simExpiresInDays: 90, batteryPct: 10 } });
+    expect(planTouch(m, VN_0800).touch).toMatchObject({ trigger: "battery_low", channel: "ai_call" });
     expect(planTouch(m, VN_2000).touch!.channel).toBe("ai_call");
     const d = planTouch(m, VN_2100);
     expect(d.touch).toBeNull(); expect(d.skipped).toBe("outside_call_window");
+  });
+  it("quyết định 5: hỏi thăm, gợi ý tính năng chỉ 08–17; sự cố vẫn gọi sau 17:00; giờ lấy từ cấu hình", () => {
+    const m = makeMerchant({ master: MASTER_B }), at = (h: string) => new Date(`2026-11-27T${h}:00+07:00`);
+    expect(planTouch(m, at("16:59")).touch).toMatchObject({ trigger: "nurturing", channel: "ai_call" });
+    expect(planTouch(m, at("17:00"))).toEqual({ touch: null, skipped: "outside_call_window" });
+    const inc = makeMerchant({ master: MASTER_B, openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "e" } });
+    expect(planTouch(inc, at("20:00")).touch).toMatchObject({ trigger: "incident", channel: "ai_call" });
+    const later = { ...CONFIG, callWindow: { ...CONFIG.callWindow, careEndHour: 18 } };
+    expect(planTouch(m, at("17:30"), later).touch!.channel).toBe("ai_call");
+    expect(CONFIG.callWindow).toEqual({ startHour: 8, endHour: 21, careEndHour: 17 });
+    expect(["nurturing", "txn_drop", "first_txn_followup", "win_back"].map(t => inCallWindow(at("18:00"), CONFIG, t))).toEqual([false, false, false, false]);
+    expect(["incident", "recovery", "soundbox_offline_while_selling", "sim_expiring", "battery_low", "map_reminder"].map(t => inCallWindow(at("18:00"), CONFIG, t))).toEqual(Array(6).fill(true));
   });
   it("in_app lúc 22:00 không bị chặn", () => {
     const m = makeMerchant({ master: MASTER_A });

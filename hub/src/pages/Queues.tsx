@@ -9,8 +9,8 @@ export default function Queues({ queue }: { queue:'TELESALE'|'FIELD' }) {
   const { data, isPending, refetch } = useHandoffs(team);
   const tab = params.get('tab') === 'done' ? 'done' : 'open';
   return <>
-    <PageTitle title={queue === 'FIELD' ? 'Sale / FO' : 'Telesale'}/>
-    <Tabs items={[[ 'open','Đang xử lý'],['done','Đã xong']]} value={tab}/>
+    <PageTitle title={queue === 'FIELD' ? 'Sale / FO' : 'CS'}/>
+    <Tabs items={[[ 'open','Đang xử lý'],['done','Đã đóng']]} value={tab}/>
     <div className="section-gap">{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
       <Handoffs items={data.items.filter(h=>tab==='done' ? h.doneAt : !h.doneAt)} queue={team}/>}</div>
   </>;

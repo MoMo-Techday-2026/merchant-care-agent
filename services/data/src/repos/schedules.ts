@@ -5,6 +5,7 @@ import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { CallsRepo } from "./calls.js";
 import type { ProfileRepo } from "./profile.js";
 import type { InsightRepo, InsightWrite } from "./insight.js";
+import { readNoti, type NotiOverrides } from "./notiConfig.js";
 
 const COLS = `s.id, s.merchant_id AS merchantId, m.store_name AS storeName, s.due_at AS dueAt, s.reason, s.status, s.note, s.call_id AS callId,
   s.created_by AS createdBy, s.created_at AS createdAt, s.updated_at AS updatedAt FROM schedules s JOIN merchants m ON m.id = s.merchant_id`;
@@ -13,11 +14,11 @@ const EXCLUSION_LABEL = { suspected_fraud: "Nghi gian lận", do_not_call: "Khô
 export const SCHEDULED_TRIGGER = "scheduled";
 export const DEFAULT_SCHEDULE_REASON = "Ops hẹn gọi";
 /** D7: what the merchant sees in the MoMo app for a planned in-app touch (merchant-safe, no internal reason). */
-const IN_APP_TEXT: Record<string, string> = {
+export const IN_APP_TEXT: Record<string, string> = {
   welcome: "Chào mừng anh/chị dùng loa MoMo: hướng dẫn gắn loa vào cửa hàng", map_reminder: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước",
   first_txn_check: "Hướng dẫn nhận giao dịch đầu tiên qua loa", first_txn_followup: "Chúc mừng giao dịch đầu tiên, hỏi thăm trải nghiệm", nurturing: "Hỏi thăm định kỳ và mẹo dùng loa",
   soundbox_offline_while_selling: "Loa đang không có mạng: cách kết nối lại", sim_expiring: "Mạng của loa sắp hết hạn: gia hạn trong app", battery_low: "Pin loa yếu: nhắc sạc loa",
-  txn_drop: "Hỏi thăm tình hình buôn bán", incident: "Thông báo sự cố đã được duyệt", recovery: "Hỏi thăm sau sự cố",
+  txn_drop: "Hỏi thăm tình hình buôn bán", incident: "Thông báo sự cố đã được duyệt", recovery: "Hỏi thăm sau sự cố", win_back: "MoMo mời quán dùng lại loa báo tiền, kèm cách bắt đầu lại",
 };
 /** REGISTERED (no speaker yet): welcome + how to get a speaker instead of "gắn loa". */
 const NO_SPEAKER_TEXT: Record<string, string> = {
@@ -74,11 +75,11 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   }
   /** D7: a merchant's planned in-app touch (planTouch → in_app), unless `sentBefore(trigger)` (one per trigger per neutral cadence). proactive = 1 restarts the cadence like a call.
    * QC B1/B2: an incident notice is one per incident (`sentBefore("incident:<id>")`), carries the PIC-approved in-app text and the incident id (its "Đã gửi in-app" counter), and like an incident call does not restart the cadence. */
-  function inAppRow(p: MerchantProfile, at: Date, rules: RuleConfig, sentBefore: (key: string) => boolean): Param[] | null {
+  function inAppRow(p: MerchantProfile, at: Date, rules: RuleConfig, sentBefore: (key: string) => boolean, waves: NotiOverrides = {}): Param[] | null {
     const touch = planTouch(p, at, rules).touch, inc = touch?.trigger === "incident" ? p.openIncident : undefined;
-    if (touch?.channel !== "in_app" || sentBefore(inc ? `incident:${inc.id}` : touch.trigger)) return null;
+    if (touch?.channel !== "in_app" || waves[touch.trigger]?.enabled === false || sentBefore(inc ? `incident:${inc.id}` : touch.trigger)) return null; // Cấu hình › Tin nhắn chăm sóc: a wave switched off sends nothing
     const approved = inc && ([inc.inapp?.title, inc.inapp?.body].filter(Boolean).join(": ") || inc.approvedMessage);
-    const text = approved || (!p.lifecycle.deliveredAt && NO_SPEAKER_TEXT[touch.trigger]) || (IN_APP_TEXT[touch.trigger] ?? "Tin nhắn chăm sóc trong app MoMo");
+    const text = approved || (!p.lifecycle.deliveredAt && NO_SPEAKER_TEXT[touch.trigger]) || (waves[touch.trigger]?.text || IN_APP_TEXT[touch.trigger] || "Tin nhắn chăm sóc trong app MoMo");
     return [p.id, at.toISOString(), touch.trigger, text, (FOLLOW_UP_TRIGGERS as readonly string[]).includes(touch.trigger) ? 1 : 0, inc?.id ?? null, touch.trigger === "incident" || touch.trigger === "recovery" ? 0 : 1];
   }
   const insertInApp = (rs: Param[][]) => { if (rs.length) run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up, incident_id)
@@ -87,7 +88,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   /** One merchant's planned in-app touch, unless already sent this cadence; returns the text sent (orchestrator: the welcome goes out at registration). */
   function sendInApp(id: string, at: Date, rules: RuleConfig, p: MerchantProfile = profile.get(id)!): string | null {
     const r = inAppRow(p, at, rules, key => key.startsWith("incident:") ? !!row(db, "SELECT 1 FROM touchpoints WHERE merchant_id = ? AND channel = 'in_app' AND incident_id = ?", id, key.slice(9))
-      : !!row(db, "SELECT 1 FROM touchpoints WHERE merchant_id = ? AND \"trigger\" = ? AND at >= ?", id, key, cadenceStart(at, rules)));
+      : !!row(db, "SELECT 1 FROM touchpoints WHERE merchant_id = ? AND \"trigger\" = ? AND at >= ?", id, key, cadenceStart(at, rules)), readNoti(db).waves);
     insertInApp(r ? [r] : []);
     return r ? String(r[3]) : null;
   }
@@ -98,17 +99,21 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
    * Every read happens first and the decisions run in memory in notification order (a merchant's later notification sees its earlier fix / re-score); the writes then go out batched. */
   function followUp(at: Date = now(), rules: RuleConfig = cfg()): number {
     return tx(() => {
+      // Cấu hình › Tin nhắn chăm sóc: a wave may wait less or more than the global inAppFollowupMinutes before the check
+      // shortcut: rows not yet due for their own (longer) wait still take LIMIT slots; fine at demo volume, filter per trigger in SQL if waits diverge a lot
+      const waves = readNoti(db).waves, waitOf = (trigger: string) => waves[trigger]?.waitMinutes ?? rules.inAppFollowupMinutes;
       const due = rows<{ id: number; merchantId: string; trigger: string; summary: string | null; at: string }>(db,
         `SELECT id, merchant_id AS merchantId, "trigger", summary, at FROM touchpoints WHERE follow_up = 1 AND outcome = 'sent' AND at <= ?
          AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // QC 28/11: demo merchants too (the video's A-group scene); only background calls skip them
-        new Date(at.getTime() - rules.inAppFollowupMinutes * 60_000).toISOString(), ...FOLLOW_UP_TRIGGERS, FOLLOW_UP_PER_READ);
+        new Date(at.getTime() - Math.min(...FOLLOW_UP_TRIGGERS.map(waitOf)) * 60_000).toISOString(), ...FOLLOW_UP_TRIGGERS, FOLLOW_UP_PER_READ)
+        .filter(t => Date.parse(t.at) <= at.getTime() - waitOf(t.trigger) * 60_000);
       if (!due.length) return 0;
       const mids = [...new Set(due.map(t => t.merchantId))], ps = new Map(profile.many(mids).map(p => [p.id, p]));
       const facts = new Map(rows<{ id: string; registered: number; queued: number; agentAt: string | null }>(db, `SELECT value AS id,
         EXISTS(SELECT 1 FROM audit WHERE entity = 'merchant' AND entity_id = value AND action = 'merchant_created') AS registered,
         EXISTS(SELECT 1 FROM schedules WHERE merchant_id = value AND status IN ('pending','running')) AS queued,
         max(coalesce((SELECT max(at) FROM audit WHERE entity = 'merchant' AND entity_id = value AND action IN ('device_reset','sim_renewed')), ''),
-            coalesce((SELECT max(at) FROM touchpoints WHERE merchant_id = value AND channel IN ('ai_call','field')), '')) AS agentAt FROM json_each(?)`, JSON.stringify(mids)).map(r => [r.id, r]));
+            coalesce((SELECT max(at) FROM touchpoints WHERE merchant_id = value AND channel IN ('ai_call','field') AND "trigger" != 'verify_unlocked'), '')) AS agentAt FROM json_each(?)`, JSON.stringify(mids)).map(r => [r.id, r]));
       const queued = new Set(mids.filter(id => facts.get(id)?.queued)), fixes = new Map<keyof typeof FIXES, Set<string>>(), outcomes = new Map<string, number[]>();
       const writes: InsightWrite[] = [], reminders: Param[][] = [], iso = at.toISOString();
       const outcome = (o: string, id: number) => outcomes.set(o, [...outcomes.get(o) ?? [], id]);
@@ -148,9 +153,10 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     const all = profile.many(ids), ps = new Map(all.map(p => [p.id, p])), sent = new Set<string>(), out: Param[][] = [];
     const before = new Set(rows<{ k: string }>(db, `SELECT DISTINCT merchant_id || char(9) || "trigger" AS k FROM touchpoints WHERE at >= ? AND merchant_id ${IN}
       UNION SELECT DISTINCT merchant_id || char(9) || 'incident:' || incident_id FROM touchpoints WHERE channel = 'in_app' AND incident_id IS NOT NULL AND merchant_id ${IN}`, cadenceStart(at, rules), JSON.stringify(ids), JSON.stringify(ids)).map(r => r.k));
+    const waves = readNoti(db).waves;
     for (const p of all) {
       if (out.length >= IN_APP_PER_TICK) break;
-      const r = inAppRow(p, at, rules, key => before.has(`${p.id}\t${key}`));
+      const r = inAppRow(p, at, rules, key => before.has(`${p.id}\t${key}`), waves);
       if (r) { out.push(r); sent.add(p.id); }
     }
     insertInApp(out);
@@ -172,7 +178,8 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     list: (): ScheduleRow[] => rows(db, `SELECT ${COLS} ORDER BY s.due_at DESC, s.id DESC LIMIT 200`),
     recoverExpired, sendInApp, followUp,
     /** Pending rows the next tick could run (0 outside the call window, so the Hub doesn't poll the ai-service for nothing). */
-    dueCount: () => inCallWindow(now(), cfg()) ? dueRows().length : 0,
+    // review 29/11: same purpose window as claim (a check-in is not counted after careEndHour)
+    dueCount: () => { const at = now(), rules = cfg(); return inCallWindow(at, rules) ? dueRows().filter(s => !s.purpose || inCallWindow(at, rules, (JSON.parse(s.purpose) as CallPurpose).trigger)).length : 0; },
     /** All ids must exist (404 lists the missing ones). Duplicates collapse. */
     /** `purpose`: set by the system's own calls (orchestrator); Ops calls get theirs at claim time (qcfix-contract.md §4). */
     create(merchantIds: string[], dueAt: string, reason: string, by: string, purpose?: CallPurpose): ScheduleRow[] {
@@ -215,10 +222,13 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           if (skip) { mark(s.id, "skipped", skip); continue; }
           // merchant busy on another live call: leave pending, retry next tick
           if (busy.has(m.id)) continue;
+          // a system check-in (stored purpose) keeps its own window and waits for the next morning; an Ops callback keeps the wider window
+          const purpose = s.purpose ? JSON.parse(s.purpose) as CallPurpose : null;
+          if (purpose && !inCallWindow(at, rules, purpose.trigger)) continue;
           if (hold) { mark(s.id, "pending", hold); continue; }
           flush();
           const callId = randomUUID();
-          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, true, s.purpose ? JSON.parse(s.purpose) as CallPurpose : opsPurpose(m, s.reason, at, rules));
+          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, true, purpose ?? opsPurpose(m, s.reason, at, rules));
           set(s.id, "running", null, callId);
           return { id: s.id, callId, merchantId: m.id };
         }

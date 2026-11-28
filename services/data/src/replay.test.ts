@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "@mca/http";
-import { demoNow } from "@mca/shared";
 import { registerPublic } from "./routes/public.js";
 import { openDb } from "./db.js";
 import { HERO_IDS } from "../seed/heroes.js";
 import { endedIn, lanes, LibrarySchema, liveAt, progress, speakMs, timeline, typingMs, type ReplayItem } from "./replay.js";
+import { replayAllowed, talksSimDays } from "./repos/replay.js";
 
 const item = (n: number, merchantId: string): ReplayItem => {
   const direction = n % 5 < 2 ? "inbound" : "outbound";
@@ -15,7 +15,8 @@ const item = (n: number, merchantId: string): ReplayItem => {
     issue: "none", actionTaken: "", selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Tóm tắt", sentiment: "neutral", satisfaction1to5: null };
 };
 const LIB = [...Array.from({ length: 60 }, (_, k) => item(k + 1, `M-${String(1 + k % 29).padStart(6, "0")}`)), item(61, "M-H00001"), item(62, "M-H00003")];
-const T0 = demoNow().getTime();
+// Fixed clock (12:00 VN, inside every call window): the replay board is a function of the wall clock, so a "today at noon" start made results depend on the run date.
+const T0 = Date.parse("2026-11-27T05:00:00Z");
 const samples = (from: number, to: number, step: number) => Array.from({ length: Math.floor((to - from) / step) }, (_, i) => from + i * step);
 
 describe("F8 replay schedule (pure)", () => {
@@ -81,7 +82,7 @@ const mk = () => {
   return { clock, db, app: createApp({ accessCode: "c", dailyCap: 10_000, perMinute: 10_000, mount: "/api/v1", routes: r => registerPublic(r, db) }) };
 };
 const count = (db: ReturnType<typeof openDb>, sql: string) => (db.raw.prepare(sql).get() as { n: number }).n;
-beforeEach(() => { vi.stubEnv("REPLAY_ACTIVE", "8"); });
+beforeEach(() => { vi.stubEnv("REPLAY_ACTIVE", "8"); vi.stubEnv("CALL_WINDOW", ""); }); // a local CALL_WINDOW=off must not change the window checks
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("F8 live board with replayed calls", () => {
@@ -101,59 +102,41 @@ describe("F8 live board with replayed calls", () => {
     expect((await live()).map(c => c.id)).toEqual([real]);
   });
 
-  it("Lắng nghe: lời thoại lộ dần theo lịch; hết cuộc gọi → vào nhật ký kèm tóm tắt (Enrich card), ghi một lần, không đụng dữ liệu merchant", async () => {
+  it("Lắng nghe: lời thoại lộ dần theo lịch; hết cuộc gọi vẫn xem được kèm tóm tắt, nhưng KHÔNG vào lịch sử merchant và không đụng dữ liệu merchant", async () => {
     const { clock, db, app } = mk(), { replay, profile } = db.repos;
     const view = async (id: string) => (await request(app).get(`/api/v1/calls/${id}`).set(H).expect(200)).body;
-    const [first] = replay.live(new Set()), v0 = await view(first!.id);
+    const [first] = replay.live(new Set()).sort((a, b) => a.turns - b.turns), v0 = await view(first!.id); // the least advanced call: demoNow() moves with the date
     expect(v0).toMatchObject({ ended: false, closed: false, merchantId: first!.merchantId, startedAt: first!.startedAt });
     clock.t += 20_000;
     const v1 = await view(first!.id);
     expect(v1.transcript.length).toBeGreaterThanOrEqual(v0.transcript.length);
     expect(v1.transcript.slice(0, v0.transcript.length)).toEqual(v0.transcript);
-    const side = () => ["touchpoints", "care_events", "handoffs", "audit", "merchant_flags"].map(t => count(db, `SELECT count(*) AS n FROM ${t}`));
+    const side = () => ["calls", "call_lines", "touchpoints", "care_events", "handoffs", "audit", "merchant_flags"].map(t => count(db, `SELECT count(*) AS n FROM ${t}`));
     const before = side(), merchantsBefore = profile.list().map(m => [m.id, m.segment?.group, m.sentimentHistory, m.proactiveCalls30d, m.device.soundboxOnline]);
     for (let k = 0; k < 40; k++) { clock.t += 15_000; await request(app).get("/api/v1/calls/active").set(H).expect(200); } // 10 min of polling
     const done = await view(first!.id);
     expect(done).toMatchObject({ ended: true, closed: false, finished: { enrich: { summary: expect.any(String) } } });
     expect(done.transcript.length).toBeGreaterThan(v0.transcript.length);
-    const n = count(db, "SELECT count(*) AS n FROM calls WHERE replay IS NOT NULL");
-    expect(n).toBeGreaterThanOrEqual(30);
-    expect(replay.sync()).toBe(0); // idempotent
-    expect(count(db, "SELECT count(*) AS n FROM calls WHERE replay IS NOT NULL")).toBe(n);
-    expect(count(db, "SELECT count(DISTINCT replay) AS n FROM calls WHERE replay IS NOT NULL")).toBe(n);
-    expect(count(db, "SELECT count(*) AS n FROM calls WHERE replay IS NOT NULL AND merchant_id LIKE 'M-H%'")).toBe(0);
-    expect(side()).toEqual(before);
+    expect(side()).toEqual(before); // no call row, no line, no touchpoint: a replay is not a contact
     expect(profile.list().map(m => [m.id, m.segment?.group, m.sentimentHistory, m.proactiveCalls30d, m.device.soundboxOnline])).toEqual(merchantsBefore);
-    const history = (await request(app).get("/api/v1/calls?limit=100").set(H).expect(200)).body.items;
-    expect(history.find((c: { id: string }) => c.id === first!.id)).toMatchObject({ ended: true, source: "live", summary: expect.any(String) });
+    const history = (await request(app).get("/api/v1/calls?limit=100").set(H).expect(200)).body.items as { id: string }[];
+    expect(history.find(c => c.id === first!.id)).toBeUndefined();
+    const own = (await request(app).get(`/api/v1/calls?merchantId=${first!.merchantId}&limit=100`).set(H).expect(200)).body.items as { id: string }[];
+    expect(own.find(c => c.id === first!.id)).toBeUndefined();
+    clock.t += 4 * 3_600_000; // past the 3 h viewing window
+    await request(app).get(`/api/v1/calls/${first!.id}`).set(H).expect(404);
   });
 
-  it("có giới hạn: không ghi bù trước lúc seed; lịch sử phát lại chỉ giữ 1 ngày", () => {
-    vi.stubEnv("REPLAY_ACTIVE", "1");
-    const { clock, db } = mk(), { replay } = db.repos;
-    expect(replay.sync()).toBe(0); // nothing ended since the seed
-    clock.t += 25 * 3_600_000;
-    expect(replay.sync()).toBeGreaterThan(0);
-    expect(count(db, `SELECT count(*) AS n FROM calls WHERE replay IS NOT NULL AND started_at < '${new Date(clock.t - 86_400_000).toISOString()}'`)).toBe(0);
-  });
-
-  it("lịch sử: mỗi cuộc thư viện tối đa 1 dòng / 6 h; ghi bù tối đa 3 h; cuộc đã kết thúc mà không vào lịch sử vẫn xem được từ lịch phát", () => {
-    vi.stubEnv("REPLAY_ACTIVE", "1");
-    const { clock, db } = mk(), { replay } = db.repos, H3 = 3 * 3_600_000;
-    clock.t += 5 * 3_600_000; // long idle: only the last 3 h are caught up
-    replay.sync();
-    const first = (db.raw.prepare("SELECT min(started_at) AS s FROM calls WHERE replay IS NOT NULL").get() as { s: string }).s;
-    expect(Date.parse(first)).toBeGreaterThanOrEqual(clock.t - H3 - 120_000);
-    expect(count(db, "SELECT count(*) AS n FROM calls WHERE replay IS NOT NULL")).toBeLessThanOrEqual(63);
-    clock.t += 5 * 3_600_000; // cycle repeats; the same library call stays within 6 h of its last row
-    replay.sync();
-    const dup = count(db, "SELECT count(*) AS n FROM (SELECT substr(replay, 1, 5) AS i, started_at FROM calls WHERE replay IS NOT NULL) a JOIN (SELECT substr(replay, 1, 5) AS i, started_at FROM calls WHERE replay IS NOT NULL) b ON a.i = b.i AND b.started_at > a.started_at AND b.started_at < datetime(a.started_at, '+6 hours')");
-    expect(dup).toBe(0);
-    // an ended call with no history row is served whole, with its Enrich
-    const stored = new Set((db.raw.prepare("SELECT id FROM calls WHERE replay IS NOT NULL").all() as { id: string }[]).map(r => r.id));
-    const t = clock.t, ended = endedIn(lanes(LibrarySchema.parse(JSON.parse(readFileSync(new URL("../seed/transcripts.json", import.meta.url), "utf8"))), 1), t - H3, t).find(o => !stored.has(o.id));
-    expect(ended).toBeDefined();
-    expect(replay.view(ended!.id)).toMatchObject({ ended: true, closed: false, finished: { enrich: { summary: expect.any(String) } }, merchantId: ended!.item.merchantId });
+  it("migration 014 xoá cuộc phát lại đã ghi vào lịch sử trước bản sửa (kèm lời thoại)", async () => {
+    const { migrate } = await import("./migrate.js");
+    const db = openDb(":memory:", () => new Date(T0)), sql = (s: string, ...a: (string | number)[]) => db.raw.prepare(s).run(...a);
+    sql(`INSERT INTO calls(id, merchant_id, direction, "trigger", reason, started_at, replay) VALUES('r1', 'M-000015', 'outbound', 'nurturing', 'Hỏi thăm', ?, 'T-037:1')`, new Date(T0).toISOString());
+    sql("INSERT INTO call_lines(call_id, idx, role, text) VALUES('r1', 0, 'agent', 'Dạ em chào anh')");
+    sql("DELETE FROM schema_migrations WHERE version = '014'");
+    expect(migrate(db.raw, db.tx)).toEqual(["014"]);
+    expect(count(db, "SELECT count(*) AS n FROM calls WHERE replay IS NOT NULL")).toBe(0);
+    expect(count(db, "SELECT count(*) AS n FROM call_lines WHERE call_id = 'r1'")).toBe(0);
+    expect(count(db, "SELECT count(*) AS n FROM calls WHERE replay IS NULL")).toBeGreaterThan(0); // real and seeded calls stay
   });
 
   it("gọi ra phát lại vẫn theo rào chắn: không DNC/holdout, ngoài khung giờ chỉ còn gọi đến (trừ sự cố)", () => {
@@ -167,6 +150,43 @@ describe("F8 live board with replayed calls", () => {
     const night = samples(clock.t, clock.t + 1_800_000, 30_000).flatMap(t => { clock.t = t; return replay.live(new Set()); });
     expect(night.length).toBeGreaterThan(0);
     expect(night.filter(c => c.direction === "outbound" && c.trigger !== "incident")).toEqual([]);
+  });
+
+  it("không gọi merchant đang bị chặn: đủ 2 cuộc/30 ngày, quán tạm nghỉ, DNC; hỏi thăm sau 17:00 thì không, thiết bị vẫn được (sự cố luôn được)", () => {
+    const { db } = mk(), p = db.repos.profile.get("M-000015")!, rules = db.repos.settings.get();
+    const occ = (trigger: string, hh = "12:00", direction: "outbound" | "inbound" = "outbound") =>
+      ({ item: { ...item(3, "M-000015"), direction, trigger }, startedAt: Date.parse(`2026-11-27T${hh}:00+07:00`) }) as unknown as Parameters<typeof replayAllowed>[0];
+    const at = new Date("2026-11-27T05:00:00Z"), free = { ...p, proactiveCalls30d: 0, flags: { doNotCall: false, holdout: false, suspectedFraud: false } };
+    delete (free as { shopClosed?: unknown }).shopClosed;
+    expect(replayAllowed(occ("nurturing"), free, at, rules)).toBe(true);
+    expect(replayAllowed(occ("nurturing"), { ...free, proactiveCalls30d: 2 }, at, rules)).toBe(false); // the 30-day cap
+    expect(replayAllowed(occ("recovery"), { ...free, proactiveCalls30d: 2 }, at, rules)).toBe(true); // not counted
+    expect(replayAllowed(occ("nurturing"), { ...free, shopClosed: { reason: "Về quê", until: "2026-12-01T00:00:00Z" } }, at, rules)).toBe(false);
+    expect(replayAllowed(occ("incident"), { ...free, flags: { ...free.flags, doNotCall: true } }, at, rules)).toBe(false);
+    expect(replayAllowed(occ("inbound", "12:00", "inbound"), { ...free, flags: { ...free.flags, doNotCall: true } }, at, rules)).toBe(true); // the merchant calls in
+    expect(replayAllowed(occ("nurturing", "18:00"), free, at, rules)).toBe(false);
+    expect(replayAllowed(occ("battery_low", "18:00"), free, at, rules)).toBe(true);
+    expect(replayAllowed(occ("incident", "23:00"), free, at, rules)).toBe(true);
+  });
+
+  it("kịch bản nói SIM còn mấy ngày (hoặc nhắc gia hạn SIM) chỉ phát cho merchant có SIM thật sự hết hạn trong 7 ngày", () => {
+    const { db } = mk(), rules = db.repos.settings.get(), p = db.repos.profile.get("M-000015")!;
+    const free = { ...p, proactiveCalls30d: 0, flags: { doNotCall: false, holdout: false, suspectedFraud: false } };
+    delete (free as { shopClosed?: unknown }).shopClosed;
+    const occ = (text: string, trigger = "inbound", direction: "outbound" | "inbound" = "inbound") => ({ item: { ...item(3, "M-000015"), direction, trigger,
+      lines: [{ role: "agent", text }] }, startedAt: Date.parse("2026-11-27T12:00:00+07:00") }) as unknown as Parameters<typeof replayAllowed>[0];
+    const sim = (days: number) => ({ ...free, device: { ...free.device, simExpiresInDays: days } }), at = new Date("2026-11-27T05:00:00Z");
+    const says5 = occ("Dạ SIM còn năm ngày nữa mới hết hạn ạ.");
+    expect([replayAllowed(says5, sim(19), at, rules), replayAllowed(says5, sim(5), at, rules), replayAllowed(says5, sim(9999), at, rules)]).toEqual([false, true, false]);
+    expect(replayAllowed(occ("Em gọi nhắc gia hạn SIM loa ạ.", "sim_expiring", "outbound"), sim(19), at, rules)).toBe(false);
+    expect(replayAllowed(occ("Em gọi nhắc gia hạn SIM loa ạ.", "sim_expiring", "outbound"), sim(3), at, rules)).toBe(true);
+    expect(replayAllowed(occ("Loa vẫn kết nối bình thường ạ."), sim(19), at, rules)).toBe(true); // no SIM days: any merchant
+    // the replay library itself: every SIM-days script now plays only where Merchant 360 agrees
+    const lib = LibrarySchema.parse(JSON.parse(readFileSync(new URL("../seed/transcripts.json", import.meta.url), "utf8")));
+    const ps = new Map(db.repos.profile.many([...new Set(lib.map(i => i.merchantId))]).map(x => [x.id, x]));
+    const playable = lib.filter(i => talksSimDays(i) && ps.get(i.merchantId)!.device.simExpiresInDays <= rules.anomaly.simExpiringDays).map(i => i.id);
+    expect(lib.filter(talksSimDays).length).toBeGreaterThan(playable.length); // the 19-day merchants' "còn năm ngày" calls are held back
+    expect(playable.length).toBeGreaterThan(0);
   });
 
   it("luồng cuộc gọi nền (F7) không chọn merchant đang ở cuộc gọi phát lại", () => {

@@ -1,4 +1,5 @@
 import type { MasterData } from "./master.js";
+import type { CallQuality } from "./quality.js";
 
 export type Group = "A" | "B" | "C";
 export type Sentiment = "positive" | "neutral" | "negative";
@@ -38,6 +39,7 @@ export interface MerchantProfile {
   master?: MasterData;                     // P4: v13 master data (team 28/11); absent = none yet
   deviceConfirmation?: DeviceConfirmation; // QC 28/11: the latest thing the merchant (or a test sound) confirmed about the speaker
   shopClosed?: ShopClosed;                 // present only while the pause runs
+  verifyLockedUntil?: string;              // 29/11: 3 wrong owner-check answers across calls lock the check until then (present only while locked)
 }
 
 /** QC 28/11 (qcfix-contract.md §1–3): what the merchant said about the speaker in a call, or the test-sound result. */
@@ -104,13 +106,14 @@ export interface EnrichResult {
   issueDescription?: "specific" | "symptom" | "vague";
   deviceConfirmation?: DeviceConfirmationValue | null;          // QC 28/11: null/absent = not discussed
   shopClosed?: { reason: string; until: string | null } | null; // until = reopen date "YYYY-MM-DD" (VN) or null = unknown
+  quality?: CallQuality;                                         // chất lượng 29/11: AI chấm cùng lượt Enrich
 }
 
 /** qcfix-contract.md §4: why an outbound call happens, for the opening line (call.trigger is "scheduled" for reminder/Ops calls). null on inbound calls. */
 export interface CallPurpose { source: "plan" | "reminder" | "ops" | "manual"; trigger: TouchTrigger; reason: string; incidentId?: string }
 
 export const TOUCH_TRIGGERS = ["incident", "recovery", "soundbox_offline_while_selling", "sim_expiring", "battery_low", "txn_drop",
-  "welcome", "map_reminder", "first_txn_check", "nurturing", "first_txn_followup"] as const;
+  "welcome", "map_reminder", "first_txn_check", "nurturing", "first_txn_followup", "win_back"] as const; // win_back: peer review 2.4, a churned merchant gets a retention call, not a check-in
 export type TouchTrigger = (typeof TOUCH_TRIGGERS)[number];
 /** F7: random background traffic = a no-charge call (agentState.guards.noCharge) that does NOT execute a planned care touch.
  * The traffic queue starts outbound calls only for planTouch → ai_call and stores that plan trigger on the call, so an outbound call with a journey trigger is a planned touch:

@@ -38,10 +38,7 @@ export async function scenario() {
   const sql = (s: string, ...a: (string | number | null)[]) => db.raw.prepare(s).run(...a);
   const ids = db.raw.prepare("SELECT id FROM merchants ORDER BY id").all().map(r => String(r.id)).filter(id => !HERO_IDS.has(id));
 
-  // replay catch-up: the seed happened 3 h ago, so the first call read writes every replayed call that hung up since (LOOKBACK)
-  sql("UPDATE meta SET v = ? WHERE k = 'seedAt'", iso(START - 3 * 3_600_000));
-  await step("GET /calls (replay catch-up)", () => request(app).get("/api/v1/calls?limit=100").set(H));
-  await step("GET /calls (caught up)", () => request(app).get("/api/v1/calls").set(H));
+  await step("GET /calls", () => request(app).get("/api/v1/calls?limit=100").set(H));
 
   // call path: portal call → long turn (20 lines, 10 actions, 3 writes) → ended turn with a transfer → Enrich write-back
   const sim = String(db.raw.prepare("SELECT merchant_id AS m FROM devices WHERE connection = 'SIM' AND sim_expires_at IS NOT NULL AND merchant_id NOT IN (SELECT merchant_id FROM merchant_flags) ORDER BY merchant_id LIMIT 1").get()!.m);
@@ -122,8 +119,8 @@ describe(`statement budget, call / tick / replay / incident paths under worst-ca
     expect(Object.entries(seen).filter(([, n]) => n >= BUDGET)).toEqual([]);
     // the load really was worst-case
     const n = (s: string) => Number(Object.values(db.raw.prepare(s).get()!)[0]);
-    expect(n("SELECT count(*) FROM calls WHERE replay IS NOT NULL")).toBeGreaterThan(10);
-    expect(n("SELECT count(*) FROM touchpoints WHERE follow_up = 1 AND outcome != 'sent'")).toBe(20);
+    expect(n("SELECT count(*) FROM calls WHERE replay IS NOT NULL")).toBe(0); // replays are never written to the history
+    expect(n("SELECT count(*) FROM touchpoints WHERE follow_up = 1 AND outcome != 'sent' AND summary LIKE 'Thông báo %'")).toBe(20);
     expect(n("SELECT count(*) FROM schedules WHERE status = 'skipped'")).toBeGreaterThanOrEqual(10);
     expect(n("SELECT count(*) FROM incident_merchants")).toBeGreaterThan(50);
     db.close();

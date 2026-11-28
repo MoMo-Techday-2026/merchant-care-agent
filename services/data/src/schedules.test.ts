@@ -15,7 +15,7 @@ describe("schedules (FR-20/US-09)", () => {
   it("seed: 2 quá hạn + 2 tương lai; due = 2", async () => {
     const { app } = mk();
     const b = (await request(app).get("/api/v1/schedules").set(H).expect(200)).body;
-    expect(b.items).toHaveLength(4); expect(b.due).toBe(2);
+    expect(b.items.filter((s: { status: string }) => s.status !== "done")).toHaveLength(4); expect(b.due).toBe(2); // + the AI calls merchants booked from a notice (seed/noti.ts), already done
   });
   it("tạo đơn lẻ / hàng loạt (trùng gộp), validate, 404 kèm missing, huỷ", async () => {
     const { app, db } = mk(); clearSeeded(db);
@@ -28,7 +28,7 @@ describe("schedules (FR-20/US-09)", () => {
     await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: Array.from({ length: 21 }, (_, i) => `M-${String(i + 1).padStart(6, "0")}`), by }).expect(400); // bulk max 20
     await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002"], reason: "x", by }).expect(400);
     await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002"], dueAt: "mai", by }).expect(400);
-    expect((await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002", "M-NOPE"], by }).expect(404)).body).toEqual({ error: "not_found", missing: ["M-NOPE"] });
+    expect((await request(app).post("/api/v1/schedules").set(H).send({ merchantIds: ["M-000002", "M-NOPE"], by }).expect(404)).body).toEqual({ error: "not_found", missing: ["M-NOPE"], message: "Không tìm thấy merchant: M-NOPE" });
     await request(app).post("/api/v1/schedules").expect(401);
     expect((await request(app).post(`/api/v1/schedules/${bulk[0].id}/cancel`).set(H).send({ by }).expect(200)).body.status).toBe("cancelled");
     expect((await request(app).post(`/api/v1/schedules/${bulk[0].id}/cancel`).set(H).send({ by }).expect(409)).body).toEqual({ error: "not_pending" });
@@ -116,5 +116,21 @@ describe("schedules (FR-20/US-09)", () => {
     expect(current.callId).not.toBe(old.callId);
     expect(schedules.result(old.id, old.callId, "failed", "Lượt cũ")).toBeUndefined();
     expect(schedules.list().find(s => s.id === current.id)).toMatchObject({ callId: current.callId, status: "running" });
+  });
+});
+
+describe("review 29/11: bộ đếm lịch đến hạn theo khung giờ của mục đích, giống bước nhận lịch", () => {
+  it("17:30: lịch hỏi thăm không được đếm (cũng không được nhận); lịch Ops và lịch sự cố vẫn đếm", () => {
+    vi.stubEnv("CALL_WINDOW", "");
+    try {
+      const at = new Date("2026-11-27T10:30:00Z"), { db } = mk(() => at); clearSeeded(db); // 17:30 VN
+      const s = db.repos.schedules, due = "2026-11-27T10:00:00Z";
+      s.create(["M-H00001"], due, "Hỏi thăm", "system", { source: "plan", trigger: "nurturing", reason: "Hỏi thăm" });
+      expect(s.dueCount()).toBe(0);
+      expect(s.claim()).toBeNull();
+      s.create(["M-H00002"], due, "Gọi lại", by);
+      s.create(["M-H00003"], due, "Sự cố", "system", { source: "plan", trigger: "incident", reason: "Sự cố" });
+      expect(s.dueCount()).toBe(2);
+    } finally { vi.unstubAllEnvs(); }
   });
 });

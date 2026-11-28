@@ -21,9 +21,25 @@ function groupDigits(ws: string[]): string {
   return String(total + cur);
 }
 
-/** Masks full phone numbers (numerals, or read out as words) and any run of numerals / Vietnamese number words (any punctuation between; commas split groups) that contains `last4`. */
+const DW = "(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|bẩy|tám|chín)";
+// review-security §6.3: an OTP (4–8 digits, numerals or words, right after the word OTP / mã xác nhận) and a bank account number (8+ digits or 6+ digit words after "tài khoản" / STK, or any 12+ digit run)
+const OTP = new RegExp(`(otp|mã (?:xác nhận|xác thực|kích hoạt))([^.?!\\n]{0,25}?)((?:\\d[ -]?){3,7}\\d(?![\\d.,]?\\d)|(?:${DW}[\\s,]+){3,7}${DW}(?![\\p{L}]))`, "giu");
+const ACCOUNT = new RegExp(`(tài khoản|\\bstk\\b|số tk\\b)([^.?!\\n]{0,40}?)((?<![\\d.,])\\d(?:[ -]?\\d){7,}(?![\\d.,]\\d)|(?:${DW}[\\s,]+){5,}${DW}(?![\\p{L}]))`, "giu");
+const maskAccount = (n: string) => `••••${n.replace(/\D/g, "").slice(-3)}`;
+/** Masks OTP codes and bank account numbers in any stored or shown text; amounts ("200.000", "2 triệu") and phones (redact) are left alone. */
+export function maskSecrets(text: string): string {
+  return text.replace(OTP, (_, k: string, gap: string) => `${k}${gap}••••••`)
+    .replace(ACCOUNT, (_, k: string, gap: string, n: string) => `${k}${gap}${/\d/.test(n) ? maskAccount(n) : "••••"}`)
+    .replace(/(?<![\d.,])\d{12,}(?![\d.,]?\d)/g, maskAccount);
+}
+
+/** review 29/11: maskSecrets on every string inside an AI tool's input (a ticket summary or dossier can repeat an OTP / account number). */
+export const maskSecretsDeep = (v: unknown): unknown => typeof v === "string" ? maskSecrets(v) : Array.isArray(v) ? v.map(maskSecretsDeep)
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskSecretsDeep(x)])) : v;
+
+/** Masks OTP codes and account numbers (maskSecrets), full phone numbers (numerals, or read out as words) and any run of numerals / Vietnamese number words (any punctuation between; commas split groups) that contains `last4`. */
 export function redact(text: string, last4: string | undefined): string {
-  text = text.replace(PHONE, maskPhone);
+  text = maskSecrets(text).replace(PHONE, maskPhone);
   const runs: { start: number; end: number; groups: string[][] }[] = [];
   let cur: (typeof runs)[number] | undefined;
   for (const m of text.matchAll(/\d+|[\p{L}\p{M}]+/gu)) {
@@ -52,7 +68,7 @@ export const redactEnrich = <E extends Pick<EnrichResult, "summary" | "actionTak
 /** A call as the public API shows it: no spoken secret or phone in the lines, no verify_caller answer (it IS the secret when verified). */
 export function publicCall(v: CallView, last4: string | undefined): CallView {
   return { ...v, transcript: v.transcript.map(l => ({ ...l, text: redact(l.text, last4) })),
-    actions: v.actions.map(a => (a.tool === "verify_caller" ? { ...a, input: undefined } : a)), // undefined: dropped from the JSON, like replayed actions
+    actions: v.actions.map(a => (a.tool === "verify_caller" ? { ...a, input: undefined } : { ...a, input: maskSecretsDeep(a.input) })), // undefined: dropped from the JSON, like replayed actions
     ...(v.enrich && { enrich: redactEnrich(v.enrich, last4) }), ...(v.finished && { finished: { ...v.finished, enrich: redactEnrich(v.finished.enrich, last4) } }) };
 }
 
