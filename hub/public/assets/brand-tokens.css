@@ -14,21 +14,21 @@
 
 :root {
   /* ===== Primary (Primary Colors - trang 2 PDF) ===== */
-  --momo-pink: #D84294;       /* Màu hồng đồng bộ theo yêu cầu 2026-08-06 (trước đây #A50064) */
-  --momo-pink-dark: #A9236C;  /* dẫn xuất tối hơn, dùng cho hover/pressed */
+  --momo-pink: #FF0077;       /* Màu hồng đồng bộ theo yêu cầu 29/11/2026 (trước đây #D84294, trước nữa #A50064) */
+  --momo-pink-dark: #D6006A;  /* dẫn xuất tối hơn, dùng cho hover/pressed */
   --momo-white: #FFFFFF;
   --momo-black: #000000;
 
   /* Pink phụ trợ giao diện (vivid, dùng cho CTA/link/active state - token txt-pink của Brand System) */
-  --accent-pink: #EB2F96;
-  --accent-pink-dark: #C0166E;
-  --accent-pink-light: #FCE4F3;
+  --accent-pink: #FF0077;
+  --accent-pink-dark: #D6006A;
+  --accent-pink-light: #FFE0EF;
 
   /* ===== Secondary palette (trang 3 + Gradient trang 5) ===== */
-  --pink-50:   #FCEEF5;
-  --pink-100:  #F5CCE2;
-  --pink-200:  #ECA2CA;
-  --pink-500:  #D84294;
+  --pink-50:   #FFEBF5;
+  --pink-100:  #FFC2DF;
+  --pink-200:  #FF8CC2;
+  --pink-500:  #FF0077;
 
   --red-50:  #FFF2F0;
   --red-200: #F2707B;
@@ -92,26 +92,26 @@
 
   /* ===== Surfaces ===== */
   --surface: #F7F7F8;
-  --surface-page: #F7E4EE;
+  --surface-page: #FFE0EF;
   --border: #EDEDED;
   --card-bg: #FFFFFF;
 
   /* ===== Gradient chính thức (trang 5 PDF) ===== */
-  --gradient-hero: linear-gradient(160deg, #ECA2CA 0%, #FCEEF5 100%);
-  --gradient-brand: linear-gradient(135deg, #D84294 0%, #ECA2CA 100%);
+  --gradient-hero: linear-gradient(160deg, #FFC2DF 0%, #FFEBF5 100%);
+  --gradient-brand: linear-gradient(135deg, #FF0077 0%, #FFC2DF 100%);
   --gradient-gold: linear-gradient(135deg, #FBDE33 0%, #FFF9D9 100%);
 
   /* Gradient đậm/nổi bật hơn - dùng cho hero banner & khối highlight lớn (tham khảo phong cách MoMo Life / MoCA) */
-  --gradient-spotlight: radial-gradient(120% 100% at 75% 0%, #FF4FA3 0%, #C6006F 45%, #5C0038 100%);
-  --gradient-dark-pink: linear-gradient(135deg, #3D0021 0%, #A9236C 55%, #D84294 100%);
+  --gradient-spotlight: radial-gradient(120% 100% at 75% 0%, #FF8CC2 0%, #FF0077 45%, #B3005A 100%);
+  --gradient-dark-pink: linear-gradient(135deg, #B3005A 0%, #FF0077 55%, #FF0077 100%);
 
   /* ===== Radius / Shadow ===== */
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 22px;
   --radius-pill: 999px;
-  --shadow-card: 0 2px 12px rgba(216, 66, 148, 0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
-  --shadow-elevated: 0 10px 28px rgba(216, 66, 148, 0.16);
+  --shadow-card: 0 2px 12px rgba(255,0,119,0.07), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-elevated: 0 10px 28px rgba(255,0,119,0.16);
 
   /* ===== Typography =====
      MoMoTrustDisplay / MoMoTrustSans là font chính thức MoMo Brand System.

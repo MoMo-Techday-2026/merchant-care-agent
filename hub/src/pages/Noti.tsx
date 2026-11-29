@@ -1,6 +1,7 @@
 import { useUrlState } from '../lib/urlState';
+import { PillSelect } from '../components/Filters';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bell, CheckCircle2, MousePointerClick, PhoneCall, ThumbsUp, Wrench } from 'lucide-react';
+import { Bell, CheckCircle2, MousePointerClick, PhoneCall, Search, ThumbsUp, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NotiLogRow, NotiLogView } from '@mca/shared';
 import { useNotiConfig, useNotiLog } from '../services/api';
@@ -8,9 +9,9 @@ import { label } from '../lib/labels';
 import { date, minutes, num, pct, shortDate } from '../lib/format';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
-import { Badge, Card, DataTable, EmptyState, ErrorState, Field, Kpi, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
+import { Badge, Card, DataTable, EmptyState, ErrorState, Kpi, PageTitle, Skeleton, Tabs } from '../components/ui';
 
-const KIND_COLOR: Record<string, string> = { 'Kích hoạt': '#3F8FED', 'Chăm sóc định kỳ': '#D84294', 'Thiết bị': '#7759D2', 'Sự cố': '#C8553D', 'Trong cuộc gọi': '#007F6F' };
+const KIND_COLOR: Record<string, string> = { 'Kích hoạt': '#3F8FED', 'Chăm sóc định kỳ': '#FF0077', 'Thiết bị': '#7759D2', 'Sự cố': '#C8553D', 'Trong cuộc gọi': '#007F6F' };
 const rate = (part: number, all: number) => all ? pct(Math.round(part / all * 1000) / 10) : '—';
 const outcomeTone = (o: string | null) => o === 'self_done' || o === 'done_by_agent' || o === 'checked_ok' ? 'green' : o === 'call_booked' || o === 'not_done' ? 'purple' : o === 'not_done_no_call' ? 'orange' : 'gray';
 
@@ -51,11 +52,13 @@ function Log({ v }: { v: NotiLogView }) {
     && (!kind || r.kind === kind) && (!channel || r.channel === channel)
     && (!tap || (tap === 'tapped' ? !!r.response : tap === 'yes' ? r.response === 'yes' : !!r.buttons && !r.response)));
   return <Card title="Nhật ký đã gửi" description="Mới nhất trước. Thông báo trong ứng dụng có câu hỏi và 2 nút; loa chỉ đọc thông báo.">
-    <div className="card-body inline wrap">
-      <Field label="Tìm merchant"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Tên cửa hàng hoặc mã merchant"/></Field>
-      <Field label="Loại"><Select value={kind} options={[['', 'Tất cả'], ...v.kinds.map(k => [k, k] as [string, string])]} onChange={e => setKind(e.target.value)}/></Field>
-      <Field label="Kênh"><Select value={channel} options={[['', 'Tất cả'], ['in_app', 'Trong ứng dụng'], ['soundbox', 'Loa']]} onChange={e => setChannel(e.target.value)}/></Field>
-      <Field label="Lượt bấm"><Select value={tap} options={[['', 'Tất cả'], ['tapped', 'Đã bấm'], ['yes', 'Chọn làm ngay'], ['none', 'Chưa bấm']]} onChange={e => setTap(e.target.value)}/></Field>
+    <div className="card-body list-toolbar">
+      <label className="search-box"><Search size={16}/><input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
+      <div className="toolbar-filters">
+        <PillSelect label="Loại" value={kind} options={[['', 'Tất cả'], ...v.kinds.map(k => [k, k] as [string, string])]} onChange={setKind}/>
+        <PillSelect label="Kênh" value={channel} options={[['', 'Tất cả'], ['in_app', 'Trong ứng dụng'], ['soundbox', 'Loa']]} onChange={setChannel}/>
+        <PillSelect label="Lượt bấm" value={tap} options={[['', 'Tất cả'], ['tapped', 'Đã bấm'], ['yes', 'Chọn làm ngay'], ['none', 'Chưa bấm']]} onChange={setTap}/>
+      </div>
     </div>
     {items.length ? <DataTable data={items} pageParam="trang" columns={[
       { accessorKey: 'at', header: 'Lúc gửi', cell: ({ row }) => date(row.original.at) },

@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { addDays, addMonths, format, isSameMonth, startOfMonth, startOfWeek } from 'date-fns';
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+
+/** Bộ lọc dùng chung (Phong 29/11): thay hộp chọn và lịch mặc định của trình duyệt bằng giao diện riêng, cùng một kiểu ở mọi trang. */
+
+/** Đóng khi bấm ra ngoài hoặc nhấn Esc. */
+function useDismiss<T extends HTMLElement>(open: boolean, close: () => void) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+  }, [open, close]);
+  return ref;
+}
+
+/** Ô chọn một giá trị. variant "pill": nhãn mờ + giá trị đậm trong một ô (thanh lọc); "plain": chữ trên dòng (Sắp xếp). */
+export function Dropdown({ label, value, options, onChange, variant = 'pill', align = 'left' }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; variant?: 'pill' | 'plain'; align?: 'left' | 'right' }) {
+  const [open, setOpen] = useState(false), [flip, setFlip] = useState(false), ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
+  const current = options.find(o => o[0] === value) ?? options[0];
+  const toggle = () => { const r = ref.current?.getBoundingClientRect(); setFlip(!!r && r.left + 260 > window.innerWidth); setOpen(!open); }; // sát mép phải thì mở sang trái
+  return <div className="dd" ref={ref}>
+    <button type="button" className={variant === 'pill' ? `pill-select ${value ? 'active' : ''}` : 'sort-select'} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${current?.[1] ?? ''}`} onClick={toggle}>
+      <span>{label}</span><b>{current?.[1]}</b><ChevronDown size={variant === 'pill' ? 15 : 14} className={open ? 'flip' : ''}/>
+    </button>
+    {open && <ul className={`dd-menu ${flip ? 'right' : align}`} role="listbox" aria-label={label}>{options.map(([v, t]) =>
+      <li key={v} role="option" aria-selected={v === value}><button type="button" className={v === value ? 'on' : ''} onClick={() => { onChange(v); setOpen(false); }}>
+        <span>{t}</span>{v === value && <Check size={15}/>}</button></li>)}</ul>}
+  </div>;
+}
+export const PillSelect = (p: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) => <Dropdown {...p}/>;
+export const SortSelect = (p: { value: string; options: [string, string][]; onChange: (v: string) => void }) => <Dropdown label="Sắp xếp" variant="plain" align="right" {...p}/>;
+
+const iso = (d: Date) => format(d, 'yyyy-MM-dd');
+const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y!, m! - 1, d!); };
+const dmy = (s?: string) => s ? s.split('-').reverse().join('/') : '…';
+const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+/** Chọn khoảng ngày: bấm ngày bắt đầu rồi ngày kết thúc trên lịch hai tháng; ngày sau `max` (hôm nay) không chọn được. */
+export function DateRangeInput({ from, to, max, onChange }: { from?: string; to?: string; max: string; onChange: (from: string, to: string) => void }) {
+  const [open, setOpen] = useState(false), [right, setRight] = useState(false), ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
+  const [start, setStart] = useState<string | null>(null), [hover, setHover] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => startOfMonth(parse(to ?? max)));
+  const show = () => { const r = ref.current?.getBoundingClientRect(); setRight(!!r && r.left + 580 > window.innerWidth); setStart(null); setHover(null); setMonth(startOfMonth(parse(to ?? max))); setOpen(true); };
+  const lo = start ? (hover && hover < start ? hover : start) : from, hi = start ? (hover && hover > start ? hover : start) : to;
+  function pick(day: string) {
+    if (!start) { setStart(day); return; }
+    const [a, b] = day < start ? [day, start] : [start, day];
+    onChange(a, b); setStart(null); setOpen(false);
+  }
+  const Month = ({ m }: { m: Date }) => {
+    const first = startOfWeek(startOfMonth(m), { weekStartsOn: 1 }), days = Array.from({ length: 42 }, (_, i) => addDays(first, i));
+    return <div className="cal-month">
+      <div className="cal-title">Tháng {format(m, 'M, yyyy')}</div>
+      <div className="cal-grid">{WEEKDAYS.map(w => <span key={w} className="cal-wd">{w}</span>)}
+        {days.map(d => { const k = iso(d), out = !isSameMonth(d, m), off = k > max;
+          const cls = ['cal-day', out && 'out', off && 'off', k === max && 'today', lo && hi && k >= lo && k <= hi && 'in', k === lo && 'start', k === hi && 'end'].filter(Boolean).join(' ');
+          return out ? <span key={k} className="cal-day out"/> : <button key={k} type="button" className={cls} disabled={off} onMouseEnter={() => setHover(k)} onClick={() => pick(k)} aria-label={dmy(k)}>{d.getDate()}</button>; })}
+      </div>
+    </div>;
+  };
+  return <div className="dd" ref={ref}>
+    <button type="button" className={`date-btn ${open ? 'open' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? setOpen(false) : show()}>
+      <CalendarDays size={16}/><span>{dmy(from)}</span><span className="muted">→</span><span>{dmy(to)}</span>
+    </button>
+    {open && <div className={`cal-pop ${right ? 'right' : ''}`} role="dialog" aria-label="Chọn khoảng ngày" onMouseLeave={() => setHover(null)}>
+      <div className="cal-nav">
+        <button type="button" className="icon-btn" aria-label="Tháng trước" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18}/></button>
+        <button type="button" className="icon-btn" aria-label="Tháng sau" disabled={iso(addMonths(month, 1)) > max} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight size={18}/></button>
+      </div>
+      <div className="cal-months"><Month m={addMonths(month, -1)}/><Month m={month}/></div>
+      <div className="cal-foot"><span className="muted">{start ? `Từ ${dmy(start)} · chọn ngày kết thúc` : 'Chọn ngày bắt đầu'}</span>
+        <button type="button" className="link" onClick={() => setOpen(false)}>Đóng</button></div>
+    </div>}
+  </div>;
+}
