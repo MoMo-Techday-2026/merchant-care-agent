@@ -28,8 +28,8 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
   // model v2 (29/11): độ tin cậy = xác suất của nhãn; "Nên hỏi thêm" chỉ hiện khi độ tin cậy chưa Cao
   return <Card title="Phân nhóm & kế hoạch chăm sóc"><div className="card-body stack care-summary">
     <div className="group-head">
-      <span className="group-tile">{groupText(row)}</span>
-      <div><strong>{careLabels[row.group]}</strong><small>{label(row.rule)}</small></div>
+      <span className="group-tile">{row.group}</span>
+      <div><strong>{careLabels[row.group]}</strong><small>{row.group === 'B' && row.lean ? `Nghiêng về nhóm ${row.lean} · ` : ''}{label(row.rule)}</small></div>
       <span className="inline wrap"><Badge tone={confidenceTone(row.confidence.level)}>{confidenceText(row.confidence)}</Badge>
         {row.needsReview ? <Badge tone="orange">Chờ duyệt nhóm</Badge> : row.overridden ? <Badge tone="gray">Người đã chốt</Badge> : null}</span>
     </div>

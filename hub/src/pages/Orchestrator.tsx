@@ -64,8 +64,8 @@ export default function Orchestrator() {
   ];
   const columns: ColumnDef<MerchantRow>[] = [
     { ...col('merchant'), size: 22 },
-    { ...col('group'), size: 6 },
-    { ...col('stage'), size: 12 },
+    { ...col('group'), size: 7 },
+    { ...col('stage'), size: 11 },
     { id: 'onboarded', accessorFn: m => m.onboardedAt ?? '', header: 'Nhận loa', size: 10, cell: ({ row: { original: m } }) => m.onboardedAt
       ? <span className="cell-2l"><span>{date(m.onboardedAt).split(' ').at(-1)}</span><small className="muted">{relative(m.onboardedAt)}</small></span> : <span className="muted">—</span> },
     { id: 'next', header: desk ? 'Đang chờ' : 'Bước tiếp theo', size: 21, cell: ({ row }) => { const h = desk?.get(row.original.id);

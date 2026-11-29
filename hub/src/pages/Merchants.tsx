@@ -3,7 +3,8 @@ import { ChevronDown, LoaderCircle, Search } from 'lucide-react';
 import type { Group, MerchantRow, AuditRow, TouchpointView, Merchant360, TimelineCase } from '@mca/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMerchant, useMerchants, useMerchantTimeline } from '../services/api';
-import { careLabels, careTypes, confidenceText, groupText } from '../lib/careLabels';
+import { careTypes, confidenceText, groupText } from '../lib/careLabels';
+import GroupPill from '../components/GroupPill';
 import { auditValue, date, num, pct, plain, relative } from '../lib/format';
 import { label, MERCHANT_TAB_ALIAS, merchantTabs, stages } from '../lib/labels';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
@@ -51,8 +52,8 @@ export function NextStep({ m, idle = '—' }: { m: MerchantRow; idle?: string })
 export const merchantColumns: ColumnDef<MerchantRow>[] = [
   // size = % chiều rộng bảng (DataTable đọc khi bảng có class merchant-table)
   { id:'merchant', accessorKey:'storeName', header:'Merchant', size:23, cell:({row})=><MerchantCell m={row.original}/> },
-  { accessorKey:'group', header:'Nhóm', size:6, cell:({row:{original:m}})=><span className="group-pill" title={`${careLabels[m.group]} · ${label(m.rule)} · ${confidenceText(m.confidence).toLowerCase()}`}>{groupText(m)}</span> },
-  { accessorKey:'stage', header:'Chặng', size:13, cell:({row})=><span className="ellipsis narrow">{stages[row.original.stage] ?? row.original.stage}</span> },
+  { accessorKey:'group', header:'Nhóm', size:7, cell:({row:{original:m}})=><GroupPill m={m} detail={`${label(m.rule)} · ${confidenceText(m.confidence).toLowerCase()}`}/> },
+  { accessorKey:'stage', header:'Chặng', size:12, cell:({row})=><span className="ellipsis narrow">{stages[row.original.stage] ?? row.original.stage}</span> },
   { id:'ai', accessorFn:m=>m.updatedAt ?? '', header:'Hoạt động gần nhất', size:21, cell:({row:{original:m}})=>{ const t = plain(m.aiNote?.text) || 'Chưa có hoạt động';
     return <span className="cell-2l"><span className="ellipsis" title={t}>{t}</span><small className="muted">{m.aiNote ? relative(m.updatedAt) : m.createdAt ? `Tạo ${relative(m.createdAt).toLowerCase()}` : '—'}</small></span>; } },
   { id:'touch', header:'Bước tiếp theo', size:15, cell:({row})=><NextStep m={row.original}/> },

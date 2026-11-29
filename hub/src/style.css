@@ -213,7 +213,7 @@ button.card.branch:hover,.card.branch.active{border-color:#e7a9cc}
 .ellipsis{display:block;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ellipsis.narrow{max-width:160px}
 .merchant-table .merchant-link .ellipsis{max-width:220px}
-.group-pill{display:inline-grid;place-items:center;min-width:30px;height:24px;padding:0 6px;border-radius:7px;background:#F6E6EF;color:#A50064;font-weight:700;font-size:12px}
+.group-pill{display:inline-flex;align-items:baseline;justify-content:center;gap:1px;min-width:30px;height:24px;line-height:24px;padding:0 7px;border-radius:7px;background:#F6E6EF;color:#A50064;font-weight:700;font-size:12px;white-space:nowrap}
 .num-cell{display:block;text-align:right;font-variant-numeric:tabular-nums;min-width:56px}
 .attn{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
 .attn>i{width:7px;height:7px;border-radius:50%;flex:0 0 auto}
@@ -411,3 +411,4 @@ button.card.branch:hover,.card.branch.active{border-color:#e7a9cc}
 @media (max-width:1000px){.approve-layout{grid-template-columns:1fr}.approve-side{position:static}}
 .prob-legend{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin-top:4px}
 .prob-legend b{font-weight:600;color:#8A8D99}.prob-legend b.on{color:#A50064}
+.group-lean{font-style:normal;font-weight:600;font-size:11px;opacity:.7}
