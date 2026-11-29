@@ -490,6 +490,8 @@ button.field-select>svg.flip{transform:translateY(-50%) rotate(180deg)}
 button.field-select:hover{border-color:#C9C3CC}button.field-select.open{border-color:#FF0077;box-shadow:0 0 0 3px #FFE0EF}
 button.field-select:disabled{background:#F6F6F8;color:#8A8D99;cursor:not-allowed}
 .dd-menu.full{left:0;right:0}
+/* .card cắt tràn: thẻ có ô chọn thì cho menu tràn ra ngoài (các thẻ này không có nền con chạm góc bo) */
+.card:has(.dd-field){overflow:visible}
 /* Tạo sự cố */
 .step-title{display:inline-flex;align-items:center;gap:10px}
 .step-title b{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;background:#FFEBF5;color:#D6006A;font-size:13px}

@@ -38,7 +38,7 @@ function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<Ret
   const [mode, setMode] = useState<'filters' | 'csv'>('filters'), [province, setProvince] = useState(''), [model, setModel] = useState(''), [provider, setProvider] = useState('');
   const [csv, setCsv] = useState<Csv | null>(null), [edited, setMessage] = useState<IncidentMessage | null>(null); // null = đang dùng mẫu của hệ thống đã chọn
   const [drafting, setDrafting] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState('');
-  const keys = useRef(new Map<string, string>()), lock = useRef(false);
+  const keys = useRef(new Map<string, { key: string; startedAt?: string }>()), lock = useRef(false);
 
   const template = templates?.find(t => t.system === system), message = edited ?? fromTemplate(template);
   const scope: IncidentScope = mode === 'csv' ? { merchantIds: csv?.r.ids ?? [] } : { provinces: province ? [province] : [], models: model ? [model] : [], providers: provider ? [provider] : [] };
@@ -68,12 +68,13 @@ function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<Ret
       const startedAt = new Date(now().getTime() - Number(start) * 60_000).toISOString();
       input = validateIncidentInput({ title, description, severity, system, startedAt, scope, by, etaText, ...message }, affected.length, mode === 'csv' ? 'EXPLICIT' : 'FILTERS');
     } catch (err) { setError(err instanceof Error ? err.message : 'Kiểm tra lại thông tin sự cố.'); return; }
-    const body = JSON.stringify({ ...input, startedAt: undefined }); // cùng nội dung bấm lại (mạng chậm) thì dùng lại khóa, máy chủ không tạo trùng
-    let key = keys.current.get(body);
-    if (!key) { key = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`; keys.current.set(body, key); } // randomUUID chỉ có trên https
+    const body = JSON.stringify({ ...input, startedAt: start }); // cùng nội dung bấm lại (mạng chậm) thì dùng lại khóa, máy chủ không tạo trùng
+    let sent = keys.current.get(body);
+    if (!sent) { sent = { key: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`, startedAt: input.startedAt }; keys.current.set(body, sent); } // randomUUID chỉ có trên https
+    input = { ...input, startedAt: sent.startedAt }; // bấm lại gửi đúng mốc giờ lần đầu: máy chủ so cả thân yêu cầu, lệch startedAt là báo trùng
     lock.current = true; setPending(true);
     try {
-      const made = await createIncident(input, key);
+      const made = await createIncident(input, sent.key);
       await invalidate();
       toast.success(`Đã tạo sự cố cho ${num(affected.length)} merchant · chờ người phụ trách duyệt`);
       navigate('/incidents/' + made.id, { replace: true, state: RETURNING }); // "←" ở chi tiết về danh sách sự cố, không quay lại form đã gửi
@@ -84,7 +85,7 @@ function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<Ret
   return <>
     <Link className="link" to="/incidents">← Sự cố</Link>
     <PageTitle title="Tạo sự cố"/>
-    <form className="approve-layout" onSubmit={submit}>
+    <form className="approve-layout" onSubmit={submit} onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>{/* Enter trong ô nhập không gửi form: phạm vi mặc định là toàn bộ merchant, chỉ tạo khi bấm nút */}
       <div className="stack">
         <Card title={<span className="step-title"><b>1</b>Thông tin sự cố</span>}><div className="card-body stack">
           <Field label="Tên sự cố"><input required minLength={6} maxLength={180} value={title} onChange={e => setTitle(e.target.value)} placeholder="Ví dụ: Gián đoạn thanh toán QR tại TP.HCM"/></Field>
