@@ -8,7 +8,7 @@ export const SPOKEN: [RegExp, string][] = [
   [W("SIM"), "sim"], [W("HKD"), "hộ kinh doanh"], [W("ĐKKD"), "đăng ký kinh doanh"], [W("MST"), "mã số thuế"],
   [W("FO"), "nhân viên MoMo đến tận quán"], [W("CSKH"), "chăm sóc khách hàng"], [W("CS"), "bộ phận chăm sóc khách hàng"],
   [W("STK"), "số tài khoản"], [W("TK"), "tài khoản"], [W("SĐT"), "số điện thoại"], [W("GD"), "giao dịch"], [W("NH"), "ngân hàng"],
-  [W("MID"), "mã cửa hàng"], [W("M4B"), "mục dành cho chủ quán"], [W("AI"), "trợ lý tự động"], [W("Telesale"), "nhân viên tư vấn MoMo"],
+  [W("MID"), "mã cửa hàng"], [W("M4B"), "mục dành cho chủ quán"], [W("AI"), "trợ lý tự động"], [W("Telesale"), "bộ phận chăm sóc khách hàng"],
   [W("TP\\.? ?HCM|TP\\. Hồ Chí Minh"), "Thành phố Hồ Chí Minh"], [W("HCM"), "Hồ Chí Minh"], [W("TP\\."), "thành phố"],
   [W("VNĐ|VND"), "đồng"], [/(\d)\s?đ(?![\p{L}\d])/gu, "$1 đồng"], [/(\d)\s?k(?![\p{L}\d])/gu, "$1 nghìn"],
   [W("[Oo]nline"), "có mạng"], [W("[Oo]ffline"), "mất mạng"],

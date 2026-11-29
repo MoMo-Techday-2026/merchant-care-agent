@@ -74,7 +74,7 @@ describe("orchestrator on create", () => {
     expect((await settle(app, id)).orchestration).toMatchObject({ status: "fallback", note: expect.stringContaining("đã dùng hết lượt AI") });
   });
 
-  it("Tiến 29/11: nhóm C → việc cho CS (Telesale), không xếp cuộc gọi AI chủ động; nhóm B vẫn được xếp cuộc gọi; nhóm A nhận thông báo", () => {
+  it("nhóm C (Care lead ghi đè): AI vẫn xếp cuộc gọi hỗ trợ từ xa, không tạo việc CS; nhóm B xếp cuộc gọi hướng dẫn; nhóm A nhận thông báo", () => {
     const { db } = mk(), { merchants, orchestrations, schedules, handoffs } = db.repos;
     const run = (body: NewMerchantBody, group?: "A" | "C") => {
       const { id } = merchants.create(body);
@@ -83,15 +83,13 @@ describe("orchestrator on create", () => {
       return { id, o: orchestrations.finish(id, { status: "done", note: "Ghi chú" })! };
     };
     const c = run(SALE, "C"), b = run({ ...SALE, phone: "0987000111", storeName: "Tạp Hóa B" }), a = run({ ...SALE, phone: "0987000222", storeName: "Tạp Hóa A" }, "A");
-    expect(c.o).toMatchObject({ headline: "Đã chuyển CS gọi hỗ trợ" });
-    expect(c.o.steps.map(s => s.agent)).toEqual(["Phân nhóm tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Chuyển CS", "Cập nhật hồ sơ"]);
-    expect(c.o.steps[3]!.text).toContain("AI không gọi chủ động");
-    expect(handoffs.forMerchant(c.id)).toMatchObject([{ to: "TELESALE", reason: "Nhóm C: CS gọi hỗ trợ trực tiếp", takenAt: null, doneAt: null }]);
-    expect(handoffs.list(true, "FO")).toEqual([]);
-    expect(db.raw.prepare("SELECT follow_up AS f FROM touchpoints WHERE merchant_id = ? AND channel = 'in_app'").get(c.id)).toEqual({ f: 0 }); // CS follows up, not a reminder call
-    expect(schedules.list().map(s => s.merchantId)).toEqual([b.id]); // only B got an AI call queued
+    expect(c.o).toMatchObject({ headline: "AI gọi hướng dẫn · đã xếp lịch" });
+    expect(c.o.steps.map(s => s.agent)).toEqual(["Phân nhóm tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Cuộc gọi AI", "Cập nhật hồ sơ"]);
+    expect(c.o.steps[3]!.text).toContain("hỗ trợ từ xa");
+    expect(db.raw.prepare("SELECT follow_up AS f FROM touchpoints WHERE merchant_id = ? AND channel = 'in_app'").get(c.id)).toEqual({ f: 0 }); // the call follows up, not an A-loop reminder
+    expect(schedules.list().map(s => [s.merchantId, s.reason])).toEqual([[b.id, "Gọi hướng dẫn merchant mới"], [c.id, "Gọi hỗ trợ từ xa merchant mới"]]); // newest first; A gets no call
     expect([b.o.headline, a.o.headline]).toEqual(["AI gọi hướng dẫn · đã xếp lịch", "Đã gửi thông báo hướng dẫn"]);
-    expect([...handoffs.forMerchant(b.id), ...handoffs.forMerchant(a.id)]).toEqual([]);
+    expect([...handoffs.forMerchant(c.id), ...handoffs.forMerchant(b.id), ...handoffs.forMerchant(a.id)]).toEqual([]); // no CS task in place of a call
   });
 
   it("review I2: nhóm B (gọi hướng dẫn) → lời chào in-app không vào vòng A, sau cuộc gọi không có 'gọi nhắc' thứ hai; tự đăng ký form (thông báo trước) vẫn được theo dõi", async () => {

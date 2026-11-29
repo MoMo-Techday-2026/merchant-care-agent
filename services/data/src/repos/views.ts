@@ -7,13 +7,13 @@ import type { QualityRepo } from "./quality.js";
 import { careList, careView, type CareListQuery } from "./care.js";
 
 const DAY = 86400000;
-const REACHED = "('completed','connected','escalated','visited','opened','sent','played','self_done','not_done','not_done_cs','not_done_no_call')";
+const REACHED = "('completed','connected','escalated','visited','opened','sent','played','self_done','not_done','not_done_no_call')";
 
 export function viewsRepo({ db, now }: Ctx, merchants: MerchantsRepo, handoffs: HandoffsRepo, incidents: IncidentsRepo, quality: QualityRepo) {
   return {
     dashboard(): DashboardView {
       const at = now(), rs = merchants.rows();
-      const groups: Record<Group, number> = { A: 0, B: 0, C: 0 }, touchesPlanned: DashboardView["touchesPlanned"] = { ai_call: 0, in_app: 0, telesale: 0 };
+      const groups: Record<Group, number> = { A: 0, B: 0, C: 0 }, touchesPlanned: DashboardView["touchesPlanned"] = { ai_call: 0, in_app: 0 };
       for (const r of rs) { groups[r.group]++; if (r.touch) touchesPlanned[r.touch.channel]++; }
       // PRD coverage: a proactive touch that reached the merchant in the last 30 days; holdout is excluded from both sides
       const cared = new Set(rows<{ id: string }>(db, `SELECT DISTINCT merchant_id AS id FROM touchpoints WHERE proactive = 1 AND outcome IN ${REACHED} AND at >= ? AND at <= ?`,

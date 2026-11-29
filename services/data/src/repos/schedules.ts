@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, outboundExclusion, planTouch, proactiveCalls30d, slaFor, stillOpen, TELESALE_C_REASON, telesaleInstead, telesaleSummary, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger } from "@mca/shared";
+import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger } from "@mca/shared";
 import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { CallsRepo } from "./calls.js";
@@ -30,8 +30,6 @@ export const FOLLOW_UP_ACTOR = "Lên kế hoạch chăm sóc";
 const FOLLOW_UP_PER_READ = 20;
 // shortcut: seeded merchants "follow the link" at these rates (gap #5: A ~70%, B leaning A ~40%) so done comes from data; real deep-link events replace it
 const FOLLOW_RATE = (m: MerchantProfile) => m.segment?.group === "A" ? 70 : m.segment?.lean === "A" ? 40 : 25;
-/** Ops schedule note when a group-C merchant's AI call is replaced by a CS task (Tiến 29/11). */
-export const CS_INSTEAD_NOTE = "Nhóm C: đã chuyển CS gọi thay cuộc gọi AI";
 const IN = "IN (SELECT value FROM json_each(?))"; // one bound JSON array instead of N placeholders
 const DAY = 86_400_000;
 /** The fix a seeded merchant makes after reading the guidance (simulated follow-through, see FOLLOW_RATE): one update for a batch of merchants (?1 = ids, ?2 = value),
@@ -86,19 +84,6 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   }
   const insertInApp = (rs: Param[][]) => { if (rs.length) run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up, incident_id)
     SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), 'in_app', json_extract(value, '$[2]'), json_extract(value, '$[6]'), 0, 'sent', json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]') FROM json_each(?) ORDER BY key`, JSON.stringify(rs)); };
-  /** Tiến 29/11: group-C merchants get a CS (Telesale) task where an AI call would have been queued; one open task per merchant (an open one is kept as is).
-   * `trigger`: a planned touch also logs a telesale touchpoint (proactive: restarts the cadence like a call; one per trigger per cadence, like in-app). Two statements for any batch. */
-  function telesaleTasks(tasks: { merchantId: string; why: string; trigger?: string }[], at: Date): void {
-    if (!tasks.length) return;
-    const iso = at.toISOString(), sla = slaFor("TELESALE", cfg()), due = new Date(at.getTime() + sla.minutes * 60_000).toISOString();
-    const one = [...new Map(tasks.map(t => [t.merchantId, [t.merchantId, telesaleSummary(t.why)]])).values()];
-    run(db, `INSERT INTO handoffs(merchant_id, to_team, reason, summary, created_at, sla_due_at, escalate_to) SELECT json_extract(j.value, '$[0]'), 'TELESALE', ?1, json_extract(j.value, '$[1]'), ?2, ?3, ?4
-      FROM json_each(?5) j WHERE NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.merchant_id = json_extract(j.value, '$[0]') AND h.to_team = 'TELESALE' AND h.reason = ?1 AND h.status != 'done') ORDER BY j.key`,
-      TELESALE_C_REASON, iso, due, sla.escalateTo, JSON.stringify(one));
-    const tps = tasks.filter(t => t.trigger).map(t => [t.merchantId, t.trigger!, `Đã chuyển CS gọi hỗ trợ: ${t.why}`.slice(0, 300)]);
-    if (tps.length) run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary)
-      SELECT json_extract(value, '$[0]'), ?, 'telesale', json_extract(value, '$[1]'), 1, 0, 'queued', json_extract(value, '$[2]') FROM json_each(?) ORDER BY key`, iso, JSON.stringify(tps));
-  }
   const cadenceStart = (at: Date, rules: RuleConfig) => new Date(at.getTime() - rules.cadenceDays.neutral * DAY).toISOString();
   /** One merchant's planned in-app touch, unless already sent this cadence; returns the text sent (orchestrator: the welcome goes out at registration). */
   function sendInApp(id: string, at: Date, rules: RuleConfig, p: MerchantProfile = profile.get(id)!): string | null {
@@ -130,7 +115,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         max(coalesce((SELECT max(at) FROM audit WHERE entity = 'merchant' AND entity_id = value AND action IN ('device_reset','sim_renewed')), ''),
             coalesce((SELECT max(at) FROM touchpoints WHERE merchant_id = value AND channel IN ('ai_call','field') AND "trigger" != 'verify_unlocked'), '')) AS agentAt FROM json_each(?)`, JSON.stringify(mids)).map(r => [r.id, r]));
       const queued = new Set(mids.filter(id => facts.get(id)?.queued)), fixes = new Map<keyof typeof FIXES, Set<string>>(), outcomes = new Map<string, number[]>();
-      const writes: InsightWrite[] = [], reminders: Param[][] = [], cs: [string, string][] = [], iso = at.toISOString();
+      const writes: InsightWrite[] = [], reminders: Param[][] = [], iso = at.toISOString();
       const outcome = (o: string, id: number) => outcomes.set(o, [...outcomes.get(o) ?? [], id]);
       for (const t of due) {
         let p = ps.get(t.merchantId)!;
@@ -148,7 +133,6 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           continue;
         }
         const exclusion = outboundExclusion(p), call = !exclusion && !!facts.get(t.merchantId)?.registered;
-        if (call && p.segment && telesaleInstead(p.segment, t.trigger)) { outcome("not_done_cs", t.id); cs.push([t.merchantId, `Chưa làm sau thông báo: ${t.summary ?? t.trigger}`]); continue; } // group C: CS calls, not the AI
         outcome(call ? "not_done" : "not_done_no_call", t.id); // DNC / holdout / fraud hear only in-app (docx guardrail); seeded merchants get no unattended reminder call
         if (!call || queued.has(t.merchantId)) continue;
         queued.add(t.merchantId);
@@ -158,7 +142,6 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       for (const [fix, ids] of fixes) { const f = FIXES[fix]!; run(db, f.sql, JSON.stringify([...ids]), ...(f.value ? [f.value(at)] : [])); }
       for (const [o, ids] of outcomes) run(db, `UPDATE touchpoints SET outcome = ? WHERE id ${IN}`, o, JSON.stringify(ids));
       insight?.save(writes);
-      telesaleTasks(cs.map(([merchantId, why]) => ({ merchantId, why })), at);
       if (reminders.length) run(db, "INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT json_extract(value, '$[0]'), ?1, json_extract(value, '$[1]'), ?2, ?1, ?1, json_extract(value, '$[2]') FROM json_each(?3) ORDER BY key",
         iso, FOLLOW_UP_ACTOR, JSON.stringify(reminders));
       return due.length;
@@ -177,15 +160,6 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       if (r) { out.push(r); sent.add(p.id); }
     }
     insertInApp(out);
-    // group C: the planned touch is a CS task, never a proactive AI call (Tiến 29/11); same cadence dedupe as in-app
-    const tasks: { merchantId: string; why: string; trigger: string }[] = [];
-    for (const p of all) {
-      if (tasks.length >= IN_APP_PER_TICK) break;
-      const t = planTouch(p, at, rules).touch;
-      if (t?.channel !== "telesale" || before.has(`${p.id}\t${t.trigger}`)) continue;
-      tasks.push({ merchantId: p.id, why: t.reason, trigger: t.trigger }); sent.add(p.id);
-    }
-    telesaleTasks(tasks, at);
     return { ps, sent };
   }
   function recoverExpired() {
@@ -246,14 +220,10 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           const skip = exclusion ? EXCLUSION_LABEL[exclusion]
             : proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
           if (skip) { mark(s.id, "skipped", skip); continue; }
-          const purpose = s.purpose ? JSON.parse(s.purpose) as CallPurpose : null;
-          // group C: no AI call (an open incident's notice excepted); CS gets the task instead
-          if (m.segment && telesaleInstead(m.segment, purpose?.trigger ?? (m.openIncident && !m.openIncident.notified ? "incident" : "nurturing"))) {
-            mark(s.id, "skipped", CS_INSTEAD_NOTE); telesaleTasks([{ merchantId: m.id, why: s.reason }], at); continue;
-          }
           // merchant busy on another live call: leave pending, retry next tick
           if (busy.has(m.id)) continue;
           // a system check-in (stored purpose) keeps its own window and waits for the next morning; an Ops callback keeps the wider window
+          const purpose = s.purpose ? JSON.parse(s.purpose) as CallPurpose : null;
           if (purpose && !inCallWindow(at, rules, purpose.trigger)) continue;
           if (hold) { mark(s.id, "pending", hold); continue; }
           flush();

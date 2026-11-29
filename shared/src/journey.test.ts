@@ -208,15 +208,13 @@ describe("D6: luật chăm sóc theo tài liệu team", () => {
     expect(planTouch(makeMerchant({ ...unmapped, master: { ...form, source: "Minh họa" } }), NOON).touch!.channel).toBe("ai_call"); // not a form sign-up
     expect(planTouch(makeMerchant({ ...unmapped, master: form, segment: seg("A") }), NOON).touch!.channel).toBe("ai_call"); // confidence Cao: plain B
   });
-  it("Tiến 29/11: nhóm C không được AI gọi chủ động → việc cho CS (Telesale), ngoài trần và khung giờ gọi; báo sự cố vẫn gọi; A, B giữ nguyên", () => {
+  it("nhóm C vẫn được AI gọi chủ động (cuộc gọi là cách học, xác nhận nhãn), cùng trần và khung giờ như B; báo sự cố vẫn gọi; DNC chỉ in-app", () => {
     const c = (o: object = {}) => makeMerchant({ device: off, transactions: [sale(1)], segment: makeSegment("C"), ...o });
-    expect(planTouch(c(), NOON)).toEqual({ touch: { trigger: "soundbox_offline_while_selling", reason: "Loa offline 2 ngày nhưng vẫn có giao dịch", channel: "telesale", countsTowardCap: false } });
-    expect(planTouch(c({ proactiveCalls30d: 99 }), new Date("2026-11-27T15:30:00Z")).touch!.channel).toBe("telesale"); // 22:30 VN, cap reached: a CS task is not an AI call
-    expect(planTouch(makeMerchant({ master: MASTER_C, ...unmapped }), NOON).touch!.channel).toBe("telesale"); // the real model's C (hard rules)
+    expect(planTouch(c(), NOON)).toEqual({ touch: { trigger: "soundbox_offline_while_selling", reason: "Loa offline 2 ngày nhưng vẫn có giao dịch", channel: "ai_call", countsTowardCap: true } });
+    expect(planTouch(makeMerchant({ master: MASTER_C, ...unmapped }), NOON).touch).toMatchObject({ trigger: "map_reminder", channel: "ai_call" }); // the real model's C (hard rules)
+    expect(planTouch(c({ proactiveCalls30d: 99 }), NOON).touch!.channel).toBe("in_app"); // the 30-day cap applies to C as to B
     expect(planTouch(c({ openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "e" } }), NOON).touch).toMatchObject({ trigger: "incident", channel: "ai_call" });
-    expect(planTouch(c({ flags: { doNotCall: true, holdout: false, suspectedFraud: false } }), NOON).touch!.channel).toBe("in_app"); // DNC: no proactive contact at all
-    expect(planTouch(makeMerchant({ ...unmapped, segment: makeSegment("C") }), NOON).touch).toMatchObject({ trigger: "map_reminder", channel: "telesale" });
-    expect(planTouch(makeMerchant({ ...unmapped, segment: seg("C") }), NOON).touch!.channel).toBe("ai_call");
+    expect(planTouch(c({ flags: { doNotCall: true, holdout: false, suspectedFraud: false } }), NOON).touch!.channel).toBe("in_app"); // DNC: no proactive call at all
     expect(planTouch(makeMerchant({ ...unmapped, segment: makeSegment("A") }), NOON).touch!.channel).toBe("in_app");
   });
   it("MF2: GD đầu 7–13 ngày trước, chưa chạm từ đó → first_txn_followup", () => {

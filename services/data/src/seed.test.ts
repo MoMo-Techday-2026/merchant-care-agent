@@ -126,8 +126,8 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     const t = profile.get("M-H00002")!.transactions.at(-1)!;
     expect(t).toMatchObject({ amount: 200000, at: new Date(NOW.getTime() - 10 * 60000).toISOString() });
     const h3 = profile.get("M-H00003")!;
-    expect(h3.segment!.group).toBe("C"); expect(planTouch(h3, NOW, db.repos.settings.get()).touch).toMatchObject({ trigger: "sim_expiring", channel: "telesale" }); // C: a CS task, no proactive AI call
-    expect(db.repos.calls.startOutbound("seed-h3", "M-H00003")).toMatchObject({ trigger: "sim_expiring", direction: "outbound" }); // a person pressing "Gọi" still calls about the SIM (manual)
+    expect(h3.segment!.group).toBe("C"); expect(planTouch(h3, NOW, db.repos.settings.get()).touch).toMatchObject({ trigger: "sim_expiring", channel: "ai_call" }); // C is called proactively too
+    expect(db.repos.calls.startOutbound("seed-h3", "M-H00003")).toMatchObject({ trigger: "sim_expiring", direction: "outbound" }); // the planned AI call about the SIM
   });
   it("reset: dựng lại sạch, settings (và audit settings) sống sót", () => {
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 1 }, "ops", "thử nghiệm reset");

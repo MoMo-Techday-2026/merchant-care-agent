@@ -75,7 +75,7 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
   const master = masterRepo(ctx, profile.list);
   const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight);
-  const orchestrations = orchestrationsRepo(ctx, profile, schedules, audit, settings.get, handoffs), spend = spendRepo(ctx);
+  const orchestrations = orchestrationsRepo(ctx, profile, schedules, audit, settings.get), spend = spendRepo(ctx);
   const noti = notiRepo(ctx, profile, audit, insight, settings.get);
 
   const day = () => now().toISOString().slice(0, 10);

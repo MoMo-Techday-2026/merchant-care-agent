@@ -1,6 +1,6 @@
 import type { ConfidenceLevel, Group, MasterKey, MerchantProfile, SignalCode, TouchTrigger } from "@mca/shared";
 
-/** Voice guideline v2 §4: the label sets the starting voice. C is spoken only on calls the merchant makes, incident calls and calls staff set up (no proactive AI call to C). */
+/** Voice guideline v2 §4: the label sets the starting voice, on every call (C too: MoMo calls C proactively, the call is how the label is learnt or confirmed). */
 export const VOICE_LEVELS = ["A", "B nghiêng A", "B nghiêng C", "C"] as const;
 export type VoiceLevel = (typeof VOICE_LEVELS)[number];
 /** One row of the §4 table. `rate`: TTS speed — A is the standard rate, B ≈ 10% slower, C ≈ 20% slower. */
@@ -12,7 +12,7 @@ export const VOICE: Record<VoiceLevel, VoiceSpec> = {
     channel: "đường dẫn hoặc hình", duration: "2–4 phút" },
   "B nghiêng C": { role: "cầm tay chỉ việc từng bước", operator: "merchant làm trong cuộc gọi; kẹt lần 2 thì em làm thay từ xa", rate: 0.95, speech: "chậm hơn A khoảng 10%, nhắc lại bước trước",
     perTurn: "đúng 1 bước", channel: "hình, video ngắn trong tin nhắn app", duration: "3–5 phút" },
-  C: { role: "trấn an, nhận việc, bàn giao", operator: "em làm thay từ xa, hoặc nhân viên tư vấn, nhân viên đến quán", rate: 0.85, speech: "chậm hơn A khoảng 20%, câu 10–12 từ",
+  C: { role: "trấn an, nhận việc, bàn giao", operator: "em làm thay từ xa, hoặc bộ phận chăm sóc khách hàng, nhân viên đến quán", rate: 0.85, speech: "chậm hơn A khoảng 20%, câu 10–12 từ",
     perTurn: "0–1 việc tay đơn giản", channel: "không gửi đường dẫn; xác nhận bằng lời", duration: "ngắn; 1 lần thất bại thì dừng hướng dẫn" },
 };
 /** Every TTS speed a call can use (the voice levels, plus the low-tech cap), for warming the opening line. */

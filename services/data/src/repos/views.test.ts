@@ -8,8 +8,7 @@ describe("views.dashboard", () => {
     expect(v.groups.A + v.groups.B + v.groups.C).toBe(rs.length);
     expect(v.groups.C).toBe(rs.filter(r => r.group === "C").length);
     expect(v.review).toBe(rs.filter(r => r.needsReview).length);
-    expect(v.touchesPlanned.ai_call + v.touchesPlanned.in_app + v.touchesPlanned.telesale).toBe(rs.filter(r => r.touch).length);
-    expect(v.touchesPlanned.telesale).toBe(rs.filter(r => r.touch?.channel === "telesale").length); // group C: CS task, never a proactive AI call
+    expect(v.touchesPlanned.ai_call + v.touchesPlanned.in_app).toBe(rs.filter(r => r.touch).length);
     expect(v.coverage30.eligible).toBe(rs.filter(r => !r.flags.includes("HOLDOUT")).length);
     expect(v.coverage30.cared).toBeGreaterThan(0); expect(v.coverage30.cared).toBeLessThanOrEqual(v.coverage30.eligible);
     expect(v.incidentsActive).toBe(2);

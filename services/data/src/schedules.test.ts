@@ -66,19 +66,16 @@ describe("schedules (FR-20/US-09)", () => {
     expect(byId.get(cap!.id)).toMatchObject({ status: "skipped", note: expect.stringContaining("30 ngày") });
     expect(byId.get(busy!.id)).toMatchObject({ status: "pending" });
   });
-  it("Tiến 29/11: lịch gọi cho merchant nhóm C → không gọi AI, bỏ qua kèm lý do và tạo một việc CS (Telesale); nhóm B vẫn được gọi", () => {
+  it("lịch gọi Ops cho merchant nhóm C → AI gọi như nhóm B; không tạo việc CS thay cuộc gọi", () => {
     const { db } = mk(); clearSeeded(db);
     const { schedules, profile, handoffs } = db.repos;
     expect([profile.get("M-000006")!.segment!.group, profile.get("M-000007")!.segment!.group]).toEqual(["C", "B"]);
-    const calls = () => db.raw.prepare("SELECT count(*) AS n FROM calls WHERE merchant_id = 'M-000006'").get(), before = calls(); // seeded history
+    const tickets = () => handoffs.forMerchant("M-000006").length, before = tickets(); // seeded history
     const [c, b] = schedules.create(["M-000006", "M-000007"], NOW.toISOString(), "Ops hẹn gọi", by);
-    expect(schedules.claim()).toMatchObject({ id: b!.id, merchantId: "M-000007" }); // B: the AI call starts
-    expect(schedules.list().find(s => s.id === c!.id)).toMatchObject({ status: "skipped", note: "Nhóm C: đã chuyển CS gọi thay cuộc gọi AI", callId: null });
-    const cs = handoffs.forMerchant("M-000006").filter(h => h.to === "TELESALE" && h.doneAt === null);
-    expect(cs).toMatchObject([{ reason: "Nhóm C: CS gọi hỗ trợ trực tiếp", summary: expect.stringContaining("AI không gọi chủ động") }]);
-    schedules.create(["M-000006"], NOW.toISOString(), "Ops hẹn gọi lần 2", by); schedules.claim();
-    expect(handoffs.forMerchant("M-000006").filter(h => h.to === "TELESALE" && h.doneAt === null)).toHaveLength(1); // one open task per merchant
-    expect(calls()).toEqual(before); // no AI call was started for the C merchant
+    expect(schedules.claim()).toMatchObject({ id: c!.id, merchantId: "M-000006" }); // C: the AI call starts
+    expect(schedules.claim()).toMatchObject({ id: b!.id, merchantId: "M-000007" });
+    expect(schedules.list().filter(s => s.id === c!.id || s.id === b!.id).map(s => [s.status, s.note])).toEqual([["running", null], ["running", null]]);
+    expect(tickets()).toBe(before);
   });
   it("runner hết hạn mức (hold): lịch chạy được giữ pending kèm lý do; có lại hạn mức thì bỏ lý do cũ", () => {
     const { db } = mk(); clearSeeded(db);
