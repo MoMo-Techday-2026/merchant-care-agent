@@ -1,6 +1,6 @@
-IRIS
-====
-Trợ lý AI chăm sóc chủ động merchant dùng loa thanh toán MoMo (Merchant Care Agent)
+IRIS: Merchant Care Agent
+=========================
+Trợ lý AI chăm sóc chủ động merchant dùng loa thanh toán MoMo
 
 IRIS giúp MoMo chăm sóc chủ quán trước khi họ phải gọi lên tổng đài. Hệ thống làm bốn việc nối tiếp nhau:
 
