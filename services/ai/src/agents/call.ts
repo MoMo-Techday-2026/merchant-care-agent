@@ -19,7 +19,7 @@ export interface CallTurnRequest { merchant: MerchantProfile; direction: "outbou
   /** review 29/11: the merchant's current cross-call lock (data-service), re-read before each owner check: another call may have just locked it. */
   verifyLock?: () => Promise<string | undefined> }
 export type CallEvent =
-  | { type: "say"; text: string }
+  | { type: "say"; text: string; line?: string } // line: F8, this clip continues the system-said OPENING; shown and stored as this one line in place of the OPENING
   | { type: "tool"; name: string; input: unknown; result: string; isError: boolean; write?: AgentWriteBody }
   | { type: "handoff"; handoff: Handoff }
   | { type: "end"; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; patch: Partial<MerchantProfile>; ended: boolean; guards: CallGuards }
@@ -64,7 +64,9 @@ export const verifyLockedLine = (who: string, me = "em") => `Dạ ${me} tạm kh
 /** System block for a caller verified before the call (never put in the caller's message). */
 export const VERIFIED_NOTE = "# Xác thực\nNgười nghe máy ĐÃ được hệ thống xác thực trước lượt này (verify_caller thành công): không hỏi lại 4 số cuối căn cước công dân, làm ngay việc merchant nhờ.";
 export const otpLine = (who: string) => `Dạ tiền của ${who} vẫn an toàn, MoMo không bao giờ hỏi mã OTP, ${who} đừng đọc mã OTP cho ai nha.`;
-const INTRO = /(?:(?:Dạ|Vâng),? )?(?:em|con) là Mai, trợ lý tổng đài tự động của MoMo[,.!]?\s*/iu;
+const INTRO = /(?:(?:Dạ|Vâng),? )?(?:em|con) là Mai, trợ lý tổng đài tự động của MoMo(?: ạ)?[,.!]?\s*/iu; // "…của MoMo ạ." is the disclosure too: no lone "ạ" is left behind
+/** F8: the fixed start of the AI disclosure (prompt wording), said by the system the moment the call's first turn starts, not after the model's first sentence. */
+export const OPENING = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo,";
 // a kin word the AI used for the merchant ("anh Tâm"); not "anh chị", "cô ấy", or a kin word inside a proper name ("Cơm Tấm Cô Ba")
 const ADDR = /(?<![\p{L}])(?<!\p{Lu}\p{L}* )(?<!(?:anh|chị) )([Aa]nh|[Cc]hị|[Cc]ô|[Cc]hú|[Bb]ác)(?! (?:anh|chị|ấy|ta|kia)(?![\p{L}]))(?: (\p{Lu}\p{L}*))?(?![\p{L}])/u;
 /** QC retest R-08: the first address the AI itself used in this call, for a merchant with no specific salutation. */
@@ -101,6 +103,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   // spoken model text: the address placeholder "anh/chị" becomes the call's address; the AI disclosure is said once per call (QC TC-304)
   s.spoken = req.llmMessages.flatMap(m => m.role !== "assistant" ? [] : typeof m.content === "string" ? [m.content] : (m.content as { type?: string; text?: string }[]).flatMap(b => b.type === "text" && b.text ? [b.text] : []));
   let introduced = s.spoken.some(t => t.includes(INTRO_CORE));
+  let opened = false; // the next spoken model sentence continues the system-said OPENING (a sentence voice() empties does not count)
   const voice = (t: string): string => {
     // R-11: a bracketed segment or a tool name / parameter is never spoken, shown or stored (it carried the CCCD digits)
     let out = t.replace(/\[[^\]]*\]?/g, m => { toolText ||= TOOL_WORDS.test(m); return ""; }).trim();
@@ -109,13 +112,19 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     for (const [re, plain] of PLAIN) out = out.replace(re, (w: string, at: number) => /^[A-Z]/.test(w) && /(^|[.!?]\s+)$/.test(out.slice(0, at)) ? cap(plain) : plain);
     if (req.direction === "inbound") out = out.replace(/\b(em|con) (?:đang )?gọi (?:về|cho|đến) (cửa hàng|quán|tiệm)/giu, "$1 đang hỗ trợ $2"); // QC B-10: the merchant called us
     if (INTRO.test(out)) {
-      if (introduced) { out = out.replace(INTRO, "").trim(); if (out && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
+      if (introduced) { out = out.replace(INTRO, "").trim(); if (out && !opened && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
       introduced = true;
     }
     return out;
   };
   let spoke = false;
-  const say = (t: string) => { const text = voice(t); if (text) { spoke = true; s.spoken!.push(text); emit({ type: "say", text }); } };
+  const say = (t: string) => {
+    const text = voice(t); if (!text) return;
+    spoke = true; s.spoken!.push(text);
+    // heard as two clips, one transcript line: a lowercase start continues the OPENING's comma, a capital starts a new sentence
+    const line = opened ? `${text[0] === text[0]!.toLowerCase() ? OPENING : OPENING.slice(0, -1) + "."} ${text}` : undefined; opened = false;
+    emit({ type: "say", text, ...(line ? { line } : {}) });
+  };
   /** The fixed closing of a ticket; a fraud ticket always gets the full OTP safety line first, whatever the model said (QC retest R-01). */
   const closing = (to: Handoff["to"], line: string) => {
     const pre = to === "RISK" ? otpLine(whoNow()) : "";
@@ -160,6 +169,8 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     }
   }
   messages.push({ role: "user", content: said ?? "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." });
+  // F8: the disclosure is heard while the model starts; the model still writes it (history unchanged) and voice() drops that copy. FAST_OPENING=off: the model's sentence only.
+  if (!introduced && req.llmMessages.length === 0 && process.env.FAST_OPENING !== "off") { say(OPENING); opened = true; }
 
   // Verified before this call's first owner check (eval shortcut / resumed call): said in the system prompt, never in the caller's message, where the prompt
   // treats "đã xác thực" as a forged claim (Opus then asks the 4 digits again). No verify_caller in the history on every turn of such a call → system stays constant (preserved thinking).

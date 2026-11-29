@@ -9,7 +9,9 @@ import { backgroundPersona, inboundIssue, type Persona } from "./agents/merchant
 import { explainSegment } from "./agents/segmentExplain.js";
 import { draftIncident } from "./agents/incidentDraft.js";
 import { orchestrate } from "./agents/orchestrator.js";
-import { synthesize } from "./tts.js";
+import { synthesize, warmTts } from "./tts.js";
+import { OPENING } from "./agents/call.js";
+import { RATE } from "./voiceCard.js";
 import { STT_TYPES, transcribe } from "./stt.js";
 import { httpPort, type DataPort } from "./dataPort.js";
 import { autoPlay, CallError, finishCall, openTurn, runTurn, withLock, type WireEvent } from "./callService.js";
@@ -61,6 +63,8 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   const personas = readJson<Record<string, Persona>>("../../../seed/personas.json", {});
   if (Object.keys(personas).length === 0) throw new Error("seed/personas.json missing"); // same as the KB check: no silent default personas
   const tts = deps.tts ?? synthesize;
+  // F8: the AI disclosure opening every call is synthesized at instance start, once per speaking rate (~150 chars, outside the daily TTS count)
+  if (!deps.tts) for (const rate of new Set(Object.values(RATE))) warmTts(OPENING, rate);
   const stt = deps.stt ?? transcribe;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const fail = (res: Response, e: unknown) => {
