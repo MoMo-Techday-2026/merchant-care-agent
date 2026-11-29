@@ -68,6 +68,24 @@ async function voiceCall() {
 }
 
 describe("hands-free voice call (useCall)", () => {
+  it("useCall(true) opens with the voice on: the first sentence is spoken without changeVoice", async () => {
+    turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]));
+    const renderVoice = () => { host.cursor = 0; return useCall(true); };
+    expect(renderVoice().voice).toBe(true);
+    void renderVoice().start("M-H00001", "outbound");
+    await vi.waitFor(() => expect(renderVoice().speaking).toBe(true));
+    expect(ttsBodies).toHaveLength(1);
+  });
+
+  it("useCall() keeps the voice off until changeVoice: the answer is shown, not spoken", async () => {
+    turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]));
+    expect(render().voice).toBe(false);
+    await render().start("M-H00001", "outbound");
+    await vi.waitFor(() => expect(render().lines.some(l => l.text === "Dạ em chào chị.")).toBe(true));
+    expect(ttsBodies).toHaveLength(0);
+    expect(render().speaking).toBe(false);
+  });
+
   it("voice barge-in OFF: the mic opens only after the AI audio has ended (the old behaviour)", async () => {
     turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]));
     render().changeBargeIn(false);

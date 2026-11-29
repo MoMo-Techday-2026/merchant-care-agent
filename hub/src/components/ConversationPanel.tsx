@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { CallFinished, MerchantRow, ToolAction } from '@mca/shared';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
@@ -35,9 +35,8 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const [lookupBusy,setLookupBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
-  const [guide,setGuide]=useState(true); // opens each time this tab is chosen, so a first-time tester knows what to do
-  const call=useCall();
-  useEffect(()=>{call.changeVoice(true);},[]); // calls on this page are always voice; typing only when the mic or speech recognition is unavailable
+  const [guide,setGuide]=useState(true); // shown each time the tab opens, for a first-time tester
+  const call=useCall(true); // voice only; the typed reply below is the fallback when speech recognition is unavailable or fails
   const m=useMerchant(call.call?.merchantId??merchantId).data;
   const merchants=useMerchants().data?.items??[];
   const handoffs=useHandoffs().data?.items??[];
@@ -83,7 +82,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
         </ol>
         <p className="muted tiny">Sau cuộc gọi, lời thoại, các thao tác AI đã làm và điểm đánh giá chất lượng nằm ở tab Lịch sử cuộc gọi.</p>
-        <div className="spread"><span/><Button variant="primary" onClick={()=>setGuide(false)}>Đã hiểu, bắt đầu thử</Button></div>
+        <div className="modal-actions"><Button variant="primary" onClick={()=>setGuide(false)}>Đã hiểu, bắt đầu thử</Button></div>
       </div>
     </Modal>
     <Card title="Cuộc gọi AI" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
@@ -111,7 +110,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         </div>}
         {error&&<p className="error-text" role="alert">{error}</p>}
         {call.voiceError&&<p className="error-text" role="alert">{call.voiceError}</p>}
-        {call.voice&&bargeInSupported()&&<div className="inline wrap">
+        {bargeInSupported()&&<div className="inline wrap">
           <label className="inline"><input type="checkbox" checked={call.bargeIn} onChange={e=>call.changeBargeIn(e.target.checked)}/> Cho phép ngắt lời bằng giọng</label>
           {call.bargeIn&&<Select aria-label="Thiết bị nghe" value={call.audioOutput} options={[['speaker','Loa ngoài'],['headset','Tai nghe']]}
             onChange={e=>call.changeAudioOutput(e.target.value as AudioOutput)}/>}
@@ -137,7 +136,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           <Field label="Câu của merchant"><input value={message} disabled={!canReply} maxLength={MAX_UTTERANCE_LENGTH} onChange={e=>setMessage(e.target.value)}/></Field>
           <Button type="submit" variant="primary" disabled={!canReply||!message.trim()}>Gửi</Button>
         </form>}
-        {inProgress&&call.voice&&sttSupported()&&!call.listening&&<div><Button disabled={!canReply} onClick={call.mic}>Nói bằng micro</Button></div>}
+        {inProgress&&sttSupported()&&!call.listening&&<div><Button disabled={!canReply} onClick={call.mic}>Nói bằng micro</Button></div>}
         {(inProgress||call.busy&&call.call&&!call.call.ended)&&<div className="inline wrap">
           <Button disabled={call.call?.ending} onClick={()=>void call.stop()}>Kết thúc cuộc gọi</Button>
         </div>}
