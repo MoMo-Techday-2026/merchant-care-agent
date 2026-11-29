@@ -1,5 +1,5 @@
-import { Link, useSearchParams } from 'react-router-dom';
-import { cancelSchedule, useActor, useCalls, useDnc, useHandoffs, useMerchants, useNotifications, useSchedules } from '../services/api';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { cancelSchedule, useActor, useCalls, useDnc, useMerchants, useNotifications, useSchedules } from '../services/api';
 import { label } from '../lib/labels';
 import { date, plain } from '../lib/format';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, PageTitle, Select, Skeleton, Tabs, useAction } from '../components/ui';
@@ -9,19 +9,19 @@ import { outcomeLabel, outcomes } from '../lib/quality';
 import ScheduleCall from '../components/ScheduleCall';
 import ConversationPanel from '../components/ConversationPanel';
 import LiveBoard from '../components/LiveBoard';
-import Handoffs from '../components/Handoffs';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
 
 export default function AiCalls() {
   const [params,setParams]=useSearchParams();
-  const tabs=[['board','Đang diễn ra'],['live','Gọi trực tiếp'],['logs','Nhật ký chăm sóc'],['schedules','Lịch gọi'],['handoffs','Chuyển người xử lý'],['dnc','Danh sách không gọi']];
+  const tabs=[['board','Đang diễn ra'],['live','Gọi trực tiếp'],['logs','Nhật ký chăm sóc'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
+  if(params.get('tab')==='handoffs')return <Navigate to="/queues/telesale" replace/>; // ca chuyển người nay ở trang CS và Sale/FO
   const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??(params.has('merchantId')?'live':'board'); // Merchant 360 links open a call
   return <>
     <PageTitle title="AI Call Center"/>
     <Tabs items={tabs} value={tab}/>
     {tab==='live' ? <ConversationPanel key={params.get('merchantId')} initialMerchant={params.get('merchantId')??undefined}/> :
-      <div className="section-gap">{tab==='board'?<LiveBoard onCall={()=>{const next=new URLSearchParams(params);next.set('tab','live');setParams(next);}}/>:tab==='logs'?<History/>:tab==='schedules'?<Schedules/>:tab==='handoffs'?<HandoffQueue/>:<DncList/>}</div>}
+      <div className="section-gap">{tab==='board'?<LiveBoard onCall={()=>{const next=new URLSearchParams(params);next.set('tab','live');setParams(next);}}/>:tab==='logs'?<History/>:tab==='schedules'?<Schedules/>:<DncList/>}</div>}
   </>;
 }
 
@@ -45,7 +45,7 @@ function History() {
   const pick=(v:string)=>{const next=new URLSearchParams(params);if(v)next.set('result',v);else next.delete('result');setParams(next,{replace:true});};
   return <Card title="Nhật ký chăm sóc" description="Cuộc gọi và thông báo hướng dẫn (trong ứng dụng, loa) gửi tới merchant. Cuộc gọi lưu lời thoại kèm giờ từng câu."
     action={<Field label="Kết quả"><Select aria-label="Lọc theo kết quả" value={result??''} options={[['','Tất cả'],...outcomes.map(o=>[o,outcomeLabel[o]] as [string,string])]} onChange={e=>pick(e.target.value)}/></Field>}>
-    {!rows.length?<EmptyState title={result?`Chưa có lượt chăm sóc ${outcomeLabel[result].toLowerCase()}`:'Chưa có lượt chăm sóc'} text="Nhật ký cập nhật sau mỗi cuộc gọi và mỗi thông báo gửi tới merchant."/>:<DataTable data={rows} columns={[
+    {!rows.length?<EmptyState title={result?`Chưa có lượt chăm sóc ${outcomeLabel[result].toLowerCase()}`:'Chưa có lượt chăm sóc'} text="Nhật ký cập nhật sau mỗi cuộc gọi và mỗi thông báo gửi tới merchant."/>:<DataTable pageParam="trang" data={rows} columns={[
     {accessorKey:'merchantId',header:'Merchant',cell:({row:{original:c}})=><Link className="link" to={'/merchants/'+c.merchantId}>{names.get(c.merchantId)??c.merchantId}</Link>},
     {accessorKey:'at',header:'Thời gian',cell:({row})=>date(row.original.at)},
     {accessorKey:'channel',header:'Kênh',cell:({row:{original:c}})=><span className="inline"><Badge tone={c.callId?'purple':'blue'}>{c.channel}</Badge><small className="muted">{c.agent}</small></span>},
@@ -56,14 +56,10 @@ function History() {
   ]}/>}</Card>;
 }
 
-function HandoffQueue() {
-  const {data,isPending,refetch}=useHandoffs();
-  return isPending?<Skeleton/>:data?<Handoffs items={data.items}/>:<ErrorState onRetry={()=>void refetch()}/>;
-}
 
 function DncList() {
   const {data,isPending,refetch}=useDnc();
-  return isPending?<Skeleton/>:!data?<ErrorState onRetry={()=>void refetch()}/>:<Card title="Danh sách không gọi" description="Merchant đã yêu cầu không gọi: AI, lịch gọi và cuộc gọi tự động đều bỏ qua những merchant này."><DataTable data={data.items} empty={{title:'Chưa có merchant yêu cầu không gọi',text:'Khi merchant nói không muốn được gọi, AI ghi nhận và merchant hiện ở đây.'}} columns={[
+  return isPending?<Skeleton/>:!data?<ErrorState onRetry={()=>void refetch()}/>:<Card title="Danh sách không gọi" description="Merchant đã yêu cầu không gọi: AI, lịch gọi và cuộc gọi tự động đều bỏ qua những merchant này."><DataTable pageParam="trang" data={data.items} empty={{title:'Chưa có merchant yêu cầu không gọi',text:'Khi merchant nói không muốn được gọi, AI ghi nhận và merchant hiện ở đây.'}} columns={[
     {accessorKey:'storeName',header:'Merchant',cell:({row:{original:d}})=><Link className="link" to={'/merchants/'+d.id}>{d.storeName}</Link>},
     {accessorKey:'doNotCall',header:'Trạng thái',cell:({row})=><><Badge>{row.original.doNotCall?'Không gọi':'Đã cho phép gọi'}</Badge>{row.original.doNotCall&&row.original.unverified&&<> <Badge tone="orange" value="Người gọi chưa xác thực chủ quán: Ops xem lại">chưa xác thực</Badge></>}</>},
     {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
@@ -81,7 +77,7 @@ function Schedules() {
   const editable=useRoleStore(s=>can(s.role,'ai-calls','edit'));
   if (isPending)return <Skeleton/>;
   if (!data)return <ErrorState onRetry={()=>void refetch()}/>;
-  return <Card title="Lịch gọi" description="Đến giờ, AI tự gọi khi Hub đang mở; kết quả vào Nhật ký chăm sóc." action={<ScheduleCall/>}><DataTable data={data.items} columns={[
+  return <Card title="Lịch gọi" description="Đến giờ, AI tự gọi khi Hub đang mở; kết quả vào Nhật ký chăm sóc." action={<ScheduleCall/>}><DataTable pageParam="trang" data={data.items} columns={[
     {accessorKey:'storeName',header:'Merchant',cell:({row:{original:s}})=><Link className="link" to={'/merchants/'+s.merchantId}>{s.storeName}</Link>},
     {accessorKey:'dueAt',header:'Giờ hẹn',cell:({row})=>date(row.original.dueAt)},
     {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},

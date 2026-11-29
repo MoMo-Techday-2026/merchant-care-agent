@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useUrlState } from '../lib/urlState';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Bell, CheckCircle2, MousePointerClick, PhoneCall, ThumbsUp, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -44,7 +44,8 @@ function Kpis({ v }: { v: NotiLogView }) {
 }
 
 function Log({ v }: { v: NotiLogView }) {
-  const [q, setQ] = useState(''), [kind, setKind] = useState(''), [channel, setChannel] = useState(''), [tap, setTap] = useState('');
+  // Bộ lọc lưu trên URL: mở merchant rồi bấm "←" vẫn giữ nguyên
+  const [q, setQ] = useUrlState('q'), [kind, setKind] = useUrlState('kind'), [channel, setChannel] = useUrlState('channel'), [tap, setTap] = useUrlState('tap');
   const term = q.trim().toLocaleLowerCase('vi');
   const items = v.items.filter(r => (!term || r.storeName.toLocaleLowerCase('vi').includes(term) || r.merchantId.toLowerCase().includes(term))
     && (!kind || r.kind === kind) && (!channel || r.channel === channel)
@@ -56,7 +57,7 @@ function Log({ v }: { v: NotiLogView }) {
       <Field label="Kênh"><Select value={channel} options={[['', 'Tất cả'], ['in_app', 'Trong ứng dụng'], ['soundbox', 'Loa']]} onChange={e => setChannel(e.target.value)}/></Field>
       <Field label="Lượt bấm"><Select value={tap} options={[['', 'Tất cả'], ['tapped', 'Đã bấm'], ['yes', 'Chọn làm ngay'], ['none', 'Chưa bấm']]} onChange={e => setTap(e.target.value)}/></Field>
     </div>
-    {items.length ? <DataTable data={items} columns={[
+    {items.length ? <DataTable data={items} pageParam="trang" columns={[
       { accessorKey: 'at', header: 'Lúc gửi', cell: ({ row }) => date(row.original.at) },
       { accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: r } }) => <Link className="link" to={'/merchants/' + encodeURIComponent(r.merchantId)}><strong>{r.storeName}</strong><br/><small className="muted">{r.merchantId}</small></Link> },
       { accessorKey: 'kind', header: 'Loại', cell: ({ row: { original: r } }) => <span><Badge tone="gray">{r.kind}</Badge><br/><small className="muted">{r.title}</small></span> },

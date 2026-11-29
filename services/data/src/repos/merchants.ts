@@ -29,7 +29,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
   function rowsFor(ps: MerchantProfile[], c: RuleConfig, at: Date): MerchantRow[] {
     if (!ps.length) return [];
     const ids = ps.map(p => p.id), j = JSON.stringify(ids), IN = "IN (SELECT value FROM json_each(?))", t = (days: number) => new Date(at.getTime() - days * DAY).toISOString();
-    const ms = new Map(rows<{ id: string; owner_name: string; phone_masked: string | null }>(db, `SELECT id, owner_name, phone_masked FROM merchants WHERE id ${IN}`, j).map(r => [r.id, r]));
+    const ms = new Map(rows<{ id: string; owner_name: string; phone_masked: string | null; created_at: string | null }>(db, `SELECT id, owner_name, phone_masked, created_at FROM merchants WHERE id ${IN}`, j).map(r => [r.id, r]));
     const stats = new Map(rows<{ mid: string; n7: number | null; n28: number | null; last: string | null }>(db,
       `SELECT merchant_id AS mid, sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id ${IN} AND status = 'success' AND at <= ? GROUP BY merchant_id`, t(7), t(28), j, at.toISOString()).map(r => [r.mid, r]));
     const flags = new Map<string, MerchantFlag[]>();
@@ -49,7 +49,8 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         // low confidence ("Thấp", or under the Settings threshold) replaces v1 "tạm tính"
         needsReview: (seg.confidence.level === "Thấp" || seg.confidence.pct < c.lowConfidence * 100) && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
         flags: p.openIncident ? [...f, "INCIDENT_AFFECTED"] : f, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
-        lastTouchAt: lastTouch.get(p.id) ?? null, onboardedAt: p.lifecycle.purchasedAt ?? null,
+        lastTouchAt: lastTouch.get(p.id) ?? null, onboardedAt: p.lifecycle.purchasedAt ?? null, createdAt: m.created_at ?? null,
+        updatedAt: [lastTouch.get(p.id), notes.get(p.id)?.at, m.created_at].filter((x): x is string => !!x).sort().at(-1) ?? null,
         stats: { txn7d: s?.n7 ?? 0, txnAvg28d: Math.round((s?.n28 ?? 0) / 4), lastTxnAt: s?.last ?? null }, openIncidentId: p.openIncident?.id ?? null,
         openHandoffs: open.get(p.id)?.n ?? 0, openTeams: open.get(p.id)?.teams ?? [], orchestration: orch.get(p.id) ?? null, aiNote: notes.get(p.id) ?? null,
         deviceConfirmation: p.deviceConfirmation ?? null, shopClosed: p.shopClosed ?? null };

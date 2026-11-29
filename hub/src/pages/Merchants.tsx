@@ -1,72 +1,148 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { LoaderCircle } from 'lucide-react';
-import type { Group, MerchantRow, AuditRow, TouchpointView } from '@mca/shared';
+import { ChevronDown, LoaderCircle, Search } from 'lucide-react';
+import type { Group, MerchantRow, AuditRow, TouchpointView, Merchant360, TimelineCase } from '@mca/shared';
 import type { ColumnDef } from '@tanstack/react-table';
-import { useMerchant, useMerchants } from '../services/api';
-import { careLabels, careTypes, confidenceText, confidenceTone, groupText, touchChannel } from '../lib/careLabels';
+import { useMerchant, useMerchants, useMerchantTimeline } from '../services/api';
+import { careLabels, careTypes, confidenceText, groupText } from '../lib/careLabels';
 import { auditValue, date, num, pct, plain, relative } from '../lib/format';
-import { label, stages } from '../lib/labels';
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Flags, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
+import { label, MERCHANT_TAB_ALIAS, merchantTabs, stages } from '../lib/labels';
+import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
 import { closedNote, deviceNote, MISMATCH_TEXT } from '../lib/deviceConfirm';
 import CareRouting, { VerifyLock } from '../components/CareRouting';
 import CareSummary from '../components/CareSummary';
 import ScheduleCall from '../components/ScheduleCall';
 import Handoffs from '../components/Handoffs';
 import OrchestrationNote from '../components/OrchestrationNote';
-import { OutcomeBadge } from '../components/Quality';
+import GroupReview, { ReviewBanner } from '../components/GroupReview';
+import { backTo, RETURNING } from '../lib/backTo';
+import { useState } from 'react';
+
+/** Danh sách Merchant (Phong 29/11): mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
+function MerchantCell({ m }: { m: MerchantRow }) {
+  const area = [m.district, m.province].filter(Boolean).join(', ');
+  return <Link title={`${m.storeName} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
+    <span className={`store-avatar ${m.industry.toLowerCase()}`}>{m.storeName.split(' ').slice(0, 2).map(s => s[0]).join('')}</span>
+    <span className="cell-2l"><strong className="ellipsis">{m.storeName}</strong><small className="ellipsis">{m.id} · {area}</small></span>
+  </Link>;
+}
+/** Những điều cần để ý, ưu tiên từ trên xuống; hiện điều đầu tiên, phần còn lại ở số +n. */
+function attention(m: MerchantRow): [string, 'red' | 'orange'][] {
+  return [
+    deviceNote(m).mismatch && ['Lệch dữ liệu', 'red'],
+    m.openIncidentId && ['Đang có sự cố', 'red'],
+    m.needsReview && ['Chờ duyệt nhóm', 'orange'],
+    m.openHandoffs > 0 && [`${m.openHandoffs} việc chờ người`, 'orange'],
+    m.orchestration?.status === 'pending' && ['Đang phân nhóm', 'orange'],
+    ...m.flags.filter(f => f !== 'INCIDENT_AFFECTED').map(f => [label(f), 'orange']),
+  ].filter(Boolean) as [string, 'red' | 'orange'][];
+}
+/** Bước tiếp theo: kênh đậm ở dòng trên, lý do mờ ở dòng dưới (trang Merchant và Điều phối dùng chung). */
+export function NextStep({ m, idle = '—' }: { m: MerchantRow; idle?: string }) {
+  if (m.touch) {
+    const why = plain(m.touch.reason), call = m.touch.channel === 'ai_call';
+    const body = <span className="cell-2l" title={why}><strong className="cell-main">{call ? 'AI gọi' : 'Gửi thông báo'}</strong><small className="muted ellipsis">{why}</small></span>;
+    return body; // chỉ hiển thị: muốn thao tác thì mở hồ sơ merchant
+  }
+  if (m.openTeams.length) return <span className="cell-2l"><strong className="cell-main">Chờ {m.openTeams.map(t => t.team).join(', ')} xử lý</strong><small className="muted">hạn {date(m.openTeams[0]!.dueAt)}</small></span>;
+  if (m.openHandoffs) return <strong className="cell-main">Đang chờ người xử lý</strong>;
+  return <span className="muted ellipsis">{m.skipped ? label(m.skipped) : idle}</span>;
+}
 
 export const merchantColumns: ColumnDef<MerchantRow>[] = [
-  { id:'merchant', accessorKey:'storeName', header:'Merchant', cell:({row})=><MerchantLink m={row.original}/> },
-  { accessorKey:'group', header:'Nhóm', cell:({row:{original:m}})=><span className="inline wrap" title={careLabels[m.group]}><Badge value={m.group}>{groupText(m)}</Badge><Badge tone={confidenceTone(m.confidence.level)}>{confidenceText(m.confidence)}</Badge> {label(m.rule)}</span> },
-  { id:'ai', accessorFn:m=>m.aiNote?.at ?? m.lastTouchAt ?? '', header:'AI đã xử lý', cell:({row:{original:m}})=>m.aiNote ? <div className="ai-note" style={{minWidth:240,maxWidth:360,whiteSpace:'normal',lineHeight:1.5}}><Badge tone="purple">{m.aiNote.agent}</Badge> <span>{plain(m.aiNote.text)}</span>{m.aiNote.at && <small className="muted"> · {relative(m.aiNote.at)}</small>}</div> : <span className="muted">Chưa có lượt chăm sóc</span> },
-  { id:'touch', header:'Kế hoạch tiếp', cell:({row:{original:m}})=>m.touch
-    ? <span className="inline wrap"><Badge tone={touchChannel[m.touch.channel][1]}>{touchChannel[m.touch.channel][0]}</Badge>
-      {m.touch.channel==='ai_call' ? <Link className="link" to={'/ai-calls?merchantId='+encodeURIComponent(m.id)}>{plain(m.touch.reason)}</Link> : plain(m.touch.reason)}</span>
-    : label(m.skipped) },
-  { accessorKey:'stage', header:'Chặng', cell:({row})=><Badge value={row.original.stage}/> },
-  { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày' },
-  { accessorKey:'district', header:'Khu vực', cell:({row:{original:m}})=><>{[m.district,m.province].filter(Boolean).join(', ')}</> },
-  { id:'orchestration', header:'Điều phối', cell:({row:{original:m}})=>{
-    const notes=[m.orchestration?.status==='pending'&&<span key="p" className="muted inline"><LoaderCircle className="spin" size={14}/>Đang phân nhóm…</span>,
-      m.needsReview&&<Badge key="r" tone="orange">Chờ duyệt nhóm</Badge>, m.overridden&&<Badge key="o" tone="purple">Nhóm do người chốt</Badge>,
-      m.openHandoffs>0&&<Badge key="h" tone="blue">{m.openHandoffs} việc đã chuyển người</Badge>].filter(Boolean);
-    return notes.length ? <span className="inline wrap">{notes}</span> : <span className="muted">Tự động</span>; } },
-  { id:'flags', header:'Cờ', cell:({row})=>{const m=row.original,mismatch=deviceNote(m).mismatch;
-    return mismatch||m.flags.length ? <span className="inline wrap">{mismatch&&<Badge tone="red">Lệch dữ liệu</Badge>}<Flags items={m.flags}/></span> : <span className="muted">—</span>; } },
+  // size = % chiều rộng bảng (DataTable đọc khi bảng có class merchant-table)
+  { id:'merchant', accessorKey:'storeName', header:'Merchant', size:23, cell:({row})=><MerchantCell m={row.original}/> },
+  { accessorKey:'group', header:'Nhóm', size:6, cell:({row:{original:m}})=><span className="group-pill" title={`${careLabels[m.group]} · ${label(m.rule)} · ${confidenceText(m.confidence).toLowerCase()}`}>{groupText(m)}</span> },
+  { accessorKey:'stage', header:'Chặng', size:13, cell:({row})=><span className="ellipsis narrow">{stages[row.original.stage] ?? row.original.stage}</span> },
+  { id:'ai', accessorFn:m=>m.updatedAt ?? '', header:'Hoạt động gần nhất', size:21, cell:({row:{original:m}})=>{ const t = plain(m.aiNote?.text) || 'Chưa có hoạt động';
+    return <span className="cell-2l"><span className="ellipsis" title={t}>{t}</span><small className="muted">{m.aiNote ? relative(m.updatedAt) : m.createdAt ? `Tạo ${relative(m.createdAt).toLowerCase()}` : '—'}</small></span>; } },
+  { id:'touch', header:'Bước tiếp theo', size:15, cell:({row})=><NextStep m={row.original}/> },
+  { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày', size:9, cell:({row})=><span className="num-cell">{num(row.original.stats.txn7d)}</span> },
+  { id:'attention', header:'Cần chú ý', size:13, cell:({row})=>{ const a = attention(row.original);
+    return a.length ? <span className="attn" title={a.map(x => x[0]).join(' · ')}><i className={a[0]![1]}/><span className="ellipsis">{a[0]![0]}</span>{a.length > 1 && <small className="muted">+{a.length - 1}</small>}</span> : <span className="muted">—</span>; } },
 ];
 
-/** Flow v2: which agent acted on each journey row. */
-const touchAgent = (t: TouchpointView) => t.trigger==='noti_response' ? 'Merchant trả lời thông báo' : t.trigger==='verify_unlocked' ? 'Ops mở khoá xác minh' : t.channel==='ai_call' ? 'Cuộc gọi AI' : t.channel==='field'||t.channel==='telesale' ? 'Chuyển Sale/FO' : t.outcome==='self_done' ? 'Cập nhật hồ sơ' : t.outcome==='not_done' ? 'Lên kế hoạch chăm sóc' : 'AI thao tác hệ thống';
 
+const SORTS: [string, string][] = [['updated', 'Cập nhật gần nhất'], ['created', 'Tạo gần nhất']];
+/** Bộ lọc dạng nút: nhãn mờ + giá trị đậm trong cùng một ô, không có nhãn rời phía trên. */
+export function PillSelect({ label: lbl, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+  return <label className={`pill-select ${value ? 'active' : ''}`}><span>{lbl}</span>
+    <select value={value} onChange={e => onChange(e.target.value)} aria-label={lbl}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
+    <ChevronDown size={15}/></label>;
+}
 export default function Merchants() {
   const [params, setParams] = useSearchParams();
   const group = careTypes.find(g=>g===params.get('careType'));
   const review = params.get('review') === '1';
   const q = params.get('q') ?? '';
   const stage = params.get('stage') ?? '';
+  const sort = params.get('sort') === 'created' ? 'created' : 'updated';
   const { data, isPending, refetch } = useMerchants({ group, review, q });
   function filter(key: string, value: string) {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(params); next.delete('trang'); // đổi bộ lọc thì về trang 1
     if (value) next.set(key, value); else next.delete(key);
     setParams(next, {replace:true});
   }
-  const items = data?.items.filter(m=>!stage || m.stage===stage) ?? [];
+  const key = (m: MerchantRow) => (sort === 'created' ? m.createdAt : m.updatedAt) ?? '';
+  const items = (data?.items.filter(m=>!stage || m.stage===stage) ?? []).sort((a, b) => key(b).localeCompare(key(a)) || a.storeName.localeCompare(b.storeName, 'vi'));
+  // Chờ duyệt nhóm: cột "Cần chú ý" đổi thành nút Duyệt; duyệt liền một mạch theo thứ tự đang hiện
+  const [reviewing, setReviewing] = useState<{ ids: string[]; start: number } | null>(null);
+  const startReview = (id?: string) => { const ids = items.filter(m => m.needsReview).map(m => m.id); if (ids.length) setReviewing({ ids, start: Math.max(0, id ? ids.indexOf(id) : 0) }); };
+  const columns = review ? merchantColumns.map(c => c.id === 'attention' ? { id: 'review', header: '', size: 13, cell: ({ row }: { row: { original: MerchantRow } }) => row.original.needsReview
+    ? <Button small variant="primary" onClick={() => startReview(row.original.id)}>Duyệt nhóm</Button> : <span className="muted">Đã duyệt</span> } as ColumnDef<MerchantRow> : c) : merchantColumns;
   return <>
     <PageTitle title="Merchant"/>
-    <Card><div className="card-body inline wrap">
-      <Field label="Tìm merchant"><input value={q} onChange={e=>filter('q',e.target.value)} placeholder="Tên, mã hoặc số điện thoại"/></Field>
-      <Field label="Nhóm chăm sóc"><Select value={group ?? ''} options={[[ '', 'Tất cả'], ...careTypes]} onChange={e=>filter('careType',e.target.value)}/></Field>
-      <Field label="Chặng"><Select value={stage} options={[[ '', 'Tất cả'], ...Object.entries(stages)]} onChange={e=>filter('stage',e.target.value)}/></Field>
-      <label className="inline"><input type="checkbox" checked={review} onChange={e=>filter('review',e.target.checked?'1':'')}/> Cần duyệt</label>
-    </div></Card>
-    <div className="section-gap">{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> : <>
+    {/* Tìm và lọc ở thanh công cụ; sắp xếp đặt ngay trên bảng (Phong 29/11) */}
+    <div className="list-toolbar">
+      <label className="search-box"><Search size={16}/><input value={q} onChange={e=>filter('q',e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc số điện thoại" aria-label="Tìm merchant"/></label>
+      <div className="toolbar-filters">
+        <PillSelect label="Nhóm" value={group ?? ''} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v=>filter('careType',v)}/>
+        <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v=>filter('stage',v)}/>
+        <button type="button" className={`chip-toggle ${review ? 'on' : ''}`} aria-pressed={review} onClick={()=>filter('review', review ? '' : '1')}>Chờ duyệt nhóm</button>
+      </div>
+    </div>
+    <div>{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> : <>
       {items.some(m=>m.orchestration?.status==='pending') && <div className="notice info mb16" role="status"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</div>}
-      <p className="muted mb16">{items.length} merchant</p><DataTable className="sticky-first" data={items} columns={merchantColumns} empty={{title:'Không có merchant phù hợp',text:'Thử đổi từ khóa hoặc bộ lọc.'}}/>
+      {review && <ReviewBanner count={items.filter(m => m.needsReview).length} onStart={() => startReview()}/>}
+      <div className="list-head"><span><b>{num(items.length)}</b> merchant</span>
+        <label className="sort-select">Sắp xếp<select value={sort} onChange={e=>filter('sort', e.target.value === 'updated' ? '' : e.target.value)}>{SORTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><ChevronDown size={14}/></label>
+      </div>
+      <DataTable key={sort + (review ? 'r' : '')} className="sticky-first merchant-table num-col-6" data={items} columns={columns} pageParam="trang" empty={review ? {title:'Không còn merchant chờ duyệt nhóm',text:'Mọi merchant đã có nhóm chắc chắn.'} : {title:'Không có merchant phù hợp',text:'Thử đổi từ khóa hoặc bộ lọc.'}}/>
+      {reviewing && <GroupReview ids={reviewing.ids} start={reviewing.start} onClose={() => setReviewing(null)}/>}
     </>}</div>
   </>;
 }
 
-const tabs = [['map','Bản đồ 360'],['journey','Hành trình'],['device','Thiết bị & dịch vụ'],['transactions','Giao dịch'],['care','Chăm sóc & cuộc gọi'],['incidents','Sự cố'],['audit','Nhật ký']];
+/** Chấm màu cho tình trạng: đỏ = sắp mất merchant, cam = đang có vấn đề, xám = ghi chú. */
+const flagDot = (f: string) => f === 'CHURN_INTENT' ? 'red' : /COMPLAINT|INCIDENT|REPEATED|SUSPENDED/.test(f) ? 'orange' : 'gray';
+/** Tab Hành trình (Phong 29/11): trên là các mốc của merchant, dưới là từng lần chăm sóc (mới nhất trước), bên trong đọc từ trên xuống theo thời gian. */
+const STATUS_TEXT: Record<TimelineCase['status'], [string, string]> = { done: ['Xong', 'green'], open: ['Chưa xong', 'orange'], watch: ['Đang theo dõi', 'blue'] };
+/** "11:10 29/11/2026" → "29/11 11:10". */
+const shortTime = (d: string) => { const [t = '', day = ''] = date(d).split(' '); return `${day.slice(0, 5)} ${t}`; };
+function Journey({ v, onCall }: { v: Merchant360; onCall: (id: string) => void }) {
+  const { data, isPending } = useMerchantTimeline(v.row.id, true);
+  const lc = v.merchant.lifecycle, stage = v.row.stage, open = v.handoffs.filter(h => !h.doneAt); // ca đang chờ người: giữ hồ sơ + nút nhận/đóng ca ngay trong hồ sơ merchant
+  const marks: [string, string | undefined][] = [['Mua loa', lc.purchasedAt], ['Nhận loa', lc.deliveredAt], ['Gắn loa vào cửa hàng', lc.mappedAt], ['Giao dịch đầu tiên', lc.firstTxnAt]];
+  return <>
+    <Card title="Các mốc của merchant"><div className="card-body">
+      <ol className="milestones">
+        {marks.map(([t, at]) => <li key={t} className={at ? 'done' : 'todo'}><i/><strong>{t}</strong><small>{at ? date(at).split(' ').at(-1) : 'Chưa có'}</small></li>)}
+        <li className="current"><i/><strong>Hiện tại: {stages[stage] ?? stage}</strong><small>{lc.churnedAt ? `Rời đi ${date(lc.churnedAt).split(' ').at(-1)}` : 'cập nhật theo giao dịch'}</small></li>
+      </ol>
+    </div></Card>
+    {!!open.length && <Handoffs items={open}/>}
+    <Card title="Các lần chăm sóc" description="Mỗi khối là một lần chăm sóc: một sự cố, một lý do MoMo chủ động liên hệ, hoặc một lần merchant gọi vào. Mới nhất ở trên; trong khối đọc từ trên xuống theo thời gian.">
+      <div className="card-body stack">{isPending ? <Skeleton/> : !data?.cases.length ? <EmptyState title="Chưa có lần chăm sóc nào"/> : data.cases.map(c => <section key={c.key} className="care-case">
+        <div className="care-case-head"><strong>{c.title}</strong><span className="inline"><span className={`status-dot ${STATUS_TEXT[c.status][1]}`}/>{STATUS_TEXT[c.status][0]}<small className="muted">· {date(c.from).split(' ').at(-1)}{c.to.slice(0, 10) !== c.from.slice(0, 10) && ` – ${date(c.to).split(' ').at(-1)}`}</small></span></div>
+        <ol className="care-steps">{c.steps.map((s, i) => <li key={i}>
+          <time>{shortTime(s.at)}</time><span className="step-actor">{s.actor}</span><span className="step-text" title={plain(s.text)}>{plain(s.text) || '—'}</span>
+          <span className="step-result">{s.result && <><span className={`status-dot ${s.tone}`}/>{s.result}</>}</span>
+          <span>{s.callId && <button type="button" className="link tiny" onClick={() => onCall(s.callId!)}>Xem cuộc gọi</button>}</span>
+        </li>)}</ol>
+      </section>)}</div>
+    </Card>
+  </>;
+}
+
 export const auditColumns: ColumnDef<AuditRow>[] = [
   {accessorKey:'at',header:'Thời gian',cell:({row})=>date(row.original.at)}, {accessorKey:'actor',header:'Người thực hiện',cell:({row})=>plain(row.original.actor)},
   {accessorKey:'kind',header:'Thao tác',cell:({row})=>label(row.original.kind)}, {accessorKey:'before',header:'Trước',cell:({row:{original:a}})=>auditValue(a.kind,a.before)}, {accessorKey:'after',header:'Sau',cell:({row:{original:a}})=>auditValue(a.kind,a.after)}, {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
@@ -76,18 +152,29 @@ export function Merchant360() {
   const { merchantId = '' } = useParams();
   const { data: v, refetch, isPending, error } = useMerchant(merchantId);
   const [params, setParams] = useSearchParams();
-  const tab = tabs.find(t=>t[0]===params.get('tab'))?.[0] ?? 'map';
+  const asked = params.get('tab') ?? '', tab = merchantTabs.find(t=>t[0]===(MERCHANT_TAB_ALIAS[asked] ?? asked))?.[0] ?? 'detail';
+  const [reviewOne, setReviewOne] = useState(false);
   if (isPending) return <Skeleton/>;
   if (!v) return error && 'status' in error && error.status === 404 ? <EmptyState title="Không tìm thấy merchant" text="Mã merchant không đúng hoặc hồ sơ không còn."/> : <ErrorState onRetry={()=>void refetch()}/>;
-  const { row, merchant, devices, txnDaily, touchpoints, audit, calls, incidents, handoffs } = v;
+  const { row, merchant, devices, txnDaily, audit, incidents } = v;
   const openCall = (id:string) => { const next = new URLSearchParams(params); next.set('callId',id); setParams(next); };
-  const note = deviceNote(row), closed = closedNote(row);
-  const profile = <Card title="Hồ sơ merchant"><div className="card-body stack">
-    <div className="spread"><span>Chủ cửa hàng</span><strong>{row.ownerName}</strong></div>
-    <div className="spread"><span>Điện thoại</span><strong>{row.phoneMasked}</strong></div>
-    <div className="spread"><span>Khu vực</span><strong>{[row.district,row.province].filter(Boolean).join(', ') || '—'}</strong></div>
-    <div className="spread"><span>Ngày mở app trong 30 ngày</span><strong>{merchant.appOpenDays30}</strong></div>
-    <Flags items={row.flags}/>
+  const note = deviceNote(row), closed = closedNote(row), back = backTo(`/merchants/${merchantId}`, { to: '/merchants', label: 'Danh sách merchant' });
+  const sentiment = row.sentiment ? [label(row.sentiment), row.sentiment === 'negative' ? 'red' : row.sentiment === 'positive' ? 'green' : 'gray'] : null;
+  const self = merchant.selfServe;
+  const profile = <Card title="Hồ sơ merchant"><div className="card-body">
+    <dl className="kv-list">
+      <div><dt>Chủ cửa hàng</dt><dd>{row.ownerName}</dd></div>
+      <div><dt>Điện thoại</dt><dd>{row.phoneMasked}</dd></div>
+      <div><dt>Khu vực</dt><dd>{[row.district,row.province].filter(Boolean).join(', ') || '—'}</dd></div>
+      <div><dt>Mở app (30 ngày)</dt><dd>{merchant.appOpenDays30} ngày</dd></div>
+    </dl>
+    <h4 className="kv-head">Tình trạng</h4>
+    {!!row.flags.length && <ul className="flag-list">{row.flags.map(f => <li key={f}><span className={`status-dot ${flagDot(f)}`}/>{label(f)}</li>)}</ul>}
+    <dl className="kv-list">
+      <div><dt>Cảm xúc gần đây</dt><dd>{sentiment ? <span className="inline"><span className={`status-dot ${sentiment[1]}`}/>{sentiment[0]}</span> : <span className="muted">Chưa có</span>}</dd></div>
+      <div><dt>Tự xử lý (180 ngày)</dt><dd>{self.success180} thành công · {self.fail180} thất bại</dd></div>
+      <div><dt>Nhân viên hỗ trợ tận nơi (180 ngày)</dt><dd>{self.foVisits180} lần</dd></div>
+    </dl>
   </div></Card>;
   const deviceList = <Card title="Thiết bị & dịch vụ"><div className="card-body stack">{devices.length ? devices.map(d=><div key={d.id} className="context-block">
     <div className="spread"><strong>{d.model} · {d.serial}</strong><Badge tone={d.online?'green':'red'}>{d.online?'Đang kết nối':'Mất kết nối'}</Badge></div>
@@ -99,21 +186,21 @@ export function Merchant360() {
   </div>) : <EmptyState title="Chưa có thiết bị"/>}</div></Card>;
   const summary = <CareSummary view={v}/>;
   return <>
-    <Link className="link" to="/merchants">← Danh sách merchant</Link>
+    <Link className="link" to={back.to} state={RETURNING}>← {back.label}</Link>
     <PageTitle title={row.storeName} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
     <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{label(row.industry)}</span>{closed && <Badge tone="orange">{closed.text}</Badge>}{closed?.reason && <small className="muted">{closed.reason}</small>}<VerifyLock key={v.verifyLock?.until} id={row.id} lock={v.verifyLock}/></div>
-    <Tabs items={tabs} value={tab}/>
+    {row.needsReview && <div className="review-banner"><div><strong>Nhóm của merchant này chờ duyệt</strong>
+      <p>AI tạm xếp nhóm {groupText(row)} nhưng chưa chắc ({confidenceText(row.confidence).toLowerCase()}). Chốt nhóm để MoMo chăm sóc đúng cách.</p></div>
+      <Button variant="primary" onClick={() => setReviewOne(true)}>Duyệt nhóm</Button></div>}
+    {reviewOne && <GroupReview ids={[row.id]} onClose={() => setReviewOne(false)}/>}
+    <Tabs items={merchantTabs} value={tab}/>
     <div className="section-gap stack">
-      {tab==='map' && <><div className="grid2">{profile}{summary}</div>{row.orchestration && <OrchestrationNote o={row.orchestration}/>}{deviceList}</>}
+      {tab==='detail' && <><div className="grid2">{profile}{summary}</div>{row.orchestration && <OrchestrationNote o={row.orchestration}/>}</>}
       {tab==='device' && deviceList}
-      {tab==='journey' && <Card title="Hành trình chăm sóc"><div className="card-body stack">{touchpoints.length ? touchpoints.map(t=>
-        <div key={t.id} className="feed-item"><Badge>{label(t.channel)}</Badge><div><strong>{label(t.trigger)}</strong> <small className="muted">· {touchAgent(t)}</small><p>{date(t.at)} · {plain(t.summary) || '—'}</p>{t.outcome && <Badge tone={t.outcome==='not_done'||t.outcome==='no_answer'?'orange':'green'}>{label(t.outcome)}</Badge>}</div>
-          {t.callId && <Button small onClick={()=>openCall(t.callId!)}>Xem cuộc gọi</Button>}</div>) : <EmptyState title="Chưa có lượt chăm sóc"/>}</div></Card>}
+      {tab==='journey' && <Journey v={v} onCall={openCall}/>}
       {tab==='transactions' && <Card title="Giao dịch theo ngày" description={`7 ngày: ${row.stats.txn7d} giao dịch · Gần nhất ${date(row.stats.lastTxnAt)}`}>
         <DataTable data={txnDaily} columns={[{accessorKey:'date',header:'Ngày'},{accessorKey:'count',header:'Số giao dịch'},{accessorKey:'amount',header:'Số tiền',cell:({row:r})=>num(r.original.amount)+'đ'}]}/>
       </Card>}
-      {tab==='care' && <>{summary}{row.orchestration && <OrchestrationNote o={row.orchestration}/>}<Card title="Lịch sử cuộc gọi"><div className="card-body stack">{calls.map(c=><div className="spread" key={c.id}><span style={{whiteSpace:'normal'}}>{date(c.startedAt)} · {plain(c.reason) || label(c.trigger)} <OutcomeBadge outcome={c.outcome}/>{c.insight && <><br/><small className="muted">Insight: {c.insight}</small></>}</span><Button small onClick={()=>openCall(c.id)}>Chi tiết</Button></div>)}
-        {!calls.length && <EmptyState title="Chưa có cuộc gọi"/>}</div></Card><Handoffs items={handoffs}/></>}
       {tab==='incidents' && <Card title="Sự cố ảnh hưởng"><div className="card-body stack">{incidents.map(i=><Link className="feed-item" key={i.id} to={'/incidents/'+i.id}><Badge value={i.severity}/>{i.title}<Badge value={i.status}/></Link>)}
         {!incidents.length && <EmptyState title="Chưa có sự cố"/>}</div></Card>}
       {tab==='audit' && <Card title="Nhật ký thay đổi"><DataTable data={audit} columns={auditColumns}/></Card>}

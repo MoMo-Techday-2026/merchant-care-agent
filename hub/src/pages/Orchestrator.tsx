@@ -1,81 +1,108 @@
-import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
-import type { MerchantRow } from '@mca/shared';
+import { Fragment, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowRight, ChevronDown, Search } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import type { HandoffRow, MerchantRow } from '@mca/shared';
 import { useHandoffs, useMerchants, useSettings } from '../services/api';
-import { label, stages } from '../lib/labels';
-import { careTypes, touchChannel } from '../lib/careLabels';
-import { date, minutes, now, plain, relative } from '../lib/format';
-import { Badge, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton } from '../components/ui';
+import { stages } from '../lib/labels';
+import { careTypes } from '../lib/careLabels';
+import { date, minutes, now, num, plain, relative } from '../lib/format';
+import { Button, DataTable, ErrorState, PageTitle, Skeleton } from '../components/ui';
 import CareRouting from '../components/CareRouting';
-import { merchantColumns } from './Merchants';
+import GroupReview, { ReviewBanner } from '../components/GroupReview';
+import { DateRangeFilter, useDateRange } from '../components/DateRange';
+import { merchantColumns, NextStep, PillSelect } from './Merchants';
 
-const NEW_DAYS = 7, DAY = 86_400_000;
 /** Shared Merchant columns picked by key, never by position (the Merchant page may reorder them). No confidence %: hidden everywhere until its formula is decided. */
 const col = (key: string) => merchantColumns.find(c => c.id === key || (c as { accessorKey?: string }).accessorKey === key)!;
-const STATUS: [string, string][] = [['', 'Tất cả'], ['plan', 'Có kế hoạch chăm sóc'], ['review', 'Cần duyệt'], ['agent', 'AI đã lên kế hoạch'], ['rule', 'Chạy theo quy tắc nhóm'], ['pending', 'Đang phân nhóm']];
+const STATUS: [string, string][] = [['', 'Tất cả'], ['plan', 'Có bước tiếp theo'], ['review', 'Chờ duyệt nhóm'], ['agent', 'AI đã lên kế hoạch'], ['rule', 'Theo quy tắc nhóm'], ['pending', 'Đang phân nhóm']];
+const SORTS: [string, string][] = [['', 'Mới nhận loa trước'], ['old', 'Nhận loa lâu nhất trước']];
+const ORCH: Record<'done' | 'fallback' | 'pending', [string, string]> = { done: ['AI đã lên kế hoạch', 'green'], fallback: ['Theo quy tắc nhóm', 'orange'], pending: ['Đang phân nhóm…', 'gray'] };
+const NEW_DAYS = 7, DAY = 86_400_000;
+/** Merchant nhận loa trong 7 ngày luôn có mặt ở trang này, kể cả khi chưa có bước chăm sóc nào. */
 const isNew = (m: MerchantRow) => !!m.onboardedAt && now().getTime() - Date.parse(m.onboardedAt) <= NEW_DAYS * DAY;
 const inStatus = (m: MerchantRow, s: string) => s === 'plan' ? !!m.touch : s === 'review' ? m.needsReview : s === 'agent' ? m.orchestration?.status === 'done'
   : s === 'rule' ? m.orchestration?.status === 'fallback' : s === 'pending' ? m.orchestration?.status === 'pending' : true;
 
-/** Điều phối chăm sóc: one table (was 3 tabs) of merchants with a planned touch, a review flag, an orchestration record or a fresh onboarding; newest onboarding first. */
+/** Điều phối chăm sóc (Phong 29/11): thang 4 bước, bước nào cũng bấm để lọc bảng, thanh tìm/lọc tách khỏi sắp xếp, bảng ít cột, ít màu; duyệt nhóm cùng luồng với trang Merchant. */
 export default function Orchestrator() {
   const [params, setParams] = useSearchParams();
-  const legacy = params.get('tab'); // old links: ?tab=review (bell, dashboard), ?tab=new
-  const status = params.get('status') ?? (legacy === 'review' ? 'review' : ''), onlyNew = params.get('new') === '1' || legacy === 'new';
-  const group = params.get('group') ?? '', stage = params.get('stage') ?? '', q = (params.get('q') ?? '').trim().toLocaleLowerCase('vi'), oldest = params.get('sort') === 'old';
-  const { data, isPending, refetch } = useMerchants(), { data: handoffs } = useHandoffs(), { data: settings } = useSettings();
-  function filter(key: string, value: string) {
-    const next = new URLSearchParams(params); next.delete('tab');
-    if (value) next.set(key, value); else next.delete(key);
+  const legacy = params.get('tab'); // old links: ?tab=review, ?tab=new / ?new=1 (→ nhận loa 7 ngày)
+  const status = params.get('status') ?? (legacy === 'review' ? 'review' : '');
+  const range = useDateRange(), recent = (m: MerchantRow) => range.inRange(m.onboardedAt);
+  useEffect(() => {
+    if (legacy !== 'new' && params.get('new') !== '1') return;
+    const next = new URLSearchParams(params); next.delete('new'); next.delete('tab'); if (!next.has('range')) next.set('range', '7');
     setParams(next, { replace: true });
+  }, [legacy, params, setParams]);
+  const group = params.get('group') ?? '', stage = params.get('stage') ?? '', next = params.get('next') ?? '';
+  const q = (params.get('q') ?? '').trim().toLocaleLowerCase('vi'), oldest = params.get('sort') === 'old';
+  const { data, isPending, refetch } = useMerchants(), { data: handoffs } = useHandoffs(), { data: settings } = useSettings();
+  const [reviewing, setReviewing] = useState<{ ids: string[]; start: number } | null>(null);
+  function filter(key: string, value: string) {
+    const nextParams = new URLSearchParams(params); nextParams.delete('tab'); nextParams.delete('trang');
+    if (legacy === 'review' && key !== 'status' && !nextParams.has('status')) nextParams.set('status', 'review');
+    if (value) nextParams.set(key, value); else nextParams.delete(key);
+    setParams(nextParams, { replace: true });
   }
-  const pool = (data?.items ?? []).filter(m => m.touch || m.needsReview || m.orchestration || isNew(m));
-  const items = pool.filter(m => inStatus(m, status) && (!onlyNew || isNew(m)) && (!group || m.group === group) && (!stage || m.stage === stage)
-    && (!q || m.storeName.toLocaleLowerCase('vi').includes(q) || m.id.toLowerCase().includes(q)))
+  // Bộ lọc ngày nhận loa áp cho cả thang 4 bước lẫn bảng (giống Thống kê: chọn khoảng ngày thì mọi số nhảy theo)
+  const all = (data?.items ?? []).filter(recent), pool = all.filter(m => m.touch || m.needsReview || m.orchestration || isNew(m));
+  // Ca đang chờ người, theo merchant: CS = mọi đội ở văn phòng (CS, CS thanh toán, Rủi ro, Giữ chân…), Sale/FO = đội tận điểm bán (cùng cách chia ở Thống kê)
+  const waiting = { cs: new Map<string, HandoffRow>(), fo: new Map<string, HandoffRow>() };
+  const inView = new Set(all.map(m => m.id)); // ca của merchant ngoài khoảng ngày đang chọn không tính
+  for (const h of handoffs?.items ?? []) if (!h.doneAt && inView.has(h.merchantId)) { const w = waiting[h.to === 'FO' ? 'fo' : 'cs'], o = w.get(h.merchantId); if (!o || h.slaDueAt < o.slaDueAt) w.set(h.merchantId, h); }
+  const desk = next === 'cs' || next === 'fo' ? waiting[next] : null;
+  const items = (desk ? all.filter(m => desk.has(m.id)) : pool).filter(m => inStatus(m, status) && (!group || m.group === group) && (!stage || m.stage === stage)
+    && (desk || !next || m.touch?.channel === next) && (!q || m.storeName.toLocaleLowerCase('vi').includes(q) || m.id.toLowerCase().includes(q)))
     .sort((a, b) => (oldest ? 1 : -1) * (a.onboardedAt ?? '').localeCompare(b.onboardedAt ?? '') || a.id.localeCompare(b.id));
-  const open = (team: string) => new Set((handoffs?.items ?? []).filter(h => !h.doneAt && h.to === team).map(h => h.merchantId)).size;
-  const ladder: [string, number, string, string][] = [
-    ['Thông báo', pool.filter(m => m.touch?.channel === 'in_app').length, 'merchant sắp nhận', settings ? `chưa làm sau ${minutes(settings.rules.inAppFollowupMinutes)} thì AI gọi nhắc` : ''],
-    ['AI Call Center', pool.filter(m => m.touch?.channel === 'ai_call').length, 'merchant sắp được gọi', 'gọi hướng dẫn, làm giúp nếu merchant kẹt'],
-    ['CS', open('TELESALE'), 'merchant đang chờ xử lý', 'nhận ca AI chưa xử lý xong'],
-    ['Sale / FO', open('FO'), 'merchant đang chờ xử lý', 'việc cần đến tận điểm bán'],
+  const startReview = (id?: string) => { const ids = items.filter(m => m.needsReview).map(m => m.id); if (ids.length) setReviewing({ ids, start: Math.max(0, id ? ids.indexOf(id) : 0) }); };
+  const steps: { key: string; name: string; n: number; unit: string; hint: string }[] = [
+    { key: 'in_app', name: 'Thông báo', n: pool.filter(m => m.touch?.channel === 'in_app').length, unit: 'merchant sắp nhận', hint: settings ? `Chưa làm sau ${minutes(settings.rules.inAppFollowupMinutes)} thì AI gọi nhắc` : 'Merchant tự làm theo hướng dẫn' },
+    { key: 'ai_call', name: 'AI Call Center', n: pool.filter(m => m.touch?.channel === 'ai_call').length, unit: 'merchant sắp được gọi', hint: 'Gọi hướng dẫn, làm giúp nếu merchant kẹt' },
+    { key: 'cs', name: 'CS', n: waiting.cs.size, unit: 'merchant chờ xử lý', hint: 'Các đội CS nhận ca AI chưa xử lý xong' },
+    { key: 'fo', name: 'Sale / FO', n: waiting.fo.size, unit: 'merchant chờ xử lý', hint: 'Việc cần đến tận điểm bán' },
+  ];
+  const columns: ColumnDef<MerchantRow>[] = [
+    { ...col('merchant'), size: 22 },
+    { ...col('group'), size: 6 },
+    { ...col('stage'), size: 12 },
+    { id: 'onboarded', accessorFn: m => m.onboardedAt ?? '', header: 'Nhận loa', size: 10, cell: ({ row: { original: m } }) => m.onboardedAt
+      ? <span className="cell-2l"><span>{date(m.onboardedAt).split(' ').at(-1)}</span><small className="muted">{relative(m.onboardedAt)}</small></span> : <span className="muted">—</span> },
+    { id: 'next', header: desk ? 'Đang chờ' : 'Bước tiếp theo', size: 21, cell: ({ row }) => { const h = desk?.get(row.original.id);
+      return h ? <span className="cell-2l"><strong className="cell-main">{h.team} xử lý</strong><small className={Date.parse(h.slaDueAt) < now().getTime() ? 'warning-text' : 'muted'}>{h.takenAt ? 'Đã nhận ca · ' : ''}{Date.parse(h.slaDueAt) < now().getTime() ? 'Quá hạn ' : 'Hạn '}{date(h.slaDueAt)}</small></span>
+        : <NextStep m={row.original} idle="Chưa đến lượt chăm sóc"/>; } },
+    { id: 'orch', header: 'Điều phối', size: 17, cell: ({ row: { original: m } }) => { const o = m.orchestration; if (!o) return <span className="muted">—</span>;
+      const [text, tone] = ORCH[o.status], note = plain(o.headline ?? o.note ?? '');
+      return <span className="cell-2l" title={note || text}><span className="inline orch-status"><span className={`status-dot ${tone}`}/>{text}</span>{note && o.status !== 'pending' && <small className="muted ellipsis">{note}</small>}</span>; } },
+    { id: 'action', header: '', size: 12, cell: ({ row: { original: m } }) => m.needsReview
+      ? <Button small variant="primary" onClick={() => startReview(m.id)}>Duyệt nhóm</Button> : <CareRouting row={m}/> },
   ];
   return <>
     <PageTitle title="Điều phối chăm sóc"/>
-    <p className="muted mb16">AI phân nhóm A/B/C cho từng merchant và chọn bước chăm sóc kế tiếp theo thứ tự Thông báo → AI Call Center → CS → Sale/FO. Ops duyệt các trường hợp cần duyệt và đổi nhóm khi cần.</p>
+    <p className="muted mb16">AI chọn bước chăm sóc kế tiếp cho từng merchant theo thứ tự dưới đây. Bấm một bước để xem các merchant ở bước đó.</p>
+    <DateRangeFilter label="Ngày nhận loa" range={range}/>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
-      <Card className="mb16"><div className="card-body" aria-label="Thứ tự leo thang" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-        {ladder.map(([name, n, unit, hint], i) => <div key={name} className="inline" style={{ alignItems: 'flex-start' }}>
-          {i > 0 && <ArrowRight size={16} className="muted" style={{ marginTop: 3 }}/>}
-          <div><strong>{name}</strong><div className="mt4"><Badge tone={i === 0 ? 'blue' : i === 1 ? 'purple' : 'gray'}>{n} {unit}</Badge></div><small className="muted">{hint}</small></div>
-        </div>)}
-      </div></Card>
-      <Card><div className="card-body inline wrap">
-        <Field label="Tìm merchant"><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tên cửa hàng hoặc mã merchant"/></Field>
-        <Field label="Nhóm"><Select value={group} options={[['', 'Tất cả'], ...careTypes]} onChange={e => filter('group', e.target.value)}/></Field>
-        <Field label="Chặng"><Select value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={e => filter('stage', e.target.value)}/></Field>
-        <Field label="Trạng thái điều phối"><Select value={status} options={STATUS} onChange={e => filter('status', e.target.value)}/></Field>
-        <Field label="Sắp xếp"><Select value={oldest ? 'old' : ''} options={[['', 'Mới nhận loa trước'], ['old', 'Nhận loa lâu nhất trước']]} onChange={e => filter('sort', e.target.value)}/></Field>
-        <label className="inline"><input type="checkbox" checked={onlyNew} onChange={e => filter('new', e.target.checked ? '1' : '')}/> Merchant mới ({NEW_DAYS} ngày)</label>
-      </div></Card>
-      <div className="section-gap">
-        <p className="muted mb16">{items.length} merchant</p>
-        {items.length ? <DataTable className="sticky-first" data={items} columns={[
-          { id: 'merchant', accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: m } }) => <div><MerchantLink m={m}/>{(isNew(m) || m.needsReview) && <div className="inline mt4">{isNew(m) && <Badge tone="green">Mới</Badge>}{m.needsReview && <Badge tone="orange">Cần duyệt</Badge>}</div>}</div> },
-          col('group'),
-          { accessorKey: 'stage', header: 'Chặng', cell: ({ row }) => <Badge value={row.original.stage}/> },
-          { id: 'onboarded', accessorFn: m => m.onboardedAt ?? '', header: 'Ngày nhận loa', cell: ({ row: { original: m } }) => m.onboardedAt ? <span>{date(m.onboardedAt).split(' ').at(-1)}<br/><small className="muted">{relative(m.onboardedAt)}</small></span> : '—' },
-          { id: 'next', header: 'Bước tiếp', cell: ({ row: { original: m } }) => m.touch
-            ? <span className="inline wrap" style={{ maxWidth: 280, whiteSpace: 'normal' }}><Badge tone={touchChannel[m.touch.channel][1]}>{m.touch.channel === 'in_app' ? 'Thông báo' : touchChannel[m.touch.channel][0]}</Badge>
-              {m.touch.channel === 'ai_call' ? <Link className="link" to={'/ai-calls?merchantId=' + encodeURIComponent(m.id)}>{plain(m.touch.reason)}</Link> : plain(m.touch.reason)}</span>
-            : m.openHandoffs ? <Badge tone="gray">Đang chuyển người xử lý</Badge> : <span className="muted">{m.skipped ? label(m.skipped) : 'Chưa đến lượt chăm sóc'}</span> },
-          col('ai'),
-          { id: 'note', header: 'Ghi chú điều phối', cell: ({ row: { original: m } }) => !m.orchestration ? <span className="muted">—</span>
-            : m.orchestration.status === 'pending' ? <span className="muted">Đang phân nhóm…</span>
-            : <span style={{ display: 'block', maxWidth: 300, whiteSpace: 'normal' }}><Badge tone={m.orchestration.status === 'done' ? 'green' : 'orange'}>{m.orchestration.status === 'done' ? 'AI đã lên kế hoạch' : 'Chạy theo quy tắc nhóm'}</Badge> {plain(m.orchestration.headline ?? m.orchestration.note ?? '')}</span> },
-          { id: 'action', header: 'Thao tác', cell: ({ row }) => <CareRouting row={row.original}/> },
-        ]}/> : <EmptyState title="Không có merchant khớp bộ lọc" text="Bỏ bớt bộ lọc để xem lại. Merchant mới đăng ký sẽ hiện ở đây ngay sau khi AI phân nhóm."/>}
+      <div className="ladder section-gap" aria-label="Thứ tự leo thang">
+        {steps.map((s, i) => { const inner = <><span className="ladder-name">{s.name}</span><strong>{num(s.n)}</strong><span className="ladder-unit">{s.unit}</span><small>{s.hint}</small></>;
+          return <Fragment key={s.key}>{i > 0 && <ArrowRight className="ladder-arrow" size={16} aria-hidden/>}
+            <button type="button" className={`ladder-step ${next === s.key ? 'on' : ''}`} aria-pressed={next === s.key} onClick={() => filter('next', next === s.key ? '' : s.key)}>{inner}</button>
+          </Fragment>; })}
       </div>
+      <div className="list-toolbar">
+        <label className="search-box"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
+        <div className="toolbar-filters">
+          <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v => filter('group', v)}/>
+          <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v => filter('stage', v)}/>
+          <PillSelect label="Điều phối" value={status} options={STATUS} onChange={v => filter('status', v)}/>
+        </div>
+      </div>
+      {status === 'review' && <ReviewBanner count={items.filter(m => m.needsReview).length} onStart={() => startReview()}/>}
+      <div className="list-head"><span><b>{num(items.length)}</b> merchant{range.text && <span className="muted"> · nhận loa {range.text}</span>}</span>
+        <label className="sort-select">Sắp xếp<select value={oldest ? 'old' : ''} onChange={e => filter('sort', e.target.value)}>{SORTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><ChevronDown size={14}/></label>
+      </div>
+      <DataTable key={oldest ? 'old' : 'new'} className="sticky-first merchant-table" data={items} columns={columns} pageParam="trang"
+        empty={{ title: 'Không có merchant khớp bộ lọc', text: 'Bỏ bớt bộ lọc để xem lại. Merchant mới đăng ký sẽ hiện ở đây ngay sau khi AI phân nhóm.' }}/>
+      {reviewing && <GroupReview ids={reviewing.ids} start={reviewing.start} onClose={() => setReviewing(null)}/>}
     </>}
   </>;
 }

@@ -5,6 +5,8 @@ import type { IncidentsRepo } from "./incidents.js";
 import type { MerchantsRepo } from "./merchants.js";
 import type { QualityRepo } from "./quality.js";
 import { careList, careView, type CareListQuery } from "./care.js";
+import { merchantInsights, merchantInsightsList, type InsightListQuery, type InsightQuery } from "./merchantInsights.js";
+import { timeline } from "./timeline.js";
 
 const DAY = 86400000;
 const REACHED = "('completed','connected','escalated','visited','opened','sent','played','self_done','not_done','not_done_no_call')";
@@ -34,6 +36,12 @@ export function viewsRepo({ db, now }: Ctx, merchants: MerchantsRepo, handoffs: 
     care: (range: { from?: string; to?: string } = {}) => careView({ db, now }, merchants, range),
     /** Một ô ở chỉ số chính, lọc và phân trang ở server. */
     careList: (q: CareListQuery) => careList({ db, now }, merchants, q),
+    /** Trang Insight khách hàng: kỳ hôm nay / 7 / 30 ngày, lọc nhóm A/B/C và khu vực. */
+    merchantInsights: (q: InsightQuery = {}) => merchantInsights({ db, now }, merchants, q),
+    /** Bấm một vấn đề hoặc lý do rời bỏ: danh sách merchant theo trang. */
+    merchantInsightsList: (q: InsightListQuery) => merchantInsightsList({ db, now }, merchants, q),
+    /** Tab Hành trình của một merchant; null khi không có merchant. */
+    timeline: (merchantId: string) => timeline({ db, now }, merchantId),
   };
 }
 export type ViewsRepo = ReturnType<typeof viewsRepo>;

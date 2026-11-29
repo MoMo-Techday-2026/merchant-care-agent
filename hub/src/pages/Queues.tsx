@@ -1,17 +1,106 @@
-import { useSearchParams } from 'react-router-dom';
-import { useHandoffs } from '../services/api';
-import { ErrorState, PageTitle, Skeleton, Tabs } from '../components/ui';
-import Handoffs from '../components/Handoffs';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronDown, Search } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import type { HandoffRow } from '@mca/shared';
+import { acceptHandoff, useActor, useHandoffs } from '../services/api';
+import { date, now, num, plain, relative } from '../lib/format';
+import { useRoleStore } from '../stores';
+import { Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, useAction } from '../components/ui';
+import Handoffs, { canEditHandoff, resultLabel } from '../components/Handoffs';
+import { DateRangeFilter, useDateRange } from '../components/DateRange';
+import { PillSelect } from './Merchants';
 
-export default function Queues({ queue }: { queue:'TELESALE'|'FIELD' }) {
-  const [params] = useSearchParams();
-  const team = queue === 'FIELD' ? 'FO' : 'TELESALE';
-  const { data, isPending, refetch } = useHandoffs(team);
-  const tab = params.get('tab') === 'done' ? 'done' : 'open';
+/** CS và Sale/FO (Phong 29/11): cùng quy tắc với các trang khác — lọc ngày tạo ca, 4 ô số bấm để lọc, thanh tìm/lọc tách khỏi sắp xếp,
+ * bảng gọn 2 dòng mỗi ô; bấm một ca mở ngăn chi tiết (hồ sơ AI, insight, nhận / đóng ca).
+ * CS = mọi đội ở văn phòng (CS, CS chung, CS thanh toán, Rủi ro, Giữ chân…), Sale/FO = đội đến tận điểm bán — cùng cách chia với Thống kê và Điều phối. */
+type View = 'open' | 'waiting' | 'late' | 'done';
+const late = (h: HandoffRow) => !h.doneAt && (h.overdue || Date.parse(h.slaDueAt) < now().getTime());
+const inView = (h: HandoffRow, v: View) => v === 'done' ? !!h.doneAt : !h.doneAt && (v === 'open' || (v === 'waiting' ? !h.takenAt : late(h)));
+const TILES: [View, string, string][] = [
+  ['open', 'Đang mở', 'Chưa đóng, gồm cả ca đã có người nhận'],
+  ['waiting', 'Chờ nhận', 'Chưa ai nhận, cần nhận sớm'],
+  ['late', 'Quá hạn', 'Quá hạn xử lý (SLA), chưa đóng'],
+  ['done', 'Đã đóng', 'Kết quả đã ghi vào hồ sơ merchant'],
+];
+const SORTS: [string, string][] = [['due', 'Hạn gần nhất'], ['new', 'Mới tạo nhất']];
+const initials = (s: string) => s.split(' ').slice(0, 2).map(w => w[0]).join('');
+/** "còn 3h 20m" / "quá 45m" / "còn 2 ngày" so với hạn xử lý. */
+function left(due: string) {
+  const m = Math.round((Date.parse(due) - now().getTime()) / 60000), a = Math.abs(m);
+  const t = a >= 1440 ? `${Math.floor(a / 1440)} ngày` : a >= 60 ? `${Math.floor(a / 60)}h${a % 60 ? ` ${a % 60}m` : ''}` : `${a}m`;
+  return m < 0 ? `quá ${t}` : `còn ${t}`;
+}
+function Status({ h }: { h: HandoffRow }) {
+  const [text, tone, sub]: [string, string, string] = h.doneAt ? ['Đã đóng', 'gray', h.doneResult ? resultLabel(h.doneResult) : date(h.doneAt)]
+    : late(h) ? ['Quá hạn', 'red', `${h.takenAt ? 'Đã nhận' : 'Chưa nhận'} · ${left(h.slaDueAt)}`]
+    : h.takenAt ? ['Đang xử lý', 'blue', `${plain(h.takenBy) || 'Đã nhận'} · ${left(h.slaDueAt)}`]
+    : ['Chờ nhận', 'orange', `Hạn ${left(h.slaDueAt)}`];
+  return <span className="cell-2l"><span className="inline orch-status"><span className={`status-dot ${tone}`}/>{text}</span><small className="muted ellipsis" title={sub}>{sub}</small></span>;
+}
+
+export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
+  const fo = queue === 'FIELD', title = fo ? 'Sale / FO' : 'CS';
+  const [params, setParams] = useSearchParams();
+  const range = useDateRange();
+  const { data, isPending, refetch } = useHandoffs();
+  const role = useRoleStore(s => s.role), by = useActor(), { run, pending } = useAction();
+  const view: View = (['waiting', 'late', 'done'] as const).find(v => v === params.get('view')) ?? (params.get('tab') === 'done' ? 'done' : 'open');
+  const team = params.get('team') ?? '', urgent = params.get('urgent') === '1', q = (params.get('q') ?? '').trim().toLocaleLowerCase('vi');
+  const sort = params.get('sort') ?? (view === 'done' ? 'new' : 'due');
+  function filter(key: string, value: string) {
+    const next = new URLSearchParams(params); next.delete('tab'); if (key !== 'ca') next.delete('trang'); // mở / đóng ngăn chi tiết thì giữ trang
+    if (value) next.set(key, value); else next.delete(key);
+    setParams(next, { replace: true });
+  }
+  // Ngày tạo ca áp cho cả 4 ô số lẫn bảng
+  const mine = (data?.items ?? []).filter(h => (h.to === 'FO') === fo && range.inRange(h.createdAt));
+  const count = (v: View) => mine.filter(h => inView(h, v)).length;
+  const teams = [...new Set(mine.map(h => h.team))].sort((a, b) => a.localeCompare(b, 'vi'));
+  const items = mine.filter(h => inView(h, view) && (!team || h.team === team) && (!urgent || h.priority === 'urgent')
+    && (!q || h.storeName.toLocaleLowerCase('vi').includes(q) || h.merchantId.toLowerCase().includes(q) || plain(h.reason).toLocaleLowerCase('vi').includes(q)))
+    .sort((a, b) => sort === 'new' ? b.createdAt.localeCompare(a.createdAt) : a.slaDueAt.localeCompare(b.slaDueAt) || b.createdAt.localeCompare(a.createdAt));
+  const caId = Number(params.get('ca')) || null, selected = caId ? (data?.items ?? []).find(h => h.id === caId) : undefined;
+  const open = (h: HandoffRow) => filter('ca', String(h.id));
+  const columns: ColumnDef<HandoffRow>[] = [
+    { id: 'merchant', accessorKey: 'storeName', header: 'Merchant', size: fo ? 24 : 21, cell: ({ row: { original: h } }) => <Link className="merchant-link" to={'/merchants/' + h.merchantId} title={h.storeName}>
+      <span className="store-avatar">{initials(h.storeName)}</span><span className="cell-2l"><strong className="ellipsis">{h.storeName}</strong><small className="ellipsis">{h.merchantId}</small></span></Link> },
+    { id: 'issue', header: 'Vấn đề', size: fo ? 38 : 30, cell: ({ row: { original: h } }) => <button type="button" className="cell-btn" title={plain(h.summary)} onClick={() => open(h)}>
+      <span className="cell-2l"><strong className="cell-main ellipsis">{h.priority === 'urgent' && !h.doneAt && <span className="urgent-tag">Khẩn</span>}{plain(h.reason)}</strong><small className="muted ellipsis">{plain(h.summary)}</small></span></button> },
+    ...(fo ? [] : [{ id: 'team', accessorKey: 'team', header: 'Đội', size: 11, cell: ({ row }) => <span className="ellipsis">{row.original.team}</span> } as ColumnDef<HandoffRow>]),
+    { id: 'created', accessorKey: 'createdAt', header: 'Tạo ca', size: 12, cell: ({ row: { original: h } }) => <span className="cell-2l"><span>{date(h.createdAt).split(' ').at(-1)}</span><small className="muted">{relative(h.createdAt)}</small></span> },
+    { id: 'status', header: 'Trạng thái', size: 15, cell: ({ row }) => <Status h={row.original}/> },
+    { id: 'action', header: '', size: 11, cell: ({ row: { original: h } }) => !h.doneAt && !h.takenAt && canEditHandoff(role, h)
+      ? <Button small variant="primary" disabled={pending} onClick={() => void run(() => acceptHandoff(h.id, by), `Đã nhận ca · ${h.storeName}`)}>Nhận ca</Button>
+      : <Button small onClick={() => open(h)}>Xem</Button> },
+  ];
   return <>
-    <PageTitle title={queue === 'FIELD' ? 'Sale / FO' : 'CS'}/>
-    <Tabs items={[[ 'open','Đang xử lý'],['done','Đã đóng']]} value={tab}/>
-    <div className="section-gap">{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
-      <Handoffs items={data.items.filter(h=>tab==='done' ? h.doneAt : !h.doneAt)} queue={team}/>}</div>
+    <PageTitle title={title}/>
+    <p className="muted mb16">{fo ? 'Ca cần Sale/FO đến tận điểm bán: AI hoặc CS đã thử từ xa nhưng chưa xong.' : 'Ca AI chuyển cho các đội ở văn phòng (CS, CS thanh toán, Rủi ro, Giữ chân…) kèm hồ sơ cuộc gọi.'} Bấm một ca để xem hồ sơ và nhận hoặc đóng ca.</p>
+    <DateRangeFilter label="Ngày tạo ca" range={range}/>
+    {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
+      <div className="stat-tiles section-gap">
+        {TILES.map(([k, name, hint]) => <button key={k} type="button" className={`ladder-step ${view === k ? 'on' : ''}`} aria-pressed={view === k} onClick={() => filter('view', k === 'open' ? '' : k)}>
+          <span className="ladder-name">{name}</span><strong className={k === 'late' && count(k) ? 'late' : ''}>{num(count(k))} <span className="ladder-unit">ca</span></strong><small>{hint}</small>
+        </button>)}
+      </div>
+      <div className="list-toolbar">
+        <label className="search-box"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc vấn đề" aria-label="Tìm ca"/></label>
+        <div className="toolbar-filters">
+          {!fo && <PillSelect label="Đội" value={team} options={[['', 'Tất cả'], ...teams.map(t => [t, t] as [string, string])]} onChange={v => filter('team', v)}/>}
+          <button type="button" className={`chip-toggle ${urgent ? 'on' : ''}`} aria-pressed={urgent} onClick={() => filter('urgent', urgent ? '' : '1')}>Chỉ ca khẩn</button>
+        </div>
+      </div>
+      <div className="list-head"><span><b>{num(items.length)}</b> ca {TILES.find(t => t[0] === view)![1].toLowerCase()}{range.text && <span className="muted"> · tạo {range.text}</span>}</span>
+        <label className="sort-select">Sắp xếp<select value={sort} onChange={e => filter('sort', e.target.value)}>{SORTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><ChevronDown size={14}/></label>
+      </div>
+      <DataTable key={view + sort} className="merchant-table" data={items} columns={columns} pageParam="trang"
+        empty={view === 'done' ? { title: 'Chưa có ca đã đóng', text: 'Thử chọn khoảng ngày khác.' } : { title: 'Không có ca đang chờ', text: 'Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi.' }}/>
+      {selected && <Modal open drawer onClose={() => filter('ca', '')} title={selected.storeName} description={`${selected.team} · tạo ${date(selected.createdAt)}`}>
+        <div className="stack">
+          <div className="spread"><Status h={selected}/><Link className="link" to={'/merchants/' + selected.merchantId}>Mở hồ sơ merchant →</Link></div>
+          <Handoffs items={[selected]} bare/>
+        </div>
+      </Modal>}
+    </>}
   </>;
 }
