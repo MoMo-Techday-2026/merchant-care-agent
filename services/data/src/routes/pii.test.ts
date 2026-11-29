@@ -8,7 +8,7 @@ import { openDb } from "../db.js";
 import { rows } from "../repos/ctx.js";
 import { clean, maskSecrets, redact } from "../pii.js";
 
-// The shared access code is not an identity (judges hold it too): no public response may carry verify_caller's secret (CCCD last 4) or a full phone.
+// The shared access code is not an identity (every user holds it): no public response may carry verify_caller's secret (CCCD last 4) or a full phone.
 const H = { "x-access-code": "c" };
 const SAY = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
 const WORD: Record<string, string> = { ...Object.fromEntries(SAY.map((w, i) => [w, String(i)])), mốt: "1", tư: "4", lăm: "5" };

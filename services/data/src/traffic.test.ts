@@ -123,7 +123,7 @@ describe("traffic claim", () => {
     vi.stubEnv("SIM_TRAFFIC", "on");
     const { clock, db } = mk(), { schedules, calls, profile } = db.repos;
     const judge = crypto.randomUUID();
-    db.tx(() => calls.insertOutbound(judge, profile.get("M-H00001")!, "soundbox_offline_while_selling", "r", true)); // a judge's live call
+    db.tx(() => calls.insertOutbound(judge, profile.get("M-H00001")!, "soundbox_offline_while_selling", "r", true)); // a user's live call
     expect(schedules.claimTraffic(false)).toBeNull();
     calls.closeIncomplete(judge, "Đã kết thúc");
     expect(schedules.claimTraffic(true)).toBeNull();

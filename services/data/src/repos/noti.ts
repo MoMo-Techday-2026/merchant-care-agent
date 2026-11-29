@@ -121,7 +121,7 @@ export function notiRepo({ db, now, tx }: Ctx, profile: ProfileRepo, audit: Audi
     insight.save(writes);
   }
 
-  /** Seeded merchants answer live notices sent after the seed (deterministic per notice id), a few minutes after the send. Demo merchants and form registrations never: their taps are real. */
+  /** Seeded merchants answer live notices sent after the seed (deterministic per notice id), a few minutes after the send. Hero merchants and form registrations never: their taps are real. */
   function simulate() {
     const at = now(), calls = WAVES.filter(w => w.effect === "call").map(w => w.trigger);
     const due = rows<Notice>(db, `SELECT t.id, t.merchant_id AS merchantId, t."trigger", t.at FROM touchpoints t WHERE t.channel = 'in_app' AND t.response IS NULL AND t.outcome = 'sent'

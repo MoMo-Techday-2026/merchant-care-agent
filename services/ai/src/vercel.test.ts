@@ -74,7 +74,7 @@ describe("Vercel function (api/index.ts)", () => {
       expect(list.due).toBe(1);
       expect(list.items.find((s: { id: number }) => s.id === ran.id)).toMatchObject({ status: "failed", note: "Hết hạn mức gọi tự động hôm nay" });
       expect(list.items.filter((s: { status: string; note: string | null }) => s.status === "pending" && s.note === "Hết hạn mức gọi tự động hôm nay")).toHaveLength(1);
-      await request(preview).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" }).expect(200); // judges' budget untouched
+      await request(preview).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" }).expect(200); // live budget untouched
     } finally { vi.stubEnv("SCHEDULE_DAILY_CAP", undefined); }
   });
   it("/api/ai/calls/turn stream SSE, ai đọc/ghi data qua localhost trong instance", async () => {

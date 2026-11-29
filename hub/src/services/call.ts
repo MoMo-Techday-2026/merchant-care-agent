@@ -16,7 +16,7 @@ type TurnOutcome = 'ok' | 'busy' | 'lost';
 const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
 const view = (id: string) => get<CallView>('/api/v1/calls/'+encodeURIComponent(id));
 const end = (id: string) => send<CallFinished>('POST','/api/ai/calls/'+encodeURIComponent(id)+'/end',{});
-/** The server answered 404 for this call: the demo backend restarted or the request reached another instance that never saw it. */
+/** The server answered 404 for this call: the backend restarted or the request reached another instance that never saw it. */
 const isGone = (e: unknown) => e instanceof HttpError && e.code==='not_found';
 const GONE = 'Hệ thống vừa đồng bộ lại nên cuộc gọi này không còn. Vui lòng bấm "Cuộc gọi mới" để gọi lại.';
 const SILENCE_RETRIES = 2; // hands-free: re-listen twice on silence, then show the message (nudge: three spoken nudges, the last ends the call)

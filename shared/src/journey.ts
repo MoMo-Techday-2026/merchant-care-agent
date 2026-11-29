@@ -15,7 +15,7 @@ export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
 }
 
 function vnHour(now: Date) { return (now.getUTCHours() + 7) % 24; }
-/** Demo switch: env CALL_WINDOW=off lets judges try outbound calls at any hour. Default keeps the window rule. */
+/** Override: env CALL_WINDOW=off allows outbound calls at any hour. Default keeps the window rule. */
 export const callWindowOff = () => process.env.CALL_WINDOW === "off";
 /** Check-ins ("hỏi thăm"), where the AI may suggest a feature, end at callWindow.careEndHour; incident, device and onboarding calls run until endHour. */
 export const CARE_WINDOW_TRIGGERS: readonly string[] = ["nurturing", "txn_drop", "first_txn_followup", "win_back"]; // win_back (giữ chân) is a care call too
@@ -95,7 +95,7 @@ function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger:
   return null;
 }
 
-/** Flow v2 "Merchant làm xong?": the guidance notifications whose fix shows in the data. true = still not done; undefined = nothing to check (info-only message). */
+/** Done check: the guidance notifications whose fix shows in the data. true = still not done; undefined = nothing to check (info-only message). */
 export function stillOpen(trigger: string, m: MerchantProfile, cfg: RuleConfig = CONFIG): boolean | undefined {
   switch (trigger) {
     case "welcome": case "map_reminder": return !m.lifecycle.mappedAt;

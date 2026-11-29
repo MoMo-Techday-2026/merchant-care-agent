@@ -2,7 +2,7 @@ import { routeFor, routeText, scoreFor, segment, type SegmentResult } from "@mca
 import type { AgentContext } from "../dataPort.js";
 import type { Llm, TurnMsg } from "../llm.js";
 
-/** Flow v2 "AI 2 · Center Agent": for a just-registered merchant, call the engine (AI 1), read the route it implies, write a staff note. The data service runs the route. */
+/** "AI 2 · Center Agent": for a just-registered merchant, call the engine (AI 1), read the route it implies, write a staff note. The data service runs the route. */
 const TOOLS = [
   { name: "phan_loai", description: "Phân nhóm tự xử lý khả năng tự xử lý: chạy engine chấm điểm của team trên hồ sơ merchant, trả nhóm A/B/C, nghiêng (lean, chỉ nhóm B), độ tin cậy và lý do. Nhãn duy nhất được dùng.", input_schema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "dieu_phoi", description: "Điều phối theo nhóm: trả hành động chăm sóc đầu tiên và kênh theo quy tắc (A thông báo hướng dẫn; B, C cuộc gọi AI, nhóm C hỗ trợ từ xa; chưa xử lý được mới chuyển CS hoặc Sale/FO). Gọi sau phan_loai.", input_schema: { type: "object", properties: {}, additionalProperties: false } },

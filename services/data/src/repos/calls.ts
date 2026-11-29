@@ -251,7 +251,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : c.purpose?.incidentId; // an Ops call about the incident counts for it too
         const incident = incidentId && row(db, "SELECT 1 FROM incident_merchants WHERE incident_id = ? AND merchant_id = ?", incidentId, m.id) ? incidentId : null;
         const reached = c.transcript.some(line => line.role === "merchant");
-        // flow v2 "Agent Voice xử lý được? → không → giao người": Enrich says a person is needed but the call left no transfer and no ticket → one task with a dossier
+        // Agent Voice could not solve it, so a person takes over: Enrich says a person is needed but the call left no transfer and no ticket → one task with a dossier
         // a ticket this call filed, or linked to (an open one for the same team + reason carries no call id), already covers it
         const ticketed = () => c.actions.some(a => /"ticketId"/.test(typeof a.result === "string" ? a.result : JSON.stringify(a.result ?? null))) || !!row(db, "SELECT 1 FROM handoffs WHERE call_id = ?", id);
         const open = reached && !h && !f.enrichFailed && !background && !ticketed();

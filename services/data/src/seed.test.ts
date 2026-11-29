@@ -47,7 +47,7 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
     const dnc = rows.filter(r => r.master.profile.doNotContact === "Có").map(r => r.id);
     expect(dnc).toHaveLength(2); expect(ps.filter(p => p.flags.doNotCall).map(p => p.id)).toEqual(dnc);
   });
-  it("master data đúng danh tính của chính merchant, không chữ demo/mô phỏng/giả lập", () => {
+  it("master data đúng danh tính của chính merchant, không có chữ đánh dấu dữ liệu mẫu", () => {
     const rows = db.raw.prepare("SELECT id, store_name, owner_name, phone, address, master_data FROM merchants").all() as
       { id: string; store_name: string; owner_name: string; phone: string; address: string; master_data: string }[];
     expect(rows).toHaveLength(62);
@@ -99,7 +99,7 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
     const cells = items.flatMap(r => Object.entries(r.values).filter(([k]) => !PENDING.includes(k)).map(([, v]) => v));
     expect(cells.filter(v => v.includes("Chưa có dữ liệu")).length / cells.length).toBeLessThan(0.02);
   });
-  it("demo seed #26: M4B-000014 SIM đã hết hạn nên loa im; M4B-000009 (A) / M4B-000010 (B) SIM hết hạn trong 7 ngày; traffic nền không đụng", () => {
+  it("seed câu chuyện SIM: M4B-000014 SIM đã hết hạn nên loa im; M4B-000009 (A) / M4B-000010 (B) SIM hết hạn trong 7 ngày; traffic nền không đụng", () => {
     expect(SIM_STORY).toEqual({ "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 });
     const dead = profile.get("M4B-000014")!;
     expect(dead.device).toMatchObject({ soundboxOnline: false, offlineSinceDays: 1, simExpiresInDays: -1 }); // silent since the SIM lapsed

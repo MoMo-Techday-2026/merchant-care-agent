@@ -1,9 +1,9 @@
 import type { MasterData, MasterValues } from "@mca/shared";
 
 // Rewritten for the v13 model; keys moved to the current field set (walletYears × 12 → monthsOnMoMo; eKYC, registeredBy, speakerResponse dropped).
-// shortcut: labels are still the v1 docs' judgement — the voice pass re-checks them against model v2. Each case is master data as the team's file would hold it, written from the
-// Characteristic Guideline "Nhận ra qua data" lists and the docx worked examples (M1–M5). Labels are the docs' human
-// judgement, not engine output. Corrections the docs force vs. the old S1–S5 set: in-app + frequent app use with no incident
+// shortcut: labels are human judgement from the earlier guideline, not engine output; the voice eval re-checks them against model v2. Each case is master data as the
+// master file would hold it, written from the Characteristic Guideline "Nhận ra qua data" lists and its worked examples (M1–M5).
+// Label rules: in-app + frequent app use with no incident
 // history → B (profile alone never makes A); one FO visit alone → B; no age-based case (P9 off until Legal approves).
 const md = (profile: MasterValues, data: MasterValues): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-EVAL", data }] });
 const M5 = { profile: { monthsOnMoMo: 36, phoneModel: "iPhone 13", appVersion: "4.5.2" },

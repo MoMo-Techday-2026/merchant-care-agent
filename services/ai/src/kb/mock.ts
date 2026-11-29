@@ -1,6 +1,6 @@
 import type { KbEntry } from "./search.js";
 
-// Public demo fixtures written from scratch. Keep merchant and transaction data in the demo tools.
+// Public sample fixtures written from scratch. Merchant and transaction data come from the tools, never from here.
 export const mockKb: KbEntry[] = [
   {
     sheet: "Demo", intent: "demo-soundbox-offline",

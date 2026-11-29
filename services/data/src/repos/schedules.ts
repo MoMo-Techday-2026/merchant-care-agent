@@ -92,7 +92,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     insertInApp(r ? [r] : []);
     return r ? String(r[3]) : null;
   }
-  /** Flow v2 "Merchant làm xong?": a guidance notification older than inAppFollowupMinutes is checked against the data once.
+  /** Done check: a guidance notification older than inAppFollowupMinutes is checked against the data once.
    * Done → outcome self_done + Agent Insight K8 (pushOpens, deepLinkCompleted) + re-score, unless the bot or FO fixed it after the notification (remote reset, SIM renewal, an AI call or a
    * field visit): done_by_agent, no K8. Not done → outcome not_done + an AI reminder call queued (guardrails apply at claim), only for merchants registered through M4B: a seeded
    * merchant's reminder would be an unattended call that can charge or file urgent tickets, so it ends at not_done_no_call.
@@ -100,11 +100,11 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   function followUp(at: Date = now(), rules: RuleConfig = cfg()): number {
     return tx(() => {
       // Cấu hình › Tin nhắn chăm sóc: a wave may wait less or more than the global inAppFollowupMinutes before the check
-      // shortcut: rows not yet due for their own (longer) wait still take LIMIT slots; fine at demo volume, filter per trigger in SQL if waits diverge a lot
+      // shortcut: rows not yet due for their own (longer) wait still take LIMIT slots; fine at current volume, filter per trigger in SQL if waits diverge a lot
       const waves = readNoti(db).waves, waitOf = (trigger: string) => waves[trigger]?.waitMinutes ?? rules.inAppFollowupMinutes;
       const due = rows<{ id: number; merchantId: string; trigger: string; summary: string | null; at: string }>(db,
         `SELECT id, merchant_id AS merchantId, "trigger", summary, at FROM touchpoints WHERE follow_up = 1 AND outcome = 'sent' AND at <= ?
-         AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // demo merchants too (the demo's A-group scene); only background calls skip them
+         AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // hero merchants too (the A-group SIM story); only background calls skip them
         new Date(at.getTime() - Math.min(...FOLLOW_UP_TRIGGERS.map(waitOf)) * 60_000).toISOString(), ...FOLLOW_UP_TRIGGERS, FOLLOW_UP_PER_READ)
         .filter(t => Date.parse(t.at) <= at.getTime() - waitOf(t.trigger) * 60_000);
       if (!due.length) return 0;
@@ -149,7 +149,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   }
   /** Up to IN_APP_PER_TICK planned in-app touches, newest merchant first, never a hero. Returns the profiles read (fresh unless in `sent`). */
   function sendDueInApp(at: Date, rules: RuleConfig): { ps: Map<string, MerchantProfile>; sent: Set<string> } {
-    const ids = rows<{ id: string }>(db, "SELECT id FROM merchants ORDER BY created_at DESC, id").map(r => r.id); // in-app reaches demo merchants too; only background calls skip them
+    const ids = rows<{ id: string }>(db, "SELECT id FROM merchants ORDER BY created_at DESC, id").map(r => r.id); // in-app reaches hero merchants too; only background calls skip them
     const all = profile.many(ids), ps = new Map(all.map(p => [p.id, p])), sent = new Set<string>(), out: Param[][] = [];
     const before = new Set(rows<{ k: string }>(db, `SELECT DISTINCT merchant_id || char(9) || "trigger" AS k FROM touchpoints WHERE at >= ? AND merchant_id ${IN}
       UNION SELECT DISTINCT merchant_id || char(9) || 'incident:' || incident_id FROM touchpoints WHERE channel = 'in_app' AND incident_id IS NOT NULL AND merchant_id ${IN}`, cadenceStart(at, rules), JSON.stringify(ids), JSON.stringify(ids)).map(r => r.k));

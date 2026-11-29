@@ -1,4 +1,4 @@
-/* M4B registration screen (layout from the team's M4B screen, without logo/photo upload). */
+/* M4B registration screen (layout follows the M4B app screen, without logo/photo upload). */
 .m4b-page{--m-pink:#D6006A;min-height:100vh;background:#fbf7fa;color:#24252b}
 .m4b-page .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .m4b-page .m4b-tag{display:inline-flex;align-items:center;gap:4px;background:#f0f1f5;border-radius:6px;color:#666a75;font-weight:600;font-size:11px;line-height:1.5;padding:3px 7px;white-space:nowrap}

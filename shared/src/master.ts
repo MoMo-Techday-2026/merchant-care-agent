@@ -1,4 +1,4 @@
-/** Master data, current field set (data team): 77 fields in 11 groups, in the team's column order (MID first; "Thời điểm tạo" is MasterData.createdAt).
+/** Master data, current field set: 77 fields in 11 groups, in the source file's column order (MID first; "Thời điểm tạo" is MasterData.createdAt).
  * Keys/labels/units follow the Hub catalog so the Master Data screen lines up. Stored as ONE JSON column per merchant (merchants.master_data).
  * Value conventions: a blank source cell → key absent; fields with a `unit` → numbers; enums keep the exact Vietnamese source strings ("Tự xử lý", "Cần FO",
  * "Tự trước hạn"); "3 / 5", "14:00–16:00", "4.5.2" stay strings; merchant-scope keys live in `profile`, store-scope keys in each `stores[i].data`;
@@ -20,7 +20,7 @@ export const MASTER_GROUPS: readonly MasterGroup[] = [
   { id: 10, name: "Nội dung hội thoại", short: "Hội thoại", description: "Tín hiệu cần có ngữ cảnh. Sentiment dùng điều chỉnh nhịp chạm, không quyết định nhóm." },
   { id: 11, name: "FO và Sale", short: "FO & Sale", description: "Chỉ tính lượt cài đặt hoặc hướng dẫn. Ghi chú Sale được chấm theo từ khóa." },
 ];
-// Same order as the data team's list. Rule texts follow the doc table "Trường nào được chấm" (no "demo"/"mô phỏng" wording: prod-like UI rule).
+// Same order as the source column list. Rule texts follow the table "Trường nào được chấm" (no placeholder or simulation wording in UI texts).
 const FIELDS = [
   { key: "mid", label: "Merchant ID (MID)", group: 1, source: "M4B / Core", use: "Khóa nối", rule: "Một merchant có thể có nhiều cửa hàng.", scope: "merchant" },
   { key: "storeCode", label: "Mã cửa hàng", group: 1, source: "M4B", use: "Khóa nối", rule: "Mã cửa hàng thuộc merchant; nhiều mã cùng hiển thị trong một hàng MID.", scope: "store" },

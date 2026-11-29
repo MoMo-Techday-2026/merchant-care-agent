@@ -1,4 +1,4 @@
-// One-time, offline: turns the team's v13 master CSV (read as data only) into m4b30.json, the 30 merchants the A/B/C golden test scores, in the current field set.
+// One-time, offline: turns the v13 master CSV (read as data only) into m4b30.json, the 30 merchants the A/B/C golden test scores, in the current field set.
 // Run from the repo root: npx tsx services/data/seed/convert-v13.ts ../merchant-master-data-30-v13.csv [out.json]
 // Note: m4b30.json was hand-filled after the first conversion (blanks under 1%, addresses), so a fresh run differs from it in those cells.
 import { readFileSync, writeFileSync } from "node:fs";

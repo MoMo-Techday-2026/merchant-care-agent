@@ -3,12 +3,12 @@ import type { MasterData } from "@mca/shared";
 
 export interface M4bRow { id: string; source: MasterData["source"]; createdAt: string; master: MasterData }
 
-/** The team's sample ids/notes say "DEMO" ("DEMO-WL-4A", "WALLET-DEMO-0004", "Mẫu demo: …"): seeded prod-like. No scored field changes:
+/** Source sample ids/notes carry sample markers ("DEMO-WL-4A", "WALLET-DEMO-0004", "Mẫu demo: …"), rewritten on seed to read like real records. No scored field changes:
  * ids are not signals, and the Sale-note keywords model v2 scores (P6: "tự sử dụng", "người nhà", …) survive the rewrite. */
 const prodLike = (v: string) => v.replace(/^Mẫu demo:\s*(.)/u, (_, c: string) => c.toUpperCase()).replace(/DEMO/g, "MM26");
 const clean = <T>(o: T): T => JSON.parse(JSON.stringify(o), (_, v) => (typeof v === "string" ? prodLike(v) : v));
 
-/** The 30 v13 rows (team CSV, converted by convert-v13.ts), with the sample wording above rewritten. */
+/** The 30 v13 rows (v13 CSV, converted by convert-v13.ts), with the sample wording above rewritten. */
 export const m4b30 = (): M4bRow[] => clean(JSON.parse(readFileSync(new URL("./m4b30.json", import.meta.url), "utf8")));
 export const ARCHETYPE_ROW = { A: "M4B-000004", B: "M4B-000026", C: "M4B-000017" } as const;
 

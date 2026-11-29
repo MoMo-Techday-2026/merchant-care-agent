@@ -92,7 +92,7 @@ describe("schedules", () => {
     expect(db.repos.schedules.claim()).toBeNull();
     expect(db.repos.schedules.list().filter(s => s.status === "pending")).toHaveLength(4);
     expect((await request(app).get("/api/v1/schedules").set(H)).body).toMatchObject({ due: 0, callWindowOff: false });
-    vi.stubEnv("CALL_WINDOW", "off"); // demo switch: judges can run schedules at any hour
+    vi.stubEnv("CALL_WINDOW", "off"); // window off: schedules may run at any hour
     try {
       expect((await request(app).get("/api/v1/schedules").set(H)).body).toMatchObject({ due: 2, callWindowOff: true });
       expect(db.repos.schedules.claim()).not.toBeNull();

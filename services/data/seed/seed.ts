@@ -9,7 +9,7 @@ import { SEED_QUALITY } from "./quality.js";
 import { seedCallHistoryExtra } from "./callHistoryExtra.js";
 import { seedJudge } from "./judge.js";
 
-/** Seed timestamps are minutes from the seed anchor (loc29.json's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on the demo clock. */
+/** Seed timestamps are minutes from the seed anchor (loc29.json's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on `now`. */
 export interface Off { offsetMin: number }
 export interface SeedCall { id: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: Off; durationSec: number; summary: string;
   sentiment: "positive" | "neutral" | "negative" | null; satisfaction: number | null; needsHuman: boolean; lines: { role: "agent" | "merchant"; text: string; sec: number }[] }
@@ -192,7 +192,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
     insT(t.merchantId, t.to, t.reason, t.summary, at(0), held(at(minutes), !!t.done), sla.escalateTo, t.taken ? at(t.taken.after) : null, t.taken?.by ?? null, t.done ? at(t.done.after) : null, t.done ? t.taken!.by : null,
       t.done?.note ?? null, t.done?.result ?? null, t.done ? "done" : t.taken ? "taken" : "open", t.priority ?? "normal", JSON.stringify(dossier));
   }
-  // Demo: two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before the live demo.
+  // Two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before anyone calls them.
   const insS = run("INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) VALUES(?,?,?, 'Ops', ?, ?)");
   for (const [id, min, reason] of SEED_SCHEDULES) insS(id, iso({ offsetMin: min }), reason, iso({ offsetMin: -60 }), iso({ offsetMin: -60 }));
   const insO = run("INSERT INTO orchestrations(merchant_id, status, route, headline, note, steps, created_at, finished_at) VALUES(?, 'done', ?,?,?,?,?,?)");

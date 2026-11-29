@@ -8,7 +8,7 @@ export const CONFIG = {
   maxCallMinutes: 5, lowConfidence: 0.7,                    // one hard cap, 5 minutes (covers the B 2–5 min target)
   lifecycle: { mapReminderDays: 2, firstTxnCheckDays: 3, firstTxnFollowupDays: 7 }, // first txn → call at D+7
   recoveryPauseDays: 14,                                       // a recovery touch pauses nurturing this long
-  inAppFollowupMinutes: 1440,                                  // flow v2 "Merchant làm xong?": wait after a guidance notification before the AI reminder call (24 h; minutes for a demo)
+  inAppFollowupMinutes: 1440,                                  // done check: wait after a guidance notification before the AI reminder call (24 h; set to minutes for a quick check)
   recoveryWindowHours: { min: 24, max: 72 },
   anomaly: { simExpiringDays: 7, txnDropPct: 40, batteryLowPct: 20 },
   slaMinutes: { CS_PAYMENT: 30, RISK: 15, CS: 120, RETENTION: 1440, FO: 2880, TELESALE: 240, INCIDENT_P1: 15 },

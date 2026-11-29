@@ -93,7 +93,7 @@ describe("portal", () => {
     await request(app).post("/api/v1/handoffs/9999/done").set(H).send({ ...who, note: "không có", result: "not_done" }).expect(404);
     await request(app).get("/api/v1/handoffs?team=NOPE").set(H).expect(400);
   });
-  it("seed: 4 ca mẫu + hàng đợi flow v2, ca quá SLA tự leo thang khi đọc (GET /handoffs) đúng một lần", async () => {
+  it("seed: 4 ca mẫu + hàng đợi công việc, ca quá SLA tự leo thang khi đọc (GET /handoffs) đúng một lần", async () => {
     let t = NOW.getTime();
     const db = openDb(":memory:", () => new Date(t)), app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db) });
     const get = async () => (await request(app).get("/api/v1/handoffs?team=RISK").set(H)).body.items;
@@ -158,7 +158,7 @@ describe("portal", () => {
     expect(db.repos.audit.list("settings")[0]).toMatchObject({ actor: "Lan CS", kind: "settings_update", reason: "Thử 1 cuộc/30 ngày" });
     expect((await request(app).get("/api/v1/settings").set(H)).body.rules.maxProactiveCalls30d).toBe(1);
   });
-  it("users: 5 người dùng demo", async () => {
+  it("users: 5 người dùng mẫu", async () => {
     const { app } = mk();
     const u = (await request(app).get("/api/v1/users").set(H).expect(200)).body.items;
     expect(u).toHaveLength(5); expect(u[0]).toMatchObject({ id: "U-1", role: "OPS_TEAM", active: true });

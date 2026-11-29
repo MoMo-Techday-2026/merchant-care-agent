@@ -9,7 +9,7 @@ import { can } from '../lib/permissions';
 import { Badge, Button, Card, EmptyState, Field, Modal, Select, Sla, useAction } from './ui';
 import { OutcomeBadge, SentimentBadge } from './Quality';
 
-/** Flow v2 "Giao Sale/FO": the dossier Agent Voice hands over, so the person picking it up does not ask the merchant again. */
+/** Sale/FO handover: the dossier Agent Voice hands over, so the person picking it up does not ask the merchant again. */
 function Dossier({ h }: { h: HandoffRow }) {
   const d = h.dossier;
   if (!d) return null;

@@ -6,7 +6,7 @@ describe("CONFIG", () => {
     expect(CONFIG).toMatchObject({ historyDays: 180, lowConfidence: 0.7, amountHandoffThreshold: 1_000_000,
       maxProactiveCalls30d: 2, callWindow: { startHour: 8, endHour: 21 }, negativeRetryDays: 14, anomaly: { txnDropPct: 40, batteryLowPct: 20 },
       lifecycle: { mapReminderDays: 2, firstTxnCheckDays: 3, firstTxnFollowupDays: 7 }, recoveryPauseDays: 14 }); // first-txn follow-up at D+7, a recovery touch pauses nurturing
-    for (const k of ["useAgeRule", "ageThreshold", "rareAppDays", "failureThreshold", "foThreshold", "successThreshold", "frequentAppDays"]) expect(CONFIG).not.toHaveProperty(k); // S1–S5 and the age rule are gone
+    for (const k of ["useAgeRule", "ageThreshold", "rareAppDays", "failureThreshold", "foThreshold", "successThreshold", "frequentAppDays"]) expect(CONFIG).not.toHaveProperty(k); // the old segment thresholds and the age rule are gone
   });
 });
 
