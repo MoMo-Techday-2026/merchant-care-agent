@@ -76,7 +76,7 @@ export default function Register() {
 
   return <div className="m4b-page"><div className="m4b-registration">
     <aside className="m4b-registration-story">
-      <img src="/assets/momo-business.png" alt="MoMo Business" className="m4b-reg-brand"/>
+      <img src="/assets/iris-logo.png" alt="IRIS" className="m4b-reg-brand"/>
       <span className="m4b-tag pink">BẮT ĐẦU CÙNG MOMO BUSINESS</span>
       <h1>Tạo hồ sơ,<br/> mở cửa<br/> <em>kinh doanh.</em></h1>
       <p>Một vài thông tin để kết nối cửa hàng của bạn với những công cụ quản lý thiết thực.</p>

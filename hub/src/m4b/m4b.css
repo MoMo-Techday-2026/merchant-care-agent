@@ -13,7 +13,7 @@
 
 .m4b-registration{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:1fr 448px;gap:105px;padding:52px 35px 70px;align-items:start}
 .m4b-registration-story{position:sticky;top:64px;padding-top:24px}
-.m4b-reg-brand{display:block;height:40px;margin-bottom:28px}
+.m4b-reg-brand{display:block;height:72px;margin-bottom:24px}
 .m4b-registration-story>.m4b-tag{font-size:10px;letter-spacing:.065em;padding:6px 10px}
 .m4b-registration-story h1{font-size:53px;line-height:1.16;letter-spacing:-.055em;margin:22px 0 20px;font-weight:700}
 .m4b-registration-story h1 em{font-style:normal;color:var(--m-pink)}
