@@ -38,7 +38,7 @@ export default function Login({ needsCode, onEntered }: { needsCode: boolean; on
   return <main className="login-page">
     <div className="login-box">
       <header className="login-brand">
-        <img src="/assets/momo-business.png" alt="MoMo Business"/>
+        <img src="/assets/iris-logo.png" alt="IRIS"/>
         <h1>Merchant Care Hub</h1>
         <p className="muted">Hệ thống chăm sóc merchant MoMo</p>
       </header>
