@@ -12,7 +12,11 @@ describe("views.care (Thống kê)", () => {
     const s = v.status;
     expect(s.done + s.inProgress + s.waitingHuman).toBe(v.proactive);
     expect(v.proactive + s.notContacted).toBe(v.merchants);
-    expect(v.notContacted).toHaveLength(s.notContacted);
+    for (const k of ["done", "inProgress", "waitingHuman", "notContacted"] as const) expect(v.lists[k]).toHaveLength(Math.min(s[k], 100));
+    for (const m of v.lists.waitingHuman) expect(m.teams.length).toBeGreaterThan(0);
+    for (const m of v.lists.inProgress) expect(m.openReasons.length).toBeGreaterThan(0);
+    for (const m of v.lists.done) { expect(m.openReasons).toEqual([]); expect(m.teams).toEqual([]); }
+    for (const m of v.lists.notContacted) expect(m.lastAt).toBeNull();
     expect(v.active.merchants).toBe(v.proactive);
     expect(v.passive.beforeProactive + v.passive.afterProactive).toBe(v.passive.merchants);
     for (const r of v.active.reasons) { expect(r.done).toBeLessThanOrEqual(r.merchants); expect(r.merchants).toBeLessThanOrEqual(v.proactive); }

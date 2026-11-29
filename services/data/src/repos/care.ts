@@ -1,4 +1,4 @@
-import { judgeAgreement, type CallJudge, type CallReview, type CareChannel, type CareChannelRow, type CareItem, type CareMode, type CarePassiveGroup, type CarePassiveItem, type CarePassiveOutcome, type CareReason, type CareView } from "@mca/shared";
+import { judgeAgreement, type CallJudge, type CallReview, type CareChannel, type CareChannelRow, type CareItem, type CareMode, type CarePassiveGroup, type CarePassiveItem, type CarePassiveOutcome, type CareReason, type CareStatus, type CareView } from "@mca/shared";
 import { clean } from "../pii.js";
 import { rows, type Ctx } from "./ctx.js";
 import type { MerchantsRepo } from "./merchants.js";
@@ -91,24 +91,29 @@ export function careView({ db, now }: Pick<Ctx, "db" | "now">, merchants: Mercha
 
   // per merchant: first proactive contact that reached them, first time they contacted MoMo, and every care case (one per incident, one per other trigger): the latest contact decides open/closed
   type Case = { reason: CareReason; open: boolean; by: string };
-  const st = new Map(cohort.map(m => [m.id, { firstActive: null as string | null, firstPassive: null as string | null, cases: new Map<string, Case>() }]));
+  const st = new Map(cohort.map(m => [m.id, { firstActive: null as string | null, lastActive: null as string | null, firstPassive: null as string | null, cases: new Map<string, Case>() }]));
   for (const e of evs) {
     const s = st.get(e.mid); if (!s) continue;
     if (e.trigger === "inbound") { s.firstPassive ??= e.at; continue; }
     const reason = REASON[e.trigger] ?? "other", reached = !NOT_REACHED.has(e.outcome), key = reason === "incident" ? `inc:${e.inc ?? ""}` : `tr:${e.trigger}`;
-    if (reached) s.firstActive ??= e.at;
+    if (reached) { s.firstActive ??= e.at; s.lastActive = e.at; }
     if (reached || s.cases.has(key)) s.cases.set(key, { reason, open: isOpen(e.trigger, e.outcome), by: e.channel });
   }
 
-  const waiting = new Set(tickets.filter(t => t.status !== "done").map(t => t.mid));
-  const status = { done: 0, inProgress: 0, waitingHuman: 0, notContacted: 0 }, notContacted: CareView["notContacted"] = [];
+  const waiting = new Map<string, Set<string>>();
+  for (const t of tickets) if (t.status !== "done") waiting.set(t.mid, (waiting.get(t.mid) ?? new Set()).add(t.team));
+  const status = { done: 0, inProgress: 0, waitingHuman: 0, notContacted: 0 };
+  const lists: CareView["lists"] = { done: [], inProgress: [], waitingHuman: [], notContacted: [] };
   for (const m of cohort) {
-    const s = st.get(m.id)!;
-    if (!s.firstActive) { status.notContacted++; notContacted.push({ id: m.id, storeName: m.storeName, stage: m.stage, onboardedAt: m.onboardedAt ?? null, calledIn: !!s.firstPassive }); }
-    else if (waiting.has(m.id)) status.waitingHuman++;
-    else if ([...s.cases.values()].some(c => c.open)) status.inProgress++;
-    else status.done++;
+    const s = st.get(m.id)!, open = [...s.cases.values()].filter(c => c.open);
+    const k: CareStatus = !s.firstActive ? "notContacted" : waiting.has(m.id) ? "waitingHuman" : open.length ? "inProgress" : "done";
+    status[k]++;
+    lists[k].push({ id: m.id, storeName: m.storeName, stage: m.stage, onboardedAt: m.onboardedAt ?? null, calledIn: !!s.firstPassive, lastAt: s.lastActive,
+      openReasons: [...new Set(open.map(c => c.reason))], teams: [...waiting.get(m.id) ?? []] });
   }
+  // chưa liên hệ: mới onboard trước; các ô khác: lượt liên hệ gần nhất trước
+  for (const k of Object.keys(lists) as CareStatus[]) lists[k] = lists[k].sort((a, b) => k === "notContacted"
+    ? (b.onboardedAt ?? "").localeCompare(a.onboardedAt ?? "") : (b.lastAt ?? "").localeCompare(a.lastAt ?? "")).slice(0, 100);
   const BY: Record<string, keyof CareItem["doneBy"]> = { in_app: "notice", ai_call: "ai_call", field: "field" };
   const reasons = CARE_REASONS.map(reason => {
     let n = 0, done = 0;
@@ -186,7 +191,7 @@ export function careView({ db, now }: Pick<Ctx, "db" | "now">, merchants: Mercha
 
   return { from: range.from ?? null, to: range.to ?? null, asOf: iso, merchants: cohort.length, holdout: picked.length - cohort.length,
     proactive: cohort.length - status.notContacted, status,
-    notContacted: notContacted.sort((a, b) => (b.onboardedAt ?? "").localeCompare(a.onboardedAt ?? "")).slice(0, 100),
+    lists,
     active: { merchants: cohort.length - status.notContacted, reasons },
     passive: { merchants: passive, beforeProactive: before, afterProactive: passive - before,
       calls: inbound.length, groups },

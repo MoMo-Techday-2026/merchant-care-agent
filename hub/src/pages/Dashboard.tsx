@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Clock, PhoneIncoming } from 'lucide-react';
-import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareReason, CareView } from '@mca/shared';
+import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareReason, CareStatus, CareView } from '@mca/shared';
 import { useCare, useDashboard, useIncidents } from '../services/api';
 import { Badge, Card, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
 import { date, num, now } from '../lib/format';
-import { stages } from '../lib/labels';
+import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
 
 /** Thống kê (Phong 29/11): bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
@@ -26,7 +26,7 @@ export default function Dashboard() {
   const [params, setParams] = useSearchParams();
   const from = params.get('from') ?? undefined, to = params.get('to') ?? undefined, mode: CareMode = params.get('mode') === 'passive' ? 'passive' : 'active';
   const preset = params.get('range') ?? (from || to ? 'custom' : 'all');
-  const [showMissing, setShowMissing] = useState(false);
+  const [openList, setOpenList] = useState<CareStatus | null>(null);
   const { data, isPending, refetch } = useCare({ from, to });
   const set = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
@@ -56,7 +56,7 @@ export default function Dashboard() {
         Cập nhật {date(data.asOf)} · {num(data.merchants)} merchant {data.from || data.to ? `onboard ${data.from ? 'từ ' + dmy(data.from) : ''}${data.to ? ' đến ' + dmy(data.to) : ''}` : 'đã onboard'}
       </p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant onboard trong khoảng ngày này.</p></div></Card> : <>
-        <Tier1 v={data} open={showMissing} toggle={() => setShowMissing(s => !s)}/>
+        <Tier1 v={data} open={openList} toggle={k => setOpenList(o => o === k ? null : k)}/>
         <Tier2 v={data}/>
         <Tier3 v={data} mode={mode} setMode={m => set({ mode: m === 'passive' ? m : undefined })}/>
       </>}
@@ -76,14 +76,18 @@ function TodayStrip() {
   </section>;
 }
 
-function Tier1({ v, open, toggle }: { v: CareView; open: boolean; toggle: () => void }) {
-  const n = v.merchants, s = v.status;
-  const branches: [keyof typeof s, string, string][] = [
-    ['done', 'Đã chăm sóc xong', 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người'],
-    ['inProgress', 'Đang xử lý', 'Còn lượt chờ merchant làm theo hoặc AI gọi lại'],
-    ['waitingHuman', 'Đang chờ người', 'Có ca chuyển CS, Sale/FO hoặc nhóm chuyên môn chưa xong'],
-    ['notContacted', 'Chưa được liên hệ', 'MoMo chưa có lượt chủ động nào đến được merchant'],
-  ];
+/** Bấm một ô để mở danh sách merchant của ô đó; cột thứ ba đổi theo ô. */
+const LIST: Record<CareStatus, { title: string; hint: string; desc: string }> = {
+  done: { title: 'Đã chăm sóc xong', hint: 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người', desc: 'Liên hệ gần nhất trước.' },
+  inProgress: { title: 'Đang xử lý', hint: 'Còn lượt chờ merchant làm theo hoặc AI gọi lại', desc: 'Liên hệ gần nhất trước. Cột "Còn chờ" là lý do chăm sóc chưa xong.' },
+  waitingHuman: { title: 'Đang chờ người', hint: 'Có ca chuyển CS, Sale/FO hoặc nhóm chuyên môn chưa xong', desc: 'Liên hệ gần nhất trước. Cột "Đang ở" là đội đang giữ ca chưa xong.' },
+  notContacted: { title: 'Chưa được liên hệ', hint: 'MoMo chưa có lượt chủ động nào đến được merchant', desc: 'Mới onboard trước. Merchant đã tự gọi vào vẫn nằm ở đây vì MoMo chưa liên hệ trước.' },
+};
+const STATUS_KEYS: CareStatus[] = ['done', 'inProgress', 'waitingHuman', 'notContacted'];
+const day = (iso: string | null) => iso ? date(iso).split(' ').at(-1) : '—';
+
+function Tier1({ v, open, toggle }: { v: CareView; open: CareStatus | null; toggle: (k: CareStatus) => void }) {
+  const n = v.merchants, s = v.status, list = open && s[open] > 0 ? v.lists[open] : null;
   return <>
     <div className="care-hero care-tier">
       <div className="card hero">
@@ -94,7 +98,8 @@ function Tier1({ v, open, toggle }: { v: CareView; open: boolean; toggle: () => 
         <small className="muted tiny">Có ít nhất một lượt MoMo liên hệ trước (thông báo, AI gọi, FO ghé) đến được merchant.</small>
       </div>
       <div className="care-branches">
-        {branches.map(([k, title, hint]) => {
+        {STATUS_KEYS.map(k => {
+          const { title, hint } = LIST[k], alert = k === 'notContacted' ? 'alert' : '';
           const body = <>
             <span className="branch-title">{title}</span>
             <span className="branch-value">{pct(s[k], n)}</span>
@@ -102,20 +107,23 @@ function Tier1({ v, open, toggle }: { v: CareView; open: boolean; toggle: () => 
             <i style={{ background: STATUS_COLOR[k], width: `${n && s[k] ? Math.max(4, 100 * s[k] / n) : 0}%` }}/>
             <small className="muted tiny">{hint}</small>
           </>;
-          return k === 'notContacted' && s[k] > 0
-            ? <button key={k} type="button" className={`card branch alert ${open ? 'active' : ''}`} aria-expanded={open} onClick={toggle}>{body}<small className="link tiny">{open ? 'Ẩn danh sách' : 'Xem danh sách'}</small></button>
+          return s[k] > 0
+            ? <button key={k} type="button" className={`card branch ${alert} ${open === k ? 'active' : ''}`} aria-expanded={open === k} onClick={() => toggle(k)}>{body}<small className="link tiny">{open === k ? 'Ẩn danh sách' : 'Xem danh sách'}</small></button>
             : <div key={k} className="card branch">{body}</div>;
         })}
       </div>
     </div>
-    {open && s.notContacted > 0 && <Card className="section-gap" title={`${s.notContacted} merchant chưa được liên hệ`} description="Mới onboard trước. Merchant đã tự gọi vào vẫn nằm ở đây vì MoMo chưa liên hệ trước.">
+    {open && list && <Card className="section-gap" title={`${num(s[open])} merchant ${LIST[open].title.toLowerCase()}`} description={LIST[open].desc + (s[open] > list.length ? ` Hiện ${list.length} merchant đầu.` : '')}>
       <div className="table-scroll"><table>
-        <thead><tr><th>Merchant</th><th>Chặng</th><th>Ngày onboard</th><th></th></tr></thead>
-        <tbody>{v.notContacted.map(m => <tr key={m.id}>
+        <thead><tr><th>Merchant</th><th>Chặng</th>
+          {open === 'inProgress' && <th>Còn chờ</th>}{open === 'waitingHuman' && <th>Đang ở</th>}
+          {open === 'notContacted' ? <><th>Ngày onboard</th><th></th></> : <th>Liên hệ gần nhất</th>}</tr></thead>
+        <tbody>{list.map(m => <tr key={m.id}>
           <td><Link className="link" to={'/merchants/' + m.id}>{m.storeName}</Link><br/><small className="muted">{m.id}</small></td>
           <td>{stages[m.stage as keyof typeof stages] ?? m.stage}</td>
-          <td>{m.onboardedAt ? date(m.onboardedAt).split(' ').at(-1) : '—'}</td>
-          <td>{m.calledIn && <Badge tone="orange">Đã tự gọi vào</Badge>}</td>
+          {open === 'inProgress' && <td>{m.openReasons.map(r => REASON_LABEL[r]).join(', ')}</td>}
+          {open === 'waitingHuman' && <td>{m.teams.map(t => teams[t] ?? t).join(', ')}</td>}
+          {open === 'notContacted' ? <><td>{day(m.onboardedAt)}</td><td>{m.calledIn && <Badge tone="orange">Đã tự gọi vào</Badge>}</td></> : <td>{day(m.lastAt)}</td>}
         </tr>)}</tbody>
       </table></div>
     </Card>}
