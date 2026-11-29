@@ -286,3 +286,15 @@ describe("do-not-call log and stale calls", () => {
     expect(mine()).toMatchObject({ ended: true, summary: "Cuộc gọi bị gián đoạn, chưa có kết quả" });
   });
 });
+
+describe("Tạo sự cố từ file CSV (Phong 29/11)", () => {
+  const body = (ids: string[], soundboxText = "MoMo đang khắc phục sự cố.") => ({ title: "Danh sách merchant từ file", description: "", severity: "P2", system: "QR_PAYMENT",
+    scope: { merchantIds: ids }, etaText: "", approvedMessage: "", soundboxText, inapp: { title: "", body: "" }, by: "Ops A" });
+  it("nhận danh sách hơn 20 mã; loa đọc tối đa 120 ký tự như thông báo trong ứng dụng", async () => {
+    const { app } = mk();
+    const ids = (await request(app).get("/api/v1/incidents/catalog").set(P).expect(200)).body.merchants.slice(0, 25).map((m: { id: string }) => m.id);
+    const made = (await request(app).post("/api/v1/incidents").set(P).set("Idempotency-Key", "csv-25").send(body(ids)).expect(200)).body;
+    expect(made.affectedCount).toBe(25);
+    await request(app).post("/api/v1/incidents").set(P).set("Idempotency-Key", "csv-long").send(body(ids, "x".repeat(121))).expect(400);
+  });
+});

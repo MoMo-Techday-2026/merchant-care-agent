@@ -481,3 +481,65 @@ button.sort-select b{font-size:14px;font-weight:600;color:#1F1F24}
 .cal-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;padding-top:10px;border-top:1px solid #EFEFF2;font-size:13px}
 .cal-foot .link{border:0;background:none;cursor:pointer;font:inherit;font-size:13px}
 .cal-pop.right{left:auto;right:0}
+/* Ô chọn trong biểu mẫu (Phong 29/11): cùng menu với bộ lọc, rộng bằng ô nhập */
+.dd-field{display:flex;width:100%}
+button.field-select{position:relative;display:flex;align-items:center;width:100%;min-height:42px;padding:0 36px 0 12px;border:1px solid #D9DAE1;border-radius:10px;background:#fff;font:inherit;font-size:14px;font-weight:400;color:#1F1F24;text-align:left;cursor:pointer}
+button.field-select b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.field-select>svg{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#8A8D99;transition:transform .15s}
+button.field-select>svg.flip{transform:translateY(-50%) rotate(180deg)}
+button.field-select:hover{border-color:#C9C3CC}button.field-select.open{border-color:#FF0077;box-shadow:0 0 0 3px #FFE0EF}
+button.field-select:disabled{background:#F6F6F8;color:#8A8D99;cursor:not-allowed}
+.dd-menu.full{left:0;right:0}
+/* Tạo sự cố */
+.step-title{display:inline-flex;align-items:center;gap:10px}
+.step-title b{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;background:#FFEBF5;color:#FF0077;font-size:13px}
+.form-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.scope-merchants>span{display:flex;flex-direction:column;min-width:0;padding:6px 8px;margin:0 -8px;font-size:13px;color:#1F1F24}
+.scope-merchants>span>span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scope-merchants>span small{color:var(--muted);font-size:12px!important}
+.csv-drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:26px 16px;border:1.5px dashed #D9C9D4;border-radius:12px;background:#FFFAFC;color:#41434F;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.csv-drop>svg{color:#FF0077}.csv-drop strong{font-size:14px;font-weight:600}.csv-drop small{color:var(--muted)}
+.csv-drop:hover,.csv-drop.drag{border-color:#FF0077;background:#FFF3F9}
+.csv-drop:focus-visible{outline:2px solid #FF0077;outline-offset:2px}
+.csv-sample{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;border:0;background:none;padding:0;cursor:pointer}
+.csv-file{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #E6E6EA;border-radius:12px;background:#fff}
+.csv-file>svg{color:#FF0077;flex-shrink:0}.csv-file>span{flex:1;min-width:0;display:flex;flex-direction:column}
+.csv-file strong{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.csv-file small{color:var(--muted)}
+.create-total{display:flex;align-items:baseline;gap:8px}.create-total strong{font-size:36px;line-height:1.1;letter-spacing:-1px}.create-total span{color:var(--muted);font-size:13px}
+.create-checks{list-style:none;margin:0;padding:12px 0 0;border-top:1px solid #EEEEF2;display:flex;flex-direction:column;gap:8px;font-size:13px;color:#6B6E7B}
+.create-checks li{display:flex;align-items:center;gap:8px}.create-checks li svg{color:#C4C6CF;flex-shrink:0}
+.create-checks li.ok{color:#1F1F24}.create-checks li.ok svg{color:#1F8A5B}
+/* Nội dung gửi merchant: Thông báo trong ứng dụng → Loa đọc → AI gọi */
+.msg-fields{display:flex;flex-direction:column;gap:14px}
+.msg-block{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #EEEEF2;border-radius:12px;background:#FCFCFD}
+.msg-block>header{display:flex;align-items:center;gap:8px;font-size:14px}
+.msg-block>header>svg{color:#FF0077}.msg-block>header small{color:var(--muted)}
+.msg-block>header .link{margin-left:auto;border:0;background:none;padding:0;cursor:pointer}
+.msg-block>header .link:disabled{color:var(--muted);cursor:default;text-decoration:none}
+.msg-block textarea{min-height:0;resize:vertical}
+.text-rows p strong{font-weight:600}
+@media (max-width:1000px){.form-grid.three{grid-template-columns:1fr}}
+.approve-layout .field textarea{min-height:0}
+/* Cấu hình chung (Phong 29/11): luật 3 cột có đơn vị trong ô, thanh lưu dính đáy, tin nhắn chăm sóc hiện như thông báo merchant thấy */
+.rule-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 18px;align-items:start}
+.unit-input{position:relative}.unit-input input{padding-right:70px}
+.unit-input>span{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;font-weight:400;pointer-events:none}
+.unit-input.changed input{border-color:#FF0077;background:#FFF8FB}
+.save-bar{position:sticky;bottom:16px;z-index:20;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 18px;background:#fff;border:1px solid #F0C9DC;border-radius:14px;box-shadow:0 12px 32px #1f1f2424}
+.save-bar-text{display:flex;flex-direction:column;gap:2px;min-width:170px}.save-bar-text strong{font-size:14px}
+.save-bar>input{flex:1;min-width:0}
+.wave-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.wave-card{display:flex;flex-direction:column;gap:12px;padding:16px 18px}
+.wave-card.open{grid-column:1/-1}.wave-card.off .noti-bubble{opacity:.55}
+.wave-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.wave-head h3{font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wave-edit{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;border:0;padding:0;margin:0;min-width:0}
+.wave-edit textarea{min-height:0}
+.wave-preview{display:flex;flex-direction:column;gap:8px}
+.noti-bubble{display:flex;gap:10px;padding:12px 14px;border-radius:14px;background:#F6F6F8;border:1px solid #EEEEF2}
+.noti-bubble>svg{color:#FF0077;flex-shrink:0;margin-top:2px}.noti-bubble p{margin:0;font-size:13px;line-height:1.5;color:#1F1F24}
+.noti-bubble p.ask{margin-top:4px;color:#454752}
+.noti-btns{display:flex;gap:8px;margin-top:10px}.noti-btns span{padding:5px 12px;border-radius:99px;border:1px solid #DCDDE3;background:#fff;font-size:12px;font-weight:600;color:#41434F}
+.noti-btns span.yes{background:#FF0077;border-color:#FF0077;color:#fff}
+.wave-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}.wave-foot .link{margin-left:auto;border:0;background:none;padding:0;cursor:pointer;font-weight:600}
+@media (max-width:1100px){.rule-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wave-grid{grid-template-columns:1fr}}
+@media (max-width:700px){.rule-grid,.wave-edit{grid-template-columns:1fr}.save-bar{flex-wrap:wrap}}

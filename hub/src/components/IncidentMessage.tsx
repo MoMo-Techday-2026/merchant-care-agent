@@ -1,15 +1,32 @@
 import type { IncidentMessage } from '@mca/shared';
+import { Bell, Bot, Volume2 } from 'lucide-react';
+import { num } from '../lib/format';
 import { CharField } from './ui';
 
 export const emptyMessage: IncidentMessage = {approvedMessage:'',soundboxText:'',inapp:{title:'',body:''}};
+/** Giới hạn ký tự từng kênh (khớp máy chủ). Loa đọc ngắn như một thông báo trong ứng dụng (Phong 29/11). */
+export const MESSAGE_LIMIT = { title: 30, body: 120, speaker: 120, call: 800 };
+export const messageTooLong = (m: IncidentMessage) => m.inapp.title.length > MESSAGE_LIMIT.title || m.inapp.body.length > MESSAGE_LIMIT.body
+  || m.soundboxText.length > MESSAGE_LIMIT.speaker || m.approvedMessage.length > MESSAGE_LIMIT.call;
 
-/** counts: số merchant nhận từng kênh (màn duyệt), hiện ngay trên nhãn để người duyệt biết nội dung nào gửi cho bao nhiêu người. */
+/** Thứ tự theo bậc chăm sóc: Thông báo (trong ứng dụng, loa đọc) rồi mới đến AI gọi.
+ * counts: số merchant nhận từng kênh, hiện cạnh tên kênh để người tạo / người duyệt biết nội dung nào tới bao nhiêu người. */
 export default function IncidentMessageFields({ value, onChange, counts }: { value: IncidentMessage; onChange: (value: IncidentMessage)=>void; counts?: { aiCall: number; inApp: number; speaker: number } }) {
-  const n = (k: keyof NonNullable<typeof counts>) => counts ? ` · ${counts[k]} merchant` : '';
-  return <div className="stack">
-    <CharField label={'Kịch bản AI gọi' + n('aiCall')} max={800} area value={value.approvedMessage} onChange={approvedMessage=>onChange({...value,approvedMessage})}/>
-    <CharField label={'Nội dung phát qua loa' + n('speaker')} max={220} area value={value.soundboxText} onChange={soundboxText=>onChange({...value,soundboxText})}/>
-    <CharField label={'Tiêu đề trong ứng dụng' + n('inApp')} max={30} value={value.inapp.title} onChange={title=>onChange({...value,inapp:{...value.inapp,title}})}/>
-    <CharField label="Nội dung trong ứng dụng" max={120} area value={value.inapp.body} onChange={body=>onChange({...value,inapp:{...value.inapp,body}})}/>
+  const body = value.inapp.body.trim(), same = !!body && value.soundboxText.trim() === body;
+  return <div className="msg-fields">
+    <section className="msg-block">
+      <header><Bell size={16}/><strong>Thông báo trong ứng dụng</strong>{counts && <small>{num(counts.inApp)} merchant</small>}</header>
+      <CharField label="Tiêu đề" max={MESSAGE_LIMIT.title} placeholder="Ví dụ: MoMo đang hỗ trợ bạn" value={value.inapp.title} onChange={title=>onChange({...value,inapp:{...value.inapp,title}})}/>
+      <CharField label="Nội dung" max={MESSAGE_LIMIT.body} area rows={2} value={value.inapp.body} onChange={b=>onChange({...value,inapp:{...value.inapp,body:b}})}/>
+    </section>
+    <section className="msg-block">
+      <header><Volume2 size={16}/><strong>Loa đọc</strong>{counts && <small>{num(counts.speaker)} loa</small>}
+        <button type="button" className="link tiny" disabled={!body || same} onClick={()=>onChange({...value,soundboxText:body})}>{same ? 'Đang dùng nội dung thông báo' : 'Dùng nội dung thông báo'}</button></header>
+      <CharField label="Nội dung" max={MESSAGE_LIMIT.speaker} area rows={2} hint="Một câu ngắn như thông báo trong ứng dụng, loa đọc một lần." value={value.soundboxText} onChange={soundboxText=>onChange({...value,soundboxText})}/>
+    </section>
+    <section className="msg-block">
+      <header><Bot size={16}/><strong>AI gọi báo</strong>{counts && <small>{num(counts.aiCall)} merchant nhóm B, C</small>}</header>
+      <CharField label="Kịch bản" max={MESSAGE_LIMIT.call} area rows={3} value={value.approvedMessage} onChange={approvedMessage=>onChange({...value,approvedMessage})}/>
+    </section>
   </div>;
 }

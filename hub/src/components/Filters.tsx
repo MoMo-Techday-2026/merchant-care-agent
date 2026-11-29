@@ -19,20 +19,23 @@ function useDismiss<T extends HTMLElement>(open: boolean, close: () => void) {
 }
 
 /** Ô chọn một giá trị. variant "pill": nhãn mờ + giá trị đậm trong một ô (thanh lọc); "plain": chữ trên dòng (Sắp xếp). */
-export function Dropdown({ label, value, options, onChange, variant = 'pill', align = 'left' }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; variant?: 'pill' | 'plain'; align?: 'left' | 'right' }) {
+export function Dropdown({ label, value, options, onChange, variant = 'pill', align = 'left', disabled }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; variant?: 'pill' | 'plain' | 'field'; align?: 'left' | 'right'; disabled?: boolean }) {
   const [open, setOpen] = useState(false), [flip, setFlip] = useState(false), ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
   const current = options.find(o => o[0] === value) ?? options[0];
   const toggle = () => { const r = ref.current?.getBoundingClientRect(); setFlip(!!r && r.left + 260 > window.innerWidth); setOpen(!open); }; // sát mép phải thì mở sang trái
-  return <div className="dd" ref={ref}>
-    <button type="button" className={variant === 'pill' ? `pill-select ${value ? 'active' : ''}` : 'sort-select'} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${current?.[1] ?? ''}`} onClick={toggle}>
-      <span>{label}</span><b>{current?.[1]}</b><ChevronDown size={variant === 'pill' ? 15 : 14} className={open ? 'flip' : ''}/>
+  const cls = variant === 'pill' ? `pill-select ${value ? 'active' : ''}` : variant === 'field' ? `field-select ${open ? 'open' : ''}` : 'sort-select';
+  return <div className={`dd ${variant === 'field' ? 'dd-field' : ''}`} ref={ref}>
+    <button type="button" className={cls} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${current?.[1] ?? ''}`} onClick={toggle}>
+      {variant !== 'field' && <span>{label}</span>}<b>{current?.[1]}</b><ChevronDown size={variant === 'plain' ? 14 : 15} className={open ? 'flip' : ''}/>
     </button>
-    {open && <ul className={`dd-menu ${flip ? 'right' : align}`} role="listbox" aria-label={label}>{options.map(([v, t]) =>
+    {open && <ul className={`dd-menu ${variant === 'field' ? 'full' : flip ? 'right' : align}`} role="listbox" aria-label={label}>{options.map(([v, t]) =>
       <li key={v} role="option" aria-selected={v === value}><button type="button" className={v === value ? 'on' : ''} onClick={() => { onChange(v); setOpen(false); }}>
         <span>{t}</span>{v === value && <Check size={15}/>}</button></li>)}</ul>}
   </div>;
 }
 export const PillSelect = (p: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) => <Dropdown {...p}/>;
+/** Ô chọn trong biểu mẫu: rộng bằng ô nhập, cùng menu với bộ lọc (thay <select> mặc định của trình duyệt). */
+export const FieldSelect = (p: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void; disabled?: boolean }) => <Dropdown variant="field" {...p}/>;
 export const SortSelect = (p: { value: string; options: [string, string][]; onChange: (v: string) => void }) => <Dropdown label="Sắp xếp" variant="plain" align="right" {...p}/>;
 
 const iso = (d: Date) => format(d, 'yyyy-MM-dd');

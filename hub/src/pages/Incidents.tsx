@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, ChevronDown, ChevronUp, LoaderCircle, Plus } from 'lucide-react';
+import { ChevronDown, ChevronUp, LoaderCircle, Plus } from 'lucide-react';
 import { scopePreview } from '../lib/scopePreview';
 import type { IncidentNextStatus, IncidentStatus, IncidentView } from '@mca/shared';
 import { approveIncident, changeIncident, draftIncident, useActor, useIncident, useIncidentCatalog, useIncidents, useMerchants } from '../services/api';
@@ -10,10 +10,11 @@ import { date, num, plain } from '../lib/format';
 import { label } from '../lib/labels';
 import { groupText } from '../lib/careLabels';
 import { backTo, RETURNING } from '../lib/backTo';
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, PageTitle, Select, Skeleton, Tabs, useAction } from '../components/ui';
-import IncidentConsole from './IncidentConsole';
+import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
+import { FieldSelect } from '../components/Filters';
 import { merchantColumns } from './Merchants';
-import IncidentMessageFields from '../components/IncidentMessage';
+import IncidentMessageFields, { messageTooLong } from '../components/IncidentMessage';
+export { default as IncidentCreate } from './IncidentCreate';
 
 const transitions: Partial<Record<IncidentStatus, IncidentNextStatus[]>> = {
   NOTIFYING:['MITIGATED','RESOLVED'],MITIGATED:['RESOLVED'],RESOLVED:['FOLLOWING_UP'],FOLLOWING_UP:['CLOSED'],
@@ -30,15 +31,11 @@ export default function Incidents() {
   const tab=params.get('tab')==='all'?'all':'active';
   const items=data?.items.filter(i=>tab==='all'||!['CLOSED','REJECTED'].includes(i.status))??[];
   return <>
-    <PageTitle title="Sự cố" actions={edit&&<>
-      {/* Trang tạo sự cố độc lập (không có menu Hub) cho đội vận hành: mở tab mới để không mất chỗ đang xem */}
-      <a className="btn" href="/incident-console" target="_blank" rel="noopener" title="Trang tạo sự cố gọn cho đội vận hành, mở ở tab mới">Trang cho đội vận hành <ArrowUpRight size={15}/></a>
-      <Link className="btn btn-primary" to="/incidents/new"><Plus size={15}/> Tạo sự cố</Link>
-    </>}/>
+    <PageTitle title="Sự cố" actions={edit&&<Link className="btn btn-primary" to="/incidents/new"><Plus size={15}/> Tạo sự cố</Link>}/>
     <Tabs items={[[ 'active','Đang theo dõi'],['all','Tất cả']]} value={tab}/>
     <div className="section-gap">{isPending?<Skeleton/>: !data?<ErrorState onRetry={()=>void refetch()}/>:
       <DataTable data={items} columns={[
-        {accessorKey:'title',header:'Incident',cell:({row:{original:i}})=><Link className="link" to={'/incidents/'+i.id}>{i.title}</Link>},
+        {accessorKey:'title',header:'Sự cố',cell:({row:{original:i}})=><Link className="link" to={'/incidents/'+i.id}>{i.title}</Link>},
         {accessorKey:'severity',header:'Mức độ',cell:({row})=><Badge value={row.original.severity}/>},
         {accessorKey:'system',header:'Hệ thống',cell:({row})=>label(row.original.system)},
         {accessorKey:'status',header:'Trạng thái',cell:({row})=><Badge value={row.original.status}/>},
@@ -51,7 +48,7 @@ export default function Incidents() {
 
 /** Before approving, the người phụ trách sees who is in scope and how each merchant will be told. */
 const ScopeChips=({scope:s}:{scope:IncidentView['scope']})=>{
-  const chips=[...(s.provinces??[]).map(v=>'Tỉnh / thành: '+v),...(s.models??[]).map(v=>'Model loa: '+v),...(s.providers??[]).map(v=>'Nhà mạng: '+v),...(s.merchantIds?.length?[`${s.merchantIds.length} merchant chỉ định`]:[])];
+  const chips=[...(s.provinces??[]).map(v=>'Tỉnh / thành: '+v),...(s.models??[]).map(v=>'Model loa: '+v),...(s.providers??[]).map(v=>'Nhà mạng: '+v),...(s.merchantIds?.length?[`${s.merchantIds.length} merchant theo danh sách`]:[])];
   return <div className="inline wrap">{chips.length?chips.map(c=><Badge key={c}>{c}</Badge>):<span className="muted">Toàn bộ merchant</span>}</div>;
 };
 /** Phạm vi để người duyệt xem trước: tính một lần, dùng cho thẻ phạm vi và nút "Duyệt và gửi cho N merchant". */
@@ -71,9 +68,9 @@ function ScopeCard({ incident, s }: { incident: IncidentView; s: ReturnType<type
     :<>
       <div className="stat-row">
         <div><strong>{num(p.merchants.length)}</strong><span>merchant trong phạm vi</span></div>
+        <div><strong>{num(p.inApp)}</strong><span>thông báo trong ứng dụng</span><small>nhóm A, merchant không nhận cuộc gọi</small></div>
+        <div><strong>{num(p.speaker)}</strong><span>loa đọc thông báo</span><small>merchant có loa</small></div>
         <div><strong>{num(p.aiCall)}</strong><span>AI gọi báo</span><small>nhóm B, C</small></div>
-        <div><strong>{num(p.inApp)}</strong><span>tin trong ứng dụng</span><small>nhóm A, merchant không nhận cuộc gọi</small></div>
-        <div><strong>{num(p.speaker)}</strong><span>loa phát thông báo</span><small>merchant có loa</small></div>
       </div>
       {p.merchants.length?<div>
         <button type="button" className="branch-more" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?<>Ẩn danh sách <ChevronUp size={14}/></>:<>Xem {num(p.merchants.length)} merchant <ChevronDown size={14}/></>}</button>
@@ -83,10 +80,6 @@ function ScopeCard({ incident, s }: { incident: IncidentView; s: ReturnType<type
       </div>:<p className="muted">Không có merchant nào khớp phạm vi. Chọn "Yêu cầu sửa" để người tạo sửa lại.</p>}
     </>}
   </div></Card>;
-}
-
-export function IncidentCreate() {
-  return <IncidentConsole embedded/>;
 }
 
 export function IncidentApprove() {
@@ -127,7 +120,8 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
   }
   const mayEdit=can(role,'incidents','edit')&&incident.status==='PENDING_APPROVAL';
   const scope=useScope(incident),n=scope.p?.merchants.length??incident.affectedCount;
-  const ready=!!by&&incident.version===version&&(action==='approve'?!!message.approvedMessage.trim():reason.trim().length>=3);
+  const tooLong=action==='approve'&&messageTooLong(message);
+  const ready=!!by&&incident.version===version&&!tooLong&&(action==='approve'?!!message.approvedMessage.trim():reason.trim().length>=3);
   const DECISIONS:[typeof action,string][]=[['approve','Duyệt'],['changes','Yêu cầu sửa'],['reject','Từ chối']];
   const back=backTo('/incidents/'+incident.id+'/approve',{to:'/incidents/'+incident.id,label:'Chi tiết sự cố'});
   return <>
@@ -147,13 +141,13 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
       </div>
       <aside className="approve-side"><Card title="Quyết định"><div className="card-body stack">
         {incident.version!==version&&<div className="notice warning">Sự cố vừa thay đổi. <Button type="button" small onClick={()=>{setVersion(incident.version);setMessage(incident);}}>Tải bản mới</Button></div>}
-        <Field label="Người duyệt"><Select value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).map(a=>[a.name,a.name] as [string,string])]} onChange={e=>setActor(e.target.value)}/></Field>
+        <Field label="Người duyệt"><FieldSelect label="Người duyệt" value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).filter(a=>a.name.toLocaleLowerCase('vi')!==incident.createdBy.toLocaleLowerCase('vi')).map(a=>[a.name,a.name] as [string,string])]} onChange={setActor}/></Field>
         <div className="field"><span>Quyết định</span><div className="seg" role="radiogroup" aria-label="Quyết định">{DECISIONS.map(([k,t])=>
           <button key={k} type="button" role="radio" aria-checked={action===k} className={action===k?'on':''} onClick={()=>setAction(k)}>{t}</button>)}</div></div>
         {action!=='approve'&&<Field label="Lý do"><textarea rows={3} value={reason} minLength={3} maxLength={300} onChange={e=>setReason(e.target.value)} placeholder={action==='changes'?'Ví dụ: phạm vi thiếu Hải Phòng':'Ví dụ: báo nhầm, hệ thống vẫn chạy bình thường'}/></Field>}
         <p className="muted tiny">{action==='approve'?`Bấm duyệt là gửi ngay cho ${num(n)} merchant theo nội dung bên trái.`:action==='changes'?'Người tạo nhận lại sự cố để sửa phạm vi hoặc nội dung. Chưa gửi gì cho merchant.':'Sự cố được đóng, không gửi gì cho merchant.'}</p>
         <Button type="submit" variant="primary" disabled={pending||drafting||!ready}>{action==='approve'?`Duyệt và gửi cho ${num(n)} merchant`:action==='changes'?'Gửi yêu cầu sửa':'Từ chối sự cố'}</Button>
-        {!by?<small className="muted">Chọn người duyệt để tiếp tục.</small>:action!=='approve'&&reason.trim().length<3?<small className="muted">Ghi lý do (ít nhất 3 ký tự) để tiếp tục.</small>:null}
+        {!by?<small className="muted">Chọn người duyệt để tiếp tục.</small>:tooLong?<small className="error-text">Rút gọn nội dung đang vượt số ký tự (ô đỏ) để duyệt.</small>:action==='approve'&&!message.approvedMessage.trim()?<small className="muted">Cần kịch bản AI gọi để duyệt. Bấm "AI soạn lại" nếu chưa có.</small>:action!=='approve'&&reason.trim().length<3?<small className="muted">Ghi lý do (ít nhất 3 ký tự) để tiếp tục.</small>:null}
       </div></Card></aside>
     </form>:<EmptyState title="Sự cố này không còn chờ duyệt" text="Có thể người khác đã duyệt hoặc xử lý. Mở chi tiết sự cố để xem trạng thái mới nhất." action={<Link className="btn" to={'/incidents/'+incident.id}>Xem chi tiết</Link>}/>}
   </>;
@@ -181,9 +175,9 @@ export function IncidentDetail() {
     <div className="inline wrap mb16"><Badge value={inc.severity}/><Badge value={inc.status}/><span className="muted">{label(inc.system)} · tạo bởi {plain(inc.createdBy)} · {date(inc.createdAt)}</span></div>
     {!waiting&&<div className="stat-row mb16">{/* chưa duyệt thì chưa gửi gì: số liệu nằm ở thẻ phạm vi bên dưới */}
       <div><strong>{num(inc.affectedCount)}</strong><span>merchant bị ảnh hưởng</span></div>
+      <div><strong>{num(progress.inappSent)}</strong><span>thông báo trong ứng dụng đã gửi</span><small>{progress.inappOpened===null?'chưa có số đã mở':num(progress.inappOpened)+' đã mở'}</small></div>
+      <div><strong>{progress.soundboxPlayed===null?'—':num(progress.soundboxPlayed)}</strong><span>lượt loa đã đọc</span></div>
       <div><strong>{num(progress.called)}</strong><span>AI đã gọi</span><small>{num(progress.connected)} cuộc kết nối được</small></div>
-      <div><strong>{num(progress.inappSent)}</strong><span>tin trong ứng dụng đã gửi</span><small>{progress.inappOpened===null?'chưa có số đã mở':num(progress.inappOpened)+' đã mở'}</small></div>
-      <div><strong>{progress.soundboxPlayed===null?'—':num(progress.soundboxPlayed)}</strong><span>lượt loa đã phát</span></div>
       <div><strong>{progress.avgSatisfaction===null?'—':num(progress.avgSatisfaction)}</strong><span>hài lòng trung bình</span><small>thang 5, sau cuộc gọi</small></div>
     </div>}
     <div className="grid2 incident-grid">
@@ -197,9 +191,9 @@ export function IncidentDetail() {
           </dl>
         </div></Card>
         <Card title={waiting?'Nội dung dự thảo':'Nội dung đã gửi'}><div className="card-body text-rows">
-          <div><small>AI gọi</small><p>{inc.approvedMessage||'—'}</p></div>
-          <div><small>Loa</small><p>{inc.soundboxText||'—'}</p></div>
-          <div><small>Trong ứng dụng</small><p>{[inc.inapp.title,inc.inapp.body].filter(Boolean).join(' · ')||'—'}</p></div>
+          <div><small>Thông báo trong ứng dụng</small><p>{inc.inapp.title&&<strong>{inc.inapp.title}</strong>}{inc.inapp.title&&inc.inapp.body?' · ':''}{inc.inapp.body||(inc.inapp.title?'':'—')}</p></div>
+          <div><small>Loa đọc</small><p>{inc.soundboxText||'—'}</p></div>
+          <div><small>AI gọi báo</small><p>{inc.approvedMessage||'—'}</p></div>
         </div></Card>
       </div>
       <Card title="Nhật ký sự cố"><div className="card-body">{inc.timeline.length?<ol className="tl-list">{inc.timeline.map((item,i)=><li key={i}>

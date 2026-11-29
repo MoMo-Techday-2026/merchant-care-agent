@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useSearchParams } from 'react-router-dom';
 import type { RuleConfig, SettingsView } from '@mca/shared';
@@ -7,8 +7,9 @@ import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { roles } from '../lib/labels';
 import { date, plain } from '../lib/format';
-import { Badge, Button, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
+import { Badge, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
 import NotiSettings from '../components/NotiSettings';
+import SaveBar from '../components/SaveBar';
 
 const groups: {title: string; fields: [string,string][]}[] = [
   {title:'Phân nhóm A/B/C (chấm điểm 27 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng cần duyệt (0–1)']]},
@@ -37,6 +38,10 @@ function ruleValues(rules: RuleConfig): Values {
     : [[key,typeof value==='boolean'?value:String(value)]]));
 }
 
+/** "Cửa sổ lịch sử (ngày)" → nhãn "Cửa sổ lịch sử" + đơn vị "ngày" hiện trong ô nhập. */
+const unitOf = (title: string): [string, string] => { const m = title.match(/^(.*?)\s*\(([^)]+)\)$/); return m ? [m[1]!, m[2]!] : [title, '']; };
+const UNIT: Record<string, string> = { 'callWindow.startHour': 'giờ', 'callWindow.endHour': 'giờ', 'callWindow.careEndHour': 'giờ', maxProactiveCalls30d: 'cuộc', 'sentiment.latest': 'lượt' };
+
 /** Name the field the server would reject (400 only says "bad request"). */
 const fieldTitle = (key: string) => groups.flatMap(g => g.fields).find(f => f[0] === key)?.[1] ?? key;
 function invalid(v: Values): string | undefined {
@@ -49,7 +54,9 @@ function invalid(v: Values): string | undefined {
 }
 
 function RulesForm({ settings, edit }: { settings: SettingsView; edit: boolean }) {
-  const [values,setValues] = useState(()=>ruleValues(settings.rules));
+  const initial = useMemo(()=>ruleValues(settings.rules),[settings]);
+  const [values,setValues] = useState(initial);
+  const changed = Object.keys(values).filter(k=>String(values[k])!==String(initial[k]));
   const [reason,setReason] = useState('');
   const by = useActor();
   const { run, pending } = useAction();
@@ -67,16 +74,13 @@ function RulesForm({ settings, edit }: { settings: SettingsView; edit: boolean }
   }
   return <form className="section-gap stack" onSubmit={submit}>
     {settings.updatedAt && <p className="muted">Cập nhật {date(settings.updatedAt)}{settings.updatedBy && settings.updatedBy !== 'seed' ? ' · ' + plain(settings.updatedBy) : ''}</p>}
-    {groups.map(g=><Card key={g.title} title={g.title}><div className="card-body grid2">
-      {g.fields.map(([key,title])=><Field key={key} label={title} hint={key==='maxProactiveCalls30d'?'Tối đa 2 cuộc / 30 ngày':key==='inAppFollowupMinutes'?'Sau thông báo hướng dẫn, merchant chưa làm xong thì AI gọi nhắc · mặc định 1440 (24 giờ)':undefined}>
+    {groups.map(g=><Card key={g.title} title={g.title}><div className="card-body rule-grid">
+      {g.fields.map(([key,title])=>{const [name,u]=unitOf(title),unit=u||UNIT[key];return <Field key={key} label={name} hint={key==='maxProactiveCalls30d'?'Tối đa 2 cuộc / 30 ngày':key==='inAppFollowupMinutes'?'Sau thông báo hướng dẫn, merchant chưa làm xong thì AI gọi nhắc · mặc định 1440 (24 giờ)':undefined}>
         {typeof values[key]==='boolean' ? <input type="checkbox" disabled={!edit || pending} checked={values[key] as boolean} onChange={e=>setValues({...values,[key]:e.target.checked})}/> :
-          <input type="number" required min="0" max={key==='maxProactiveCalls30d'?2:undefined} step="any" disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>}
-      </Field>)}
+          <div className={`unit-input ${changed.includes(key)?'changed':''}`}><input type="number" required min="0" max={key==='maxProactiveCalls30d'?2:undefined} step="any" disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>{unit&&<span>{unit}</span>}</div>}
+      </Field>;})}
     </div></Card>)}
-    {edit && <Card><div className="card-body stack">
-      <Field label="Lý do thay đổi"><textarea required minLength={3} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></Field>
-      <Button type="submit" variant="primary" disabled={pending || reason.trim().length<3}>Lưu cấu hình</Button>
-    </div></Card>}
+    {edit && <SaveBar count={changed.length} reason={reason} onReason={setReason} onReset={()=>{setValues(initial);setReason('');}} pending={pending} disabled={!!invalid(values)} error={invalid(values)}/>}
   </form>;
 }
 
