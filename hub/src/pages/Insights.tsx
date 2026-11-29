@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useUrlState } from '../lib/urlState';
+import { PillSelect } from '../components/Filters';
 import { ChevronRight, TrendingDown, TrendingUp } from 'lucide-react';
 import type { CallTopic, ChurnReason, InsightPair, MerchantInsightsView } from '@mca/shared';
 import { useMerchantInsights, useMerchantInsightsList } from '../services/api';
-import { Badge, Button, Card, ErrorState, Field, Modal, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
+import { Badge, Button, Card, ErrorState, Modal, PageTitle, Skeleton, Tabs } from '../components/ui';
 import { date, num } from '../lib/format';
 import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } from '../lib/quality';
 
@@ -50,8 +51,8 @@ export default function Insights() {
     <PageTitle title="Insight khách hàng"/>
     <section className="care-filter section-gap" aria-label="Bộ lọc">
       <Tabs items={PERIODS} value={period} onChange={v => set('period', v === '7' ? '' : v)}/>
-      <Field label="Nhóm"><Select value={group} options={[['', 'Tất cả'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} onChange={e => set('group', e.target.value)}/></Field>
-      <Field label="Khu vực"><Select value={province} options={[['', 'Tất cả'], ...(data?.provinces ?? []).map(p => [p, p] as [string, string])]} onChange={e => set('province', e.target.value)}/></Field>
+      <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} onChange={v => set('group', v)}/>
+      <PillSelect label="Khu vực" value={province} options={[['', 'Tất cả'], ...(data?.provinces ?? []).map(p => [p, p] as [string, string])]} onChange={v => set('province', v)}/>
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <p className="care-meta">Cập nhật {date(data.asOf)} · {big(data.merchants)} merchant · {period === 'today' ? 'từ 0 giờ hôm nay' : `${period} ngày gần nhất`}, so với {since(period)} · đếm theo merchant · dữ liệu minh họa</p>

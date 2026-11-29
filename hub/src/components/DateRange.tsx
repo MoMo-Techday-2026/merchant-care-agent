@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { now } from '../lib/format';
 import { Tabs } from './ui';
+import { DateRangeInput } from './Filters';
 
 /** Bộ lọc khoảng ngày dùng chung (cùng giao diện với bộ lọc ngày onboard ở Thống kê).
  * URL: ?range=today|7|30|90 tính lại theo ngày hiện tại mỗi lần mở; ?range=custom&from=YYYY-MM-DD&to=YYYY-MM-DD giữ nguyên ngày đã chọn. */
@@ -36,14 +37,11 @@ export function useDateRange(presets: readonly RangePreset[] = RANGE_PRESETS) {
   return { presets, preset, from, to, pick, set, inRange, text };
 }
 
-export function DateRangeFilter({ label, range: r }: { label: string; range: ReturnType<typeof useDateRange> }) {
+export function DateRangeFilter({ label, range: r, hint }: { label: string; range: ReturnType<typeof useDateRange>; hint?: string }) {
   return <section className="care-filter" aria-label={`Lọc theo ${label.toLowerCase()}`}>
-    <strong className="tiny">{label}</strong>
+    <strong className="tiny" title={hint}>{label}</strong>
     <Tabs items={r.presets.map(([k, t]) => [k, t])} value={r.preset} onChange={r.pick}/>
-    {r.preset === 'custom' && <span className="inline">
-      <input type="date" aria-label="Từ ngày" value={r.from ?? ''} max={r.to} onChange={e => r.set({ range: 'custom', from: e.target.value || undefined })}/>
-      <span className="muted">đến</span>
-      <input type="date" aria-label="Đến ngày" value={r.to ?? ''} min={r.from} onChange={e => r.set({ range: 'custom', to: e.target.value || undefined })}/>
-    </span>}
+    {r.preset === 'custom' && <DateRangeInput from={r.from} to={r.to} max={vnDay(now().getTime())} onChange={(from, to) => r.set({ range: 'custom', from, to })}/>}
+    {hint && <small className="muted range-hint">{hint}</small>}
   </section>;
 }
