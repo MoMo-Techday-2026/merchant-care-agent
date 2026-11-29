@@ -4,10 +4,11 @@ import { ChevronDown, ChevronRight, ChevronUp, Clock, Download, PhoneIncoming, S
 import { toast } from 'sonner';
 import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareListSort, CareReason, CareStatus, CareView, Stage } from '@mca/shared';
 import { fetchCareListAll, useCare, useCareList, useDashboard, useHandoffs, useIncidents, type CareListFilter } from '../services/api';
-import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Select, Skeleton, Tabs } from '../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
 import { date, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
+import { DateRangeInput, PillSelect, SortSelect } from '../components/Filters';
 
 /** Thống kê: bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
  * Mọi số do GET /views/care tính từ cơ sở dữ liệu; không tính nhóm đối chứng. */
@@ -46,11 +47,7 @@ export default function Dashboard() {
     <section className="care-filter section-gap" aria-label="Lọc theo ngày onboard">
       <strong className="tiny">Ngày onboard merchant</strong>
       <Tabs items={PRESETS.map(([k, t]) => [k, t])} value={preset} onChange={pick}/>
-      {preset === 'custom' && <span className="inline">
-        <input type="date" aria-label="Từ ngày" value={from ?? ''} max={to} onChange={e => set({ range: 'custom', from: e.target.value || undefined })}/>
-        <span className="muted">đến</span>
-        <input type="date" aria-label="Đến ngày" value={to ?? ''} min={from} onChange={e => set({ range: 'custom', to: e.target.value || undefined })}/>
-      </span>}
+      {preset === 'custom' && <DateRangeInput from={from} to={to} max={vnDay(now().getTime())} onChange={(f, t) => set({ range: 'custom', from: f, to: t })}/>}
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <p className="care-meta">
@@ -101,7 +98,7 @@ function Tier1({ v, onOpen }: { v: CareView; onOpen: (k: CareStatus) => void }) 
       <span className="branch-title">Được MoMo chủ động chăm sóc</span>
       <span className="hero-value">{pct(v.proactive, n)}</span>
       <span className="branch-count">{num(v.proactive)}/{num(n)} merchant · mục tiêu 100%</span>
-      <Progress value={v.proactive} max={n} color="#D84294"/>
+      <Progress value={v.proactive} max={n} color="#FF0077"/>
       <small className="muted tiny">Có ít nhất một lượt MoMo liên hệ trước (thông báo, AI gọi, FO ghé) đến được merchant.</small>
     </div>
     <div className="care-branches">
@@ -159,17 +156,19 @@ function CareListDrawer({ status, total, from, to, onClose }: { status: CareStat
   }
   return <Modal open drawer onClose={onClose} title={`${LIST[status].title} · ${num(total)} merchant`} description={LIST[status].desc}>
     <div className="care-list-tools">
-      <label className="care-list-search"><Search size={16}/><input type="search" value={term} onChange={e => setTerm(e.target.value)} placeholder="Tên, mã hoặc số cuối SĐT" aria-label="Tìm merchant"/></label>
-      <Select aria-label="Chặng" value={stage} onChange={e => setStage(e.target.value as Stage | '')}
-        options={[['', 'Mọi chặng'], ...(Object.keys(stages) as Stage[]).filter(k => fc?.stages[k]).map(k => [k, opt(stages[k], fc?.stages[k])] as [string, string])]}/>
-      {status === 'inProgress' && <Select aria-label="Còn chờ" value={reason} onChange={e => setReason(e.target.value as CareReason | '')}
-        options={[['', 'Mọi lý do'], ...(Object.keys(REASON_LABEL) as CareReason[]).filter(k => fc?.reasons[k]).map(k => [k, opt(REASON_LABEL[k], fc?.reasons[k])] as [string, string])]}/>}
-      {status === 'waitingHuman' && <Select aria-label="Đội đang giữ ca" value={team} onChange={e => setTeam(e.target.value)}
-        options={[['', 'Mọi đội'], ...Object.entries(fc?.teams ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, opt(teams[k] ?? k, n)] as [string, string])]}/>}
-      {status === 'notContacted' && !!fc?.calledIn && <label className="inline tiny"><input type="checkbox" checked={calledIn} onChange={e => setCalledIn(e.target.checked)}/> Đã tự gọi vào ({num(fc.calledIn)})</label>}
-      <Select aria-label="Sắp xếp" value={sort} onChange={e => setSort(e.target.value as CareListSort)}
+      <label className="search-box"><Search size={16}/><input type="search" value={term} onChange={e => setTerm(e.target.value)} placeholder="Tên, mã hoặc số cuối SĐT" aria-label="Tìm merchant"/></label>
+      <PillSelect label="Chặng" value={stage} onChange={v => setStage(v as Stage | '')}
+        options={[['', 'Tất cả'], ...(Object.keys(stages) as Stage[]).filter(k => fc?.stages[k]).map(k => [k, opt(stages[k], fc?.stages[k])] as [string, string])]}/>
+      {status === 'inProgress' && <PillSelect label="Còn chờ" value={reason} onChange={v => setReason(v as CareReason | '')}
+        options={[['', 'Tất cả'], ...(Object.keys(REASON_LABEL) as CareReason[]).filter(k => fc?.reasons[k]).map(k => [k, opt(REASON_LABEL[k], fc?.reasons[k])] as [string, string])]}/>}
+      {status === 'waitingHuman' && <PillSelect label="Đội" value={team} onChange={setTeam}
+        options={[['', 'Tất cả'], ...Object.entries(fc?.teams ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, opt(teams[k] ?? k, n)] as [string, string])]}/>}
+      {status === 'notContacted' && !!fc?.calledIn && <button type="button" className={`chip-toggle ${calledIn ? 'on' : ''}`} aria-pressed={calledIn} onClick={() => setCalledIn(!calledIn)}>Đã tự gọi vào ({num(fc.calledIn)})</button>}
+    </div>
+    <div className="list-head care-list-head"><span/><span className="inline">
+      <SortSelect value={sort} onChange={v => setSort(v as CareListSort)}
         options={[['recent', status === 'notContacted' ? 'Mới onboard trước' : 'Liên hệ gần nhất trước'], ['oldest', status === 'notContacted' ? 'Onboard lâu nhất trước' : 'Lâu chưa liên hệ trước'], ['name', 'Tên A–Z']]}/>
-      <Button small onClick={() => void exportCsv()} disabled={exporting || !data?.total}><Download size={15}/>{exporting ? 'Đang xuất…' : 'Xuất CSV'}</Button>
+      <Button small onClick={() => void exportCsv()} disabled={exporting || !data?.total}><Download size={15}/>{exporting ? 'Đang xuất…' : 'Xuất CSV'}</Button></span>
     </div>
     {isPending ? <Skeleton/> : isError && !data ? <ErrorState onRetry={() => void refetch()}/> : !data?.total ? <EmptyState title="Không có merchant phù hợp" text={filtered ? 'Thử đổi từ khóa hoặc bộ lọc.' : 'Ô này chưa có merchant.'}/> : <>
       <p className="muted tiny care-list-count">{num((at - 1) * data.size + 1)}–{num(Math.min(at * data.size, data.total))} trên {num(data.total)} merchant{filtered ? ' phù hợp' : ''}</p>

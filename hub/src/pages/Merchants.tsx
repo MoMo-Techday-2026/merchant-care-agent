@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronDown, LoaderCircle, Search } from 'lucide-react';
+import { LoaderCircle, Search } from 'lucide-react';
 import type { Group, MerchantRow, AuditRow, TouchpointView, Merchant360, TimelineCase } from '@mca/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMerchant, useMerchants, useMerchantTimeline } from '../services/api';
@@ -16,6 +16,7 @@ import Handoffs from '../components/Handoffs';
 import OrchestrationNote from '../components/OrchestrationNote';
 import GroupReview, { ReviewBanner } from '../components/GroupReview';
 import { backTo, RETURNING } from '../lib/backTo';
+import { PillSelect, SortSelect } from '../components/Filters';
 import { useState } from 'react';
 
 /** Danh sách Merchant: mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
@@ -64,12 +65,6 @@ export const merchantColumns: ColumnDef<MerchantRow>[] = [
 
 
 const SORTS: [string, string][] = [['updated', 'Cập nhật gần nhất'], ['created', 'Tạo gần nhất']];
-/** Bộ lọc dạng nút: nhãn mờ + giá trị đậm trong cùng một ô, không có nhãn rời phía trên. */
-export function PillSelect({ label: lbl, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
-  return <label className={`pill-select ${value ? 'active' : ''}`}><span>{lbl}</span>
-    <select value={value} onChange={e => onChange(e.target.value)} aria-label={lbl}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-    <ChevronDown size={15}/></label>;
-}
 export default function Merchants() {
   const [params, setParams] = useSearchParams();
   const group = careTypes.find(g=>g===params.get('careType'));
@@ -105,7 +100,7 @@ export default function Merchants() {
       {items.some(m=>m.orchestration?.status==='pending') && <div className="notice info mb16" role="status"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</div>}
       {review && <ReviewBanner count={items.filter(m => m.needsReview).length} onStart={() => startReview()}/>}
       <div className="list-head"><span><b>{num(items.length)}</b> merchant</span>
-        <label className="sort-select">Sắp xếp<select value={sort} onChange={e=>filter('sort', e.target.value === 'updated' ? '' : e.target.value)}>{SORTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><ChevronDown size={14}/></label>
+        <SortSelect value={sort} options={SORTS} onChange={v=>filter('sort', v === 'updated' ? '' : v)}/>
       </div>
       <DataTable key={sort + (review ? 'r' : '')} className="sticky-first merchant-table num-col-6" data={items} columns={columns} pageParam="trang" empty={review ? {title:'Không còn merchant chờ duyệt nhóm',text:'Mọi merchant đã có nhóm chắc chắn.'} : {title:'Không có merchant phù hợp',text:'Thử đổi từ khóa hoặc bộ lọc.'}}/>
       {reviewing && <GroupReview ids={reviewing.ids} start={reviewing.start} onClose={() => setReviewing(null)}/>}

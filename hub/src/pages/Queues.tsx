@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { HandoffRow } from '@mca/shared';
 import { acceptHandoff, useActor, useHandoffs } from '../services/api';
@@ -8,7 +8,7 @@ import { useRoleStore } from '../stores';
 import { Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, useAction } from '../components/ui';
 import Handoffs, { canEditHandoff, resultLabel } from '../components/Handoffs';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
-import { PillSelect } from './Merchants';
+import { PillSelect, SortSelect } from '../components/Filters';
 
 /** CS và Sale/FO: cùng quy tắc với các trang khác — lọc ngày tạo ca, 4 ô số bấm để lọc, thanh tìm/lọc tách khỏi sắp xếp,
  * bảng gọn 2 dòng mỗi ô; bấm một ca mở ngăn chi tiết (hồ sơ AI, insight, nhận / đóng ca).
@@ -91,7 +91,7 @@ export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
         </div>
       </div>
       <div className="list-head"><span><b>{num(items.length)}</b> ca {TILES.find(t => t[0] === view)![1].toLowerCase()}{range.text && <span className="muted"> · tạo {range.text}</span>}</span>
-        <label className="sort-select">Sắp xếp<select value={sort} onChange={e => filter('sort', e.target.value)}>{SORTS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select><ChevronDown size={14}/></label>
+        <SortSelect value={sort} options={SORTS} onChange={v => filter('sort', v)}/>
       </div>
       <DataTable key={view + sort} className="merchant-table" data={items} columns={columns} pageParam="trang"
         empty={view === 'done' ? { title: 'Chưa có ca đã đóng', text: 'Thử chọn khoảng ngày khác.' } : { title: 'Không có ca đang chờ', text: 'Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi.' }}/>

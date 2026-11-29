@@ -112,6 +112,9 @@ describe("portal", () => {
     const v = (await request(app).get(`/api/v1/calls/${l[0].id}`).set(H).expect(200)).body;
     expect(v).toMatchObject({ merchantId: "M-000003", ended: true }); expect(v.transcript.length).toBeGreaterThan(0); expect(v.transcript[0].role).toMatch(/agent|merchant/);
     await request(app).get("/api/v1/calls?limit=0").set(H).expect(400);
+    // Lịch sử cuộc gọi ở Hub lọc theo ngày trên danh sách này: lấy được hơn 100 cuộc, tối đa 500
+    expect((await request(app).get("/api/v1/calls?limit=500").set(H).expect(200)).body.items.length).toBeGreaterThan(100);
+    await request(app).get("/api/v1/calls?limit=501").set(H).expect(400);
   });
   it("calls: mới nhất lên đầu ở nhật ký, Merchant 360 và bảng đang diễn ra; cùng giờ bắt đầu thì theo mã", async () => {
     const { app, db } = mk();
