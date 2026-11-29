@@ -39,7 +39,7 @@ describe("planTouch", () => {
     const m = makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(0)] });
     const d = planTouch(m, NIGHT);
     expect(d.touch).toBeNull(); expect(d.skipped).toBe("outside_call_window");
-    vi.stubEnv("CALL_WINDOW", "off"); // demo switch: same merchant is called at 22:00
+    vi.stubEnv("CALL_WINDOW", "off"); // CALL_WINDOW=off: same merchant is called at 22:00
     try { expect(planTouch(m, NIGHT).touch!.channel).toBe("ai_call"); } finally { vi.unstubAllEnvs(); }
   });
   it("đủ 2 cuộc gọi chủ động/30 ngày → hạ xuống in-app", () => {
@@ -244,7 +244,7 @@ describe("luật chăm sóc theo tài liệu nghiệp vụ", () => {
     expect(planTouch(makeMerchant({ segment: seg(), ...master({ bestCallTime: "buổi chiều" }) }), vn("12:00")).touch!.channel).toBe("ai_call"); // unparseable → no limit
     expect(planTouch(makeMerchant({ segment: seg(), ...master({ peakHours: "20:00–09:00" }) }), vn("08:30")).skipped).toBe("peak_hours"); // across midnight
     expect(planTouch(makeMerchant({ segment: { ...seg(), group: "A" }, ...master({ bestCallTime: "14:00–16:00" }) }), vn("12:00")).touch!.channel).toBe("in_app"); // in-app never waits
-    vi.stubEnv("CALL_WINDOW", "off"); // demo switch lifts every hour limit
+    vi.stubEnv("CALL_WINDOW", "off"); // CALL_WINDOW=off lifts every hour limit
     try { expect(planTouch(win, vn("12:00")).touch!.channel).toBe("ai_call"); } finally { vi.unstubAllEnvs(); }
   });
 });

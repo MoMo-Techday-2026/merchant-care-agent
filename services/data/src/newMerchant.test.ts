@@ -117,7 +117,7 @@ describe("new-merchant autopilot", () => {
     expect((await request(app).get("/api/v1/merchants").set(H)).body.items.find((r: { id: string }) => r.id === id).confidence).toEqual(after.segment!.confidence);
   });
 
-  it("zod: thiếu đồng ý điều khoản / SĐT sai → 400 kèm lỗi từng trường; trùng SĐT → 409; merchant demo vẫn nhận tin in-app", async () => {
+  it("zod: thiếu đồng ý điều khoản / SĐT sai → 400 kèm lỗi từng trường; trùng SĐT → 409; merchant hero vẫn nhận tin in-app", async () => {
     vi.stubEnv("SIM_TRAFFIC", "on");
     const { clock, db, app } = mk();
     const post = (b: object) => request(app).post("/api/v1/merchants").set(H).send(b);
@@ -138,6 +138,6 @@ describe("new-merchant autopilot", () => {
     const heroTouches = () => db.raw.prepare(`SELECT count(*) AS n FROM touchpoints WHERE channel = 'in_app' AND merchant_id IN (${[...HERO_IDS].map(() => "?").join(",")})`).get(...HERO_IDS) as { n: number };
     const before = heroTouches().n;
     for (let k = 0; k < 40; k++) { clock.t += TICK + k * 3 * 3600_000; db.repos.schedules.claimTraffic(true); }
-    expect(heroTouches().n).toBeGreaterThan(before); // demo merchants get their in-app guidance (Cà phê Trạm Sáng); only background calls skip them
+    expect(heroTouches().n).toBeGreaterThan(before); // hero merchants get their in-app guidance (Cà phê Trạm Sáng); only background calls skip them
   });
 });

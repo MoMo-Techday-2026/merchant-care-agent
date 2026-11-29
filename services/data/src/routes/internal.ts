@@ -122,7 +122,7 @@ export function registerInternal(r: Router, db: Db) {
     res.json({ closed: true });
   });
 
-  // flow v2: a ticket outside a call turn (e.g. an unresolved call after it ended). The call, when given, must belong to the merchant.
+  // A ticket outside a call turn (e.g. an unresolved call after it ended). The call, when given, must belong to the merchant.
   r.post("/handoffs", (req, res) => {
     const p = Handoff.extend({ merchantId: z.string().min(1).max(40), callId: z.string().min(1).max(64).optional(), reason: z.string().trim().min(3).max(300), summary: z.string().trim().min(1).max(2000) }).safeParse(req.body);
     if (!p.success) return bad(res);

@@ -14,7 +14,7 @@ import { actionKb } from "../src/kb/mock.js";
 import { SEGMENT_CASES, PAYMENT_QUESTIONS, HANDOFF_PHRASES, DNC_PHRASES } from "./cases.js";
 
 console.log("model:", MODEL);
-const NOW = demoNow(); const ms = generateMerchants(NOW); // same clock as the demo
+const NOW = demoNow(); const ms = generateMerchants(NOW); // same clock as the app
 const kb: KbEntry[] = [...JSON.parse(readFileSync(new URL("../src/kb/kb.json", import.meta.url), "utf8")), ...actionKb]; // same KB as routes.ts
 const llm = createLlm();
 const base = ms[1]; // Tạp Hóa Minh Anh (nhóm A, rành app)
@@ -192,7 +192,7 @@ async function qcRows() {
     }
     rec(name, pass, n, threshold);
   };
-  // 1. The demo "loa không kêu" path on Trà sữa Nhà Mình (SIM expired + silent)
+  // 1. The "loa không kêu" path on Trà sữa Nhà Mình (SIM expired + silent)
   const tra = get("M4B-000014");
   const traLines = ["loa không kêu em ơi", "đèn đỏ em", "anh rút ra cắm lại rồi mà vẫn đỏ em", tra.idLast4, "ừ em làm đi"];
   await row("Trà sữa Nhà Mình: kiểm loa → SIM hết hạn → gia hạn, không reset", 3, async () => {

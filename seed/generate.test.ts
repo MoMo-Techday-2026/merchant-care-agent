@@ -12,7 +12,7 @@ describe("generateMerchants", () => {
     const groups = new Set(ms.map(m => segment(m, NOW).group));
     expect(groups).toEqual(new Set(["A", "B", "C"]));
   });
-  it("ai cũng có master data; nhãn v13 = nhóm S1–S5 hiện tại", () => {
+  it("ai cũng có master data; nhãn v13 = nhóm hiện tại", () => {
     expect(ms.every(m => m.master)).toBe(true);
     expect(ms.map(m => [m.id, scoreAbc(m.master).label])).toEqual(ms.map(m => [m.id, segment(m, NOW).group]));
     expect(ms[2].master!.stores[0].data).toMatchObject({ simRenewal: "Được gia hạn hộ", ticketResult: "Cần FO" });

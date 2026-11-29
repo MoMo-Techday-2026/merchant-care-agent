@@ -4,7 +4,7 @@ import type { CallGuards } from "./tools.js";
 
 export interface AgentContext { profile: MerchantProfile; plan: Touch | null; skipped?: string; rules: RuleConfig; now: string }
 export type AgentState = { profile: MerchantProfile; rules: RuleConfig; now: string; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; handoff?: Handoff; guards?: CallGuards };
-/** direction/trigger/reason/startedAt: stored with the call so later turns rebuild the prompt (extends the brief's shape). */
+/** direction/trigger/reason/startedAt: stored with the call so later turns rebuild the prompt. */
 export interface StoredCall { merchantId: string; seq: number; ended: boolean; agentState: AgentState; finished?: CallFinished;
   direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; purpose?: CallPurpose | null } // purpose: why the outbound call happens, null = inbound
 export interface TurnCommit { expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;

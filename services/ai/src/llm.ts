@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 
-export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5"; // iterate on claude-haiku-5-5, demo + final eval on Opus
+export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5"; // iterate on claude-haiku-5-5; live calls + final eval on Opus
 type HaikuDrop = "effort" | "fallback";
 // list ONLY params a real Haiku call rejected (smoke); Opus requests are never touched.
 export const HAIKU_DROPS: ReadonlySet<HaikuDrop> = new Set<HaikuDrop>([]);

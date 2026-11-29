@@ -47,7 +47,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   const { llm, check: checkBudget } = limitLlm(base, live);
   // Unattended calls (schedules + background traffic) run the agent on Haiku; only live calls a person starts use CLAUDE_MODEL (Opus).
   const autoBase = deps.llm ?? createLlm(undefined, process.env.AUTO_MODEL || "claude-haiku-5-5");
-  const auto = limitLlm(autoBase, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
+  const auto = limitLlm(autoBase, autoBudget); // scheduled runs and background traffic never spend the live budget
   const simAuto = limitLlm(simBase, autoBudget).llm;
   const ttsBudget = budget("tts", deps.ttsDailyChars ?? Infinity);
   const sttBudget = budget("stt", deps.sttDailySeconds ?? Infinity);
@@ -94,7 +94,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
       });
     } catch (e) { fail(res, e); }
   });
-  r.post("/calls/:id/end", async (req, res) => { // auto-play turn cap / presenter stops: Enrich now (idempotent)
+  r.post("/calls/:id/end", async (req, res) => { // auto-play turn cap / the user stops: Enrich now (idempotent)
     try { res.json(await withLock(req.params.id, () => finishCall(cd, req.params.id))); } catch (e) { fail(res, e); }
   });
   const personaFor = (m: { id: string; idLast4: string }): Persona => {
@@ -144,7 +144,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
       res.json({ text: await explainSegment(llm, m) });
     } catch (e) { fail(res, e); }
   });
-  // Flow v2 AI 2: the data-service asks right after a registration (internal route + token only). Spends the live budget; never 5xx so the create path just records a fallback.
+  // AI 2: the data-service asks right after a registration (internal route + token only). Spends the live budget; never 5xx so the create path just records a fallback.
   deps.internal?.post("/orchestrate", async (req, res) => {
     const p = MerchantRef.safeParse(req.body); if (!p.success) return bad(res);
     try {

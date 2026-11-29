@@ -156,7 +156,7 @@ describe("db", () => {
     expect(run(true)).toMatchObject({ group: "B", bg: ["t1", "t2"] });
     expect(run(false)).toMatchObject({ group: "C", rule: "C3", bg: [] });
   });
-  it("calls.finish: agent gia hạn SIM cho M4B-000010 (truyện SIM demo) → chỉ K2 Được gia hạn hộ, vẫn B (không C1)", () => {
+  it("calls.finish: agent gia hạn SIM cho M4B-000010 (câu chuyện SIM) → chỉ K2 Được gia hạn hộ, vẫn B (không C1)", () => {
     const db = openDb(":memory:", () => NOW), { calls, profile } = db.repos, before = profile.get("M4B-000010")!;
     const renew = { tool: "renew_sim", input: { months: 12, consentConfirmed: true }, result: JSON.stringify({ renewed: true, months: 12, price: 50000 }) };
     calls.commitTurn("sim", { ...turn, merchantId: "M4B-000010", actions: [renew], ended: true });

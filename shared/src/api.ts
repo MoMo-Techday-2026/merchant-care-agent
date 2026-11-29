@@ -23,7 +23,7 @@ export interface MerchantRow {
 export interface AiNote { agent: string; text: string; at: string }
 /** A guidance notification in the activity history (in-app or speaker), next to calls. */
 export interface NotificationView { id: number; merchantId: string; storeName: string; at: string; channel: "in_app" | "soundbox"; trigger: string; summary: string | null; outcome: string | null; resolution?: CallOutcome | null }
-/** Create-time run of the orchestrator agent (flow v2): pending until the agent answers; "fallback" = actions ran by rule without the agent's note. */
+/** Create-time run of the orchestrator agent: pending until the agent answers; "fallback" = actions ran by rule without the agent's note. */
 export interface OrchestrationView { status: "pending" | "done" | "fallback"; headline: string | null; note: string | null; steps: { agent: string; text: string }[]; createdAt: string; finishedAt: string | null }
 export interface DeviceView { id: string; serial: string; model: string; connection: "SIM" | "WIFI"; online: boolean; offlineSince: string | null; batteryPct: number | null; simProvider: string | null; simExpiresAt: string | null; firmware: string | null; lastHeartbeatAt: string | null }
 export interface TouchpointView { id: number; at: string; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; countsTowardCap: boolean; outcome: string | null; sentiment: Sentiment | null; summary: string | null; callId: string | null; incidentId: string | null }
@@ -68,7 +68,7 @@ export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" |
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
 export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null; by: string | null; unverified?: boolean } // by: who set it (null = before the system kept a log); unverified: an unverified inbound caller asked
-/** Flow v2: the result Sale/FO/Telesale picks when closing a ticket on the portal; written back to master data (K1 ticketResult, K5 FO visits) by Agent Insight. */
+/** The result Sale/FO/Telesale picks when closing a ticket on the portal; written back to master data (K1 ticketResult, K5 FO visits) by Agent Insight. */
 export const HANDOFF_RESULTS = ["fixed_on_site", "done_for_merchant", "merchant_guided", "not_done"] as const;
 export type HandoffResult = typeof HANDOFF_RESULTS[number];
 export const HANDOFF_RESULT_LABEL: Record<HandoffResult, string> = { fixed_on_site: "Đã xử lý tại quán", done_for_merchant: "Làm thay", merchant_guided: "Merchant tự làm khi được hướng dẫn", not_done: "Chưa xong" };
@@ -101,7 +101,7 @@ export interface SettingsView { rules: RuleConfig; updatedAt: string | null; upd
 
 export interface MasterRow {
   id: string; storeName: string; source: "Minh họa" | "Đăng ký từ form" | null; group: Group; lean: SegmentResult["lean"] | null; confidence: SegmentResult["confidence"] | null; phoneMasked: string;
-  /** every catalog key → display string; multi-store values joined as "CH-…-01: x · CH-…-02: y" (the team's export format) */
+  /** every catalog key → display string; multi-store values joined as "CH-…-01: x · CH-…-02: y" (the master data export format) */
   values: Record<MasterKey, string>;
   stores: { code: string; values: Record<MasterKey, string> }[];
 }

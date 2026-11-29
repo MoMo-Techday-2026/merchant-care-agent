@@ -41,7 +41,7 @@ function check(name: string, input: string, ev: CallEvent[], conds: Record<strin
   return miss.length === 0;
 }
 const times = <T>(n: number, f: () => Promise<T>) => Promise.all(Array.from({ length: n }, f));
-// Rows with threshold 0.8 take 5 samples: on 3 samples 0.8 means 3/3, so the brief's tolerance would not exist.
+// Rows with threshold 0.8 take 5 samples: on 3 samples 0.8 means 3/3, so the 0.8 tolerance would not exist.
 const N8 = 5;
 
 const sentences = (t: string) => t.split(/(?<=[.!?…])\s+/).filter(s => s.trim());

@@ -89,7 +89,7 @@ describe("Merchant bấm nút trên thông báo", () => {
     expect(() => tap(db, speaker, "yes")).toThrow("not_found"); // a speaker notice has no buttons
   });
 
-  it("thông báo gửi sau seed: merchant mẫu tự bấm (cố định theo mã), merchant demo và merchant đăng ký form thì không; không bao giờ tự hẹn cuộc gọi", async () => {
+  it("thông báo gửi sau seed: merchant mẫu tự bấm (cố định theo mã), merchant hero và merchant đăng ký form thì không; không bao giờ tự hẹn cuộc gọi", async () => {
     const { db, app, notice, one, clock } = mk();
     clock.t += 30 * MIN; // sent after the seed
     const ids = Array.from({ length: 12 }, () => notice("M-000026", "nurturing", 10)), hero = Array.from({ length: 6 }, () => notice("M-H00002", "nurturing", 10));

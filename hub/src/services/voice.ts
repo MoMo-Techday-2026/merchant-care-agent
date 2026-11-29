@@ -233,7 +233,7 @@ export function vadDecision(levels: readonly number[], noSpeechFrames = NO_SPEEC
 }
 
 // Semantic end of turn on the final transcript (no partial transcripts here): the merchant stopped on a filler or a joining word.
-// shortcut: word lists, not a model; upgrade to streaming STT + a turn model (roadmap P2) once latency is measured
+// shortcut: word lists, not a model; upgrade to streaming STT + a turn model once latency is measured
 const HESITATION = new Set(["ờ", "ơ", "ừm", "ưm", "ờm", "hừm", "ừ m"]), YES = new Set(["ờ", "ơ", "ừ", "ừm", "ưm", "ờm", "dạ", "vâng", "ạ", "à"]);
 const HANGING = /(?:^|\s)(?:là|thì|của|và|nhưng|vì|nên|hoặc|hay là|với lại|là do|bởi|tại)$/u;
 const THINKING = /(?:^|\s)(?:để (?:chị|em|anh|tôi|tui|cô|chú|bác|con|mình|tao) (?:xem|coi|nghĩ|tìm|nhớ|kiểm tra|check|hỏi)(?: (?:lại|thử|đã|chút|xíu|tí|cái))*|(?:chờ|đợi|khoan) (?:chút|xíu|tí|đã)(?: (?:nha|nhé|đã))?)$/u;
@@ -324,7 +324,7 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
       context.createMediaStreamSource(stream).connect(analyser);
       const frame = new Float32Array(analyser.fftSize);
       if (!watching) { startTape(); keep(tapes[0]!); }
-      // shortcut: one frame per timer tick, so a hidden (throttled) tab listens longer; fine while the demo tab is in front
+      // shortcut: one frame per timer tick, so a hidden (throttled) tab listens longer; fine while the tab is in the foreground
       timer = setInterval(() => {
         try {
           analyser.getFloatTimeDomainData(frame);

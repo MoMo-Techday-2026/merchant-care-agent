@@ -65,7 +65,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
 
   return {
     rows: rowsOf, rowOf,
-    /** Flow v2 activity history: guidance notifications (in-app, speaker) newest first, next to calls. */
+    /** Activity history: guidance notifications (in-app, speaker) newest first, next to calls. */
     notifications: (limit: number): NotificationView[] => rows(db, `SELECT t.id, t.merchant_id AS merchantId, m.store_name AS storeName, t.at, t.channel, t."trigger", t.summary, t.outcome FROM touchpoints t
       JOIN merchants m ON m.id = t.merchant_id WHERE t.channel IN ('in_app','soundbox') AND t.at <= ? ORDER BY t.at DESC, t.id DESC LIMIT ?`, now().toISOString(), limit),
     /** id, phone, or last 3 phone digits; at most 5. */

@@ -8,7 +8,7 @@ import { SEED_QUALITY } from "../seed/quality.js";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const vnMinutes = (iso: string) => { const d = new Date(Date.parse(iso) + 7 * HOUR); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
-// demo clock (12:00 VN) and an early-morning reset (08:05 VN): every rule must hold whenever the reset runs
+// fixed clock (12:00 VN) and an early-morning reset (08:05 VN): every rule must hold whenever the reset runs
 const CLOCKS = [demoNow(), new Date(demoNow().getTime() - 3 * HOUR - 55 * 60_000), new Date(demoNow().getTime() - 10 * HOUR)]; // 12:00, 08:05, 02:00 VN
 const ABBR = /\b(CCCD|FO|CS|HKD|OTP|QR|SMS|app|link|ticket|team|reset|online|offline)\b/i;
 

@@ -5,7 +5,7 @@ import { CONFIG, demoNow } from "@mca/shared";
 import { registerPublic } from "./routes/public.js";
 import { openDb } from "./db.js";
 
-// Flow v2 data side: A notification → "Merchant làm xong?" → Agent Insight (K8) or AI reminder call; Sale/FO close → write-back + re-score.
+// Data side: A notification → "Merchant làm xong?" → Agent Insight (K8) or AI reminder call; Sale/FO close → write-back + re-score.
 const H = { "x-access-code": "c" };
 const MIN = 60_000;
 const mk = () => {
@@ -19,7 +19,7 @@ const tp = (db: ReturnType<typeof openDb>, id: string) => db.raw.prepare("SELECT
 const store0 = (db: ReturnType<typeof openDb>, id: string) => db.repos.profile.get(id)!.master!.stores[0]!.data;
 const noSimulation = (db: ReturnType<typeof openDb>, id: string) => db.repos.audit.add({ actor: "M4B", entity: "merchant", entityId: id, action: "merchant_created", reason: "test" }); // registered merchants never get the simulated follow-through
 
-describe("flow v2: A notification loop", () => {
+describe("A notification loop", () => {
   it("chưa làm sau thời gian chờ (cấu hình được, phút) → not_done + AI 2 xếp cuộc gọi nhắc; trước hạn không đụng", async () => {
     const { db, app, at, advance } = mk();
     const id = "M4B-000015"; // A, delivered, not mapped → map_reminder in-app
@@ -63,16 +63,16 @@ describe("flow v2: A notification loop", () => {
     expect(o.find(r => r.outcome === "self_done")).toBeTruthy(); // the first follow-through maps the speaker, so later checks see it done
     expect(db.repos.profile.get("M4B-000015")!.lifecycle.mappedAt).toBeTruthy();
   });
-  it("merchant demo (Cà phê Trạm Sáng) cũng được kiểm 'làm xong chưa', không bị gọi nhắc (merchant seed)", () => {
+  it("merchant câu chuyện SIM (Cà phê Trạm Sáng) cũng được kiểm 'làm xong chưa', không bị gọi nhắc (merchant seed)", () => {
     const { db, at, advance } = mk();
     db.raw.prepare("INSERT INTO touchpoints(merchant_id, at, channel, \"trigger\", proactive, outcome, follow_up) VALUES('M4B-000009', ?, 'in_app', 'sim_expiring', 1, 'sent', 1)").run(at().toISOString());
     advance(CONFIG.inAppFollowupMinutes + 1);
     db.repos.schedules.followUp();
-    expect(["self_done", "not_done_no_call"]).toContain(tp(db, "M4B-000009").outcome); // the demo's A-group scene; a seeded merchant never gets the reminder call
+    expect(["self_done", "not_done_no_call"]).toContain(tp(db, "M4B-000009").outcome); // the A-group SIM story; a seeded merchant never gets the reminder call
   });
 });
 
-describe("flow v2: Sale/FO close → write-back", () => {
+describe("Sale/FO close → write-back", () => {
   it("FO đóng ca 'Đã xử lý tại quán' → K1 Cần FO + K5 +1 + touchpoint field + Cập nhật hồ sơ; thiếu kết quả → 400", async () => {
     const { db, app } = mk();
     const id = "M4B-000003", before = store0(db, id);
@@ -160,8 +160,8 @@ describe("chỉ Sale/Telesale và FO đóng ca mới ghi ngược", () => {
   });
 });
 
-describe("flow v2: seeded work queues", () => {
-  it("Telesale + Sale/FO có ca mở và đã xong, kèm hồ sơ; không có hero / persona demo; ca khẩn lên đầu", async () => {
+describe("seeded work queues", () => {
+  it("Telesale + Sale/FO có ca mở và đã xong, kèm hồ sơ; không có hero / persona seed; ca khẩn lên đầu", async () => {
     const { db, app } = mk();
     const all = (team: string) => request(app).get(`/api/v1/handoffs?status=all&team=${team}`).set(H).then(r => r.body.items as import("@mca/shared").HandoffRow[]);
     for (const team of ["TELESALE", "FO"]) {
@@ -184,7 +184,7 @@ describe("flow v2: seeded work queues", () => {
   });
 });
 
-describe("flow v2: what the AI did (Merchant list) + notifications in history", async () => {
+describe("what the AI did (Merchant list) + notifications in history", async () => {
   const { aiNoteOf } = await import("./repos/aiNote.js");
   const T = (min: number) => new Date(Date.UTC(2026, 10, 28, 3, min)).toISOString();
   it("aiNoteOf: mới nhất thắng, đúng tên agent, câu chữ dễ hiểu; sự cố đang mở mà AI đã báo → nói đang xử lý", () => {
@@ -216,7 +216,7 @@ describe("flow v2: what the AI did (Merchant list) + notifications in history", 
   });
 });
 
-describe("flow v2: unresolved call → task with dossier (gap item 3)", () => {
+describe("unresolved call → task with dossier", () => {
   const I = { "x-internal-token": "t" };
   const mkI = async () => { const { createDataApp } = await import("./app.js"); const db = openDb(":memory:", demoNow); return { db, app: createDataApp({ db, accessCode: "c", internalToken: "t" }) }; };
   const turn = (over: object) => ({ expectedSeq: 0, merchantId: "M4B-000003", direction: "inbound", trigger: "inbound", reason: "Merchant gọi đến", startedAt: demoNow().toISOString(), agentState: {},

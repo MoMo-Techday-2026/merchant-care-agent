@@ -22,8 +22,8 @@ export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Pro
   const env = process.env, accessCode = env.ACCESS_CODE;
   if (!accessCode) throw new Error("ACCESS_CODE is required");
   const internalToken = env.INTERNAL_TOKEN || randomUUID(); // only this instance talks to its own /internal
-  // trust proxy 1 (createApp default): Vercel overwrites x-forwarded-for with the client IP, so each judge gets their own rate-limit key.
-  // Sized for ~10 judges: 60 writes/min per judge; 1000 Claude requests/day per instance (~10 judges × 10 calls × 10 requests).
+  // trust proxy 1 (createApp default): Vercel overwrites x-forwarded-for with the client IP, so each user gets their own rate-limit key.
+  // Sized for ~10 concurrent users: 60 writes/min per user; 1000 Claude requests/day per instance (~10 users × 10 calls × 10 requests).
   const limits = { accessCode, dailyCap: envNum(env.DAILY_CAP, 1000), perMinute: envNum(env.PER_MINUTE, 60) };
   let aiUrl = ""; // bound below, once the ai app listens
   const orchestrate = (id: string) => aiOrchestrator(aiUrl, internalToken)(id);

@@ -22,7 +22,7 @@ export function orchestrationOf(db: DatabaseSync, merchantId: string): Orchestra
 export const orchestrationsOf = (db: DatabaseSync, ids: string[]): Map<string, OrchestrationView> =>
   new Map(rows<Raw & { mid: string }>(db, "SELECT merchant_id AS mid, status, headline, note, steps, created_at, finished_at FROM orchestrations WHERE merchant_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)).map(r => [r.mid, view(r)]));
 
-/** Flow v2: AI 1 (engine label) → AI 2 (agent note) → Agent Action / Agent Voice → Agent Insight (Sale/FO only via the call's escalation). The route always comes from the engine, never from the model. */
+/** AI 1 (engine label) → AI 2 (agent note) → Agent Action / Agent Voice → Agent Insight (Sale/FO only via the call's escalation). The route always comes from the engine, never from the model. */
 export function orchestrationsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, schedules: SchedulesRepo, audit: AuditRepo, cfg: () => RuleConfig) {
   return {
     get: (merchantId: string) => orchestrationOf(db, merchantId),

@@ -5,7 +5,7 @@ import { demoNow, type NewMerchantBody } from "@mca/shared";
 import { registerPublic, type Orchestrate } from "./routes/public.js";
 import { openDb } from "./db.js";
 
-// Flow v2: registration → AI 1 engine label → AI 2 orchestrator note → action by group → Agent Insight. The create never waits for or fails on the agent.
+// Registration → AI 1 engine label → AI 2 orchestrator note → action by group → Agent Insight. The create never waits for or fails on the agent.
 const H = { "x-access-code": "c" };
 const SELF: NewMerchantBody = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Phạm Thị Hoa", phone: "0912345678",
   province: "TP. Hồ Chí Minh", district: "Quận 10", ward: "Phường 12", street: "Ba Tháng Hai", houseNumber: "215A", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng",

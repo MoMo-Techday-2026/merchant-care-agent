@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MASTER_FIELDS, MASTER_GROUPS } from "./master.js";
 
-// The data team's column list, verbatim (78 columns: the 77 catalog fields + "Thời điểm tạo" = MasterData.createdAt).
+// The source column list, verbatim (78 columns: the 77 catalog fields + "Thời điểm tạo" = MasterData.createdAt).
 const LIST_29_11 = `MID
 Nhóm 1 · Mã cửa hàng
 Nhóm 1 · Serial loa
@@ -88,7 +88,7 @@ describe("master data catalog (bộ trường mới, 77 trường)", () => {
     expect(MASTER_GROUPS.map(g => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(MASTER_GROUPS.map(g => MASTER_FIELDS.filter(f => f.group === g.id).length)).toEqual([7, 8, 16, 7, 10, 7, 5, 4, 5, 4, 4]);
   });
-  it("same columns, labels and order as the data team's list; a unit in the list is the field's unit", () => {
+  it("same columns, labels and order as the source list; a unit in the list is the field's unit", () => {
     const cols = LIST_29_11.slice(1, -1).map(h => /^Nhóm (\d+) · (.+?)(?: \(([^()]+)\))?$/.exec(h)!);
     expect(LIST_29_11[0]).toBe("MID"); expect(LIST_29_11.at(-1)).toBe("Thời điểm tạo");
     expect(MASTER_FIELDS[0]!.key).toBe("mid");
@@ -112,7 +112,7 @@ describe("master data catalog (bộ trường mới, 77 trường)", () => {
     for (const k of ["monthsOnMoMo", "monthsAsMerchant", "mapHours", "mapFailures", "repeatCalls7", "foGuideVisits", "selfRecoveryMinutes", "monthlyRevenue", "pickupRate"])
       expect(MASTER_FIELDS.find(f => f.key === k)?.unit, k).toBeTruthy();
   });
-  it("no demo / simulation wording in user-facing texts", () => {
+  it("no placeholder / simulation wording in user-facing texts", () => {
     for (const f of MASTER_FIELDS) expect(`${f.label} ${f.source} ${f.rule}`, f.key).not.toMatch(/demo|mô phỏng/i);
   });
 });

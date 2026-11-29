@@ -3,7 +3,7 @@ import { noticeFirst, outboundExclusion } from "./journey.js";
 import { segment } from "./segment.js";
 import type { MerchantProfile, SegmentResult } from "./types.js";
 
-/** Flow v2 "AI 2 · Center Agent": A → guidance notification (also a new form sign-up with little data leaning A); B and C → Agent Voice call
+/** "AI 2 · Center Agent": A → guidance notification (also a new form sign-up with little data leaning A); B and C → Agent Voice call
  * (the bot helps C first; a Sale/FO task with a dossier comes only from the call's own escalation when the bot cannot solve it). */
 export type OrchestrationRoute = "notify" | "call";
 export const CARE_LABEL = { A: "Tự xử lý được", B: "Tự xử lý được nếu được hỗ trợ", C: "Không tự xử lý được" } as const;
@@ -21,7 +21,7 @@ export function routeText(route: OrchestrationRoute, m: MerchantProfile, seg: Se
     : `Gửi tin chào mừng trong app ngay và xếp cuộc gọi ${seg.group === "C" ? "hỗ trợ từ xa" : "hướng dẫn"} của AI, gọi trong khung giờ ${window}. Nếu cuộc gọi chưa xử lý được, hệ thống chuyển Sale/FO kèm hồ sơ chi tiết.`;
 }
 
-/** Tool result of "AI 1 · Phân loại": the team engine's label, nothing invented (SegmentResult fields, see types.ts). */
+/** Tool result of "AI 1 · Phân loại": the engine's label, nothing invented (SegmentResult fields, see types.ts). */
 export function scoreFor(m: MerchantProfile, now: Date, cfg: RuleConfig = CONFIG) {
   const s = segment(m, now, cfg);
   return { group: s.group, lean: s.lean ?? null, confidence: s.confidence, careLabel: CARE_LABEL[s.group], probs: s.probs, reasons: s.reasons, askNext: s.askNext.map(a => a.question) };

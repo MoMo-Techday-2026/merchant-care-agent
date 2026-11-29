@@ -47,7 +47,7 @@ const ApproveBody = z.object({
 const StatusBody = z.object({ status:z.enum(["MITIGATED","RESOLVED","FOLLOWING_UP","CLOSED"]), expectedVersion:Version, by:By });
 const IdempotencyKey=z.string().trim().min(1).max(100);
 const TakeBody = z.object({ by: By });
-const DoneBody = z.object({ by: By, note: Reason, result: z.enum(HANDOFF_RESULTS) }); // flow v2: the result is required (it is written back)
+const DoneBody = z.object({ by: By, note: Reason, result: z.enum(HANDOFF_RESULTS) }); // the result is required (it is written back)
 const SettingsBody = z.object({ rules: RuleConfigSchema, reason: Reason, by: By });
 const Merchants = z.object({ review: z.literal("1").optional(), group: z.enum(["A", "B", "C"]).optional(), q: z.string().max(100).optional() });
 const MasterQuery = z.object({ q: z.string().max(100).optional(), source: z.enum(["Minh họa", "Đăng ký từ form"]).optional(), group: z.enum(["A", "B", "C"]).optional(),
@@ -102,7 +102,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     orchestrations.expireStale(); // the Hub polls this list while a registration is pending
     res.json({ items: merchants.rows({ review: !!q.data.review, group: q.data.group, q: q.data.q }), serverNow: db.now().toISOString() });
   });
-  r.post("/merchants", (req, res) => { // M4B registration; label on read. Flow v2: the orchestrator agent runs right away, the create never waits for it or fails on it.
+  r.post("/merchants", (req, res) => { // M4B registration; label on read. The orchestrator agent runs right away, the create never waits for it or fails on it.
     const b = NewMerchantBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_request", fields: Object.fromEntries(b.error.issues.map(i => [String(i.path[0] ?? "body"), i.message]).reverse()) });
     let id: string;
@@ -215,7 +215,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   // no dueAt = "Gọi ngay" (due now, runs on the Hub's next tick)
   r.get("/schedules", (_q, res) => {
     schedules.recoverExpired();
-    schedules.followUp(); // flow v2 A loop: the Hub polls this read, so a not-done notification becomes a due call here
+    schedules.followUp(); // A-group follow-up loop: the Hub polls this read, so a not-done notification becomes a due call here
     merchants.mismatchTickets(); // speaker still offline 3 days after the merchant said it works → technical ticket
     res.json({ items: schedules.list(), due: schedules.dueCount(), traffic: schedules.trafficDue(), serverNow: db.now().toISOString(), callWindowOff: callWindowOff() });
   });

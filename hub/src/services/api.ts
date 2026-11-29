@@ -69,7 +69,7 @@ export function useData(){
  return{data,isLoading:all.some(q=>q.isLoading),isError:all.some(q=>q.isError),error:all.find(q=>q.error)?.error??null};
 }
 export function useInvalidate(){const qc=useQueryClient();return()=>qc.invalidateQueries();}
-/** Demo identity (no login): the first active user holding the selected role; sent as `by` on every write. */
+/** Identity without login: the first active user holding the selected role; sent as `by` on every write. */
 export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return data?.items.find(u=>u.role===role&&u.active)?.name??role;}
 
 export const overrideCareType=(id:string,group:Group|null,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by});

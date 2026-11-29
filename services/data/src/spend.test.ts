@@ -20,7 +20,7 @@ describe("spend: daily budgets in the shared DB", () => {
     expect(spend.take("live", 9, 5)).toEqual({ ok: false, left: 5 }); // a first request bigger than the cap is refused too
     spend.take("stt", 30); spend.take("stt", 15);
     expect(spend.take("stt", 0, 3600)).toEqual({ ok: true, left: 3555 });
-    db.reset(); // the demo reset never gives the money back
+    db.reset(); // a data reset never gives the money back
     expect(spend.take("tts", 0, 12).left).toBe(0);
     t += 14 * 3_600_000; // 00:00 VN next day
     expect(spend.take("tts", 0, 12)).toEqual({ ok: true, left: 12 });

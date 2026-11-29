@@ -101,7 +101,7 @@ export type AgentWriteBody =
 /** `action`: index of the tool call in the turn's actions (the ticket id is written back into that action's result). */
 export type AgentWrite = AgentWriteBody & { action: number };
 
-/** Flow v2: what a person picking up the ticket needs, written by the agent that hands off. The data-service stamps who the merchant is (name, id, label) and the call id. */
+/** What a person picking up the ticket needs, written by the agent that hands off. The data-service stamps who the merchant is (name, id, label) and the call id. */
 export interface DossierInput { issue: string; tried: string[]; whyFailed: string; nextStep: string; contact?: string }
 export interface Dossier extends DossierInput { merchantId: string; storeName: string; label: string; callId: string | null }
 export type HandoffPriority = "urgent" | "normal";

@@ -1,6 +1,6 @@
 import type { DossierInput, Group, HandoffPriority, HandoffResult } from "@mca/shared";
 
-/** Flow v2 work queues: open + done Sale/FO, Telesale and CS tickets with the dossier the agent hands over. Never on heroes or the seed personas M-000001..6.
+/** Work queues: open + done Sale/FO, Telesale and CS tickets with the dossier the agent hands over. Never on heroes or the seed personas M-000001..6.
  * `ago` = minutes before the seed clock; `taken` / `done` = minutes after creation. */
 export interface SeedTicket { merchantId: string; label: Group; to: "CS" | "CS_PAYMENT" | "RISK" | "TELESALE" | "FO"; priority?: HandoffPriority; reason: string; summary: string; dossier: DossierInput;
   ago: number; taken?: { by: string; after: number }; done?: { after: number; result: HandoffResult; note: string } }

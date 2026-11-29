@@ -17,7 +17,7 @@ export function viewsRepo({ db, now }: Ctx, merchants: MerchantsRepo, handoffs: 
       const at = now(), rs = merchants.rows();
       const groups: Record<Group, number> = { A: 0, B: 0, C: 0 }, touchesPlanned: DashboardView["touchesPlanned"] = { ai_call: 0, in_app: 0 };
       for (const r of rs) { groups[r.group]++; if (r.touch) touchesPlanned[r.touch.channel]++; }
-      // PRD coverage: a proactive touch that reached the merchant in the last 30 days; holdout is excluded from both sides
+      // Coverage: a proactive touch that reached the merchant in the last 30 days; holdout is excluded from both sides
       const cared = new Set(rows<{ id: string }>(db, `SELECT DISTINCT merchant_id AS id FROM touchpoints WHERE proactive = 1 AND outcome IN ${REACHED} AND at >= ? AND at <= ?`,
         new Date(at.getTime() - 30 * DAY).toISOString(), at.toISOString()).map(r => r.id));
       const eligible = rs.filter(r => !r.flags.includes("HOLDOUT"));
