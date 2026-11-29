@@ -42,12 +42,13 @@ function savedOutput(): AudioOutput {
   try { return localStorage.getItem(OUTPUT_KEY)==='headset' ? 'headset' : 'speaker'; } catch { return 'speaker'; }
 }
 
-export function useCall() {
+/** `initialVoice`: open with the AI's voice and the mic on (the Gọi trực tiếp page); `changeVoice` still switches it later. */
+export function useCall(initialVoice = false) {
   const invalidate = useInvalidate();
   const active = useRef<Session>();
   const running = useRef(false);
   const mounted = useRef(false);
-  const voiceEnabled = useRef(false);
+  const voiceEnabled = useRef(initialVoice);
   const playback = useRef<ReturnType<typeof createSpeechQueue>>();
   const capture = useRef<AbortController>();
   const watching = useRef<AbortController>(); // the capture that listens over the AI's voice, until the merchant barges in
@@ -56,7 +57,7 @@ export function useCall() {
   const queuedUtterance = useRef<string>();
   const interruptedTurn = useRef(false);
   const lastAgent = useRef(''); // the AI's last sentence of the latest turn, for the first nudge
-  const [voice, setVoice] = useState(false);
+  const [voice, setVoice] = useState(initialVoice);
   const [bargeIn, setBargeIn] = useState(true);
   const [audioOutput, setAudioOutput] = useState(output.current);
   const [speaking, setSpeaking] = useState(false);
