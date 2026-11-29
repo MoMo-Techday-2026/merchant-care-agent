@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { CONFIG, slaFor, type Dossier, type EnrichResult, type HandoffResult, type RuleConfig, type Sentiment } from "@mca/shared";
 import { SEED_QUALITY } from "./quality.js";
 
-/** Chất lượng 29/11: past AI calls with varied topics and results, so Nhật ký, Dashboard and Insight read like a running operation.
- * Rules (controller 29/11):
+/** Past AI calls with varied topics and results, so Nhật ký, Dashboard and Insight read like a running operation.
+ * Rules:
  * - Each call fits its merchant's state: an offline speaker today, a SIM still N days from expiry, a closed incident, falling transactions.
  * - At most 2 proactive calls per merchant in 30 days. Proactive calls go only to merchants with no seeded proactive call; other merchants get inbound calls only.
  * - No two calls share a minute. Times follow the purpose window: device and incident 08–21, check-ins 08–17 (VN time).

@@ -9,7 +9,7 @@ const SENTIMENTS: Sentiment[] = ["positive", "neutral", "negative"];
 const vnDay = (iso: string) => new Date(Date.parse(iso) + 7 * 3_600_000).toISOString().slice(0, 10);
 const WATCH_LIMIT = 8, RECENT_LIMIT = 10, DAYS = 14;
 
-/** Chất lượng 29/11: người chấm lại, số liệu Dashboard (phủ merchant bị ảnh hưởng, giải quyết theo kênh, chất lượng) và trang Insight. Each read is one statement. */
+/** Người chấm lại, số liệu Dashboard (phủ merchant bị ảnh hưởng, giải quyết theo kênh, chất lượng) và trang Insight. Each read is one statement. */
 export function qualityRepo({ db, now }: Ctx) {
   const since = (days = 30) => new Date(now().getTime() - days * DAY).toISOString();
   function stats(from: string): QualityStats {
@@ -18,7 +18,7 @@ export function qualityRepo({ db, now }: Ctx) {
       round(avg(satisfaction), 1) AS satisfaction, sum(sentiment = 'positive') AS positive, sum(sentiment = 'neutral') AS neutral, sum(sentiment = 'negative') AS negative
       FROM calls WHERE quality IS NOT NULL AND started_at >= ?`, from)!;
     const { positive, neutral, negative, ...rest } = r;
-    // đánh giá độc lập 29/11: calls scored by both the judge and a person (1 statement)
+    // calls scored by both the judge and a person (1 statement)
     const pairs = rows<{ judge: string; review: string }>(db, "SELECT judge, review FROM calls WHERE judge IS NOT NULL AND review IS NOT NULL AND started_at >= ?", from)
       .map(p => ({ judge: JSON.parse(p.judge) as CallJudge, review: JSON.parse(p.review) as CallReview }));
     return { ...rest, sentiment: { positive: positive ?? 0, neutral: neutral ?? 0, negative: negative ?? 0 }, agreement: judgeAgreement(pairs) };
@@ -35,7 +35,7 @@ export function qualityRepo({ db, now }: Ctx) {
       return review;
     },
 
-    /** Đánh giá độc lập 29/11: stores the judge's scores on a finished call; reasons pass the same masking as every stored text (căn cước, OTP, account, phone). 2 statements. */
+    /** Stores the independent judge's scores on a finished call; reasons pass the same masking as every stored text (căn cước, OTP, account, phone). 2 statements. */
     saveJudge(callId: string, j: Omit<CallJudge, "at">): boolean {
       const c = row<{ last4: string | null }>(db, "SELECT m.id_last4 AS last4 FROM calls c LEFT JOIN merchants m ON m.id = c.merchant_id WHERE c.id = ? AND c.ended = 1", callId);
       if (!c) return false;
@@ -88,7 +88,7 @@ export function qualityRepo({ db, now }: Ctx) {
         `SELECT c.id AS callId, c.merchant_id AS merchantId, m.store_name AS storeName, c.started_at AS at, c.sentiment, ${EFFECTIVE("outcome")} AS outcome, ${EFFECTIVE("rating")} AS rating, c.quality
          FROM calls c JOIN merchants m ON m.id = c.merchant_id WHERE c.quality IS NOT NULL AND c.started_at >= ? AND c.started_at <= ? ORDER BY c.started_at DESC, c.id LIMIT 300`, from, at.toISOString());
       const seen = new Set<string>(), watch: InsightsView["watch"] = [];
-      let watchTotal = 0; // review 29/11: the card shows every watched merchant, the table the first WATCH_LIMIT
+      let watchTotal = 0; // the card shows every watched merchant, the table the first WATCH_LIMIT
       for (const c of calls) {
         if (seen.has(c.merchantId)) continue;
         seen.add(c.merchantId);

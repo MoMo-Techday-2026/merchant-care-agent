@@ -1,9 +1,7 @@
 # Merchant Care Agent — MVP design spec
 
-- **Ngày:** 26/11/2026 · **Owner tech:** Tiến (FDE + AI engineer)
-- **Đầu vào:** `../../../Archive/PRD.md` (requirement gốc, FR-xx), brief `Merchant Care Agent · Direction.pdf`,
-  `Archive/flow-ky-thuat-draft.md`, review `Archive/review-prd-brief-20261126.md`.
-- **Hạn:** MVP chạy được trong **1 ngày**; nộp bài 23:59 29/11/2026.
+- **Đầu vào:** PRD (requirement gốc), brief `Merchant Care Agent · Direction.pdf`, bản nháp luồng kỹ thuật và bản rà soát PRD/brief.
+- **Hạn:** MVP chạy được trong **1 ngày**.
 
 ## 1. Mục tiêu MVP và tiêu chí xong
 
@@ -18,25 +16,25 @@ Xong khi, trên link public (có mã truy cập):
 
 ## 2. Phạm vi
 
-| PRD | Hạng mục | MVP |
-|---|---|---|
-| FR-01 | Profile hợp nhất | Thật trên seed giả lập |
-| FR-02 | Nhận diện merchant | Thật (tra theo SĐT trong seed) |
-| FR-03 | Phân 3 nhóm theo luật | **Thật** (`shared/segment.ts`) |
-| FR-04 | Hàng chờ duyệt / sửa nhóm có lý do | UI + state local |
-| FR-05 | Tính lại nhóm khi profile đổi | **Thật** (sau Enrich) |
-| FR-07/08/09/11 | Inbound: tra profile trước, bảng vấn đề × nhóm, tiền về chưa, chuyển người | **Thật** (Call Agent) |
-| FR-12/14 | Lịch nurturing + guardrail | **Thật** (`shared/journey.ts`, tính trên seed; không gọi hàng loạt) |
-| FR-13 | Kênh + kịch bản theo nhóm | **Thật** (prompt theo nhóm) |
-| FR-16/17 | Enrich ghi kết quả + cập nhật profile | **Thật** |
-| FR-19/20 | Danh sách không gọi, gọi tay | UI + state local; "đừng gọi" trong cuộc gọi tự thêm vào danh sách |
-| FR-22 | Báo sự cố có PIC duyệt | Thật phần soạn nội dung (LLM); gửi = mock |
-| FR-10, 15, 18, 21, 23 (P1) | | Mock trên UI nếu kịp |
-| FR-06 (P2) | Mô hình học | Không làm |
+| Hạng mục (PRD) | MVP |
+|---|---|
+| Profile hợp nhất | Thật trên seed giả lập |
+| Nhận diện merchant | Thật (tra theo SĐT trong seed) |
+| Phân 3 nhóm theo luật | **Thật** (`shared/segment.ts`) |
+| Hàng chờ duyệt / sửa nhóm có lý do | UI + state local |
+| Tính lại nhóm khi profile đổi | **Thật** (sau Enrich) |
+| Inbound: tra profile trước, bảng vấn đề × nhóm, tiền về chưa, chuyển người | **Thật** (Call Agent) |
+| Lịch nurturing + guardrail | **Thật** (`shared/journey.ts`, tính trên seed; không gọi hàng loạt) |
+| Kênh + kịch bản theo nhóm | **Thật** (prompt theo nhóm) |
+| Enrich ghi kết quả + cập nhật profile | **Thật** |
+| Danh sách không gọi, gọi tay | UI + state local; "đừng gọi" trong cuộc gọi tự thêm vào danh sách |
+| Báo sự cố có PIC duyệt | Thật phần soạn nội dung (LLM); gửi = mock |
+| Các hạng mục P1 còn lại | Mock trên UI nếu kịp |
+| Mô hình học (P2) | Không làm |
 
 **Ngoài phạm vi:** gọi qua nhà mạng, ML phân nhóm, bồi hoàn, dữ liệu thật, lưu audio.
 
-## 3. Giả định đang chờ team chốt (MVP chạy theo đề xuất, đổi được bằng config)
+## 3. Giả định (MVP chạy theo đề xuất, đổi được bằng config)
 
 | # | Giả định | Nơi cấu hình |
 |---|---|---|
@@ -52,7 +50,7 @@ Xong khi, trên link public (có mã truy cập):
 ## 4. Kiến trúc
 
 ```
-Trình duyệt ── Merchant Care Hub (Vite/React, source của Lộc)
+Trình duyệt ── Merchant Care Hub (Vite/React)
   │  state: seed merchants + call logs trong localStorage, nút Reset
   │  voice: Web Speech API vi-VN (STT) · phát audio TTS
   │  SSE ──────────────────────────────────────────┐
@@ -70,7 +68,7 @@ Cloud Run · 1 container Node 24 / TypeScript       │
 ```
 
 - **Server stateless.** Mỗi request mang snapshot merchant cần dùng (1 merchant) + lịch sử cuộc gọi hiện tại. Giám khảo dùng song song không đụng nhau.
-  > **Cập nhật (R29, Phase 2):** "stateless" ở trên đã bị thay thế. Server giữ trạng thái demo (merchant, cuộc gọi, audit, hàng chờ) trong SQLite (`DB_PATH`), cuộc gọi do server giữ (`callService`); cần `--max-instances 1`. Xem README "Trạng thái & DB".
+  > **Cập nhật:** "stateless" ở trên đã bị thay thế. Server giữ trạng thái demo (merchant, cuộc gọi, audit, hàng chờ) trong SQLite (`DB_PATH`), cuộc gọi do server giữ (`callService`); cần `--max-instances 1`. Xem README "Trạng thái & DB".
 - **`shared/` dùng chung client và server:** luật phân nhóm, lịch hành trình, luật chuyển người, kiểu dữ liệu. Client tính lại nhóm ngay khi Enrich trả về, không cần round-trip.
 - Key Claude + TTS chỉ ở server (Secret Manager / env Cloud Run).
 
@@ -122,12 +120,12 @@ interface EnrichResult {
 - S4 → A: `purchaseChannel = in_app` và `appOpenDays30 ≥ 10`.
 - S5 → B: còn lại.
 - Merchant mới (không có lịch sử tự xử lý): áp S4 (và S2 nếu bật), còn lại B, `insufficientData = true`.
-- `confidence`: mặc định 0.9; hạ xuống 0.6 khi `insufficientData` hoặc khi giá trị quyết định nằm sát ngưỡng ±1 (vd. `success180 = 1` hay `appOpenDays30 = 9`). `< 0.7` → hàng chờ Care lead (FR-04).
+- `confidence`: mặc định 0.9; hạ xuống 0.6 khi `insufficientData` hoặc khi giá trị quyết định nằm sát ngưỡng ±1 (vd. `success180 = 1` hay `appOpenDays30 = 9`). `< 0.7` → hàng chờ Care lead.
 
 **`journey.ts`** — sinh "lần chạm hôm nay" cho mỗi merchant:
 - Trigger theo 6 chặng (PRD mục 4) + tín hiệu bất thường (`offlineSinceDays ≥ 1` mà vẫn có GD, `simExpiresInDays ≤ 7`, giao dịch 7 ngày < 50% trung bình 30 ngày) + nhịp sentiment (60/30/7→14 ngày) + sau sự cố 24–72h.
 - Kênh theo nhóm (A in-app; B, C AI gọi) có G1.
-- Guardrail (FR-14, G2): loại `doNotCall`, `holdout`, `suspectedFraud`, ngoài khung giờ 8:00–20:00, đã đủ 2 cuộc gọi/30 ngày. Sự cố hệ thống luôn ưu tiên.
+- Guardrail (G2): loại `doNotCall`, `holdout`, `suspectedFraud`, ngoài khung giờ 8:00–20:00, đã đủ 2 cuộc gọi/30 ngày. Sự cố hệ thống luôn ưu tiên.
 
 **`escalation.ts`** — trả `handoff: {to, reason} | null`: xin gặp người · agent không hiểu 2 lần liên tiếp · sentiment rất tiêu cực · số tiền > ngưỡng (G7) · khiếu nại / muốn rời / nghi gian lận → CS, Retention hoặc Risk theo bảng PIC (PRD mục 7).
 
@@ -194,7 +192,7 @@ Mọi tool bật `eager_input_streaming` (vì Call Agent stream); server **luôn
 
 ```
 merchant-care-agent/
-├── web/                     # source Merchant Care Hub (Lộc) — vendor vào khi có
+├── web/                     # source Merchant Care Hub — vendor vào khi có
 │   └── src/features/call/   # màn "Cuộc gọi AI" mới: CallPanel, useVoice, useCallStream
 ├── server/
 │   ├── src/
@@ -212,7 +210,7 @@ merchant-care-agent/
 └── README.md                # nguồn dữ liệu, phạm vi, căn cứ (theo thể lệ), cách chạy
 ```
 
-Nếu UI của Lộc dùng cấu trúc khác, `web/` giữ nguyên cấu trúc gốc; chỉ thêm `features/call` và thay mock bằng `shared/`.
+Nếu UI có sẵn dùng cấu trúc khác, `web/` giữ nguyên cấu trúc gốc; chỉ thêm `features/call` và thay mock bằng `shared/`.
 
 ## 11. Tối ưu UI (khi có source) — theo PRD mục 5 "So với beta"
 1. Thay ma trận Trust × Risk bằng phân bổ nhóm A/B/C; đổi tên K1/K2/K3 → A/B/C, bỏ "Điểm A/Điểm B" trùng chữ.
@@ -234,7 +232,7 @@ Nếu UI của Lộc dùng cấu trúc khác, `web/` giữ nguyên cấu trúc g
 Tối ưu UI mục 11 (trừ màn cuộc gọi) làm sau MVP, song song với slide/video.
 
 ## 13. Câu hỏi mở
-1. Repo/zip source UI của Lộc (chặn khối 4).
-2. GCP project cho Cloud Run + TTS; Claude API key (Tiến đặt vào `.env`/Secret Manager).
-3. Team chốt G1–G8 (đổi được bằng config, không chặn MVP).
+1. Source UI Hub có sẵn (chặn khối 4).
+2. GCP project cho Cloud Run + TTS; Claude API key (đặt vào `.env`/Secret Manager).
+3. Xác nhận G1–G8 (đổi được bằng config, không chặn MVP).
 4. Gerrit/GitLab repo nội bộ để đẩy source theo thể lệ.

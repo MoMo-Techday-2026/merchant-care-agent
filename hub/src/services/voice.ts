@@ -1,7 +1,7 @@
 import { spokenText } from "../lib/spoken";
 import { post } from "./http";
 
-/** Voice quick wins (architecture review 29/11), on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_PAUSE=0 / VITE_VOICE_NUDGE=0,
+/** Voice quick wins, on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_PAUSE=0 / VITE_VOICE_NUDGE=0,
  * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "pause", "nudge"), then reload. */
 export function voiceFlag(name: "hold" | "pause" | "nudge"): boolean {
   try { const saved = localStorage.getItem(`mca.voice.${name}`); if (saved !== null) return saved !== "0"; } catch { /* no storage: build value */ }
@@ -74,7 +74,7 @@ async function browserVoice(text: string, signal: AbortSignal, onPlaying: (playi
   const voice = synth.getVoices().find(v => v.lang.toLowerCase().startsWith("vi"));
   if (!voice || signal.aborted) return;
 
-  const utterance = new SpeechSynthesisUtterance(spokenText(text)); // quyết định 2: the browser voice reads abbreviations as words too (the server TTS does the same)
+  const utterance = new SpeechSynthesisUtterance(spokenText(text)); // the browser voice reads abbreviations as words too (the server TTS does the same)
   utterance.voice = voice;
   utterance.lang = voice.lang;
   await new Promise<void>(resolve => {
@@ -113,7 +113,7 @@ async function speak(text: string, audio: Promise<Blob | null>, signal: AbortSig
 let sentenceStart = -Infinity; // when the AI's latest sentence began to play (the barge-in echo guard)
 let aiSaid: string[] = []; // the AI's previous and current sentence: all its echo can say
 
-/** `rate`: the call's speaking rate as last sent by the server (voice event); read per sentence, no rate logic here (R41). */
+/** `rate`: the call's speaking rate as last sent by the server (voice event); read per sentence, no rate logic here. */
 export function createSpeechQueue(onPlaying: (playing: boolean) => void, rate?: () => number | undefined) {
   const controller = new AbortController();
   let tail = Promise.resolve(), waiting = 0;

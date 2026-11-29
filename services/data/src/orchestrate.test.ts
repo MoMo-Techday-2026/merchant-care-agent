@@ -92,7 +92,7 @@ describe("orchestrator on create", () => {
     expect([...handoffs.forMerchant(c.id), ...handoffs.forMerchant(b.id), ...handoffs.forMerchant(a.id)]).toEqual([]); // no CS task in place of a call
   });
 
-  it("review I2: nhóm B (gọi hướng dẫn) → lời chào in-app không vào vòng A, sau cuộc gọi không có 'gọi nhắc' thứ hai; tự đăng ký form (thông báo trước) vẫn được theo dõi", async () => {
+  it("nhóm B (gọi hướng dẫn) → lời chào in-app không vào vòng A, sau cuộc gọi không có 'gọi nhắc' thứ hai; tự đăng ký form (thông báo trước) vẫn được theo dõi", async () => {
     const { db, app } = mk(async () => ({ status: "done", note: "Ghi chú" }));
     const sale = (await request(app).post("/api/v1/merchants").set(H).send(SALE).expect(201)).body.id, self = (await request(app).post("/api/v1/merchants").set(H).send(SELF).expect(201)).body.id;
     await settle(app, sale); await settle(app, self);
@@ -101,7 +101,7 @@ describe("orchestrator on create", () => {
     db.repos.schedules.followUp(new Date(demoNow().getTime() + 60 * 60_000));
     expect(db.repos.schedules.list().filter(x => x.merchantId === sale).map(x => x.reason)).toEqual(["Gọi hướng dẫn merchant mới"]);
   });
-  it("review I7: instance chết giữa đăng ký (agent không bao giờ trả lời) → quá 2 phút, lượt đọc danh sách chốt dự phòng theo nhóm, không treo 'đang phân nhóm'", async () => {
+  it("instance chết giữa đăng ký (agent không bao giờ trả lời) → quá 2 phút, lượt đọc danh sách chốt dự phòng theo nhóm, không treo 'đang phân nhóm'", async () => {
     const clock = { t: demoNow().getTime() }, db = openDb(":memory:", () => new Date(clock.t));
     db.raw.exec("DELETE FROM schedules; DELETE FROM handoffs");
     const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db, undefined, () => new Promise(() => {})) });

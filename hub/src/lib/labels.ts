@@ -20,7 +20,7 @@ Object.assign(labels,{declined:'Đã ghi nhận · không cần làm thêm',call
 // Handoff team enums. Not in `labels`: Badge relabels its text, and the team shown as "CS" must stay "CS".
 export const teams:Record<string,string>={CS:'CS chung',CS_PAYMENT:'CS thanh toán',RISK:'Rủi ro',RETENTION:'Giữ chân',TELESALE:'CS',FO:'Sale / FO',INCIDENT_P1:'Sự cố P1'};
 export const label=(key:string|undefined)=>key?labels[key]||key:'—';
-/** Tab hồ sơ merchant (Phong 29/11): "Chăm sóc & cuộc gọi" gộp vào Hành trình; link cũ ?tab=map / ?tab=care vẫn mở đúng tab (MERCHANT_TAB_ALIAS). */
+/** Tab hồ sơ merchant: "Chăm sóc & cuộc gọi" gộp vào Hành trình; link cũ ?tab=map / ?tab=care vẫn mở đúng tab (MERCHANT_TAB_ALIAS). */
 export const merchantTabs=[['detail','Chi tiết merchant'],['journey','Hành trình'],['device','Thiết bị & dịch vụ'],['transactions','Giao dịch'],['incidents','Sự cố'],['audit','Nhật ký']];
 export const MERCHANT_TAB_ALIAS: Record<string, string> = { map: 'detail', care: 'journey' };
 export const actionCatalog=[['SIM_LOOKUP','LOW'],['RESEND_SETUP_GUIDE','LOW'],['RESET_DEVICE','MEDIUM'],['WARRANTY_REQUEST','LOW'],['SIM_RENEW','MEDIUM'],['UNLINK_DEVICE','HIGH'],['RELINK_DEVICE','HIGH'],['SCHEDULE_FIELD_VISIT','LOW'],['UPDATE_CONTACT_PREF','LOW'],['REQUEST_HUMAN_CALLBACK','LOW']] as const;

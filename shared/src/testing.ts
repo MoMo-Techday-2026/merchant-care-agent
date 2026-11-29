@@ -24,9 +24,9 @@ export function makeSegment(group: Group, o: Partial<SegmentResult> = {}): Segme
 }
 
 const master = (profile: MasterValues, data: MasterValues): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-TEST", data }] });
-/** Doc v2 "Ví dụ tính tay" M4: just registered, bought in-app, long MoMo use, new phone → P1 +1 · P2 +0,5 · P4 +1 = B 51% (A 46%), Thấp, lean A. */
+/** Worked example ("Ví dụ tính tay") M4: just registered, bought in-app, long MoMo use, new phone → P1 +1 · P2 +0,5 · P4 +1 = B 51% (A 46%), Thấp, lean A. */
 export const MASTER_M4 = master({ monthsOnMoMo: 36, phoneModel: "iPhone 13", appVersion: "4.5.2" }, { purchaseChannel: "Tự mua in-app" });
-/** Doc v2 M5: M4 + self-mapped within the day (K3 +2) → A 81%, Trung bình. */
+/** Worked example M5: M4 + self-mapped within the day (K3 +2) → A 81%, Trung bình. */
 export const MASTER_M5 = master({ monthsOnMoMo: 36, phoneModel: "iPhone 13", appVersion: "4.5.2" },
   { mappedBy: "Tự map", mapHours: 2, mapFailures: 0, purchaseChannel: "Tự mua in-app" });
 /** M1-like: self-fixed ticket, SIM renewed early, self-mapped, own Wi-Fi setup → A, Cao. */

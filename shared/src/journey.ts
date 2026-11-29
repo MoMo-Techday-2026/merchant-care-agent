@@ -4,9 +4,9 @@ import type { MerchantProfile, SegmentResult, Touch, TouchDecision, TouchTrigger
 
 const DAY = 86400000;
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
-/** Lifecycle + nurturing: these wait for the merchant's own hours (CG44); urgent triggers call anyway and the call asks for 30 s at peak. */
+/** Lifecycle + nurturing: these wait for the merchant's own hours; urgent triggers call anyway and the call asks for 30 s at peak. */
 const NON_URGENT: TouchTrigger[] = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing", "win_back"];
-/** QC 28/11 (approved): a merchant-only "speaker still works" against offline telemetry pauses the offline trigger this long; still offline after MISMATCH_TICKET_DAYS → one technical ticket. */
+/** A merchant-only "speaker still works" against offline telemetry pauses the offline trigger this long; still offline after MISMATCH_TICKET_DAYS → one technical ticket. */
 export const MISMATCH_PAUSE_DAYS = 7, MISMATCH_TICKET_DAYS = 3;
 
 export function proactiveCalls30d(m: MerchantProfile, now: Date): number {
@@ -25,7 +25,7 @@ export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG, trigger?: stri
   const h = vnHour(now), end = trigger && CARE_WINDOW_TRIGGERS.includes(trigger) ? cfg.callWindow.careEndHour : cfg.callWindow.endHour;
   return h >= cfg.callWindow.startHour && h < end;
 };
-/** Voice guideline v2 §1: A gets the in-app notice first (a call only if still not done after the wait); B and C are called (B's lean only sets the pacing, §4;
+/** A gets the in-app notice first (a call only if still not done after the wait); B and C are called (B's lean only sets the pacing;
  * C is called too: the call is how the label is learnt or confirmed, spoken at the C voice level).
  * Kept from the form flow: a self sign-up from the M4B form with little data (B leaning A, confidence "Thấp") also gets the onboarding notice first.
  * (Replaces v1 "B+ tries in-app first".) */
@@ -46,7 +46,7 @@ function ranges(v: unknown): [number, number][] | undefined {
   return ms.every(Boolean) ? ms.map(x => [+x![1] * 60 + +x![2], +x![3] * 60 + +x![4]]) : undefined;
 }
 const inRanges = (min: number, rs: [number, number][]) => rs.some(([a, b]) => (a <= b ? a <= min && min < b : min >= a || min < b)); // a > b wraps midnight
-/** CG44: Characteristic Guideline §4 — group 9 bestCallTime (usual pickup window), group 6 peakHours (busy selling). */
+/** Master data group 9 bestCallTime (usual pickup window), group 6 peakHours (busy selling). */
 function merchantWindowSkip(m: MerchantProfile, now: Date): string | undefined {
   // shortcut: first store's window; per-store windows when calls carry a store code
   const at = (k: "bestCallTime" | "peakHours") => ranges(m.master?.stores[0]?.data[k] ?? m.master?.profile[k]);
@@ -66,10 +66,10 @@ const cadenceFor = (m: MerchantProfile, cfg: RuleConfig) =>
     ? cfg.negativeRetryDays : cfg.cadenceDays[m.sentimentHistory];
 
 function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger: TouchTrigger; reason: string } | null {
-  // QC D1 (owner 28/11): one notice per incident; once notified, normal care resumes and only that incident is never raised again
+  // one notice per incident; once notified, normal care resumes and only that incident is never raised again
   if (m.openIncident && !m.openIncident.notified) return { trigger: "incident", reason: `Sự cố đang mở: ${m.openIncident.title}` };
   const sinceClosed = days(m.lastIncidentClosedAt, now) * 24;
-  // QC D2: one follow-up per resolved incident (a recovery touch after it was resolved ends the window)
+  // one follow-up per resolved incident (a recovery touch after it was resolved ends the window)
   if (sinceClosed >= cfg.recoveryWindowHours.min && sinceClosed <= cfg.recoveryWindowHours.max && !(m.lastRecoveryAt && m.lastRecoveryAt >= m.lastIncidentClosedAt!))
     return { trigger: "recovery", reason: "Hỏi lại sau sự cố" };
   const recentSale = m.transactions.some(t => t.status === "success" && days(t.at, now) <= 2);
@@ -84,12 +84,12 @@ function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger:
   if (!mappedAt && days(purchasedAt, now) <= 1) return { trigger: "welcome", reason: deliveredAt ? "Vừa nhận loa" : "Mới đăng ký, chưa có loa" };
   if (!mappedAt && days(purchasedAt, now) >= cfg.lifecycle.mapReminderDays) return { trigger: "map_reminder", reason: deliveredAt ? "Chưa map loa sau 2 ngày" : "Chưa có loa sau 2 ngày đăng ký" };
   if (mappedAt && !firstTxnAt && days(mappedAt, now) >= cfg.lifecycle.firstTxnCheckDays) return { trigger: "first_txn_check", reason: "Đã map nhưng chưa có giao dịch đầu" };
-  const sinceFirst = days(firstTxnAt, now); // Mc-flow GĐ1 1C: D+7 after the first txn, while still in the 14-day ACTIVATED stage
+  const sinceFirst = days(firstTxnAt, now); // D+7 after the first txn, while still in the 14-day ACTIVATED stage
   if (sinceFirst >= cfg.lifecycle.firstTxnFollowupDays && sinceFirst < 14 && days(m.lastProactiveTouchAt, now) >= sinceFirst)
     return { trigger: "first_txn_followup", reason: "Hỏi thăm sau giao dịch đầu tiên" };
-  if (days(m.lastRecoveryAt, now) < cfg.recoveryPauseDays) return null; // Mc-flow: GĐ4 done → GĐ2 paused
+  if (days(m.lastRecoveryAt, now) < cfg.recoveryPauseDays) return null; // a recent recovery touch pauses nurturing
   const cadence = cadenceFor(m, cfg);
-  // peer review 2.4: a merchant who stopped using MoMo is called to win them back (same cadence), never a routine check-in
+  // a merchant who stopped using MoMo is called to win them back (same cadence), never a routine check-in
   if (m.lifecycle.churnedAt && days(m.lastProactiveTouchAt, now) >= cadence) return { trigger: "win_back", reason: "Giữ chân merchant đã ngừng dùng loa" };
   if (days(m.lastProactiveTouchAt, now) >= cadence) return { trigger: "nurturing", reason: `Đến kỳ hỏi thăm (${cadence} ngày)` };
   return null;
@@ -115,19 +115,19 @@ export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleC
   const picked = pickTrigger(m, now, cfg);
   if (!picked) return m.openIncident?.notified ? { touch: null, skipped: "incident_notified" } : { touch: null };
   if (m.flags.holdout && picked.trigger !== "incident") return { touch: null, skipped: "holdout" };
-  if (m.shopClosed && m.shopClosed.until > now.toISOString() && picked.trigger !== "incident") return { touch: null, skipped: "shop_closed" }; // QC 28/11: closed shop → no touch until it reopens
+  if (m.shopClosed && m.shopClosed.until > now.toISOString() && picked.trigger !== "incident") return { touch: null, skipped: "shop_closed" }; // closed shop → no touch until it reopens
   const seg = m.segment ?? segment(m, now, cfg);
 
   const lightOnly = picked.trigger === "welcome"
-    || (m.sentimentHistory === "positive" && picked.trigger === "nurturing"); // G1
-  // doc: do-not-call keeps its label but hears only in-app + speaker; A (and the form sign-up exception) tries the guidance notice before a call
+    || (m.sentimentHistory === "positive" && picked.trigger === "nurturing");
+  // do-not-call keeps its label but hears only in-app + speaker; A (and the form sign-up exception) tries the guidance notice before a call
   let channel: Channel = noticeFirst(m, seg, picked.trigger) || lightOnly || m.flags.doNotCall || m.flags.holdout ? "in_app" : "ai_call";
   const countsTowardCap = channel === "ai_call" && !NOT_COUNTED.includes(picked.trigger);
   if (countsTowardCap && proactiveCalls30d(m, now) >= cfg.maxProactiveCalls30d) channel = "in_app";
 
   if (channel === "ai_call" && !inCallWindow(now, cfg, picked.trigger)) {
     if (picked.trigger !== "incident") return { touch: null, skipped: "outside_call_window" };
-    channel = "in_app"; // spec: sự cố hệ thống luôn ưu tiên
+    channel = "in_app"; // sự cố hệ thống luôn ưu tiên
   }
   const waitFor = channel === "ai_call" && NON_URGENT.includes(picked.trigger) && !callWindowOff() ? merchantWindowSkip(m, now) : undefined;
   if (waitFor) return { touch: null, skipped: waitFor };

@@ -60,11 +60,11 @@ describe("planTouch", () => {
     const m = makeMerchant({ sentimentHistory: "negative", lastProactiveTouchAt: daysAgo(8) });
     expect(planTouch(m, NOON).touch!.trigger).toBe("nurturing");
   });
-  it("sentiment tích cực → nurturing qua in-app (G1)", () => {
+  it("sentiment tích cực → nurturing qua in-app", () => {
     const m = makeMerchant({ sentimentHistory: "positive", lastProactiveTouchAt: daysAgo(61), master: MASTER_B });
     expect(planTouch(m, NOON).touch!.channel).toBe("in_app");
   });
-  it("peer review 2.4: merchant đã rời bỏ → gọi giữ chân (win_back), không phải hỏi thăm; cùng chu kỳ", () => {
+  it("merchant đã rời bỏ → gọi giữ chân (win_back), không phải hỏi thăm; cùng chu kỳ", () => {
     const churned = (d: number) => makeMerchant({ sentimentHistory: "neutral", lastProactiveTouchAt: daysAgo(d), master: MASTER_B,
       lifecycle: { purchasedAt: daysAgo(200), deliveredAt: daysAgo(199), mappedAt: daysAgo(199), firstTxnAt: daysAgo(198), churnedAt: daysAgo(40) } });
     expect(planTouch(churned(31), NOON).touch).toMatchObject({ trigger: "win_back", reason: "Giữ chân merchant đã ngừng dùng loa" });
@@ -86,7 +86,7 @@ describe("planTouch", () => {
   });
 });
 
-describe("guardrails (FR-14)", () => {
+describe("guardrails", () => {
   const off = { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 };
   const flagged = (f: Partial<{ doNotCall: boolean; holdout: boolean; suspectedFraud: boolean }>) =>
     makeMerchant({ flags: { doNotCall: false, holdout: false, suspectedFraud: false, ...f } });
@@ -137,7 +137,7 @@ describe("guardrails (FR-14)", () => {
     const d = planTouch(m, NIGHT);
     expect(d.skipped).toBeUndefined(); expect(d.touch!.channel).toBe("in_app");
   });
-  it("sự cố lúc 22:00 vẫn có touch in_app (R12)", () => {
+  it("sự cố lúc 22:00 vẫn có touch in_app", () => {
     const t = planTouch(makeMerchant({ openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "e" } }), NIGHT).touch!;
     expect(t.trigger).toBe("incident"); expect(t.channel).toBe("in_app"); expect(t.countsTowardCap).toBe(false);
   });
@@ -177,7 +177,7 @@ describe("nextNurtureAt", () => {
   });
 });
 
-describe("D6: luật chăm sóc theo tài liệu team", () => {
+describe("luật chăm sóc theo tài liệu nghiệp vụ", () => {
   const off = { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 };
   const seg = (lean: "A" | "C" = "C"): SegmentResult => makeSegment("B", { lean });
   const unmapped = { lifecycle: { purchasedAt: daysAgo(3), deliveredAt: daysAgo(3) } }; // → map_reminder
@@ -193,7 +193,7 @@ describe("D6: luật chăm sóc theo tài liệu team", () => {
     expect(planTouch(makeMerchant({ ...flags({ doNotCall: true }), openIncident: { id: "I", title: "t", approvedMessage: "m", etaText: "e" } }), NOON).touch)
       .toMatchObject({ trigger: "incident", channel: "in_app" });
   });
-  it("voice guideline v2 §1: A nhận thông báo in-app trước; B (nghiêng A hay C) vẫn được AI gọi — nghiêng chỉ chọn nhịp; bỏ luật cũ 'B+ thử in-app trước'", () => {
+  it("A nhận thông báo in-app trước; B (nghiêng A hay C) vẫn được AI gọi — nghiêng chỉ chọn nhịp; bỏ luật cũ 'B+ thử in-app trước'", () => {
     const m = (segment: SegmentResult) => makeMerchant({ device: off, transactions: [sale(1)], segment });
     expect(planTouch(m(makeSegment("A")), NOON).touch).toMatchObject({ trigger: "soundbox_offline_while_selling", channel: "in_app", countsTowardCap: false });
     expect(planTouch(m(seg("A")), NOON).touch).toMatchObject({ trigger: "soundbox_offline_while_selling", channel: "ai_call", countsTowardCap: true });
@@ -230,7 +230,7 @@ describe("D6: luật chăm sóc theo tài liệu team", () => {
     expect(planTouch(makeMerchant({ lastRecoveryAt: daysAgo(5) }), NOON).touch).toBeNull();
     expect(planTouch(makeMerchant({ lastRecoveryAt: daysAgo(15) }), NOON).touch!.trigger).toBe("nurturing");
   });
-  it("CG44: chạm không khẩn chỉ gọi trong khung bắt máy, tránh giờ cao điểm; chạm khẩn vẫn gọi", () => {
+  it("chạm không khẩn chỉ gọi trong khung bắt máy, tránh giờ cao điểm; chạm khẩn vẫn gọi", () => {
     const win = makeMerchant({ segment: seg(), ...master({ bestCallTime: "14:00–16:00" }) });
     expect(planTouch(win, vn("12:00"))).toEqual({ touch: null, skipped: "outside_merchant_window" });
     expect(planTouch(win, vn("15:00")).touch).toMatchObject({ trigger: "nurturing", channel: "ai_call" });
@@ -249,7 +249,7 @@ describe("D6: luật chăm sóc theo tài liệu team", () => {
   });
 });
 
-describe("QC 28/11: merchant confirmation + shop closed", () => {
+describe("merchant confirmation + shop closed", () => {
   const offSelling = { device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 }, transactions: [sale(1), sale(0)], master: MASTER_B };
   const claim = (d: number, mismatch = true) => ({ deviceConfirmation: { value: "still_works" as const, at: daysAgo(d), source: "s", mismatch } });
   it("mismatch pauses the offline trigger 7 days, then it comes back; no mismatch → no pause", () => {
@@ -265,15 +265,15 @@ describe("QC 28/11: merchant confirmation + shop closed", () => {
   });
 });
 
-describe("QC D1/D2: once per incident, once per recovery", () => {
+describe("once per incident, once per recovery", () => {
   const inc = (notified?: boolean) => ({ openIncident: { id: "I1", title: "Chậm báo số dư", approvedMessage: "m", etaText: "", ...(notified ? { notified } : {}) }, master: MASTER_B });
-  it("D1: an incident is raised once; after the notice normal care resumes and that incident never comes back", () => {
+  it("an incident is raised once; after the notice normal care resumes and that incident never comes back", () => {
     expect(planTouch(makeMerchant(inc()), NOON).touch?.trigger).toBe("incident");
     expect(planTouch(makeMerchant({ ...inc(true), lastProactiveTouchAt: daysAgo(1) }), NOON)).toEqual({ touch: null, skipped: "incident_notified" }); // nothing else due
     const sim = { device: { soundboxOnline: true, offlineSinceDays: 0, simExpiresInDays: 3, batteryPct: 80 } };
     expect(planTouch(makeMerchant({ ...inc(true), ...sim }), NOON).touch?.trigger).toBe("sim_expiring");
   });
-  it("D2: one follow-up per resolved incident, then the 14-day nurture pause", () => {
+  it("one follow-up per resolved incident, then the 14-day nurture pause", () => {
     const closed = { lastIncidentClosedAt: daysAgo(30 / 24), master: MASTER_B, lastProactiveTouchAt: daysAgo(60) };
     expect(planTouch(makeMerchant(closed), NOON).touch?.trigger).toBe("recovery");
     expect(planTouch(makeMerchant({ ...closed, lastRecoveryAt: daysAgo(40 / 24) }), NOON).touch?.trigger).toBe("recovery"); // a recovery from an older incident

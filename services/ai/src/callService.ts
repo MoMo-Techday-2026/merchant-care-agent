@@ -10,15 +10,15 @@ import { merchantReply, type Persona } from "./agents/merchantSim.js";
 import { voiceCard } from "./voiceCard.js";
 
 export { CallError };
-/** What a turn needs. The agent state is server-held (replaces the client-held R15 shortcut, so verified/verifyFails can't be forged) and frozen at call start (R20b/R31). */
+/** What a turn needs. The agent state is server-held (replaces the earlier client-held state, so verified/verifyFails can't be forged) and frozen at call start. */
 export interface CallState {
   merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   seq: number; ended: boolean; agentState: AgentState; purpose?: CallPurpose | null;
 }
 export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq: number; ended: boolean } | ({ type: "enriched" } & CallFinished) | { type: "voice"; rate: number };
-/** `background`: F7 traffic call; its agent can never charge (guards.noCharge, kept in AgentState). `enrichLlm`: chất lượng 29/11, Enrich + chấm điểm run on AUTO_MODEL. */
+/** `background`: background traffic call; its agent can never charge (guards.noCharge, kept in AgentState). `enrichLlm`: Enrich + chấm điểm run on AUTO_MODEL. */
 export interface CallDeps { port: DataPort; llm: Llm; kb: KbEntry[]; background?: boolean; enrichLlm?: Llm;
-  /** Đánh giá độc lập 29/11: JUDGE_MODEL on the auto budget; `waitUntil` keeps the instance alive while it scores after the response. */
+  /** Independent judge: JUDGE_MODEL on the auto budget; `waitUntil` keeps the instance alive while it scores after the response. */
   judgeLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void }
 
 const locks = new Set<string>();
@@ -47,18 +47,18 @@ export async function openTurn(port: DataPort, b: { callId: string; merchantId: 
   const ctx = await port.context(b.merchantId, b.direction);
   if (!ctx) throw new CallError(404, "not_found");
   return { merchantId: ctx.profile.id, direction: b.direction, trigger: "inbound", reason: "Merchant gọi tổng đài", startedAt: ctx.now, seq: 0, ended: false,
-    agentState: { profile: ctx.profile, rules: ctx.rules, now: ctx.now, llmMessages: [], verified: false, verifyFails: 0, misunderstandCount: 0 } }; // R31: frozen
+    agentState: { profile: ctx.profile, rules: ctx.rules, now: ctx.now, llmMessages: [], verified: false, verifyFails: 0, misunderstandCount: 0 } }; // frozen at call start
 }
 
 export async function runTurn(d: CallDeps, callId: string, c: CallState, utterance: string | null, emit: (e: WireEvent) => void, deadline?: AbortSignal): Promise<void> {
   deadline?.throwIfAborted();
-  if (utterance !== null) utterance = sanitizeUtterance(utterance) || "…"; // the stored line, the opt-out check and the model all see the cleaned words (review-security §6.1, H4a)
+  if (utterance !== null) utterance = sanitizeUtterance(utterance) || "…"; // the stored line, the opt-out check and the model all see the cleaned words
   const a = c.agentState;
-  const trigger = c.purpose?.trigger ?? c.trigger; // qcfix-contract.md §4: a reminder / Ops call ("scheduled") speaks about its care step
-  emit({ type: "voice", rate: voiceCard(a.profile, c.direction, trigger, new Date(a.now)).ttsRate }); // frozen profile → same rate every turn (R31)
+  const trigger = c.purpose?.trigger ?? c.trigger; // a reminder / Ops call ("scheduled") speaks about its care step
+  emit({ type: "voice", rate: voiceCard(a.profile, c.direction, trigger, new Date(a.now)).ttsRate }); // frozen profile → same rate every turn
   const ctx = await d.port.context(c.merchantId, c.direction);
   if (!ctx) throw new CallError(404, "not_found");
-  // quyết định 3: an opt-out is honoured at once; from an inbound caller who has not passed the owner check it is flagged "chưa xác thực" for Ops
+  // an opt-out is honoured at once; from an inbound caller who has not passed the owner check it is flagged "chưa xác thực" for Ops
   const unverified = (verified: boolean) => c.direction === "inbound" && !verified;
   if (utterance && isExplicitDoNotCall(utterance)) await d.port.markDoNotCall(c.merchantId, utterance.slice(0, 300), unverified(a.verified));
   const remaining = Date.parse(c.startedAt) + a.rules.maxCallMinutes * 60_000 - Date.parse(ctx.now);
@@ -72,7 +72,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
     now: new Date(a.now), signal, llmMessages: a.llmMessages, merchantUtterance: remaining > 0 ? utterance : null,
     verified: a.verified, verifyFails: a.verifyFails, misunderstandCount: a.misunderstandCount, guards: d.background ? { ...a.guards, noCharge: true } : a.guards }, e => {
     if (e.type === "end") { end = e; return; } // replaced by the slim wire end below
-    if (e.type === "say") { if (e.line) spoken.pop(); spoken.push(e.line ?? e.text); } // F8: the OPENING and its continuation are one stored line
+    if (e.type === "say") { if (e.line) spoken.pop(); spoken.push(e.line ?? e.text); } // the OPENING and its continuation are one stored line
     if (e.type === "tool") {
       actions.push({ tool: e.name, input: e.input, result: e.result });
       if (e.write) writes.push({ ...e.write, action: actions.length - 1 });
@@ -116,7 +116,7 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
   const call: CallRecord = { id: callId, direction: t.direction, startedAt: t.startedAt, trigger: t.trigger, reason: c.reason, transcript: t.transcript, actions: t.actions, handedOff: c.agentState.handoff };
   const before = (await d.port.context(c.merchantId, c.direction))?.profile;
   if (!before) throw new CallError(404, "not_found");
-  let failed = false; // I1: a failed Enrich must not replace the agent's handoff summary
+  let failed = false; // a failed Enrich must not replace the agent's handoff summary
   // the auto budget ran out: score on the call's own model rather than lose the result
   const enrich = await enrichCall(d.enrichLlm ?? d.llm, before, call, deadline).catch(err => err instanceof DailyCapError && d.enrichLlm ? enrichCall(d.llm, before, call, deadline) : Promise.reject(err)).catch(err => {
     if (deadline) throw err; // a scheduled run reports failure and preserves any committed turns
@@ -132,7 +132,7 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
 }
 
 const JUDGE_MS = 90_000;
-/** Đánh giá độc lập 29/11: runs after the call is stored and never fails it; budget out / model error / timeout = no independent score for this call. */
+/** Independent judge: runs after the call is stored and never fails it; budget out / model error / timeout = no independent score for this call. */
 export async function judgeFinished(llm: Llm, port: DataPort, m: MerchantProfile, call: CallRecord): Promise<boolean> {
   try {
     const j = await judgeCall(llm, m, call, AbortSignal.timeout(JUDGE_MS));
@@ -144,10 +144,10 @@ export async function judgeFinished(llm: Llm, port: DataPort, m: MerchantProfile
   }
 }
 
-/** F7 pacing: the merchant answers after the agent's new lines could have been spoken (800 ms + 70 ms/char), never past `left` ms (time kept for Enrich). */
+/** Simulated-call pacing: the merchant answers after the agent's new lines could have been spoken (800 ms + 70 ms/char), never past `left` ms (time kept for Enrich). */
 export const paceMs = (agentChars: number, left: number) => Math.max(0, Math.min(800 + agentChars * 70, left));
 
-/** FR-20/F7 use the same call turn as live, with a synthetic merchant (`sim` model) and a deadline shared by both agents and Enrich.
+/** Scheduled and background calls use the same call turn as live, with a synthetic merchant (`sim` model) and a deadline shared by both agents and Enrich.
  * `paceUntil` (epoch ms, 0 = off): each merchant reply also waits `paceMs`, so the call runs at speaking speed for listeners. */
 export async function autoPlay(d: CallDeps, callId: string, merchantId: string, persona: Persona, deadline: AbortSignal,
   o: { direction?: "outbound" | "inbound"; sim?: Llm; paceUntil?: number } = {}): Promise<void> {

@@ -40,7 +40,7 @@ describe("synthesize", () => {
     });
   });
 
-  it("P4-A2: sends the label's speaking rate to Google", async () => {
+  it("sends the label's speaking rate to Google", async () => {
     fetchTts.mockResolvedValueOnce(audioResponse());
     await expect(synthesize(TEXT, undefined, 0.85)).resolves.toEqual(AUDIO);
     expect(JSON.parse(fetchTts.mock.calls[0]![1]?.body as string).audioConfig).toEqual({ audioEncoding: "MP3", speakingRate: 0.85 });
@@ -122,7 +122,7 @@ describe("synthesize", () => {
     expect(log).toHaveBeenCalledWith("tts_failed", "timeout");
   });
 
-  describe("F8 cache (FAST_OPENING on)", () => {
+  describe("fixed-line cache (FAST_OPENING on)", () => {
     beforeEach(() => vi.stubEnv("FAST_OPENING", "on"));
     const sent = () => fetchTts.mock.calls.map(([, r]) => JSON.parse(r?.body as string) as { input: { text: string }; audioConfig: { speakingRate: number } });
 

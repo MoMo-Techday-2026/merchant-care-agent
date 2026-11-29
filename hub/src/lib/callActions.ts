@@ -1,7 +1,7 @@
 import type { ToolAction } from '@mca/shared';
 import { labels, teams } from './labels';
 
-/** F6 "Bot đã làm": one card per successful agent action, read from the call's stored tool results (failed tools carry plain error text, not JSON). */
+/** "Bot đã làm": one card per successful agent action, read from the call's stored tool results (failed tools carry plain error text, not JSON). */
 export type ActionCard = { icon: string; text: string; to?: string };
 const QUEUE: Record<string, string> = { TELESALE: '/queues/telesale', FO: '/queues/field' };
 const parse = (r: unknown): Record<string, unknown> | null => {
@@ -22,7 +22,7 @@ export function actionCards(actions: ToolAction[]): ActionCard[] {
   });
 }
 
-/** F6 "Kịch bản" chip: group · why the call happens · how the bot addresses the merchant (all from server data). */
+/** "Kịch bản" chip: group · why the call happens · how the bot addresses the merchant (all from server data). */
 export const scriptChip = (o: { group?: string | null; reason?: string; salutation?: string }) =>
   [o.group && 'Nhóm ' + o.group, o.reason, o.salutation && 'Xưng ' + o.salutation].filter(Boolean).join(' · ');
 

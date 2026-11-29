@@ -27,7 +27,7 @@ export function segment(m: MerchantProfile, now: Date = new Date(), _cfg: RuleCo
   const r = scoreAbc(m.master, { recentC: recentCEvent(m, now) });
   const base: SegmentResult = { group: r.label, rule: r.rule, probs: r.probs, confidence: r.confidence, ...(r.lean && { lean: r.lean }), M: r.M, E: r.E,
     reasons: r.reasons, top: r.top, askNext: r.askNext, stores: r.stores };
-  const o = m.groupOverride; // FR-04: a Care-lead override wins until removed; the model's probabilities and reasons stay visible under it
+  const o = m.groupOverride; // a Care-lead override wins until removed; the model's probabilities and reasons stay visible under it
   if (!o) return base;
   const { lean: _, ...rest } = base;
   return { ...rest, group: o.group, confidence: { level: "Cao", pct: 100 }, askNext: [], stores: base.stores.filter(s => s.group !== o.group),

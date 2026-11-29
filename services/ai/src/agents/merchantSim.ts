@@ -12,7 +12,7 @@ const NO_ISSUE: InboundIssue[] = [
   { kind: "info", fact: "Bạn không rõ dùng loa có mất phí hằng tháng không", goal: "Gọi lên hỏi loa có phí duy trì không." },
   { kind: "info", fact: "Bạn muốn xem lại các khoản khách đã chuyển trong tuần", goal: "Gọi lên hỏi cách xem lịch sử giao dịch trên app." },
   { kind: "info", fact: "Bạn muốn biết loa có đổi được giọng đọc thông báo không", goal: "Gọi lên hỏi loa có đổi giọng đọc được không." }, // no QR/fraud words: those open a RISK ticket
-  // peer review 28b: more everyday questions so "hộ kinh doanh" is 1 call in 8, not 1 in 4 (no QR, OTP, account-number or "chưa về" words: those open a ticket before the AI)
+  // more everyday questions so "hộ kinh doanh" is 1 call in 8, not 1 in 4 (no QR, OTP, account-number or "chưa về" words: those open a ticket before the AI)
   { kind: "info", fact: "Loa của bạn hay hết pin vào buổi tối", goal: "Gọi lên hỏi loa sạc bao lâu thì đầy và dùng được mấy tiếng." },
   { kind: "info", fact: "Bạn sắp nghỉ bán vài hôm để về quê", goal: "Gọi lên hỏi nghỉ bán mấy ngày thì có cần tắt loa không." },
   { kind: "info", fact: "Bạn muốn người nhà ở quán cũng xem được khách đã trả tiền chưa", goal: "Gọi lên hỏi cách cho người nhà cùng xem giao dịch trên điện thoại khác." },
@@ -23,7 +23,7 @@ export const DECLINE_PAID = "Bạn không muốn trả tiền hay bị trừ ví
 export const backgroundPersona = (p: Persona, issue?: InboundIssue): Persona =>
   ({ ...p, facts: [...p.facts, ...(issue ? [issue.fact] : []), DECLINE_PAID], goal: issue?.goal ?? p.goal });
 const DAY = 86_400_000;
-/** F7: why a simulated merchant calls the hotline, read from their own data (the LLM only phrases it). `seed` rotates among the issues that apply. */
+/** Why a simulated merchant calls the hotline, read from their own data (the LLM only phrases it). `seed` rotates among the issues that apply. */
 export function inboundIssue(m: MerchantProfile, now: Date, seed: number): InboundIssue {
   const issues: InboundIssue[] = [];
   if (m.openIncident) issues.push({ kind: "incident", fact: `Cửa hàng đang bị ảnh hưởng bởi sự cố: ${m.openIncident.title}`, goal: "Gọi lên hỏi bao giờ hệ thống ổn lại và cửa hàng cần làm gì." });

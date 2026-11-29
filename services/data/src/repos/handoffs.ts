@@ -9,7 +9,7 @@ interface HRow { id: number; merchantId: string; storeName: string; callId: stri
 const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
   h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
 
-/** The Hub prints the recipients right after it (feedback 29/11: the old text began with the ticket number, read as a count). */
+/** The Hub prints the recipients right after it (the old text began with the ticket number, read as a count). */
 export const FO_NEXT_STEP = "Đến quán hỗ trợ trực tiếp";
 export const ESCALATED_NOTE = "Quá SLA chưa có người nhận, đã tự báo:";
 type AddInput = { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput };
@@ -23,9 +23,9 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     const groups = known ?? groupsOf([...new Set(rs.map(r => r.merchantId))]), c = cfg(), notes = new Map<number, HandoffRow["notifications"]>();
     for (const n of rows<{ hid: number; at: string; recipients: string; message: string }>(db, "SELECT handoff_id AS hid, at, recipients, message FROM handoff_notifications WHERE handoff_id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(rs.map(r => r.id))))
       notes.set(n.hid, [...notes.get(n.hid) ?? [], { at: n.at, recipients: JSON.parse(n.recipients) as string[], message: n.message }]);
-    const insights = ticketInsights?.(rs) ?? new Map<number, TicketInsight>(); // chất lượng 29/11: insight trong hồ sơ ticket
+    const insights = ticketInsights?.(rs) ?? new Map<number, TicketInsight>(); // insight trong hồ sơ ticket
     return rs.map(({ status, dossier, ...r }) =>
-      // overdue = unfinished past its SLA (QC O7: a claimed case still runs late; "done" never is)
+      // overdue = unfinished past its SLA (a claimed case still runs late; "done" never is)
       ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status !== "done" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null, insight: insights.get(r.id) ?? null }));
   };
   const get = (id: number) => toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, id), now())[0];
@@ -41,7 +41,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
   }
   const repo = {
     get,
-    /** The call's transfer: its newest handoff to that team (F6 tickets of the call commit before it and keep their own summary); a ticket this call was linked into gets its own segment replaced. */
+    /** The call's transfer: its newest handoff to that team (tickets the agent filed during the call commit before it and keep their own summary); a ticket this call was linked into gets its own segment replaced. */
     updateCallSummary(callId: string, to: HandoffTeam, summary: string): boolean {
       const s = (merchantId: string) => clean(summary, last4Of(merchantId));
       const own = row<{ id: number; m: string }>(db, "SELECT id, merchant_id AS m FROM handoffs WHERE id = (SELECT max(id) FROM handoffs WHERE call_id = ? AND to_team = ?)", callId, to);
@@ -51,7 +51,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
       run(db, "UPDATE handoffs SET summary = ? WHERE id = ?", linked.summary.replace(new RegExp(`(${SEGMENT.source})(?![\\s\\S]*${SEGMENT.source})[\\s\\S]*$`), (_, k: string) => k + s(linked.m)), linked.id);
       return true;
     },
-    /** QC B5: one unfinished ticket per merchant + team + reason. An open (or taken) one gets " | Cuộc gọi HH:MM: <summary>" appended (and an urgent upgrade) instead of a second ticket. */
+    /** One unfinished ticket per merchant + team + reason. An open (or taken) one gets " | Cuộc gọi HH:MM: <summary>" appended (and an urgent upgrade) instead of a second ticket. */
     addOrLink(h: AddInput): { ticket: HandoffRow; existing: boolean } {
       const open = row<{ id: number }>(db, "SELECT id FROM handoffs WHERE merchant_id = ? AND to_team = ? AND reason = ? AND status != 'done' ORDER BY id DESC LIMIT 1", h.merchantId, h.to, h.reason);
       if (!open) return { ticket: repo.add(h), existing: false };
@@ -92,7 +92,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
         const r = run(db, "UPDATE handoffs SET status = 'done', done_at = ?, done_by = ?, done_note = ?, done_result = ? WHERE id = ? AND status = 'taken'", at, by, note, result ?? null, id);
         if (r.changes === 0) return "not_taken";
         audit.add({ actor: by, entity: "handoff", entityId: String(id), action: "handoff_done", before: "taken", after: result ? HANDOFF_RESULT_LABEL[result] : "done", reason: note });
-        // Only Sale/Telesale and FO closes write back (docx: K1 ticket result, K5 FO guidance visits); Risk/CS/CS_PAYMENT/RETENTION closes are logged (done_result + audit) only.
+        // Only Sale/Telesale and FO closes write back (K1 ticket result, K5 FO guidance visits); Risk/CS/CS_PAYMENT/RETENTION closes are logged (done_result + audit) only.
         const fo = h.to === "FO";
         if (result && (fo || h.to === "TELESALE")) {
           const label = HANDOFF_RESULT_LABEL[result], visited = fo && result !== "not_done"; // an unfinished FO close is not a guidance visit (C1/C2/K5)
@@ -103,7 +103,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
             h.merchantId, at, fo ? "field" : "telesale", result === "not_done" ? "ticket_not_done" : result, `${h.reason} · ${label}: ${note}`.slice(0, 500));
           if (ticketResult || visited) insight?.write(h.merchantId, { ...(ticketResult && { set: { ticketResult } }), ...(visited && { inc: { foGuideVisits: 1 } }) }, `Đóng ca ${h.team} (${by}): ${label} · ${note}`);
         }
-        // Tiến 29/11: CS (TELESALE) called back but could not finish → Sale/FO visits the shop, unless a Sale/FO ticket is already open for this merchant
+        // CS (TELESALE) called back but could not finish → Sale/FO visits the shop, unless a Sale/FO ticket is already open for this merchant
         const toFo = h.to === "TELESALE" && result === "not_done" ? row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'", h.merchantId) ? "already_open" as const : "created" as const : undefined;
         if (toFo === "created") {
           const d = h.dossier, called = `CS đã gọi lại: ${note}`;

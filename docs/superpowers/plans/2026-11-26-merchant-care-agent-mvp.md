@@ -4,11 +4,11 @@
 
 **Goal:** Chạy thật vòng Profile → Segment → Call (voice) → Enrich trên dữ liệu giả lập, deploy lên Cloud Run với mã truy cập, trong 1 ngày.
 
-**Architecture:** npm workspaces gồm `shared/` (kiểu dữ liệu + luật thuần, dùng chung), `server/` (Express, stateless, gọi Claude Messages API, SSE) và `web/` (Vite React tối giản làm host cho màn cuộc gọi; sau MVP chuyển tính năng sang UI Merchant Care Hub của Lộc). State merchant nằm ở localStorage trình duyệt; server nhận snapshot mỗi request.
+**Architecture:** npm workspaces gồm `shared/` (kiểu dữ liệu + luật thuần, dùng chung), `server/` (Express, stateless, gọi Claude Messages API, SSE) và `web/` (Vite React tối giản làm host cho màn cuộc gọi; sau MVP chuyển tính năng sang UI Merchant Care Hub có sẵn). State merchant nằm ở localStorage trình duyệt; server nhận snapshot mỗi request.
 
 **Tech Stack:** Node 24, TypeScript (ESM), Express 4, `@anthropic-ai/sdk`, `zod`, `xlsx` (SheetJS), `@google-cloud/text-to-speech`, Vite + React 18, vitest + supertest.
 
-**Spec:** `docs/superpowers/specs/2026-11-26-merchant-care-agent-mvp-design.md` (requirement gốc: `../Archive/PRD.md`).
+**Spec:** `docs/superpowers/specs/2026-11-26-merchant-care-agent-mvp-design.md` (requirement gốc: PRD của đề bài).
 
 ## Global Constraints
 
@@ -256,7 +256,7 @@ git commit -m "chore: scaffold workspace, shared types and config"
 
 ---
 
-### Task 2: Luật phân nhóm `segment.ts` (FR-03, PRD Decision flow 1)
+### Task 2: Luật phân nhóm `segment.ts` (PRD Decision flow 1)
 
 **Files:**
 - Create: `shared/src/segment.ts`
@@ -393,7 +393,7 @@ git commit -m "feat(shared): segment rules S1-S5 with confidence"
 
 ---
 
-### Task 3: Hành trình + guardrail `journey.ts` (FR-12, FR-14)
+### Task 3: Hành trình + guardrail `journey.ts`
 
 **Files:**
 - Create: `shared/src/journey.ts`
@@ -553,7 +553,7 @@ git commit -m "feat(shared): journey triggers, cadence and guardrails"
 
 ---
 
-### Task 4: Luật chuyển người `escalation.ts` (FR-11)
+### Task 4: Luật chuyển người `escalation.ts`
 
 **Files:**
 - Create: `shared/src/escalation.ts`
@@ -618,7 +618,7 @@ export function checkEscalation(i: { text: string; misunderstandCount: number; a
 
 ---
 
-### Task 5: Áp kết quả Enrich `applyEnrich.ts` (FR-05, FR-17, UC-07)
+### Task 5: Áp kết quả Enrich `applyEnrich.ts`
 
 **Files:**
 - Create: `shared/src/applyEnrich.ts`
@@ -925,7 +925,7 @@ console.log(`KB: ${kb.length} intents, ${kb.reduce((n, e) => n + e.text.length, 
 
 - [ ] **Step 7: Commit** — `git add server && git commit -m "feat(server): build KB from soundbox ground truth"`
 
-> `Archive/` nằm ngoài repo và chứa dữ liệu nội bộ: chỉ `kb.json` (nội dung KB chatbot, không có dữ liệu merchant) được commit. Xác nhận với Tiến trước khi đẩy `kb.json` lên Gerrit.
+> `Archive/` nằm ngoài repo và chứa dữ liệu nội bộ: chỉ `kb.json` (nội dung KB chatbot, không có dữ liệu merchant) được commit. Xác nhận trước khi đẩy `kb.json` lên repo.
 
 ---
 
@@ -1295,7 +1295,7 @@ Run: `npx tsx server/src/llm.smoke.ts` · Expected: 1 câu tiếng Việt, `stop
 
 ---
 
-### Task 10: Call Agent loop + SSE (FR-07..11, FR-13)
+### Task 10: Call Agent loop + SSE
 
 **Files:**
 - Create: `server/src/agents/call.ts`
@@ -2077,7 +2077,7 @@ Kiểm tay (Chrome):
 ```ts
 import type { MerchantProfile } from "@mca/shared";
 
-// Nhãn nhóm do người gán từ mô tả hành vi (KHÔNG suy từ luật) — Tiến/Phong rà lại trước khi chạy.
+// Nhãn nhóm do người gán từ mô tả hành vi (KHÔNG suy từ luật) — rà lại trước khi chạy.
 export const SEGMENT_CASES: { desc: string; label: "A" | "B" | "C"; patch: Partial<MerchantProfile> }[] = [
   { desc: "Tự reset loa qua app 3 lần, mua in-app", label: "A", patch: { purchaseChannel: "in_app", appOpenDays30: 20, selfServe: { success180: 3, fail180: 0, foVisits180: 0 } } },
   { desc: "Mở app gần như mỗi ngày, mua in-app, 1 lần tự xử lý", label: "A", patch: { purchaseChannel: "in_app", appOpenDays30: 25, selfServe: { success180: 1, fail180: 0, foVisits180: 0 } } },
@@ -2218,7 +2218,7 @@ web/dist
 
 - [ ] **Step 2: Build và chạy image cục bộ** — Run: `docker build -t mca . && docker run --rm -p 8080:8080 -e ACCESS_CODE=demo -e TTS_DISABLED=1 -e ANTHROPIC_API_KEY mca` · mở `http://localhost:8080` · Expected: UI hiện, cuộc gọi Auto-play chạy (giọng đọc bằng TTS trình duyệt).
 
-- [ ] **Step 3: Deploy Cloud Run** (cần `PROJECT` do Tiến cung cấp; key lưu ở Secret Manager)
+- [ ] **Step 3: Deploy Cloud Run** (cần `PROJECT`; key lưu ở Secret Manager)
 
 ```bash
 gcloud config set project "$PROJECT"
@@ -2256,7 +2256,7 @@ npm run dev -w web
 ## Kiểm thử
 npm test · npm run eval (gọi Claude API thật)
 
-## Giả định chờ chốt
+## Giả định
 G1–G8 trong spec, cấu hình tại shared/src/config.ts.
 ```
 
@@ -2264,11 +2264,11 @@ G1–G8 trong spec, cấu hình tại shared/src/config.ts.
 
 ---
 
-### Task 16 (sau MVP, khi có source UI của Lộc): chuyển màn cuộc gọi vào Merchant Care Hub
+### Task 16 (sau MVP, khi có source UI Hub có sẵn): chuyển màn cuộc gọi vào Merchant Care Hub
 
 **Files:**
-- Modify: repo UI của Lộc (vendor vào `web/` thay cho host tối giản)
-- Create trong UI Lộc: `src/features/call/{CallPanel.tsx,sse.ts,voice.ts,api.ts}` (copy nguyên từ Task 13)
+- Modify: repo UI Hub có sẵn (vendor vào `web/` thay cho host tối giản)
+- Create trong UI Hub: `src/features/call/{CallPanel.tsx,sse.ts,voice.ts,api.ts}` (copy nguyên từ Task 13)
 
 - [ ] **Step 1:** Đặt source UI vào `web/`, giữ cấu trúc gốc; thêm `@mca/shared` vào `web/package.json` dependencies; chạy `npm install && npm run dev -w web` — UI cũ chạy như trước.
 - [ ] **Step 2:** Thay dữ liệu mock merchant của UI bằng `seed/merchants.json` + `useMerchants()` (Task 13 Step 4); thay tính nhóm K1/K2/K3 bằng `segment()`; đổi nhãn K1/K2/K3 → A/B/C, bỏ "Điểm A/Điểm B".

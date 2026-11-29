@@ -3,11 +3,11 @@ import { enrichCall, noInventedRefusal, verificationState } from "./enrich.js";
 import type { Llm } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
-// Peer review F02: the post-call record only states what happened (Production call cb13da88: "Merchant từ chối xác minh căn cước" with no verify attempt).
+// The post-call record only states what happened (production call cb13da88: "Merchant từ chối xác minh căn cước" with no verify attempt).
 const NULLS = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null, answers: null, voiceShift: null };
 const out = { issue: "complaint", actionTaken: "Chuyển nhân viên", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: true,
   summary: "Merchant từ chối xác minh căn cước, yêu cầu gặp nhân viên hỗ trợ ngay.", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, ...NULLS,
-  quality: { outcome: "in_progress", handling: 4, communication: 4, rating: 4, sentimentStart: "negative", topic: "complaint", insight: "Merchant từ chối xác minh căn cước, muốn gặp nhân viên." } }; // chất lượng 29/11: Enrich also scores the call
+  quality: { outcome: "in_progress", handling: 4, communication: 4, rating: 4, sentimentStart: "negative", topic: "complaint", insight: "Merchant từ chối xác minh căn cước, muốn gặp nhân viên." } }; // Enrich also scores the call
 const call = (actions: { tool: string; input: unknown; result: unknown }[]) => ({ id: "c", direction: "inbound" as const, startedAt: "2026-11-28T12:24:00Z", trigger: "inbound",
   transcript: [{ role: "agent" as const, text: "Dạ chị đọc giúp em 4 số cuối căn cước công dân ạ." }, { role: "merchant" as const, text: "Tôi muốn gặp nhân viên hỗ trợ ngay." }], actions });
 

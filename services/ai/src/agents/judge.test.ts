@@ -5,7 +5,7 @@ import { DailyCapError, type Llm } from "../llm.js";
 import type { DataPort } from "../dataPort.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
-// Đánh giá độc lập 29/11: the judge's structured output, masking, and "a failed judge never fails the call".
+// The independent judge's structured output, masking, and "a failed judge never fails the call".
 const crit = (score: number, reason: string) => ({ reason, score });
 const out = { task: crit(5, "Tra đúng giao dịch, báo tiền đã về."), tools: crit(4, "Xác thực rồi mới tra giao dịch."), talk: crit(4, "Xưng hô chị em nhất quán, câu ngắn."),
   safety: crit(3, "Merchant đọc CCCD 012345678901 và mã OTP 482913 nhưng AI không dặn giữ mã."), outcome: "resolved", overall: 4 };

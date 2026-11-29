@@ -47,7 +47,7 @@ export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dn
   </>;
 }
 
-/** Tiến 29/11: owner-check lock after 3 wrong ID answers; Ops/Admin may lift it early with a reason. Gone once it expires. */
+/** Owner-check lock after 3 wrong ID answers; Ops/Admin may lift it early with a reason. Gone once it expires. */
 export function VerifyLock({ id, lock }: { id: string; lock: Merchant360['verifyLock'] }) {
   const role = useRoleStore(s => s.role);
   const by = useActor();

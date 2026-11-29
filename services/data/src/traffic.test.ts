@@ -6,7 +6,7 @@ import { registerPublic } from "./routes/public.js";
 import { openDb } from "./db.js";
 import { HERO_IDS } from "../seed/heroes.js";
 
-// F7: live board (GET /calls/active) + background traffic claim. 12:00 VN: inside the call window.
+// Live board (GET /calls/active) + background traffic claim. 12:00 VN: inside the call window.
 const START = demoNow().getTime();
 const mk = () => {
   const clock = { t: START };
@@ -18,7 +18,7 @@ const H = { "x-access-code": "c" };
 const heroIds = HERO_IDS; // heroes + SIM-story merchants
 afterEach(() => { vi.unstubAllEnvs(); });
 
-describe("F7 live board", () => {
+describe("live board", () => {
   it("/calls/active: cần mã; chỉ cuộc gọi đang mở trong giới hạn thời gian; state theo lượt mới nhất", async () => {
     const { clock, db, app } = mk(), { calls, profile } = db.repos;
     await request(app).get("/api/v1/calls/active").expect(401);
@@ -40,7 +40,7 @@ describe("F7 live board", () => {
   });
 });
 
-describe("F7 listen: closed = không còn gì để chờ", () => {
+describe("listen: closed = không còn gì để chờ", () => {
   it("đóng dở (hạn giờ / lỗi / hết hạn mức) → closed; kết thúc thường đang chờ Enrich → chưa, quá 1 phút → closed; bỏ dở quá giới hạn → closed", async () => {
     const { clock, db, app } = mk(), { calls, profile } = db.repos;
     const view = async (id: string) => (await request(app).get(`/api/v1/calls/${id}`).set(H).expect(200)).body;
@@ -62,7 +62,7 @@ describe("F7 listen: closed = không còn gì để chờ", () => {
   });
 });
 
-describe("F7 traffic claim", () => {
+describe("traffic claim", () => {
   it("SIM_TRAFFIC=off → không tạo gì; traffic=false trong /schedules", async () => {
     vi.stubEnv("SIM_TRAFFIC", "off");
     const { db, app } = mk();

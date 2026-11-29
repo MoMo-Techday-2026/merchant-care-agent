@@ -357,7 +357,7 @@ export function useCall() {
       if (event==='say' && typeof data.text==='string') {
         const text=data.text, joined=typeof data.line==='string' ? lines.map(line=>line.role).lastIndexOf('agent') : -1;
         const at=joined>=0 ? lines[joined]!.at : now().toISOString(); // a joined line keeps the time its opening was said
-        if (joined>=0) lines.splice(joined,1); // F8: the opening and the clip that continues it are one line (heard as two)
+        if (joined>=0) lines.splice(joined,1); // the opening and the clip that continues it are one line (heard as two)
         add({role:'agent',text:joined>=0 ? data.line as string : text,at});
         audio?.enqueue(text);
       }

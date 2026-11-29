@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { forModel } from "./llm.js";
 
 const body = { model: "m", max_tokens: 4000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: { effort: "low" }, system: [], tools: [], messages: [] };
-describe("forModel (R30)", () => {
+describe("forModel", () => {
   it("Opus: cùng object, byte-identical", () => {
     const out = forModel(body, "claude-opus-5-5", new Set(["effort", "fallback"]));
     expect(out).toBe(body); expect(JSON.stringify(out)).toBe(JSON.stringify(body));

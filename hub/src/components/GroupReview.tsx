@@ -5,7 +5,7 @@ import { careLabels, careTypes, confidenceText, groupText } from '../lib/careLab
 import { num } from '../lib/format';
 import { Button, Modal, Skeleton, useAction } from './ui';
 
-/** Duyệt nhóm (Phong 29/11): AI chưa chắc nhóm A/B/C của merchant → người xem vì sao, chọn nhóm, thấy trước MoMo sẽ chăm sóc thế nào, rồi chốt.
+/** Duyệt nhóm: AI chưa chắc nhóm A/B/C của merchant → người xem vì sao, chọn nhóm, thấy trước MoMo sẽ chăm sóc thế nào, rồi chốt.
  * Duyệt cả hàng chờ liền một mạch: chốt xong tự sang merchant tiếp theo. Đồng ý đề xuất của AI không cần gõ lý do và giữ nguyên cách chăm sóc (B nghiêng A vẫn gửi thông báo trước). */
 const NEXT: Record<Group, string> = {
   A: 'Gửi thông báo hướng dẫn, merchant tự làm. Chưa xong thì AI gọi nhắc.',

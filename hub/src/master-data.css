@@ -1,4 +1,4 @@
-/* Master Data screen: rules copied from the coworker Data Operation screen (only the classes MasterData.tsx uses); the drawer shell, loading and empty states come from the Hub's ui.tsx. */
+/* Master Data screen: rules copied from the Data Operation screen (only the classes MasterData.tsx uses); the drawer shell, loading and empty states come from the Hub's ui.tsx. */
 .m4b-ops-main button,.m4b-drawer-body button{font-family:inherit;border:0}
 .m4b-ops-main p,.m4b-drawer-body p{color:#737783;line-height:1.7}
 .m4b-ops-main code,.m4b-drawer-body code{font-family:'SFMono-Regular',Consolas,monospace;font-size:12px;letter-spacing:.01em}

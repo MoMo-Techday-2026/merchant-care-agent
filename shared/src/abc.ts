@@ -1,4 +1,4 @@
-/** Self-handling label model v2 (doc "Chấm điểm khả năng tự xử lý của merchant — Nhãn A/B/C", 29/11; Sheet "Bảng điểm" holds the weights).
+/** Self-handling label model v2 (doc "Chấm điểm khả năng tự xử lý của merchant — Nhãn A/B/C"; Sheet "Bảng điểm" holds the weights).
  * Each signal with data gives s ∈ [−2, +2] with weight w and time factor c (= 1: the data has no event dates). Blank is left out; 0 is data (evidence of B).
  *   M = Σ c·w·s / Σ c·w (tilt)   E = min(Σ c·w, 12) (evidence)
  *   d_A = −1 + E·(M − 0.5)/2   d_B = 0   d_C = −1 + E·(−M − 0.5)/2   label = argmax d, tie → B   P(g) = 2^d_g / Σ 2^d
@@ -135,7 +135,7 @@ const SIGNALS: Record<SignalCode, (r: Read) => Sig> = {
     const has = (ws: string[]) => ws.some(w => s.includes(w));
     return withText(has(["người nhà", "thao tác hộ", "từng bước", "không tự"]) ? -1.5 : has(["tự sử dụng", "tự dùng", "rành"]) ? 1 : s.includes("hướng dẫn") ? 0 : undefined, `Ghi chú Sale: “${v}”`);
   },
-  P7: () => undefined, // shortcut: owner age is OFF until legal approves (doc); enable with the "layer 1–2 weight < 3" condition, max ±0.5
+  P7: () => undefined, // shortcut: owner age is OFF until legal approves; enable with the "layer 1–2 weight < 3" condition, max ±0.5
 };
 
 function hardRules({ t, n }: Read): HardRule[] {
@@ -147,7 +147,7 @@ const levelOf = (pct: number, model: AbcModel): ConfidenceLevel => (pct >= model
 const scaleText = (s: number) => (s >= 1.5 ? "rõ là tự làm" : s > 0 ? "nghiêng tự làm" : s === 0 ? "làm được khi có hướng dẫn" : s > -1.5 ? "nghiêng cần hỗ trợ" : "rõ là cần làm thay");
 
 export interface DecideOptions {
-  /** Time factor per signal (doc: ≤ 90 d 1.0 · 91–180 d 0.7 · 181–365 d 0.4 · older 0); default 1 — the data has no event dates. */
+  /** Time factor per signal (≤ 90 d 1.0 · 91–180 d 0.7 · 181–365 d 0.4 · older 0); default 1 — the data has no event dates. */
   c?: Partial<Record<SignalCode, number>>;
   hard?: HardRule[];
   /** A C event in the last 30 days (plain words); holds an A at B. */

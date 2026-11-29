@@ -6,7 +6,7 @@ export function settle(events: [string, Record<string, unknown>][]): TurnOutcome
   return end ? { kind: "ok", seq: end.seq as number, ended: end.ended as boolean } : { kind: "lost" };
 }
 
-/** R36: a turn that ended the call but never delivered `enriched` — what to do with the server's view of the call. `endTried`: POST /end was already sent once (never again: each attempt counts toward the daily cap). */
+/** A turn that ended the call but never delivered `enriched` — what to do with the server's view of the call. `endTried`: POST /end was already sent once (never again: each attempt counts toward the daily cap). */
 export type Finalize = "done" | "end" | "wait";
 export function finalizeStep(c: { ended: boolean; finished?: unknown }, endTried: boolean): Finalize {
   if (c.finished) return "done";

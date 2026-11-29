@@ -1,6 +1,6 @@
 import type { Off, SeedMerchant } from "./seed.js";
 
-// The 3 demo heroes (ids avoid Lộc's personas M-000001..6). Hand-written; amounts come from a fixed LCG so the seed is deterministic.
+// The 3 demo heroes (ids avoid the seed personas M-000001..6). Hand-written; amounts come from a fixed LCG so the seed is deterministic.
 const d = (days: number): Off => ({ offsetMin: -Math.round(days * 1440) });
 const lcg = (s: number) => () => ((s = (s * 1664525 + 1013904223) % 2 ** 32) / 2 ** 32);
 function receipts(seed: number, perDay: number, from: number, to: number): { at: Off; amount: number }[] { // days [from, to) ago, perDay receipts at 4 pm-ish
@@ -33,6 +33,6 @@ export const HEROES: SeedMerchant[] = [
     receipts: receipts(33, 8, 0, 30),
     touchpoints: [{ at: d(9), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "negative", summary: "Chị bực vì loa hay mất kết nối" }] }, // outbound SIM expiring, group C, elderly owner
 ];
-/** Demo SIM stories (meeting #26), days until the SIM expires: M4B-000014 lapsed (it never renews) and its speaker went silent with it; A and B renewal outreach next to H3 (C). */
+/** Demo SIM stories, days until the SIM expires: M4B-000014 lapsed (it never renews) and its speaker went silent with it; A and B renewal outreach next to H3 (C). */
 export const SIM_STORY: Readonly<Record<string, number>> = { "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 };
 export const HERO_IDS: ReadonlySet<string> = new Set([...HEROES.map(h => h.id), ...Object.keys(SIM_STORY)]); // the live demo's merchants: background and replayed traffic never touch them

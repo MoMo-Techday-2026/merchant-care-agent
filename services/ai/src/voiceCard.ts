@@ -1,9 +1,9 @@
 import type { ConfidenceLevel, Group, MasterKey, MerchantProfile, SignalCode, TouchTrigger } from "@mca/shared";
 
-/** Voice guideline v2 §4: the label sets the starting voice, on every call (C too: MoMo calls C proactively, the call is how the label is learnt or confirmed). */
+/** The label sets the starting voice, on every call (C too: MoMo calls C proactively, the call is how the label is learnt or confirmed). */
 export const VOICE_LEVELS = ["A", "B nghiêng A", "B nghiêng C", "C"] as const;
 export type VoiceLevel = (typeof VOICE_LEVELS)[number];
-/** One row of the §4 table. `rate`: TTS speed — A is the standard rate, B ≈ 10% slower, C ≈ 20% slower. */
+/** One voice level. `rate`: TTS speed — A is the standard rate, B ≈ 10% slower, C ≈ 20% slower. */
 export interface VoiceSpec { role: string; operator: string; rate: number; speech: string; perTurn: string; channel: string; duration: string }
 export const VOICE: Record<VoiceLevel, VoiceSpec> = {
   A: { role: "báo tin, chỉ đường tắt", operator: "merchant tự làm sau cuộc gọi", rate: 1.05, speech: "tốc độ chuẩn", perTurn: "cả đường đi trong 1–2 câu",
@@ -18,7 +18,7 @@ export const VOICE: Record<VoiceLevel, VoiceSpec> = {
 /** Every TTS speed a call can use (the voice levels, plus the low-tech cap), for warming the opening line. */
 export const TTS_RATES: readonly number[] = [...new Set(Object.values(VOICE).map(v => v.rate))];
 
-/** §5 "Nên hỏi thêm": the natural question per signal. H10 (self-ability sentence) and K6 (steps done) are listened for / counted in the call, never asked. */
+/** "Nên hỏi thêm": the natural question per signal. H10 (self-ability sentence) and K6 (steps done) are listened for / counted in the call, never asked. */
 export const ASK_QUESTION: Partial<Record<SignalCode, string>> = {
   K3: "Lúc nhận loa, anh/chị tự gắn vào cửa hàng hay có người làm giúm ạ?",
   H12: "Ở quán mình ai hay cầm điện thoại mở app MoMo ạ?",
@@ -27,19 +27,19 @@ export const ASK_QUESTION: Partial<Record<SignalCode, string>> = {
   H5: "Anh/chị có hay tự rút tiền về ngân hàng trong app không ạ?",
   H9: "Tài khoản hộ kinh doanh anh/chị tự liên kết hay có người làm giúm ạ?",
 };
-/** §4: Cao asks nothing, Trung bình at most 1 question early in the call, Thấp both signals. */
+/** Cao asks nothing, Trung bình at most 1 question early in the call, Thấp both signals. */
 const ASK_CAP: Record<ConfidenceLevel, number> = { Cao: 0, "Trung bình": 1, "Thấp": 2 };
-/** Doc "Không có dữ liệu nào → hỏi K3 và H12 trước", used when the profile has no label at all. */
+/** Rule "Không có dữ liệu nào → hỏi K3 và H12 trước", used when the profile has no label at all. */
 const NO_DATA_ASK: SignalCode[] = ["K3", "H12"];
-/** §2: a supporting fact the merchant did alone may be recalled as a memory ("như lần trước anh tự gia hạn…"); never the label, never a profile or negative fact. */
+/** A supporting fact the merchant did alone may be recalled as a memory ("như lần trước anh tự gia hạn…"); never the label, never a profile or negative fact. */
 const MEMORY: Partial<Record<SignalCode, string>> = {
   K1: "lần trước loa gặp lỗi, anh/chị tự xử lý được", K2: "lần trước anh/chị tự gia hạn mạng cho loa trước hạn", K3: "lúc nhận loa, anh/chị tự gắn loa vào cửa hàng",
   H1: "anh/chị từng tự chỉnh WiFi cho loa", H5: "anh/chị quen tự thao tác tiền trong app MoMo", H9: "anh/chị tự liên kết tài khoản hộ kinh doanh",
 };
-/** §6: speaker / SIM issues of a store with its own label use that label (wallet, account, money issues use the MID label). */
+/** Speaker / SIM issues of a store with its own label use that label (wallet, account, money issues use the MID label). */
 const SPEAKER_TRIGGERS: readonly string[] = ["soundbox_offline_while_selling", "sim_expiring", "battery_low", "map_reminder"];
 
-/** How Mai talks to this merchant (guideline v2 §2–§7). Built once from the profile frozen at call start (R31); never carries age, score, probabilities or label reasons.
+/** How Mai talks to this merchant. Built once from the profile frozen at call start; never carries age, score, probabilities or label reasons.
  * - `voiceLevel`: the starting voice. `labelVoiceLevel`: the label's own voice when confidence "Thấp" made the start safer (reached after 2 steps done alone).
  * - `byIssue`: present when the call's store has its own label: the voice for speaker / SIM issues vs wallet / money issues.
  * - `askNext`: the only extra questions allowed in the call, already capped by confidence and dropped when the merchant is upset, busy or on an incident call.
@@ -93,9 +93,9 @@ function inRanges(ranges: string, minutes: number): boolean {
 }
 const minorsBehind = (v: string) => { const [maj = 0, min = 0] = v.split(".").map(Number); return (LATEST_APP[0]! - maj) * 100 + LATEST_APP[1]! - min; };
 
-/** The label's own voice (§4): B splits by lean; a B without a lean takes the safer side. */
+/** The label's own voice: B splits by lean; a B without a lean takes the safer side. */
 export const labelVoice = (group: Group, lean?: "A" | "C"): VoiceLevel => (group === "B" ? (lean === "A" ? "B nghiêng A" : "B nghiêng C") : group);
-/** §4 pace by confidence: "Thấp" starts at B with the lean-C pacing whatever the label; "Cao" and "Trung bình" keep the label's voice. */
+/** Pace by confidence: "Thấp" starts at B with the lean-C pacing whatever the label; "Cao" and "Trung bình" keep the label's voice. */
 export const startVoice = (group: Group, lean: "A" | "C" | undefined, confidence: ConfidenceLevel): VoiceLevel => (confidence === "Thấp" ? "B nghiêng C" : labelVoice(group, lean));
 
 export function voiceCard(m: MerchantProfile, direction: "outbound" | "inbound", trigger: string, now: Date): VoiceCard {
@@ -132,18 +132,18 @@ export function voiceCard(m: MerchantProfile, direction: "outbound" | "inbound",
     [(num("monthlyRevenue") ?? 0) * 12 >= HIGH_REVENUE, "doanh thu cao"],
   ] as const).filter(([on]) => on).map(([, tag]) => tag as string);
 
-  // §4: no data at all (no label, or no evidence and no Care-lead override) = B lean C, the safe voice, asking the doc's first two signals
+  // no data at all (no label, or no evidence and no Care-lead override) = B lean C, the safe voice, asking the two default signals
   const noData = !s || (s.E === 0 && !m.groupOverride);
   const midConf: ConfidenceLevel = noData ? "Thấp" : s.confidence.level;
   const midVoice = noData ? "B nghiêng C" : startVoice(s.group, s.lean, midConf);
-  // §6: the call's store has its own label (shortcut: the first store, as above)
+  // the call's store has its own label (shortcut: the first store, as above)
   const store = s?.stores.find(x => x.code === m.master?.stores[0]?.code);
   const storeVoice = store && startVoice(store.group, store.lean, store.confidence.level);
   const byStore = !!store && SPEAKER_TRIGGERS.includes(trigger);
   const voiceLevel = byStore ? storeVoice! : midVoice, confidence = byStore ? store.confidence.level : midConf;
   const ownVoice = noData ? midVoice : byStore ? labelVoice(store.group, store.lean) : labelVoice(s.group, s.lean);
 
-  // §5: questions only while the label is not "Cao"; never when the merchant is upset, likely busy selling, or the call is about a mass incident
+  // questions only while the label is not "Cao"; never when the merchant is upset, likely busy selling, or the call is about a mass incident
   // (an open incident the merchant has not been told about makes any outbound call start as an incident notice; an inbound call then is likely about it)
   const quiet = overlays.includes(UPSET) || peakNow || trigger === "incident" || (!!m.openIncident && (direction === "inbound" || !m.openIncident.notified));
   // the model leaves these blank without a penalty, so they can be "ask next" although there is nothing to ask: no speaker / not mapped yet, the operator already known
@@ -164,7 +164,7 @@ export function voiceCard(m: MerchantProfile, direction: "outbound" | "inbound",
     region, stage, safeReason: safeReason(trigger, noSpeaker), repeatIssue7d, peakNow, overlays,
     ...(model ? { speakerModel: model } : {}), ...(serial ? { serialLast4: serial.slice(-4) } : {}),
     ...((num("foGuideVisits") ?? 0) >= 1 ? { lastFo: "Lần trước có bạn nhân viên MoMo đến quán hỗ trợ" } : {}),
-    // shortcut: the TTS speed is set once per call from the starting voice; a mid-call voice shift (§7) changes the wording, not the speed
+    // shortcut: the TTS speed is set once per call from the starting voice; a mid-call voice shift changes the wording, not the speed
     ttsRate: lowTech ? Math.min(VOICE[voiceLevel].rate, 0.95) : VOICE[voiceLevel].rate,
   };
 }

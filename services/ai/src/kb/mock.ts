@@ -47,7 +47,7 @@ export const mockKb: KbEntry[] = [
     sheet: "Demo", intent: "demo-loi-rut-tien", tier: "search",
     text: "Lỗi rút tiền, rút tiền không về, mất tiền, tranh chấp giao dịch. Trấn an rằng tiền đang được kiểm tra, không đoán nguyên nhân, không hứa hoàn tiền. Chuyển bộ phận hỗ trợ thanh toán ngay.",
   },
-  // Quyết định 6: only what MoMo publishes on momo.vn (checked 29/11/2026):
+  // Only what MoMo publishes on momo.vn (checked 29/11/2026):
   // https://www.momo.vn/loa-thong-bao-chuyen-khoan ("Miễn phí giao dịch, phí rút tiền, không phí duy trì")
   // https://www.momo.vn/tin-tuc/khuyen-mai/giai-quyet-bai-toan-kinh-te-cho-chu-quan-nho-loa-8424 (23/01/2026: Tiết Kiệm Wifi 300.000đ, Tiêu Chuẩn Wifi + 4G 400.000đ; "Không tốn phí thuê bao tháng")
   {
@@ -60,7 +60,7 @@ export const mockKb: KbEntry[] = [
   },
 ];
 
-// F6: grounding for what the agent now does itself (SIM renewal) or tickets (HKD upgrade). Appended to the real kb.json too (routes, eval).
+// Grounding for what the agent now does itself (SIM renewal) or tickets (HKD upgrade). Appended to the real kb.json too (routes, eval).
 export const actionKb: KbEntry[] = [
   {
     sheet: "Demo", intent: "demo-sim-gia-han",

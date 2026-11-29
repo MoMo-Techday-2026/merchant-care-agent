@@ -10,7 +10,7 @@ import { Badge, Button, Field, Modal, useAction } from './ui';
 const MAX_BULK = 20; // server rejects more ids per request
 const vnInput = (d: Date) => new Date(d.getTime() + 7 * 3600_000).toISOString().slice(0, 16);
 
-/** FR-20/US-09: "Gọi ngay" / "Hẹn giờ gọi" for one merchant, or several picked from the list when no merchantId is given. Guardrails run server-side when the call is due. */
+/** "Gọi ngay" / "Hẹn giờ gọi" for one merchant, or several picked from the list when no merchantId is given. Guardrails run server-side when the call is due. */
 export default function ScheduleCall({ merchantId }: { merchantId?: string }) {
   const role = useRoleStore(s => s.role);
   const by = useActor();

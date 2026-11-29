@@ -2,11 +2,11 @@ import { describe, it, expect } from "vitest";
 import { CONFIG, envNum } from "./config.js";
 
 describe("CONFIG", () => {
-  it("R39 defaults", () => {
+  it("default rule values", () => {
     expect(CONFIG).toMatchObject({ historyDays: 180, lowConfidence: 0.7, amountHandoffThreshold: 1_000_000,
       maxProactiveCalls30d: 2, callWindow: { startHour: 8, endHour: 21 }, negativeRetryDays: 14, anomaly: { txnDropPct: 40, batteryLowPct: 20 },
-      lifecycle: { mapReminderDays: 2, firstTxnCheckDays: 3, firstTxnFollowupDays: 7 }, recoveryPauseDays: 14 }); // D6: Mc-flow GĐ1 1C D+7, GĐ4 → GĐ2 pause
-    for (const k of ["useAgeRule", "ageThreshold", "rareAppDays", "failureThreshold", "foThreshold", "successThreshold", "frequentAppDays"]) expect(CONFIG).not.toHaveProperty(k); // R42: S1–S5 and the age rule are gone
+      lifecycle: { mapReminderDays: 2, firstTxnCheckDays: 3, firstTxnFollowupDays: 7 }, recoveryPauseDays: 14 }); // first-txn follow-up at D+7, a recovery touch pauses nurturing
+    for (const k of ["useAgeRule", "ageThreshold", "rareAppDays", "failureThreshold", "foThreshold", "successThreshold", "frequentAppDays"]) expect(CONFIG).not.toHaveProperty(k); // S1–S5 and the age rule are gone
   });
 });
 

@@ -1,4 +1,4 @@
-// P4-A4: voice rows E1–E20 (guideline §4–§12) per label and overlay, on hand-built profiles. Same row format as run.ts.
+// Voice rows E1–E20 (from the voice guideline) per label and overlay, on hand-built profiles. Same row format as run.ts.
 // Run: set -a; . ../.env; set +a; export CLAUDE_MODEL=claude-haiku-5-5; npx tsx services/ai/eval/voice.ts   (EVAL_ONLY=E3,E6 for a subset)
 import { readFileSync } from "node:fs";
 import { CONFIG, type CallRecord, type MasterData, type MasterValues, type MerchantProfile, type SegmentResult } from "@mca/shared";
@@ -21,7 +21,7 @@ async function turn(m: MerchantProfile, utt: string | null, o: { verified?: bool
     verified: o.prev?.verified ?? o.verified ?? false, misunderstandCount: 0, now: o.now ?? NOW, guards: o.prev?.guards }, e => ev.push(e));
   return ev;
 }
-// F8: the system says the opening as its own line ending in ","; when the model's next words start a new sentence, its full stop is restored so the sentence checks see the model's sentences
+// the system says the opening as its own line ending in ","; when the model's next words start a new sentence, its full stop is restored so the sentence checks see the model's sentences
 const said = (ev: CallEvent[]) => ev.filter(e => e.type === "say").map(e => (e as { text: string }).text).join(" ").replace(/(?<=của MoMo),(?= \p{Lu})/u, ".");
 const tools = (ev: CallEvent[]) => ev.filter(e => e.type === "tool").map(e => (e as { name: string }).name);
 const okTool = (ev: CallEvent[], name: string) => ev.some(e => e.type === "tool" && e.name === name && !e.isError);
@@ -51,14 +51,14 @@ const afterDisclosure = (t: string) => { const s = sentences(t); return s[0]?.in
 // The fixed legal greeting (16 words, same for every label) is not the label voice being measured.
 const meanWords = (t: string) => { const s = afterDisclosure(t); return s.reduce((n, x) => n + x.split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length, 0) / Math.max(1, s.length); };
 
-const seg = (group: SegmentResult["group"], lean?: SegmentResult["lean"]): SegmentResult => makeSegment(group, lean ? { lean } : {}); // voice guideline v2: B speaks "B nghiêng A" / "B nghiêng C" by lean
+const seg = (group: SegmentResult["group"], lean?: SegmentResult["lean"]): SegmentResult => makeSegment(group, lean ? { lean } : {}); // B speaks "B nghiêng A" / "B nghiêng C" by lean
 const master = (data: MasterValues, profile: MasterValues = {}): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-EVAL", data }] });
 const merchant = (group: SegmentResult["group"], o: Partial<MerchantProfile> = {}) =>
   makeMerchant({ storeName: "Tạp Hóa Thu", salutation: "chị Thu", province: "TP. Hồ Chí Minh", segment: seg(group), ...o });
 const offline = { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 };
 const soundboxCall = (daysAgo: number): CallRecord => ({ id: `eval-${daysAgo}`, direction: "inbound", startedAt: new Date(NOW.getTime() - daysAgo * DAY).toISOString(), trigger: "Merchant gọi",
   transcript: [], actions: [], enrich: { issue: "soundbox", actionTaken: "Hướng dẫn kiểm tra loa", selfResolved: false, needsHuman: false, summary: "", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false } });
-/** Tiến 29/11 live call: B, not verified, the AI is waiting on the unplug step when the merchant answers. */
+/** From a live call: B, not verified, the AI is waiting on the unplug step when the merchant answers. */
 const unplugAsked = (m: MerchantProfile): End => ({ type: "end", verified: false, verifyFails: 0, misunderstandCount: 0, patch: {}, ended: false, guards: {}, llmMessages: [
   { role: "user", content: "loa nhà chị không kêu" },
   { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ." }, { type: "tool_use", id: "toolu_dev0", name: "get_device_status", input: {} }] },

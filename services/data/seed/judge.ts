@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import type { CallJudge, CallReview } from "@mca/shared";
 
-/** Đánh giá độc lập 29/11: the judge's scores for seeded calls and a set of human re-scores on the same criteria, generated once by gen-judge.ts.
+/** The independent judge's scores for seeded calls and a set of human re-scores on the same criteria, generated once by gen-judge.ts.
  * Reset reads this file: it never calls the LLM. `at` is stamped from each call's own time. */
 export const SEED_JUDGE: { judges: Record<string, Omit<CallJudge, "at">>; reviews: Record<string, Omit<CallReview, "at">> } = JSON.parse(readFileSync(new URL("./judge.json", import.meta.url), "utf8"));
 

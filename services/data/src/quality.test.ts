@@ -18,7 +18,7 @@ const counted = (db: ReturnType<typeof openDb>) => {
   return c;
 };
 
-describe("chất lượng 29/11", () => {
+describe("chất lượng cuộc gọi", () => {
   it("seed quality.json: every library call and every connected seeded call is scored; values in range (reset never calls the LLM)", () => {
     const lib = LibrarySchema.parse(library);
     for (const i of lib) expect(SEED_QUALITY[i.id], i.id).toBeDefined();
@@ -85,7 +85,7 @@ describe("chất lượng 29/11", () => {
     expect(ins.sentimentDaily).toHaveLength(14); expect(ins.sentimentDaily.some(d => d.positive + d.neutral + d.negative > 0)).toBe(true);
     expect(ins.recent.length).toBe(10); expect(ins.watch.length).toBeGreaterThan(0);
     for (const w of ins.watch) expect(w.reasons.length).toBeGreaterThan(0);
-    expect(ins.watch.length).toBeLessThanOrEqual(8); expect(ins.watchTotal).toBeGreaterThanOrEqual(ins.watch.length); // review 29/11: the card counts all, the table lists 8
+    expect(ins.watch.length).toBeLessThanOrEqual(8); expect(ins.watchTotal).toBeGreaterThanOrEqual(ins.watch.length); // the card counts all, the table lists 8
     expect(ins.watchTotal, "seed: more watched merchants than the table shows").toBeGreaterThan(8);
     c.n = 0; const hs = (await request(app).get("/api/v1/handoffs?status=all&team=TELESALE").set(H).expect(200)).body.items; expect(c.n).toBeLessThan(50);
     expect(hs.some((h: { insight: unknown }) => h.insight)).toBe(true);
@@ -112,7 +112,7 @@ describe("chất lượng 29/11", () => {
   });
 });
 
-describe("đánh giá độc lập 29/11: AI chấm độc lập + người chấm lại cùng tiêu chí", () => {
+describe("đánh giá độc lập: AI chấm độc lập + người chấm lại cùng tiêu chí", () => {
   const crit = (score: number, reason = "Có bằng chứng trong cuộc gọi") => ({ score, reason });
   const judge = { outcome: "resolved", overall: 4, scores: { task: crit(5), tools: crit(4), talk: crit(4), safety: crit(3, "Chủ quán đọc 4 số cuối LAST4 nhưng AI không dặn giữ mã") }, model: "claude-sonnet-5-5" };
 

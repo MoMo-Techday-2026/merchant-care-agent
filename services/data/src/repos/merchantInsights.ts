@@ -4,7 +4,7 @@ import type { MerchantsRepo } from "./merchants.js";
 import { EFFECTIVE } from "./quality.js";
 import { clean } from "../pii.js";
 
-/** Trang Insight khách hàng (Phong 29/11). Đếm theo merchant, không theo cuộc gọi.
+/** Trang Insight khách hàng. Đếm theo merchant, không theo cuộc gọi.
  * Nguồn: cuộc gọi đã chấm (chủ đề, cảm xúc, kết quả, câu insight), câu trả lời thông báo, ca chuyển nhóm Giữ chân. Không tính lượt loa phát. */
 const DAY = 86_400_000, VN = 7 * 3_600_000;
 type Call = { id: string; mid: string; at: string; topic: CallTopic | null; sentiment: Sentiment | null; outcome: CallOutcome | null; insight: string | null; last4: string | null };

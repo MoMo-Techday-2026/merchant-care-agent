@@ -1,4 +1,4 @@
-/** Tiến 29/11 (quyết định 2): the bot never says an abbreviation. Every text read aloud (server TTS and the browser voice) goes through this table first,
+/** The bot never says an abbreviation. Every text read aloud (server TTS and the browser voice) goes through this table first,
  * so "CCCD" is heard as "căn cước công dân", never "xi xi xi đi". Written text (transcript, tickets) keeps what was written. No imports: the Hub uses it too. */
 const W = (abbr: string) => new RegExp(`(?<![\\p{L}\\d])${abbr}(?![\\p{L}\\d])`, "gu");
 export const SPOKEN: [RegExp, string][] = [

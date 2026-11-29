@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { actionCards, scriptChip } from './callActions';
 
 const j = (o: object) => JSON.stringify(o);
-describe('F6 thẻ "Bot đã làm"', () => {
+describe('thẻ "Bot đã làm"', () => {
   it('gia hạn SIM, reset, gửi link, ticket (có mã + link hàng đợi); bỏ qua tool lỗi và tool chỉ đọc', () => {
     expect(actionCards([
       { tool: 'verify_caller', input: {}, result: j({ verified: true }) },
@@ -29,7 +29,7 @@ describe('F6 thẻ "Bot đã làm"', () => {
   });
 });
 
-describe('F6 nhãn', () => {
+describe('nhãn dữ liệu mẫu', () => {
   it('bỏ "Dữ liệu giả lập" ở topbar và Incident Console; giữ ghi chú biểu đồ với "bộ case mẫu"', () => {
     const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
     for (const f of ['../App.tsx', '../pages/IncidentConsole.tsx']) expect(src(f), f).not.toContain('Dữ liệu giả lập');

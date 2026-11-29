@@ -3,7 +3,7 @@ import { row, rows, type Ctx } from "./ctx.js";
 import { EFFECTIVE } from "./quality.js";
 import { clean } from "../pii.js";
 
-/** Tab Hành trình (Phong 29/11): gom lượt chăm sóc, cuộc gọi và ca chuyển người của một merchant thành từng lần chăm sóc.
+/** Tab Hành trình: gom lượt chăm sóc, cuộc gọi và ca chuyển người của một merchant thành từng lần chăm sóc.
  * Một sự cố = một khối (kể cả cuộc gọi báo sự cố và hỏi thăm sau sự cố); merchant gọi vào = một khối mỗi cuộc; lý do chủ động khác = một khối,
  * tách khối mới khi cách lần trước hơn 7 ngày. Câu trả lời thông báo gộp vào thông báo ngay trước. Không tính lượt loa phát và dữ liệu cảm xúc nạp sẵn. */
 const DAY = 86_400_000, GAP = 7 * DAY, MAX_CASES = 30;

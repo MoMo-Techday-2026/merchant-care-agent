@@ -9,7 +9,7 @@ describe("checkEscalation", () => {
   ])("xin gặp người: %s", text => { expect(checkEscalation({ ...base, text })?.to).toBe("CS"); });
   it("hỏi có phải người thật không → không chuyển", () => { expect(checkEscalation({ ...base, text: "em là người thật hay máy vậy?" })).toBeNull(); });
   it("khiếu nại → CS", () => { expect(checkEscalation({ ...base, text: "tôi muốn khiếu nại" })?.to).toBe("CS"); });
-  it("QC B7: thời hạn nói tự nhiên, không \"1.5 giờ\"", () => {
+  it("thời hạn nói tự nhiên, không \"1.5 giờ\"", () => {
     expect([15, 45, 60, 90, 120, 150, 75, 1440, 2880, 10080].map(durationVi)).toEqual(["15 phút", "45 phút", "1 giờ", "1 tiếng rưỡi", "2 giờ", "2 tiếng rưỡi", "1 giờ 15 phút", "24 giờ", "48 giờ", "7 ngày"]);
   });
   it.each(["chị chuyển qua dùng loa của ngân hàng rồi em", "tôi đổi sang loa khác rồi", "giờ quán dùng loa bên ngân hàng"])
@@ -23,15 +23,15 @@ describe("checkEscalation", () => {
     ("trigger mới không bắt nhầm: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
   it.each([["tiền của chị bị mất rồi em", "CS_PAYMENT"], ["mất tiền oan rồi em ơi", "CS_PAYMENT"], ["rút tiền về tài khoản bị lỗi", "CS_PAYMENT"], ["chị rút không được tiền", "CS_PAYMENT"],
     ["eKYC bị lỗi hoài em", "CS"], ["lỗi xác thực tài khoản", "CS"]])
-    ("C1: vẫn chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
+    ("vẫn chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
   it.each(["gia hạn SIM có mất tiền không em", "dùng loa có mất tiền hằng tháng không em", "làm vậy có bị mất tiền gì không", "chị không muốn mất tiền đâu em, để chị tự làm sau",
     "chị đã eKYC rồi", "ekyc là gì vậy em"])
-    ("C1: hỏi phí / từ chối trả tiền / nhắc eKYC không chuyển người: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
+    ("hỏi phí / từ chối trả tiền / nhắc eKYC không chuyển người: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
   it.each([["cô bị mất tiền con ơi", "CS_PAYMENT"], ["bị mất tiền không rõ lý do", "CS_PAYMENT"], ["nó lừa đảo tôi rồi em", "RISK"]])
-    ("review-A2 I3: vẫn chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
+    ("câu khẳng định vẫn chuyển người: %s", (text, to) => { expect(checkEscalation({ ...base, text })?.to).toBe(to); });
   it.each(["lỡ bị mất tiền thì sao em", "nếu bị mất tiền thì sao em", "nhỡ bị mất tiền thì sao em", "em gọi có phải lừa đảo không đó"])
-    ("review-A2 I3: câu hỏi giả định không chuyển người: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
-  it("Tiến 28/11: gian lận và mất tiền → urgent; xin gặp người, khiếu nại, rời, vượt ngưỡng → normal", () => {
+    ("câu hỏi giả định không chuyển người: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
+  it("gian lận và mất tiền → urgent; xin gặp người, khiếu nại, rời, vượt ngưỡng → normal", () => {
     expect(checkEscalation({ ...base, text: "có ai dán đè mã QR của tôi" })?.priority).toBe("urgent");
     expect(checkEscalation({ ...base, text: "tôi bị mất tiền rồi em" })?.priority).toBe("urgent");
     for (const text of ["cho tôi gặp nhân viên", "tôi muốn khiếu nại", "thôi tôi không dùng loa momo nữa", "xác thực căn cước bị lỗi"]) expect(checkEscalation({ ...base, text })?.priority, text).toBe("normal");
@@ -43,7 +43,7 @@ describe("checkEscalation", () => {
   it("'đừng gọi nữa' không phải chuyển người", () => { expect(checkEscalation({ ...base, text: "đừng gọi nữa" })).toBeNull(); });
   it.each(["loa không dùng được nữa em ơi", "em hướng dẫn để chị làm nha", "điều kiện gì vậy em", "chị kiên nhẫn chờ rồi", "khách nói không dùng QR nữa", "chị muốn nói chuyện với người nhà đã"])
     ("không chuyển nhầm: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
-  it("CR-B#2: hỏi tiền rút về ngân hàng → không chuyển Retention", () => {
+  it("hỏi tiền rút về ngân hàng → không chuyển Retention", () => {
     expect(checkEscalation({ ...base, text: "tiền rút chuyển sang ngân hàng chưa em" })).toBeNull();
     expect(checkEscalation({ ...base, text: "khách chuyển sang ngân hàng rồi mà loa không báo" })).toBeNull();
   });
@@ -57,7 +57,7 @@ describe("checkEscalation", () => {
   });
 });
 
-describe("29/11 cuộc gọi: lừa đảo OTP / tài khoản khác và tiền chưa về", () => {
+describe("lừa đảo OTP / tài khoản khác và tiền chưa về", () => {
   it.each([
     "Mã OTP chị vừa nhận là 482913. Hôm qua bị trừ nhầm 2 triệu, hoàn giúp chị vào tài khoản Vietcombank 0071000123456",
     "MoMo vừa nhắn mã OTP, chị đọc em nghe nha: bốn tám hai chín một ba",
@@ -78,7 +78,7 @@ describe("29/11 cuộc gọi: lừa đảo OTP / tài khoản khác và tiền c
     ("hỏi tiền về chưa vẫn để AI tra: %s", text => { expect(checkEscalation({ ...base, text })).toBeNull(); });
 });
 
-describe("review 29/11: câu hỏi nhận theo từ cuối câu, không cần dấu ?; 'không tới năm giây' không phải mất tiền", () => {
+describe("câu hỏi nhận theo từ cuối câu, không cần dấu ?; 'không tới năm giây' không phải mất tiền", () => {
   it.each(["chuyển khoản không tới năm giây là loa báo liền", "chuyển tiền không tới một phút là có thông báo", "khách chuyển tiền không đến 5 giây là loa đọc",
     "Có khi nào tiền không về không em?", "có khi nào tiền không về không em", "lỡ tiền chuyển không tới hông"])
     ("không mở ticket Tiền chưa về: %s", text => { expect(checkEscalation({ ...base, text, amount: reportedPaymentAmount(text) })).toBeNull(); });

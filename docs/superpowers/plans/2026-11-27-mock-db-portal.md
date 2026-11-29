@@ -2,28 +2,28 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Move merchant state from the browser into a server-side SQLite mock DB. Hold call state (history, verification, counters) on the server. Add the P0 portal pieces: FR-04 group override with reason, FR-19 do-not-call list, and the US-08 handoff queue. Fold in the CR fixes A1–A3 and B1–B4. About 1 day of build before 29/11.
+**Goal:** Move merchant state from the browser into a server-side SQLite mock DB. Hold call state (history, verification, counters) on the server. Add the P0 portal pieces: group override with reason, do-not-call list, and the handoff queue. Fold in the code-review fixes. About 1 day of build.
 
 **Architecture:** `server/src/db.ts` wraps the built-in `node:sqlite` (Node 24): one row per merchant holding `MerchantProfile` JSON plus `grp`/`dnc` columns, and tables for `audit`, `handoffs`, `calls` and `meta`. The DB is seeded from `generateMerchants(demoNow())` on boot when it is empty or was seeded on another day. `server/src/portal.ts` serves the management REST endpoints. `server/src/callService.ts` holds per-call state in the `calls` table and wraps the unchanged pure `runCallTurn`. It commits a turn only when the turn completes, and when the call ends it runs Enrich + `applyEnrich` on the server and writes the handoff queue. The web keeps no merchant state: it reads and writes through `/api`. `shared/` stays pure, and its function signatures are unchanged.
 
 **Tech Stack:** unchanged (Node 24, TS ESM, Express 4, `@anthropic-ai/sdk`, zod, Vite + React 18, vitest + supertest). **No new dependencies.**
 
-**Inputs:** spec `docs/superpowers/specs/2026-11-26-merchant-care-agent-mvp-design.md`; PRD `../Archive/PRD.md` (FR-04, FR-05, FR-19, US-08); CR reviews `.superpowers/sdd/2026-11-26-merchant-care-agent-mvp/cr-review-{A,B}.md`; ledger rulings R1–R30 (`progress.md`).
+**Inputs:** spec `docs/superpowers/specs/2026-11-26-merchant-care-agent-mvp-design.md`; the PRD; the code reviews of the MVP and its progress notes.
 
 ## Global Constraints
 
-- Everything in the MVP plan's Global Constraints still holds, **except the model id is now env-driven (R30):** `CLAUDE_MODEL` defaults to `claude-opus-5-5`, which is what the demo and the final acceptance eval run on. All real-API runs while iterating (smoke, eval tries, manual curl) use `CLAUDE_MODEL=claude-haiku-5-5`. A request parameter may be dropped **only** when the model is Haiku **and** a real Haiku call rejected it. The Opus request body must stay byte-identical (unit-tested in Task 1).
-- `node:sqlite` is loaded with `process.getBuiltinModule("node:sqlite")`, **never** `import … from "node:sqlite"`. vitest 2.1.9 (vite 5) strips the `node:` prefix and fails with `Failed to load url sqlite` (verified 27/11). A type-only import `import type { DatabaseSync } from "node:sqlite"` is fine.
+- Everything in the MVP plan's Global Constraints still holds, **except the model id is now env-driven:** `CLAUDE_MODEL` defaults to `claude-opus-5-5`, which is what the demo and the final acceptance eval run on. All real-API runs while iterating (smoke, eval tries, manual curl) use `CLAUDE_MODEL=claude-haiku-5-5`. A request parameter may be dropped **only** when the model is Haiku **and** a real Haiku call rejected it. The Opus request body must stay byte-identical (unit-tested in Task 1).
+- `node:sqlite` is loaded with `process.getBuiltinModule("node:sqlite")`, **never** `import … from "node:sqlite"`. vitest 2.1.9 (vite 5) strips the `node:` prefix and fails with `Failed to load url sqlite` (verified). A type-only import `import type { DatabaseSync } from "node:sqlite"` is fine.
 - `DatabaseSync` is synchronous, and JS is single-threaded. A read-modify-write with no `await` in between is atomic. Any path that `await`s (Enrich) must **re-read** the merchant after the `await`.
 - Rulings preserved:
-  - **R14:** money and actions require `verify_caller`. Tools are unchanged; `verified`/`verifyFails` now live only on the server, so the client cannot forge them. This replaces the R15 shortcut.
-  - **R18:** a busy turn commits nothing. The retry resends the same `seq` + utterance, and the server starts again from its own pre-turn history.
-  - **R20b:** system blocks stay constant within a call. `now` is fixed at call start, and mid-call patches touch only device/flags, which `dynamicSystem` never reads.
-  - **R26:** `/tts` is exempt from both limits.
-  - **R27:** the CCCD last-4 stays visible.
+  - **Verify first:** money and actions require `verify_caller`. Tools are unchanged; `verified`/`verifyFails` now live only on the server, so the client cannot forge them. This replaces the earlier client-held shortcut.
+  - **Busy turn:** a busy turn commits nothing. The retry resends the same `seq` + utterance, and the server starts again from its own pre-turn history.
+  - **Constant system blocks:** system blocks stay constant within a call. `now` is fixed at call start, and mid-call patches touch only device/flags, which `dynamicSystem` never reads.
+  - **TTS limits:** `/tts` is exempt from both limits.
+  - **CCCD display:** the CCCD last-4 stays visible.
 - Every input from the web is validated with zod at the route. Unknown ids → 404 `{error:"not_found"}`. Reasons are 3–300 characters.
 - State lives for the **instance lifetime** (Cloud Run has no durable disk; `/tmp` is memory-backed). `--max-instances 1` is required: two instances would mean two DBs and two lock sets.
-- Commits follow ledger R7: amend the single branch commit, use the hook's message template, and the controller tags each task `sdd/p2-tN`. The "Commit" line in each task is the Key-changes line to add.
+- Commits amend the single branch commit, use the hook's message template, and each task gets a tag. The "Commit" line in each task is the Key-changes line to add.
 
 ## Contract changes
 
@@ -67,18 +67,18 @@ New REST (all under `/api`, behind `x-access-code`). Types live in `shared/src/a
 
 | File | Change |
 |---|---|
-| `shared/src/{types,segment,applyEnrich,escalation}.ts` | override field, B1, B2, B3 (pure) |
+| `shared/src/{types,segment,applyEnrich,escalation}.ts` | override field, pure rule fixes |
 | `shared/src/demo.ts` (new), `shared/src/api.ts` (new), `shared/src/index.ts` | `demoNow`, `vnTime`, REST DTO types |
-| `server/src/llm.ts` | `CLAUDE_MODEL`, `forModel` (R30), SDK timeout (A2) |
+| `server/src/llm.ts` | `CLAUDE_MODEL`, `forModel`, SDK timeout |
 | `server/src/db.ts` (new) | SQLite store |
-| `server/src/portal.ts` (new), `server/src/guard.ts`, `server/src/index.ts` | REST portal, LLM-only daily cap, unhandledRejection log (A1) |
-| `server/src/callService.ts` (new), `server/src/routes.ts`, `server/src/agents/call.ts`, `server/src/prompts.ts`, `server/src/tools.ts` | server-held calls (A3, R18), B4, A1 |
-| `web/src/{api,store,App,MerchantView,CallPanel,Incident}.tsx?`, `web/src/{Manage.tsx,turn.ts}` (new) | API-backed UI + management screens (A2/A3 client) |
+| `server/src/portal.ts` (new), `server/src/guard.ts`, `server/src/index.ts` | REST portal, LLM-only daily cap, unhandledRejection log |
+| `server/src/callService.ts` (new), `server/src/routes.ts`, `server/src/agents/call.ts`, `server/src/prompts.ts`, `server/src/tools.ts` | server-held calls, VN time, process guard |
+| `web/src/{api,store,App,MerchantView,CallPanel,Incident}.tsx?`, `web/src/{Manage.tsx,turn.ts}` (new) | API-backed UI + management screens |
 | `server/eval/run.ts`, `Dockerfile`, `README.md`, `.gitignore` | eval on new contracts, DB/state notes |
 
 ---
 
-### Task 1: Pure fixes in `shared/` + model config in `llm.ts` (B1, B2, B3-rule, FR-04 rule, R30, A2-SDK)
+### Task 1: Pure fixes in `shared/` + model config in `llm.ts`
 
 **Files:**
 - Create: `shared/src/demo.ts`, `shared/src/api.ts`, `shared/src/demo.test.ts`, `server/src/llm.test.ts`
@@ -99,7 +99,7 @@ New REST (all under `/api`, behind `x-access-code`). Types live in `shared/src/a
 
 `shared/src/segment.test.ts` (append):
 ```ts
-  it("FR-04: Care lead override thắng luật, confidence 1, lý do đứng đầu", () => {
+  it("Care lead override thắng luật, confidence 1, lý do đứng đầu", () => {
     const r = segment(makeMerchant({ selfServe: { success180: 0, fail180: 3, foVisits180: 0 }, groupOverride: { group: "B", reason: "Đã gặp trực tiếp, dùng được app", at: "2026-11-27T05:00:00Z" } }));
     expect(r).toMatchObject({ group: "B", rule: "S1", confidence: 1, insufficientData: false });
     expect(r.reasons[0]).toBe("Care lead sửa nhóm: Đã gặp trực tiếp, dùng được app");
@@ -108,25 +108,25 @@ New REST (all under `/api`, behind `x-access-code`). Types live in `shared/src/a
 ```
 `shared/src/applyEnrich.test.ts` (append):
 ```ts
-  it("CR-B#1: hỏi tiền 2 lần không làm A tụt xuống C", () => {
+  it("hỏi tiền 2 lần không làm A tụt xuống C", () => {
     let m = makeMerchant({ purchaseChannel: "in_app", appOpenDays30: 22, selfServe: { success180: 3, fail180: 0, foVisits180: 0 } });
     for (let i = 0; i < 2; i++) m = applyEnrich(m, { ...call, direction: "inbound", trigger: "inbound" }, e({ issue: "payment_status", selfResolved: false }));
     expect(m.selfServe).toEqual({ success180: 3, fail180: 0, foVisits180: 0 }); expect(m.segment!.group).toBe("A");
   });
   it("account_hkd vẫn đếm", () => { expect(applyEnrich(makeMerchant(), call, e({ issue: "account_hkd", selfResolved: false })).selfServe.fail180).toBe(1); });
-  it("CR-B#3: cuộc gọi sự cố/hồi phục không dời lastProactiveTouchAt", () => {
+  it("cuộc gọi sự cố/hồi phục không dời lastProactiveTouchAt", () => {
     const m = makeMerchant({ lastProactiveTouchAt: "2026-11-01T00:00:00Z" });
     expect(applyEnrich(m, { ...call, trigger: "incident" }, e({})).lastProactiveTouchAt).toBe("2026-11-01T00:00:00Z");
     expect(applyEnrich(m, { ...call, trigger: "recovery" }, e({})).lastProactiveTouchAt).toBe("2026-11-01T00:00:00Z");
   });
-  it("override sống qua Enrich (FR-04 + FR-05)", () => {
+  it("override sống qua Enrich", () => {
     const m = makeMerchant({ groupOverride: { group: "A", reason: "x", at: "t" } });
     expect(applyEnrich(m, call, e({ selfResolved: false })).segment!.group).toBe("A");
   });
 ```
 `shared/src/escalation.test.ts` (append):
 ```ts
-  it("CR-B#2: hỏi tiền rút về ngân hàng → không chuyển Retention", () => {
+  it("hỏi tiền rút về ngân hàng → không chuyển Retention", () => {
     expect(checkEscalation({ ...base, text: "tiền rút chuyển sang ngân hàng chưa em" })).toBeNull();
     expect(checkEscalation({ ...base, text: "khách chuyển sang ngân hàng rồi mà loa không báo" })).toBeNull();
   });
@@ -153,7 +153,7 @@ import { describe, it, expect } from "vitest";
 import { forModel } from "./llm.js";
 
 const body = { model: "m", max_tokens: 4000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: { effort: "low" }, system: [], tools: [], messages: [] };
-describe("forModel (R30)", () => {
+describe("forModel", () => {
   it("Opus: cùng object, byte-identical", () => {
     const out = forModel(body, "claude-opus-5-5", new Set(["effort", "fallback"]));
     expect(out).toBe(body); expect(JSON.stringify(out)).toBe(JSON.stringify(body));
@@ -185,7 +185,7 @@ export function vnTime(t: string | Date): string {
 
 - [ ] **Step 4: `shared/src/types.ts`.** Add to `MerchantProfile`:
 ```ts
-  groupOverride?: { group: Group; reason: string; at: string }; // FR-04: Care-lead decision, wins over rules until cleared
+  groupOverride?: { group: Group; reason: string; at: string }; // Care-lead decision, wins over rules until cleared
 ```
 and to `CallRecord`:
 ```ts
@@ -209,29 +209,29 @@ export interface CallView { seq: number; ended: boolean; transcript: CallRecord[
 ```ts
 export function segment(m: MerchantProfile, now: Date = new Date()): SegmentResult {
   const r = byRules(m, now), o = m.groupOverride;
-  // FR-04: a Care-lead override wins until removed; the rule reasons stay visible under it
+  // a Care-lead override wins until removed; the rule reasons stay visible under it
   return o ? { ...r, group: o.group, reasons: [`Care lead sửa nhóm: ${o.reason}`, ...r.reasons], confidence: 1, insufficientData: false } : r;
 }
 ```
 
 - [ ] **Step 7: `shared/src/applyEnrich.ts`.** Replace the counter `if` and the `lastProactiveTouchAt` line:
 ```ts
-const COUNTED: EnrichResult["issue"][] = ["soundbox", "account_hkd"]; // CR-B#1: a payment question or complaint is not a self-serve attempt
+const COUNTED: EnrichResult["issue"][] = ["soundbox", "account_hkd"]; // a payment question or complaint is not a self-serve attempt
 ...
   if (COUNTED.includes(e.issue)) { if (e.selfResolved) selfServe.success180 += 1; else selfServe.fail180 += 1; }
-  // CR-B#3: incident/recovery calls are system-initiated, so they must not reset the nurture cadence
+  // incident/recovery calls are system-initiated, so they must not reset the nurture cadence
   const proactive = call.direction === "outbound" && call.trigger !== "incident" && call.trigger !== "recovery";
   ...
     lastProactiveTouchAt: proactive ? call.startedAt : m.lastProactiveTouchAt,
 ```
 
-- [ ] **Step 8: `shared/src/escalation.ts`.** In the RETENTION regex, replace `chuyen sang (loa )?ngan hang` with `chuyen sang (dung )?loa (cua )?ngan hang`. CR-B#2: payout questions say "chuyển sang ngân hàng" without "loa".
+- [ ] **Step 8: `shared/src/escalation.ts`.** In the RETENTION regex, replace `chuyen sang (loa )?ngan hang` with `chuyen sang (dung )?loa (cua )?ngan hang`. payout questions say "chuyển sang ngân hàng" without "loa".
 
-- [ ] **Step 9: `server/src/llm.ts`** (R30 + CR-A#2 SDK timeout):
+- [ ] **Step 9: `server/src/llm.ts`** (model config + SDK timeout):
 ```ts
-export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5"; // R30: iterate on claude-haiku-5-5, demo + final eval on Opus
+export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5"; // iterate on claude-haiku-5-5, demo + final eval on Opus
 type HaikuDrop = "effort" | "fallback";
-// R30: list ONLY params a real Haiku call rejected (Step 11); Opus requests are never touched.
+// list ONLY params a real Haiku call rejected (Step 11); Opus requests are never touched.
 export const HAIKU_DROPS: ReadonlySet<HaikuDrop> = new Set<HaikuDrop>([]);
 export function forModel<T extends Record<string, unknown>>(body: T, model = MODEL, drops = HAIKU_DROPS): T {
   if (!model.startsWith("claude-haiku") || drops.size === 0) return body;
@@ -248,11 +248,11 @@ In `createLlm`, change the default client to `new Anthropic({ timeout: 60_000, m
 
 - [ ] **Step 10: Run tests.** `npx vitest run && npx tsc -p server --noEmit && npx tsc -p web --noEmit`. Expected: PASS.
 
-- [ ] **Step 11: Haiku smoke (R30).** Run `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npx tsx server/src/llm.smoke.ts`.
+- [ ] **Step 11: Haiku smoke.** Run `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npx tsx server/src/llm.smoke.ts`.
   - On a 400 naming `effort`/`output_config.effort` or the fallback beta/`fallbacks`, add the matching key to `HAIKU_DROPS` and re-run until the smoke passes.
   - Record the final set in the task report. Do not run the smoke on Opus here.
 
-- [ ] **Step 12: Commit:** `- Phase2 T1: shared rule fixes (B1,B2,B3), FR-04 override rule, demo clock, CLAUDE_MODEL (R30), SDK timeout`
+- [ ] **Step 12: Commit:** `- Phase2 T1: shared rule fixes, override rule, demo clock, CLAUDE_MODEL, SDK timeout`
 
 ---
 
@@ -421,7 +421,7 @@ If `tsc` complains that `server/tsconfig.json` does not include `../seed`, add `
 
 ---
 
-### Task 3: Portal REST + guard + boot wiring (FR-04, FR-19, US-08 queue, incidents, reset; A1 process guard)
+### Task 3: Portal REST + guard + boot wiring (group override, do-not-call, handoff queue, incidents, reset; process guard)
 
 **Files:**
 - Create: `server/src/portal.ts`, `server/src/portal.test.ts`
@@ -455,7 +455,7 @@ describe("portal", () => {
     const { app } = mk();
     await request(app).get("/api/merchants/constructor").set(H).expect(404, { error: "not_found" });
   });
-  it("FR-04: sửa nhóm cần lý do; lưu override + audit; rời hàng chờ; null bỏ override", async () => {
+  it("sửa nhóm cần lý do; lưu override + audit; rời hàng chờ; null bỏ override", async () => {
     const { app } = mk();
     await request(app).patch("/api/merchants/M-000001/group").set(H).send({ group: "C" }).expect(400);
     const d = (await request(app).patch("/api/merchants/M-000001/group").set(H).send({ group: "C", reason: "Chị Ba nhờ cháu làm hộ" }).expect(200)).body;
@@ -466,7 +466,7 @@ describe("portal", () => {
     const cleared = (await request(app).patch("/api/merchants/M-000001/group").set(H).send({ group: null, reason: "Hoàn tác" })).body;
     expect(cleared.merchant.groupOverride).toBeUndefined(); expect(cleared.merchant.segment.group).toBe("B");
   });
-  it("FR-19: gỡ / khôi phục kèm lý do; /dnc liệt kê cả đã gỡ; planTouch đổi theo", async () => {
+  it("gỡ / khôi phục kèm lý do; /dnc liệt kê cả đã gỡ; planTouch đổi theo", async () => {
     const { app, db } = mk();
     const id = db.dncIds()[0]!;
     const off = (await request(app).patch(`/api/merchants/${id}/dnc`).set(H).send({ doNotCall: false, reason: "Merchant gọi lại xin nhận tin" }).expect(200)).body;
@@ -476,7 +476,7 @@ describe("portal", () => {
     expect(list.filter((x: { doNotCall: boolean }) => x.doNotCall).length).toBe(db.dncIds().length);
     await request(app).patch(`/api/merchants/${id}/dnc`).set(H).send({ doNotCall: true, reason: "x" }).expect(400); // reason < 3 chars
   });
-  it("US-08: hàng chờ chuyển người list + nhận ca; nhận lần 2 → 409", async () => {
+  it("hàng chờ chuyển người list + nhận ca; nhận lần 2 → 409", async () => {
     const { app, db } = mk();
     const h = db.addHandoff({ merchantId: "M-000002", callId: "c", to: "CS_PAYMENT", reason: "Số tiền vượt ngưỡng", summary: "Chị hỏi khoản 6 triệu" });
     expect((await request(app).get("/api/handoffs").set(H)).body.items).toHaveLength(1);
@@ -503,7 +503,7 @@ describe("portal", () => {
 ```
 In `server/src/app.test.ts`, change the routes stub to also register `r.post("/merchant-sim", …)`. Replace the daily-cap test with:
 ```ts
-  it("daily cap chỉ tính route LLM; /tts và route portal không tính (R9, R26)", async () => {
+  it("daily cap chỉ tính route LLM; /tts và route portal không tính", async () => {
     const app = mk({ dailyCap: 1, perMinute: 100 });
     for (let i = 0; i < 3; i++) await request(app).post("/api/tts").set("x-access-code", "demo123").expect(200);
     for (let i = 0; i < 3; i++) await request(app).post("/api/ping").set("x-access-code", "demo123").expect(200);
@@ -518,7 +518,7 @@ In `server/src/app.test.ts`, change the routes stub to also register `r.post("/m
 ```ts
 const LLM = /^\/(call\/turn|merchant-sim|segment\/explain|incident\/draft|calls\/[^/]+\/end)$/;
 ...
-    const limited = req.path !== "/tts";                       // per-minute: everything but /tts (R26)
+    const limited = req.path !== "/tts";                       // per-minute: everything but /tts
     const llm = req.method === "POST" && LLM.test(req.path);   // daily cap = Claude spend only; portal reads/writes are free
     ...
     if (limited && ++cur.n > o.perMinute) return res.status(429).json({ error: "rate_limit" });
@@ -557,7 +557,7 @@ export function registerPortal(r: Router, db: Db) {
   r.get("/merchants/:id", (req, res) => { const m = db.getMerchant(req.params.id); return m ? res.json(detail(m)) : notFound(res); });
   r.get("/merchants/:id/calls", (req, res) => { const m = db.getMerchant(req.params.id); return m ? res.json({ items: [...m.callLog].reverse() }) : notFound(res); });
 
-  r.patch("/merchants/:id/group", (req, res) => { // FR-04: override needs a reason; the reason is kept as a learning label
+  r.patch("/merchants/:id/group", (req, res) => { // override needs a reason; the reason is kept as a learning label
     const b = GroupBody.safeParse(req.body); if (!b.success) return bad(res);
     const m = db.getMerchant(req.params.id); if (!m) return notFound(res);
     const { groupOverride: _, ...rest } = m;
@@ -566,7 +566,7 @@ export function registerPortal(r: Router, db: Db) {
     db.addAudit({ merchantId: m.id, kind: "group_override", before: m.segment?.group ?? null, after: b.data.group ?? `auto ${next.segment!.group}`, reason: b.data.reason });
     res.json(detail(next));
   });
-  r.patch("/merchants/:id/dnc", (req, res) => { // FR-19: Ops remove / restore with a reason
+  r.patch("/merchants/:id/dnc", (req, res) => { // Ops remove / restore with a reason
     const b = DncBody.safeParse(req.body); if (!b.success) return bad(res);
     const m = db.getMerchant(req.params.id); if (!m) return notFound(res);
     const next = db.putMerchant({ ...m, flags: { ...m.flags, doNotCall: b.data.doNotCall } });
@@ -613,21 +613,21 @@ export function registerPortal(r: Router, db: Db) {
 - [ ] **Step 5: Wire it.**
   - In `routes.ts`, add `db?: Db` to `deps`, then `const db = deps.db ?? openDb();` and `registerPortal(r, db);` at the top of `registerRoutes`.
   - In existing `routes.test.ts` `mk`, pass `db: openDb(":memory:")`.
-  - `index.ts`: add `process.on("unhandledRejection", e => console.error("unhandledRejection", e)); // CR-A#1: a stray async throw must not exit the only instance`.
+  - `index.ts`: add `process.on("unhandledRejection", e => console.error("unhandledRejection", e)); // a stray async throw must not exit the only instance`.
 
 - [ ] **Step 6: Run.** `npx vitest run && npx tsc -p server --noEmit`. Expected: PASS.
 
-- [ ] **Step 7: Commit:** `- Phase2 T3: portal REST (FR-04 override, FR-19 DNC, US-08 handoff queue, incident, reset); daily cap counts LLM routes only`
+- [ ] **Step 7: Commit:** `- Phase2 T3: portal REST (group override, DNC, handoff queue, incident, reset); daily cap counts LLM routes only`
 
 ---
 
-### Task 4: Server-held calls (`callService.ts`) + route rewrite (A1, A2-server, A3, R18, B3-trigger, B4)
+### Task 4: Server-held calls (`callService.ts`) + route rewrite
 
 **Files:**
 - Create: `server/src/callService.ts`
 - Modify:
   - `server/src/routes.ts`: `/call/turn`, `/calls/:id`, `/calls/:id/end`, `/merchant-sim`, `/segment/explain`; remove `/enrich`.
-  - `server/src/agents/call.ts`: `now`; drop the R15 comment.
+  - `server/src/agents/call.ts`: `now`; drop the client-held-state comment.
   - `server/src/prompts.ts`: current VN time.
   - `server/src/tools.ts`: `atVN`.
 - Test: `server/src/routes.test.ts` (rewrite call/sim/explain cases), `server/src/tools.test.ts`, `server/src/agents/call.test.ts` (add)
@@ -646,14 +646,14 @@ export function registerPortal(r: Router, db: Db) {
 
 `server/src/tools.test.ts`:
 ```ts
-  it("CR-B#4: giao dịch trả kèm atVN giờ Việt Nam", () => {
+  it("giao dịch trả kèm atVN giờ Việt Nam", () => {
     const s = sess(); s.verified = true;
     expect(JSON.parse(runTool(s, "get_recent_transactions", { limit: 1 }, kb).content).transactions[0].atVN).toBe("12:05 27/11");
   });
 ```
 `server/src/agents/call.test.ts`:
 ```ts
-  it("CR-B#4: system động có giờ VN hiện tại (now cố định theo cuộc gọi)", async () => {
+  it("system động có giờ VN hiện tại (now cố định theo cuộc gọi)", async () => {
     const seen: { system: unknown[]; effort: string; messages: unknown[] }[] = [];
     const end = { text: "Dạ.", result: { stopReason: "end_turn", content: [{ type: "text", text: "Dạ." }], toolUses: [] } };
     await runCallTurn(fakeLlm([end], seen), [], { ...req("alo"), now: new Date("2026-11-27T05:00:00Z") }, () => {});
@@ -686,12 +686,12 @@ describe("call (server-held)", () => {
     await turn(app, { callId: "x" }).expect(400);
     await turn(app, { callId: uuid(), merchantId: "constructor", direction: "inbound" }).expect(404);
   });
-  it("CR-B#3: outbound khi planTouch không đề xuất gọi (DNC) → 409 no_call_planned", async () => {
+  it("outbound khi planTouch không đề xuất gọi (DNC) → 409 no_call_planned", async () => {
     const { app, db } = mk(llm);
     db.updateMerchant("M-000001", m => ({ ...m, flags: { ...m.flags, doNotCall: true } }));
     await turn(app, { callId: uuid() }).expect(409, { error: "no_call_planned" });
   });
-  it("CR-A#3 + R18: busy sau 1 vòng tool không ghi gì; retry cùng seq + câu → câu merchant đúng 1 lần", async () => {
+  it("busy sau 1 vòng tool không ghi gì; retry cùng seq + câu → câu merchant đúng 1 lần", async () => {
     const db = openDb(":memory:"); const callId = uuid(); let n = 0; const seen: TurnMsg[][] = [];
     const busy: Llm = { ...llm, async streamTurn(p) {
       seen.push(p.messages.map(m => m));
@@ -717,7 +717,7 @@ describe("call (server-held)", () => {
     await turn(app, { callId, seq: 1, utterance: "alo" }).expect(409, { error: "call_ended" });
     expect((await request(app).post(`/api/calls/${callId}/end`).set(H).send({}).expect(200)).body.groupBefore).toBe("B"); // idempotent
   });
-  it("US-08: escalation → handoff vào hàng chờ với tóm tắt Enrich", async () => {
+  it("escalation → handoff vào hàng chờ với tóm tắt Enrich", async () => {
     const { app } = mk(llm); const callId = uuid();
     await turn(app, { callId, merchantId: "M-000002", direction: "inbound", utterance: "cho tôi gặp nhân viên" });
     expect((await request(app).get("/api/handoffs").set(H)).body.items[0]).toMatchObject({ callId, to: "CS", summary: "ổn", group: "A" });
@@ -751,7 +751,7 @@ describe("one-shot routes", () => {
     const { app } = mk(llm); const callId = uuid(); await turn(app, { callId });
     expect((await request(app).post("/api/merchant-sim").set(H).send({ callId }).expect(200)).body.utterance).toBe("Dạ ổn em");
   });
-  it("CR-A#1: merchant id 'constructor' không làm sập persona lookup", async () => {
+  it("merchant id 'constructor' không làm sập persona lookup", async () => {
     const db = openDb(":memory:"); db.putMerchant({ ...makeMerchant({ id: "constructor" }), segment: undefined });
     const { app } = mk(llm, db); const callId = uuid();
     await turn(app, { callId, merchantId: "constructor", direction: "inbound", utterance: "alo" });
@@ -776,13 +776,13 @@ Notes:
 
 - [ ] **Step 2: Run, expect FAIL.**
 
-- [ ] **Step 3: B4 pieces.**
+- [ ] **Step 3: VN time pieces.**
   - `tools.ts`: `import { vnTime } from "@mca/shared";`, then in `get_recent_transactions` append `.map(t => ({ ...t, atVN: vnTime(t.at) }))` after `.slice(…)`.
   - `prompts.ts`: change the signature to `dynamicSystem(m, direction, trigger, now: Date = new Date())`. Add this line right after `# Cuộc gọi hiện tại\n${opening}`:
     ```
     Bây giờ: ${vnTime(now)} (giờ Việt Nam). Đọc giờ giao dịch theo trường atVN, không tự đổi múi giờ.
     ```
-  - `agents/call.ts`: add `now?: Date` to `CallTurnRequest`, pass `req.now` to `dynamicSystem`, and delete the R15 `// shortcut: verification state is client-held…` line. That state is now server-held, in `callService.ts`.
+  - `agents/call.ts`: add `now?: Date` to `CallTurnRequest`, pass `req.now` to `dynamicSystem`, and delete the `// shortcut: verification state is client-held…` line. That state is now server-held, in `callService.ts`.
 
 - [ ] **Step 4: `server/src/callService.ts`**
 ```ts
@@ -793,7 +793,7 @@ import type { KbEntry } from "./kb/search.js";
 import { runCallTurn, type CallEvent } from "./agents/call.js";
 import { enrichCall } from "./agents/enrich.js";
 
-/** Everything the agent needs between turns. Server-held: replaces the client-held R15 shortcut, so verified/verifyFails can't be forged. */
+/** Everything the agent needs between turns. Server-held: replaces the client-held shortcut, so verified/verifyFails can't be forged. */
 export interface CallState {
   merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; now: string;
   seq: number; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; ended: boolean;
@@ -823,7 +823,7 @@ export function openTurn(db: Db, b: { callId: string; merchantId: string; direct
   if (b.seq !== 0) throw new CallError(404, "not_found");
   const m = db.getMerchant(b.merchantId); if (!m) throw new CallError(404, "not_found");
   let trigger = "inbound", reason = "Merchant gọi tổng đài";
-  if (b.direction === "outbound") { // CR-B#3: the server picks the trigger code from planTouch; guardrails (DNC, cap, window) apply server-side
+  if (b.direction === "outbound") { // the server picks the trigger code from planTouch; guardrails (DNC, cap, window) apply server-side
     const t = planTouch(m, demoNow()).touch;
     if (!t || t.channel !== "ai_call") throw new CallError(409, "no_call_planned");
     ({ trigger, reason } = t);
@@ -844,7 +844,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
     if (e.type === "error" && e.code === "busy") t.busy = true;
     emit(e);
   });
-  // R18 + CR-A#3: a busy turn commits nothing. The retry (same seq, same utterance) restarts from the stored pre-turn history: no duplicate utterance, transcript line or action.
+  // a busy turn commits nothing. The retry (same seq, same utterance) restarts from the stored pre-turn history: no duplicate utterance, transcript line or action.
   if (t.busy || !t.end) return emit({ type: "end", seq: c.seq, ended: false });
   const end = t.end;
   const next: CallState = {
@@ -853,7 +853,7 @@ export async function runTurn(d: CallDeps, callId: string, c: CallState, utteran
     actions: [...c.actions, ...t.acts], handoff: c.handoff ?? t.handoff,
   };
   if (Object.keys(end.patch).length) {
-    // device reset / do-not-call take effect now, even if the call never finishes; dynamicSystem reads neither field, so the system prompt stays constant (R20b)
+    // device reset / do-not-call take effect now, even if the call never finishes; dynamicSystem reads neither field, so the system prompt stays constant
     d.db.updateMerchant(m.id, x => ({ ...x, ...end.patch }));
     if (end.patch.flags?.doNotCall && !m.flags.doNotCall) {
       const why = (t.acts.find(a => a.tool === "add_to_do_not_call")?.input as { reason?: string } | undefined)?.reason;
@@ -877,10 +877,10 @@ export async function finishCall(d: CallDeps, callId: string): Promise<CallFinis
   const m = d.db.getMerchant(c.merchantId)!; // re-read: a Care-lead edit may have landed during the await
   const after = d.db.putMerchant(applyEnrich(m, call, e));
   const finished: CallFinished = { enrich: e, groupBefore: m.segment?.group ?? after.segment!.group, groupAfter: after.segment!.group };
-  if (finished.groupBefore !== finished.groupAfter) // FR-05: group change history
+  if (finished.groupBefore !== finished.groupAfter) // group change history
     d.db.addAudit({ merchantId: m.id, kind: "group_auto", before: finished.groupBefore, after: finished.groupAfter, reason: `Sau cuộc gọi: ${e.summary}` });
   if (after.flags.doNotCall && !m.flags.doNotCall) d.db.addAudit({ merchantId: m.id, kind: "dnc_on", before: "false", after: "true", reason: "Enrich: merchant yêu cầu không gọi" });
-  // US-08 / CR-B#8: the queue gets the Enrich summary, not the raw utterance
+  // the queue gets the Enrich summary, not the raw utterance
   if (c.handoff) d.db.addHandoff({ merchantId: m.id, callId, to: c.handoff.to, reason: c.handoff.reason, summary: e.summary || c.handoff.summary || "" });
   d.db.putCall(callId, m.id, { ...c, ended: true, finished });
   return finished;
@@ -917,7 +917,7 @@ const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", 
         res.writeHead(200, SSE);
         const send = (e: { type: string }) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
         try { await runTurn(cd, b.callId, c, b.utterance, send); }
-        catch (e) { console.error(e); send({ type: "error", code: "api" }); } // no `end` → client resyncs from GET /calls/:id (CR-A#2)
+        catch (e) { console.error(e); send({ type: "error", code: "api" }); } // no `end` → client resyncs from GET /calls/:id
         res.end();
       });
     } catch (e) { fail(res, e); }
@@ -931,10 +931,10 @@ const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", 
   });
   r.post("/merchant-sim", async (req, res) => {
     const p = CallRef.safeParse(req.body); if (!p.success) return bad(res);
-    try { // everything inside try: Express 4 doesn't catch async throws (CR-A#1)
+    try { // everything inside try: Express 4 doesn't catch async throws
       const c = db.getCall<CallState>(p.data.callId), m = c && db.getMerchant(c.merchantId);
       if (!c || !m) throw new CallError(404, "not_found");
-      const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // CR-A#1: "constructor"/"__proto__" must not reach Object.prototype
+      const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // "constructor"/"__proto__" must not reach Object.prototype
       const persona = { ...base, facts: [...base.facts, `Số CCCD 4 cuối của bạn: ${m.idLast4}`] };
       res.json({ utterance: await merchantReply(llm, persona, { id: p.data.callId, direction: c.direction, startedAt: c.startedAt, trigger: c.trigger, transcript: c.transcript, actions: c.actions }) });
     } catch (e) { fail(res, e); }
@@ -950,7 +950,7 @@ const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", 
 
 - [ ] **Step 6: Run.** `npx vitest run && npx tsc -p server --noEmit`. Expected: PASS.
 
-- [ ] **Step 7: Real-API spot check (Haiku, R30).** Run `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 ACCESS_CODE=demo TTS_DISABLED=1 DB_PATH=/tmp/mca-p2.db npx tsx server/src/index.ts`. Then:
+- [ ] **Step 7: Real-API spot check (Haiku).** Run `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 ACCESS_CODE=demo TTS_DISABLED=1 DB_PATH=/tmp/mca-p2.db npx tsx server/src/index.ts`. Then:
 ```bash
 ID=$(node -e 'console.log(crypto.randomUUID())')
 curl -N -s localhost:8080/api/call/turn -H 'content-type: application/json' -H 'x-access-code: demo' \
@@ -959,11 +959,11 @@ curl -s localhost:8080/api/calls/$ID -H 'x-access-code: demo'
 ```
 Expected: `say` lines asking for the CCCD last-4, then `end {"seq":1}`; GET shows the transcript.
 
-- [ ] **Step 8: Commit:** `- Phase2 T4: server-held call state (callService), seq + lock, busy commits nothing (A3/R18), server-side Enrich + handoff queue, VN time (B4), persona hasOwn (A1)`
+- [ ] **Step 8: Commit:** `- Phase2 T4: server-held call state (callService), seq + lock, busy commits nothing, server-side Enrich + handoff queue, VN time, persona hasOwn`
 
 ---
 
-### Task 5: Web on the API + management screens (A2/A3 client)
+### Task 5: Web on the API + management screens
 
 **Files:**
 - Create: `web/src/turn.ts`, `web/src/turn.test.ts`, `web/src/Manage.tsx`
@@ -983,7 +983,7 @@ import { describe, it, expect } from "vitest";
 import { settle } from "./turn.js";
 describe("settle", () => {
   it("busy thắng cả khi có end (không commit)", () => { expect(settle([["say", {}], ["error", { code: "busy" }], ["end", { seq: 0, ended: false }]])).toEqual({ kind: "busy" }); });
-  it("CR-A#2: stream đóng không có end → lost", () => { expect(settle([["say", {}], ["error", { code: "api" }]])).toEqual({ kind: "lost" }); });
+  it("stream đóng không có end → lost", () => { expect(settle([["say", {}], ["error", { code: "api" }]])).toEqual({ kind: "lost" }); });
   it("end → ok mang seq/ended", () => { expect(settle([["end", { seq: 3, ended: true }]])).toEqual({ kind: "ok", seq: 3, ended: true }); });
 });
 ```
@@ -1045,7 +1045,7 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN"
 const ok = (r: string) => r.trim().length >= 3;
 const Link = ({ onClick, children }: { onClick: () => void; children: React.ReactNode }) => <button className="link" onClick={onClick}>{children}</button>;
 
-// FR-04: change group with a mandatory reason (stored in audit as a learning label). Confirming the current group also clears it from the review queue.
+// change group with a mandatory reason (stored in audit as a learning label). Confirming the current group also clears it from the review queue.
 export function GroupOverride({ id, current, overridden, onSaved }: { id: string; current?: Group; overridden: boolean; onSaved: (d: MerchantDetail) => void }) {
   const [group, setGroup] = useState<Group>(current ?? "B"); const [reason, setReason] = useState(""); const [msg, setMsg] = useState("");
   async function save(g: Group | null) {
@@ -1062,7 +1062,7 @@ export function GroupOverride({ id, current, overridden, onSaved }: { id: string
   );
 }
 
-// FR-19: Ops remove / restore with a reason
+// Ops remove / restore with a reason
 export function DncToggle({ id, on, onSaved }: { id: string; on: boolean; onSaved: (d: MerchantDetail) => void }) {
   const [reason, setReason] = useState(""); const [msg, setMsg] = useState("");
   async function save() { try { onSaved(await send<MerchantDetail>("PATCH", `/merchants/${id}/dnc`, { doNotCall: !on, reason })); setReason(""); setMsg(""); } catch (e) { setMsg((e as Error).message); } }
@@ -1173,13 +1173,13 @@ The list items become `<button>`s, which also fixes the deferred "li not keyboar
 
 - [ ] **Step 7: `web/src/MerchantView.tsx`.**
   - Fetch the detail: `useEffect(() => { void load(); }, [id, rev])` with `load = () => getJson<MerchantDetail>(\`/merchants/${id}\`).then(setD, e => setErr(e.message))`.
-  - Render the same profile list using `d.merchant` and `d.decision` instead of `planTouch`. Keep the R27 CCCD line and the `nextNurtureAt` text.
+  - Render the same profile list using `d.merchant` and `d.decision` instead of `planTouch`. Keep the CCCD line and the `nextNurtureAt` text.
   - Explain becomes `postJson("/segment/explain", { merchantId: m.id })`.
   - Below the group line add `<GroupOverride id={m.id} current={m.segment?.group} overridden={!!m.groupOverride} onSaved={saved} />`. Below the flags line add `<DncToggle id={m.id} on={m.flags.doNotCall} onSaved={saved} />`, where `const saved = (x: MerchantDetail) => { setD(x); onChanged(); }`.
   - Call button: `onClick={() => setCall({ direction: "outbound", reason: d.decision.touch!.reason, key: Date.now() })}`. Inbound: `reason: "Merchant gọi tổng đài"`.
   - `<CallPanel key={call.key} merchant={m} direction={call.direction} reason={call.reason} onDone={() => { void load(); onChanged(); }} />`.
   - Call history line uses `c.enrich?.summary ?? c.reason ?? c.trigger`.
-  - Add the FR-05 + audit list:
+  - Add the group-change history + audit list:
     ```tsx
     <h3>Lịch sử thay đổi</h3><ol>{audit.map(a => <li key={a.id}>{new Date(a.at).toLocaleString("vi-VN")} · {KIND[a.kind]} {a.before ?? ""} → {a.after ?? ""} · {a.reason}</li>)}</ol>
     ```
@@ -1198,7 +1198,7 @@ type Line = { role: "agent" | "merchant" | "tool"; text: string };
 type Turn = "ok" | "busy" | "lost";
 export function CallPanel({ merchant, direction, reason, onDone }: { merchant: MerchantProfile; direction: "outbound" | "inbound"; reason: string; onDone: () => void }) {
   const [lines, setLines] = useState<Line[]>([]);      // committed on the server
-  const [pending, setPending] = useState<Line[]>([]);  // this turn, shown live; dropped on busy (CR-A#3)
+  const [pending, setPending] = useState<Line[]>([]);  // this turn, shown live; dropped on busy
   const [status, setStatus] = useState("Sẵn sàng");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1207,7 +1207,7 @@ export function CallPanel({ merchant, direction, reason, onDone }: { merchant: M
   const st = useRef({ callId: crypto.randomUUID(), seq: 0, ended: false });
   const done = (f: CallFinished) => { st.current.ended = true; setLines(l => [...l, { role: "tool", text: `Enrich: ${f.enrich.summary} · nhóm ${f.groupBefore} → ${f.groupAfter}` }]); setStatus("Đã kết thúc"); onDone(); };
 
-  // CR-A#2: stream closed without `end` → read back what the server committed. Returns true if the turn was committed.
+  // stream closed without `end` → read back what the server committed. Returns true if the turn was committed.
   async function resync(prevSeq: number): Promise<boolean> {
     const c = await getJson<CallView>(`/calls/${st.current.callId}`).catch(() => null);
     if (!c) { setStatus("Mất kết nối, bấm Thử lại"); return false; }
@@ -1292,7 +1292,7 @@ export function CallPanel({ merchant, direction, reason, onDone }: { merchant: M
 
 - [ ] **Step 10: Run.** `npx vitest run && npx tsc -p web --noEmit && npm run build -w web`. Expected: PASS, build OK.
 
-- [ ] **Step 11: Manual check (Haiku, R30).** Start the server as in T4 Step 7 with `STATIC_DIR` unset, run `npm run dev -w web`, and walk through:
+- [ ] **Step 11: Manual check (Haiku).** Start the server as in T4 Step 7 with `STATIC_DIR` unset, run `npm run dev -w web`, and walk through:
   1. Hero 1 auto-play → `enriched` line, group B → C, history and audit rows shown.
   2. Hero 2 inbound "cho tôi gặp nhân viên" → the "Chuyển người" tab has the row with a summary; "Nhận ca" works.
   3. "Duyệt nhóm" → chốt one merchant → it leaves the queue.
@@ -1302,7 +1302,7 @@ export function CallPanel({ merchant, direction, reason, onDone }: { merchant: M
 
   Record the results in the report.
 
-- [ ] **Step 12: Commit:** `- Phase2 T5: web reads/writes via API; review queue, DNC list, handoff queue; busy/lost turn handling (A2, A3)`
+- [ ] **Step 12: Commit:** `- Phase2 T5: web reads/writes via API; review queue, DNC list, handoff queue; busy/lost turn handling`
 
 ---
 
@@ -1350,9 +1350,9 @@ for (const h of db.listMerchants().slice(0, 3)) {
 }
 rec("Auto-play 3 hero qua server (không lặp, có Enrich)", ok, 3, 1);
 ```
-  5. Add row 7 (CR-B#1 with the real Enrich):
+  5. Add row 7 (repeated money question, real Enrich):
 ```ts
-// 7. Hỏi tiền 2 lần không làm nhóm A tụt (CR-B#1, Enrich thật)
+// 7. Hỏi tiền 2 lần không làm nhóm A tụt (Enrich thật)
 let a = { ...pay, callLog: [] } as MerchantProfile; const g0 = a.segment!.group;
 for (const q of ["tiền 200 nghìn lúc nãy về chưa em", "khoản sáng nay vào ví chưa em"]) {
   const call: CallRecord = { id: "eval-pay", direction: "inbound", startedAt: new Date().toISOString(), trigger: "inbound", transcript: [
@@ -1365,9 +1365,9 @@ rec("Hỏi tiền không đổi nhóm A", a.segment!.group === g0 && a.selfServe
 
 - [ ] **Step 2: Run tests.** `npx vitest run && npx tsc -p server --noEmit` (eval is type-checked through the server tsconfig if it is included; otherwise run `npx tsc --noEmit -p server` plus `npx tsx --check`). Expected: PASS.
 
-- [ ] **Step 3: Eval while iterating (R30).** `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npm run eval`. A row failing on Haiku is a signal, not a gate. Fix only deterministic or contract bugs it exposes, and do not tune prompts to Haiku.
+- [ ] **Step 3: Eval while iterating.** `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npm run eval`. A row failing on Haiku is a signal, not a gate. Fix only deterministic or contract bugs it exposes, and do not tune prompts to Haiku.
 
-- [ ] **Step 4: Final acceptance eval (Opus, once at the end of the phase).** `set -a; . ../.env; set +a; npm run eval` (default `claude-opus-5-5`). Every row must meet its threshold (R23: "Tiền về chưa" stays at 100%). Paste the table into the report.
+- [ ] **Step 4: Final acceptance eval (Opus, once at the end of the phase).** `set -a; . ../.env; set +a; npm run eval` (default `claude-opus-5-5`). Every row must meet its threshold ("Tiền về chưa" stays at 100%). Paste the table into the report.
 
 - [ ] **Step 5: `Dockerfile`.** Add `DB_PATH=/tmp/mca.db` to the runtime `ENV` line. The `node` user can write `/tmp`.
 
@@ -1378,13 +1378,13 @@ rec("Hỏi tiền không đổi nhóm A", a.segment!.group === g0 && a.selfServe
     - Cloud Run has no durable disk; `/tmp` is memory-backed. State lives as long as the instance. A redeploy, restart or scale to zero re-seeds.
     - Keep `--max-instances 1` (one DB, one lock set) and `--min-instances 1` during the demo window.
     - `node:sqlite` is built into Node 24, so there is no extra dependency.
-  - In "Chạy cục bộ" and "Kiểm thử", add `CLAUDE_MODEL=claude-haiku-5-5` for iteration ("chạy thử rẻ"). The final `npm run eval` uses the default Opus (R30).
+  - In "Chạy cục bộ" and "Kiểm thử", add `CLAUDE_MODEL=claude-haiku-5-5` for iteration ("chạy thử rẻ"). The final `npm run eval` uses the default Opus.
   - Delete the stale "Reset demo data before presenting … store web giữ nguyên timestamp" note. The DB re-seeds per demo day; keep a one-liner: "Bấm Reset trước khi trình diễn để xoá các cuộc gọi thử."
   - In deploy, add `DB_PATH=/tmp/mca.db` to `--set-env-vars`, and note that `CLAUDE_MODEL` must stay unset (Opus) for the demo.
 
 - [ ] **Step 7: Docker check.** `docker build -t mca . && docker run --rm -p 8080:8080 -e ACCESS_CODE=demo -e TTS_DISABLED=1 -e CLAUDE_MODEL=claude-haiku-5-5 --env-file ../.env mca`. Then check `curl -s localhost:8080/api/merchants -H 'x-access-code: demo' | head -c 200` shows `items` and that one auto-play works in the browser.
 
-- [ ] **Step 8: Commit:** `- Phase2 T6: eval drives callService + CR-B#1 row, CLAUDE_MODEL runbook, DB_PATH/README state notes`
+- [ ] **Step 8: Commit:** `- Phase2 T6: eval drives callService + repeated-money-question row, CLAUDE_MODEL runbook, DB_PATH/README state notes`
 
 ---
 
@@ -1397,9 +1397,9 @@ rec("Hỏi tiền không đổi nhóm A", a.segment!.group === g0 && a.selfServe
 | Cloud Run instance restart / redeploy mid-demo | Demo state (calls, overrides, queue) lost, re-seeded | min-instances 1 in demo window; README; state is only demo data |
 | Enrich now runs inside the turn's SSE (≈5–10 s) | Last turn feels slow | Status "Đang ghi kết quả…"; Enrich failure falls back to a neutral record (call never lost) |
 | Lines spoken before a busy error are spoken again on retry | Audible repeat (transcript is clean) | Accepted shortcut, commented in CallPanel |
-| Haiku passes ≠ Opus passes (R30) | False confidence while iterating | Final Opus eval is the gate (T6 Step 4); `forModel` keeps Opus bytes identical (unit test) |
+| Haiku passes ≠ Opus passes | False confidence while iterating | Final Opus eval is the gate (T6 Step 4); `forModel` keeps Opus bytes identical (unit test) |
 | In-process locks + one DB file | Two instances would split state and double-run calls | `--max-instances 1` documented; shortcut comments in `db.ts`/`callService.ts` |
-| Group override persists through Enrich | A merchant pinned by Care lead won't auto-move | Intended for FR-04 (Care lead decides); counters still update, and "Bỏ sửa tay" returns the merchant to rule-based grouping |
+| Group override persists through Enrich | A merchant pinned by Care lead won't auto-move | Intended: Care lead decides; counters still update, and "Bỏ sửa tay" returns the merchant to rule-based grouping |
 | `x-access-code` is the only auth; Ops actions record no user identity | Audit has reason but not who | Demo scope; `takenBy` is free text; real auth after Tech Day |
 
-Out of scope (named, not built): FR-20 manual call, CR-A#4 cancel-on-disconnect, CR-A#5 dangling `tool_use`, CR-B#5 device state in the prompt (it would change the system prompt mid-call), CR-B#6 group C + SIM path, recovery-window demo, and per-user auth.
+Out of scope (named, not built): manual call, cancel-on-disconnect, dangling `tool_use`, device state in the prompt (it would change the system prompt mid-call), group C + SIM path, recovery-window demo, and per-user auth.

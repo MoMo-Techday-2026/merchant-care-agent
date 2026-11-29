@@ -5,7 +5,7 @@ import { createDataApp } from "./app.js";
 import { openDb } from "./db.js";
 import { rows } from "./repos/ctx.js";
 
-// 29/11 cuộc gọi: data side of quyết định 3 (unverified opt-out) and the cross-call owner-check lock (migration 012), plus no OTP / account number stored.
+// Data side of the unverified opt-out and the cross-call owner-check lock (migration 012), plus no OTP / account number stored.
 const clock = { t: new Date("2026-11-27T05:00:00Z").getTime() };
 const mk = () => { const db = openDb(":memory:", () => new Date(clock.t)); return { db, app: createDataApp({ db, accessCode: "x", internalToken: "t" }) }; };
 const I = { "x-internal-token": "t" }, P = { "x-access-code": "x" };
@@ -44,7 +44,7 @@ describe("khoá xác thực sau 3 lần đọc sai, giữ qua nhiều cuộc g�
   });
 });
 
-describe("review 29/11: khoá xác minh không lệch giữa 2 cuộc gọi", () => {
+describe("khoá xác minh không lệch giữa 2 cuộc gọi", () => {
   const state = (db: ReturnType<typeof openDb>) => db.raw.prepare("SELECT verify_fails AS f, verify_locked_until AS u FROM merchants WHERE id = 'M-H00001'").get() as { f: number; u: string | null };
   it("đọc đúng xoá cả số lần sai lẫn khoá cũ; khoá cuộc khác vừa đặt thì kết quả đúng chạy đua không mở khoá", async () => {
     const { app, db } = mk();
@@ -68,7 +68,7 @@ describe("che OTP / số tài khoản trong lời thoại lưu lại", () => {
     const pub = (await request(app).get("/api/v1/calls/c9").set(P).expect(200)).body;
     expect(JSON.stringify(pub)).not.toMatch(/482913|0071000123456/);
   });
-  it("review 29/11: tham số công cụ AI (tóm tắt, hồ sơ ticket) che khi lưu và khi trả về, kể cả dòng cũ đã lưu thô", async () => {
+  it("tham số công cụ AI (tóm tắt, hồ sơ ticket) che khi lưu và khi trả về, kể cả dòng cũ đã lưu thô", async () => {
     const { app, db } = mk();
     const said = "Merchant đọc mã OTP 482913, nhờ hoàn vào tài khoản 0071000123456";
     const t = { ...turn("c8", 0, []), actions: [{ tool: "create_ticket", input: { to: "RISK", summary: said, dossier: { tried: [said] } }, result: JSON.stringify({ ok: true }) }] };
@@ -81,7 +81,7 @@ describe("che OTP / số tài khoản trong lời thoại lưu lại", () => {
   });
 });
 
-describe("Tiến 29/11: Merchant 360 hiện khoá xác minh, Ops/Admin mở khoá", () => {
+describe("Merchant 360 hiện khoá xác minh, Ops/Admin mở khoá", () => {
   const detail = async (app: ReturnType<typeof mk>["app"]) => (await request(app).get("/api/v1/merchants/M-H00001").set(P).expect(200)).body;
   const unlock = (app: ReturnType<typeof mk>["app"], by: string, reason = "Chủ quán xác nhận tại quầy") => request(app).patch("/api/v1/merchants/M-H00001/verify-lock").set(P).send({ by, reason });
   it("chi tiết trả hạn khoá + số lần sai; Telesale/FO bị chặn, thiếu lý do bị chặn; Ops mở khoá → xoá khoá, ghi audit + hành trình; mở lần 2 → 409", async () => {

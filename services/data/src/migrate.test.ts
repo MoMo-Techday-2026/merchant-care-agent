@@ -46,7 +46,7 @@ describe("migrate", () => {
       expect(db.prepare("SELECT outcome FROM touchpoints WHERE call_id='old-seed'").get()).toMatchObject({ outcome: "completed" });
     } finally { db.close(); }
   });
-  it("010 (QC D4): rows written before the fix lose 'Agent:' / 'Enrich:' / seed wording", () => {
+  it("010: rows written before the fix lose 'Agent:' / 'Enrich:' / seed wording", () => {
     const db = new Sqlite(":memory:");
     try {
       const files = ["001_init.sql", "002_incident_request.sql", "003_call_admission.sql", "004_schedules.sql", "005_replay.sql", "006_master_data.sql", "007_orchestrations.sql", "008_handoff_dossier.sql", "009_inapp_follow_up.sql"];
@@ -63,7 +63,7 @@ describe("migrate", () => {
       expect(db.prepare("SELECT updated_by AS by FROM settings").get()).toEqual({ by: "Hệ thống" });
     } finally { db.close(); }
   });
-  describe("021: master_data v13 → bộ trường 29/11", () => {
+  describe("021: master_data v13 → bộ trường mới", () => {
     const before = ALL.filter(v => v < "021"), sql021 = readFileSync(new URL("../migrations/021_master_fields_29_11.sql", import.meta.url), "utf8");
     const files = readdirSync(new URL("../migrations/", import.meta.url)).filter(f => f.endsWith(".sql") && f < "021").sort();
     const ROWS: [string, unknown][] = [

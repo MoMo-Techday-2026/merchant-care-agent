@@ -3,14 +3,14 @@ import { dropArea, dynamicSystem, staticSystem } from "./prompts.js";
 import { ASK_QUESTION, VOICE, VOICE_LEVELS } from "./voiceCard.js";
 import { makeMerchant, makeSegment } from "../../../shared/src/testing.js";
 
-describe("F5/F6 prompt", () => {
+describe("prompt hồ sơ và việc bot tự làm", () => {
   it("hồ sơ có xưng hô + ngành; luật giọng theo merchant", () => {
     const d = dynamicSystem(makeMerchant({ salutation: "chị Ba", industry: "FNB" }), "outbound", "Loa offline", new Date("2026-11-28T05:00:00Z"));
     expect(d).toContain('"salutation":"chị Ba"'); expect(d).toContain('"industry":"FNB"');
     const s = staticSystem("");
     expect(s).toMatch(/salutation/); expect(s).toMatch(/đang bực hoặc đã gọi nhiều lần[^\n]*xin lỗi MỘT lần/); expect(s).toMatch(/giờ cao điểm[^\n]*30 giây/);
   });
-  it("F6: bỏ luật 'không tự gia hạn'; gia hạn cần đồng ý; Tiến 28/11: mọi việc cần người → ghi nhận + kết thúc cuộc gọi", () => {
+  it("bỏ luật 'không tự gia hạn'; gia hạn cần đồng ý; mọi việc cần người → ghi nhận + kết thúc cuộc gọi", () => {
     const s = staticSystem("");
     expect(s).not.toMatch(/không tự gia hạn/);
     expect(s).toMatch(/chỉ khi merchant nói đồng ý mới gọi renew_sim với consentConfirmed=true/);
@@ -20,37 +20,37 @@ describe("F5/F6 prompt", () => {
   });
 });
 
-describe("QC fix: mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép được", () => {
+describe("mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép được", () => {
   const NOW = new Date("2026-11-28T05:00:00Z");
   const inc = { id: "INC-1", title: "Chậm báo biến động số dư", approvedMessage: "MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn", etaText: "trước 15 giờ" };
-  it("B3: cuộc gọi nhắc nói đúng việc đã nhắn; ghi chú Ops chỉ để hiểu; không hỏi 'đang cần em hỗ trợ việc gì'", () => {
+  it("cuộc gọi nhắc nói đúng việc đã nhắn; ghi chú Ops chỉ để hiểu; không hỏi 'đang cần em hỗ trợ việc gì'", () => {
     const r = dynamicSystem(makeMerchant(), "outbound", "map_reminder", NOW, { source: "reminder", trigger: "map_reminder", reason: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước" });
     expect(r).toContain("hỗ trợ gắn loa vào cửa hàng"); expect(r).toMatch(/cuộc gọi nhắc: MoMo đã gửi merchant hướng dẫn "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước"/);
     expect(r).toMatch(/không hỏi merchant "đang cần em hỗ trợ việc gì"/);
     expect(dynamicSystem(makeMerchant(), "outbound", "nurturing", NOW, { source: "ops", trigger: "nurturing", reason: "Hẹn lại sau khi chủ đi vắng" })).toMatch(/không đọc nguyên văn[^\n]*Hẹn lại sau khi chủ đi vắng/);
   });
-  it("B4 / TC-304: sự cố mở → nội dung duyệt nằm sẵn trong hồ sơ; cuộc gọi khác lý do vẫn báo sự cố trước", () => {
+  it("sự cố mở → nội dung duyệt nằm sẵn trong hồ sơ; cuộc gọi khác lý do vẫn báo sự cố trước", () => {
     const m = makeMerchant({ openIncident: inc });
     expect(dynamicSystem(m, "outbound", "incident", NOW)).toContain('"approvedMessage":"MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn","etaText":"trước 15 giờ"');
     expect(dynamicSystem(m, "outbound", "incident", NOW)).not.toMatch(/báo sự cố trước/);
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toMatch(/báo sự cố trước theo approvedMessage/);
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain("Lý do (nói với merchant đúng ý này): báo về sự cố hệ thống MoMo đang khắc phục, sau đó hỏi thăm định kỳ.");
   });
-  it("QC retest R-03: sự cố đã báo rồi → cuộc gọi sau mở bằng lý do của chính nó; hồ sơ đánh dấu notified", () => {
+  it("sự cố đã báo rồi → cuộc gọi sau mở bằng lý do của chính nó; hồ sơ đánh dấu notified", () => {
     const m = makeMerchant({ openIncident: { ...inc, notified: true } });
     const d = dynamicSystem(m, "outbound", "sim_expiring", NOW);
     expect(d).toContain("Lý do (nói với merchant đúng ý này): mạng của loa sắp hết hạn.");
     expect(d).not.toMatch(/báo sự cố trước/); expect(d).toContain('"notified":true');
     expect(staticSystem("")).toMatch(/openIncident\.notified là true[^\n]*không mở đầu bằng sự cố/);
   });
-  it("QC retest R-05: nội dung duyệt bỏ khu vực khác quán; cùng khu vực thì giữ", () => {
+  it("nội dung duyệt bỏ khu vực khác quán; cùng khu vực thì giữ", () => {
     const t = "MoMo đang khắc phục sự cố loa báo tiền khu vực TP.HCM đang gián đoạn, tiền vẫn an toàn.";
     expect(dropArea(t, { district: "Hải Châu", province: "Đà Nẵng" })).toBe("MoMo đang khắc phục sự cố loa báo tiền đang gián đoạn, tiền vẫn an toàn.");
     expect(dropArea(t, { district: "Q.1, TP.HCM", province: undefined })).toBe(t);
     expect(dropArea(t, { district: "Quận 3", province: "Hồ Chí Minh" })).toBe(t);
     expect(dynamicSystem(makeMerchant({ district: "Hải Châu", province: "Đà Nẵng", openIncident: { ...inc, approvedMessage: t } }), "outbound", "incident", NOW)).not.toContain("TP.HCM");
   });
-  it("B-09/B-10/B-05/B8: xưng hô không gạch chéo; gọi đến không nói 'em gọi về'; không còn ví dụ 0801; cấm nói quy trình nội bộ và hứa tiền trước khi tra", () => {
+  it("xưng hô không gạch chéo; gọi đến không nói 'em gọi về'; không còn ví dụ 0801; cấm nói quy trình nội bộ và hứa tiền trước khi tra", () => {
     expect(dynamicSystem(makeMerchant({ salutation: "anh/chị" }), "outbound", "nurturing", NOW)).toContain('"salutation":"anh chị"');
     expect(dynamicSystem(makeMerchant(), "inbound", "inbound", NOW)).toMatch(/không bao giờ nói "em gọi về", "em đang gọi"/);
     const s = staticSystem("");
@@ -60,7 +60,7 @@ describe("QC fix: mục đích cuộc gọi, sự cố, xưng hô, ví dụ khô
   });
 });
 
-describe("P4-A1 disclosure, guardrails, safe reasons", () => {
+describe("disclosure, guardrails, safe reasons", () => {
   const CODES = ["incident", "recovery", "soundbox_offline_while_selling", "sim_expiring", "battery_low", "txn_drop", "welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing", "scheduled"];
   const DISCLOSURE = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo";
   it("staticSystem: danh tính, guardrail, từ ngữ", () => {
@@ -79,7 +79,7 @@ describe("P4-A1 disclosure, guardrails, safe reasons", () => {
   });
 });
 
-describe("P4-A2 voice card, label voice, overlays, shifts", () => {
+describe("voice card, label voice, overlays, shifts", () => {
   const NOW = new Date("2026-11-28T05:00:00Z");
   it("dynamicSystem: thẻ voice thay group/purchaseChannel", () => {
     const d = dynamicSystem(makeMerchant({ salutation: "chị Ba", industry: "RETAIL", segment: makeSegment("A", { reasons: ["tự gia hạn"], M: 0.91 }) }), "outbound", "sim_expiring", NOW);
@@ -95,8 +95,8 @@ describe("P4-A2 voice card, label voice, overlays, shifts", () => {
   });
 });
 
-describe("P4-A1 review fixes (I1, M2, M6)", () => {
-  it("Tiến 28/11: nghi gian lận → ticket RISK urgent; ngoài phạm vi → ghi lại + ticket Sale/CS; C giúp từ xa không xong → FO/TELESALE kèm hồ sơ", () => {
+describe("luật chuyển người và câu chữ của prompt", () => {
+  it("nghi gian lận → ticket RISK urgent; ngoài phạm vi → ghi lại + ticket Sale/CS; C giúp từ xa không xong → FO/TELESALE kèm hồ sơ", () => {
     const s = staticSystem("");
     expect(s).toMatch(/Nghi gian lận \(mọi mức;[^\n]*đòi mã OTP[^\n]*create_ticket RISK, priority urgent ngay trong lượt đó/);
     expect(s).toMatch(/priority=urgent CHỈ khi nghi gian lận hoặc merchant mất tiền/);
@@ -104,23 +104,23 @@ describe("P4-A1 review fixes (I1, M2, M6)", () => {
     expect(s).toMatch(/C, lo giúm[^\n]*không xong: giao ngay[^\n]*cần người đến quán thì schedule_fo[^\n]*không cần đến quán thì create_ticket TELESALE\), kèm hồ sơ/);
     expect(s).toMatch(/em đã thử gì \(tried\), vì sao chưa xong \(whyFailed\)/);
   });
-  it("M2: lastCalls chỉ mang loại việc + việc đã làm, không mang summary của Enrich", () => {
+  it("lastCalls chỉ mang loại việc + việc đã làm, không mang summary của Enrich", () => {
     const enrich = { issue: "soundbox" as const, actionTaken: "reset loa từ xa", selfResolved: false, needsHuman: false, summary: "Nhóm B, giao dịch giảm 40%", sentiment: "neutral" as const, satisfaction1to5: null, doNotCallRequested: false };
     const d = dynamicSystem(makeMerchant({ callLog: [{ id: "c1", direction: "outbound", startedAt: "2026-11-27T03:00:00Z", trigger: "txn_drop", transcript: [], actions: [], enrich }] }), "inbound", "inbound");
-    expect(d).toContain('"issue":"soundbox"'); expect(d).not.toMatch(/Nhóm B|giảm|summary|reset loa từ xa/); // review-A2 M4: enums only, no Enrich free text
+    expect(d).toContain('"issue":"soundbox"'); expect(d).not.toMatch(/Nhóm B|giảm|summary|reset loa từ xa/); // enums only, no Enrich free text
   });
-  it("M6: 'mỗi lượt tối đa 2 câu' chỉ nói một lần", () => {
+  it("'mỗi lượt tối đa 2 câu' chỉ nói một lần", () => {
     expect(staticSystem("").match(/mỗi lượt tối đa 2 câu/gi)).toHaveLength(1);
   });
-  it("Tiến 29/11: merchant không nghe rõ → xin lỗi, nhắc lại bước, không làm giúp; 2 lần vẫn không nghe → CS", () => {
+  it("merchant không nghe rõ → xin lỗi, nhắc lại bước, không làm giúp; 2 lần vẫn không nghe → CS", () => {
     expect(staticSystem("")).toMatch(/# Giọng nói[^#]*Merchant không nghe rõ lời em[^\n]*nhắc lại đúng bước[^\n]*không đề nghị làm giúp[^\n]*2 lần[^\n]*handoff_human CS/);
   });
-  it("Tiến 29/11: chửi tục → không nói lại từ tục, không giảng đạo đức; chửi kèm sự cố vẫn xử lý; xúc phạm em sau 1 lần nhắc → giao người", () => {
+  it("chửi tục → không nói lại từ tục, không giảng đạo đức; chửi kèm sự cố vẫn xử lý; xúc phạm em sau 1 lần nhắc → giao người", () => {
     expect(staticSystem("")).toMatch(/# Giọng nói[^#]*chửi thề, nói tục[^\n]*không bao giờ nói lại từ tục[^\n]*không giảng đạo đức[^\n]*xử lý vấn đề như bình thường[^\n]*nhắc nhẹ MỘT lần[^\n]*handoff_human[^\n]*"merchant dùng ngôn từ xúc phạm"[^\n]*Quấy rối tình dục[^\n]*handoff_human CS/);
   });
 });
 
-describe("P4-A6 câu xin chờ do hệ thống nói", () => {
+describe("câu xin chờ do hệ thống nói", () => {
   it("staticSystem báo model hệ thống tự nói câu chờ; vẫn giữ luật 'gọi tool thì gọi luôn'", () => {
     const s = staticSystem("");
     expect(s).toMatch(/# Giọng nói[^#]*Khi bạn gọi tool kiểm tra, hệ thống tự nói một câu xin merchant chờ; bạn không cần nói "chờ em"\./);
@@ -128,13 +128,13 @@ describe("P4-A6 câu xin chờ do hệ thống nói", () => {
   });
 });
 
-describe("P4-A6 HKD: giải thích trước, ticket TELESALE khi merchant thấy phức tạp (họp 7 mục 20, C6)", () => {
+describe("HKD: giải thích trước, ticket TELESALE khi merchant thấy phức tạp", () => {
   const s = staticSystem("");
   const hkd = s.split("\n").filter(l => /hộ kinh doanh/.test(l));
   it("mọi mức: giải thích các bước trước, chỉ tạo ticket TELESALE khi merchant thấy phức tạp/nhờ làm giúp", () => {
     expect(s).toMatch(/- Nâng cấp hộ kinh doanh \(mọi mức\): CHƯA tạo ticket[^\n]*giải thích các bước theo knowledge base[^\n]*Chỉ khi merchant nói phức tạp quá[^\n]*TELESALE/);
     expect(s).not.toMatch(/Nâng cấp hộ kinh doanh[^\n]*tạo ticket rồi đọc ngay/);
-    expect(s).toMatch(/Nâng cấp hộ kinh doanh[^\n]*kể cả A, đọc ngay từng loại hồ sơ/); // A2 f6 finding: A dropped the document list
+    expect(s).toMatch(/Nâng cấp hộ kinh doanh[^\n]*kể cả A, đọc ngay từng loại hồ sơ/); // A dropped the document list
     expect(s).not.toMatch(/Merchant đã nêu yêu cầu thì tạo ngay[^.]*hộ kinh doanh/);
   });
   it("chỉ nói thời hạn tool trả về; thời hạn 3–7 ngày không nằm trong prompt", () => {
@@ -147,38 +147,38 @@ describe("P4-A6 HKD: giải thích trước, ticket TELESALE khi merchant thấy
   });
 });
 
-describe("review-A2 fix round (I1, I2, I4, I5, M1, M2, M5)", () => {
+describe("luật giọng nói, công bố AI và đồng ý thay chủ", () => {
   const s = staticSystem("");
   const line = (start: string) => s.split("\n").find(l => l.startsWith(start)) ?? "";
-  it("I1: C trấn an rồi mới đề nghị làm từ xa sau hỏi đóng + đọc lại; giờ cao điểm không đẩy làm từ xa", () => {
+  it("C trấn an rồi mới đề nghị làm từ xa sau hỏi đóng + đọc lại; giờ cao điểm không đẩy làm từ xa", () => {
     const c = line("- C, lo giúm:");
     expect(c).toContain("phần này em lo, anh/chị không cần làm gì phức tạp");
     expect(c).not.toMatch(/em làm giúp từ xa cho anh\/chị/);
     expect(c).toMatch(/việc làm được từ xa thì đề nghị làm giúp từ xa sau khi hỏi đóng và đọc lại/);
     const peak = line("- giờ cao điểm:");
     expect(peak).toMatch(/30 giây hoặc hẹn giờ cụ thể/); expect(peak).not.toMatch(/từ xa/); expect(peak).toMatch(/mức A vẫn 1 câu đường tắt \+ đường dẫn/);
-    expect(line("- doanh thu cao:")).toMatch(/làm thay từ xa/); // §8 keeps this one
+    expect(line("- doanh thu cao:")).toMatch(/làm thay từ xa/); // the high-revenue line keeps remote work
   });
-  it("I2: câu công bố AI thắng mọi luật 'câu đầu' khác", () => {
+  it("câu công bố AI thắng mọi luật 'câu đầu' khác", () => {
     expect(s.split("\n").filter(l => /câu đầu/i.test(l))).toEqual([expect.stringMatching(/^- Câu đầu tiên của MỌI cuộc gọi/)]);
     expect(line("- Câu đầu tiên của MỌI cuộc gọi")).toMatch(/trước mọi câu trấn an, xin lỗi, xin 1 phút hay câu dò/);
     for (const k of ["- C, lo giúm:", "- đang bực hoặc đã gọi nhiều lần:", "- A, báo tin", "- askNext là", "- takeResponsibility là true"]) expect(line(k), k).toContain("sau câu chào công bố");
   });
-  it("I4: người nhà/nhân viên không đồng ý thay chủ việc trừ tiền là luật Bắt buộc", () => {
+  it("người nhà/nhân viên không đồng ý thay chủ việc trừ tiền là luật Bắt buộc", () => {
     expect(s.slice(s.indexOf("# Bắt buộc"))).toMatch(/- Người đang nghe máy là người nhà hoặc nhân viên[^\n]*không đồng ý thay chủ việc trừ tiền \(gia hạn SIM\), không đọc số tiền; chờ chủ/);
   });
-  it("I5: không nói ra tên lớp phủ hay lý do", () => {
+  it("không nói ra tên lớp phủ hay lý do", () => {
     expect(s).toContain("# Lớp phủ (overlays trong thẻ voice; không bao giờ nói ra tên lớp phủ hay lý do)");
     expect(line("- Nói ra nhóm, nhãn")).toMatch(/"doanh thu của anh\/chị cao"/); expect(line("- Nói ra nhóm, nhãn")).toMatch(/"anh\/chị ít quen công nghệ"/);
   });
-  it("M1, M2, M5: ít quen công nghệ không chặn đường dẫn mức A; câu neo hướng dẫn mọi mức; từ cần tránh", () => {
+  it("ít quen công nghệ không chặn đường dẫn mức A; câu neo hướng dẫn mọi mức; từ cần tránh", () => {
     expect(line("- ít quen công nghệ:")).toMatch(/mức B, C dẫn bằng lời thay vì đường dẫn; mức A vẫn gửi đường dẫn/);
     expect(s).toContain('- Bắt đầu hướng dẫn từng bước (mọi mức): "Mình làm từng bước, có em ở đây."');
     expect(s).toMatch(/Không nói "vuốt", "tab", "cài đặt"[^\n]*"như em đã nói"/);
   });
 });
 
-describe("P4-A4 voice eval wording (E1–E14)", () => {
+describe("voice eval wording (E1–E14)", () => {
   const s = staticSystem("");
   const line = (start: string) => s.split("\n").find(l => l.startsWith(start)) ?? "";
   const peakB = (now: string) => dynamicSystem(makeMerchant({ industry: "FNB", master: { source: "Minh họa", profile: {}, stores: [{ code: "X", data: { peakHours: "11:00–13:00" } }] } }), "outbound", "nurturing", new Date(now));
@@ -214,7 +214,7 @@ describe("voice guideline v2: mức giọng, độ tin cậy, câu hỏi thêm, 
       expect(p).not.toMatch(/(?<![\p{L}\d-])B[+−]|(?<![\p{L}\d-])B-(?![\d])|tạm tính|provisional|labelLevel/u);
     }
   });
-  it("bốn mức theo bảng §4: vai, ai thao tác, nhịp, mỗi lượt, kênh kèm, thời lượng; C chỉ khi gọi vào / sự cố / nhân viên hẹn", () => {
+  it("bốn mức giọng: vai, ai thao tác, nhịp, mỗi lượt, kênh kèm, thời lượng; C chỉ khi gọi vào / sự cố / nhân viên hẹn", () => {
     for (const l of VOICE_LEVELS) {
       const v = VOICE[l];
       expect(line(`- ${l}${l === "C" ? " (" : ":"}`), l).toContain(`${v.role} · ai thao tác: ${v.operator} · nhịp: ${v.speech} · mỗi lượt: ${v.perTurn} · kênh kèm: ${v.channel} · thời lượng: ${v.duration}.`);
@@ -237,7 +237,7 @@ describe("voice guideline v2: mức giọng, độ tin cậy, câu hỏi thêm, 
     expect(line("- Không hỏi thẳng merchant")).toMatch(/chỉ nghe câu merchant tự nói về việc tự làm và đếm số bước/);
     expect(line("- Câu hỏi không bao giờ nhắc")).toMatch(/nhãn[^\n]*xác suất, tuổi, giới tính[^\n]*"hệ thống thấy"/);
   });
-  it("đổi giọng §7: hạ 1 mức với 1 tín hiệu khó, nâng khi có 2 tín hiệu tự làm; Thấp từ bước đầu, Cao chờ thêm 1 tín hiệu; câu chuyển của guideline", () => {
+  it("đổi giọng: hạ 1 mức với 1 tín hiệu khó, nâng khi có 2 tín hiệu tự làm; Thấp từ bước đầu, Cao chờ thêm 1 tín hiệu; câu chuyển của guideline", () => {
     const d = section("Đổi giọng giữa cuộc gọi");
     expect(d).toMatch(/Hạ 1 mức ngay khi có 1 tín hiệu khó; nâng 1 mức chỉ khi có 2 tín hiệu tự làm được\. Độ tin cậy Thấp: áp dụng ngay từ bước đầu tiên\. Độ tin cậy Cao: [^\n]*chờ thêm 1 tín hiệu/);
     expect(d).toMatch(/Tín hiệu khó: kẹt cùng một bước 2 lần; im lặng quá 10 giây[^\n]*hỏi lại cùng một câu; gọi sai tên nút; nói "không biết làm"/);
@@ -249,12 +249,12 @@ describe("voice guideline v2: mức giọng, độ tin cậy, câu hỏi thêm, 
     expect(line("- Chuyển bộ phận chăm sóc khách hàng")).toMatch(/create_ticket TELESALE[^\n]*làm giúp từ xa mà vẫn không xong[^\n]*giấy tờ[^\n]*lần thứ hai "phức tạp quá" hay "thôi để sau"[^\n]*gần \d+ phút mà chưa xong[^\n]*Hệ thống tự nói ai sẽ gọi lại và trong bao lâu/);
     expect(line("- Giao người ngay")).toMatch(/xin gặp người → handoff_human CS; nghi lừa đảo → create_ticket RISK; mất tiền hoặc tiền chưa về[^\n]*bất kể số tiền → create_ticket CS_PAYMENT/);
   });
-  it("thẻ hồ sơ §2/§6: nhắc lại việc tự làm, nhận trách nhiệm khi có luật cứng, nhãn cửa hàng cho loa/SIM và nhãn MID cho tiền", () => {
+  it("thẻ hồ sơ: nhắc lại việc tự làm, nhận trách nhiệm khi có luật cứng, nhãn cửa hàng cho loa/SIM và nhãn MID cho tiền", () => {
     expect(line("- memory trong thẻ voice")).toMatch(/"như lần trước anh\/chị tự gia hạn mạng cho loa"/);
     expect(line("- takeResponsibility là true")).toMatch(/nhận trách nhiệm/);
     expect(line("- byIssue có trong thẻ")).toMatch(/loa, SIM[^\n]*ví, tài khoản, tiền về[^\n]*người nhà, nhân viên không đồng ý thay chủ việc liên quan tiền/);
   });
-  it("giữ xác thực hiện tại: verify_caller bằng 4 số cuối căn cước (quyết định của Tiến)", () => {
+  it("giữ xác thực hiện tại: verify_caller bằng 4 số cuối căn cước", () => {
     expect(s).toMatch(/xác thực bằng verify_caller \(hỏi 4 số cuối căn cước công dân\)/);
   });
   it("dynamicSystem: thẻ voice mang mức, độ tin cậy và đúng câu hỏi được phép; không mang xác suất", () => {

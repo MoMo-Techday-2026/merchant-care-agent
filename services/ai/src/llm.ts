@@ -2,13 +2,13 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 
-export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5"; // R30: iterate on claude-haiku-5-5, demo + final eval on Opus
+export const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5-5"; // iterate on claude-haiku-5-5, demo + final eval on Opus
 type HaikuDrop = "effort" | "fallback";
-// R30: list ONLY params a real Haiku call rejected (smoke); Opus requests are never touched.
+// list ONLY params a real Haiku call rejected (smoke); Opus requests are never touched.
 export const HAIKU_DROPS: ReadonlySet<HaikuDrop> = new Set<HaikuDrop>([]);
 export function forModel<T extends object>(body: T, model = MODEL, drops = HAIKU_DROPS): T {
   if (!model.startsWith("claude-haiku") || drops.size === 0) return body;
-  const b = { ...body } as Record<string, unknown>; // P7: cast at call sites, the SDK overloads reject widened literals
+  const b = { ...body } as Record<string, unknown>; // cast at call sites, the SDK overloads reject widened literals
   if (drops.has("fallback")) { delete b.betas; delete b.fallbacks; }
   if (drops.has("effort") && b.output_config) {
     const { effort: _, ...rest } = b.output_config as Record<string, unknown>;

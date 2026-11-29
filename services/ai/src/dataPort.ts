@@ -6,7 +6,7 @@ export interface AgentContext { profile: MerchantProfile; plan: Touch | null; sk
 export type AgentState = { profile: MerchantProfile; rules: RuleConfig; now: string; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; handoff?: Handoff; guards?: CallGuards };
 /** direction/trigger/reason/startedAt: stored with the call so later turns rebuild the prompt (extends the brief's shape). */
 export interface StoredCall { merchantId: string; seq: number; ended: boolean; agentState: AgentState; finished?: CallFinished;
-  direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; purpose?: CallPurpose | null } // purpose: qcfix-contract.md §4, null = inbound
+  direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; purpose?: CallPurpose | null } // purpose: why the outbound call happens, null = inbound
 export interface TurnCommit { expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   agentState: AgentState; lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; handoff?: Handoff; patch: { deviceReset?: true; doNotCall?: { reason: string }; writes?: AgentWrite[] } }
 
@@ -15,7 +15,7 @@ export class CallError extends Error { constructor(readonly status: number, read
 export interface DataPort {
   context(merchantId: string, direction: "outbound" | "inbound"): Promise<AgentContext | null>;
   startOutbound(id: string, merchantId: string): Promise<StoredCall | null>;
-  markDoNotCall(merchantId: string, reason: string, unverified?: boolean): Promise<void>; // unverified: quyết định 3, an inbound caller who never passed the owner check
+  markDoNotCall(merchantId: string, reason: string, unverified?: boolean): Promise<void>; // unverified: an inbound caller who never passed the owner check
   getCall(id: string): Promise<StoredCall | null>;
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
   finish(id: string, f: { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }): Promise<CallFinished>;
@@ -23,12 +23,12 @@ export interface DataPort {
   scheduleResult(id: number, callId: string, status: "done" | "failed", note: string | null): Promise<ScheduleRow | null>;
   claimTraffic(hold: boolean): Promise<{ callId: string; merchantId: string; direction: "outbound" | "inbound" } | null>;
   closeCall(id: string, note: string): Promise<void>;
-  /** qcfix-contract.md §2: play a test sound on the merchant's speaker; delivered → data sets it online and records the confirmation. */
+  /** Play a test sound on the merchant's speaker; delivered → data sets it online and records the confirmation. */
   testSound(merchantId: string): Promise<{ delivered: boolean; reason: string }>;
   transcript(id: string): Promise<{ transcript: CallRecord["transcript"]; actions: ToolAction[]; trigger: string; direction: "outbound" | "inbound"; startedAt: string } | null>;
   /** Shared daily budget in the data DB: adds n to today's `kind` unless that passes `cap` (no cap = always adds; n = 0 reads). Absent = per-instance memory budget. */
   spend?(kind: "live" | "auto" | "tts" | "stt", n: number, cap?: number): Promise<{ ok: boolean; left: number }>;
-  /** Đánh giá độc lập 29/11: stores the judge's scores on the finished call. */
+  /** Stores the independent judge's scores on the finished call. */
   saveJudge?(id: string, j: Omit<CallJudge, "at">): Promise<void>;
 }
 

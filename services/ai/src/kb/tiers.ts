@@ -9,7 +9,7 @@ export const KB_TIERS: Readonly<Record<string, KbTier | "exclude">> = {
   "vay": "exclude", "vi-tra-sau": "exclude", "tang-truong-cua-hang": "exclude", "thanh-toan-chi-tieu": "exclude", "thong-ke-phan-tich-khach-hang": "exclude",
 };
 
-/** The voice agent is "Mai", never the in-app chatbot "Moni" (guideline §2). Also drops "(Câu chữ/tone theo system prompt…)" authoring notes. */
+/** The voice agent is "Mai", never the in-app chatbot "Moni". Also drops "(Câu chữ/tone theo system prompt…)" authoring notes. */
 export function sanitizeKb(text: string): string {
   return text.replace(/\bMoni\b/g, "MoMo").replace(/ *\(Câu chữ[^)]*\)/g, "").replace(/ {2,}/g, " ");
 }

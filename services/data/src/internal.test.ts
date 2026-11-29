@@ -30,7 +30,7 @@ describe("internal API", () => {
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turnBody, ended: false, expectedSeq: 3 }).expect(409, { error: "stale_seq" });
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ nope: 1 }).expect(400);
   });
-  it("F6 writes: zod chặn write sai; gia hạn SIM cho merchant không có SIM → 409, cả lượt không ghi", async () => {
+  it("agent writes: zod chặn write sai; gia hạn SIM cho merchant không có SIM → 409, cả lượt không ghi", async () => {
     const { app, db } = mk();
     const body = (writes: unknown[], merchantId = "M-H00001") => ({ ...turnBody, merchantId, ended: false, patch: { writes } });
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send(body([{ kind: "sim_renewal", action: 0, months: 0, price: 50000 }])).expect(400);
@@ -38,7 +38,7 @@ describe("internal API", () => {
     await request(app).put("/internal/v1/calls/c2/turn").set(I).send(body([{ kind: "sim_renewal", action: 0, months: 12, price: 50000 }], "M-H00002")).expect(409, { error: "no_sim" }); // hero 2: Wi-Fi only
     expect(db.repos.calls.get("c2")).toBeUndefined();
   });
-  it("F6 fix: hạn SIM tính trong tx từ giá trị đang lưu (2 cuộc gọi → cộng 2 lần); gia hạn lần 2 trong cùng cuộc gọi → 409; ticket trùng đang mở → liên kết", async () => {
+  it("hạn SIM tính trong tx từ giá trị đang lưu (2 cuộc gọi → cộng 2 lần); gia hạn lần 2 trong cùng cuộc gọi → 409; ticket trùng đang mở → liên kết", async () => {
     const { app, db } = mk();
     const renew = { tool: "renew_sim", input: { months: 12, consentConfirmed: true }, result: JSON.stringify({ renewed: true, months: 12 }) };
     const ticket = { tool: "create_ticket", input: {}, result: JSON.stringify({ created: true, team: "TELESALE" }) };
@@ -47,7 +47,7 @@ describe("internal API", () => {
     const exp = () => db.repos.profile.get("M-H00001")!.device.simExpiresAt!;
     const start = exp(), plus = (iso: string, m: number) => { const d = new Date(iso); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString(); };
     const w = { kind: "sim_renewal", action: 0, months: 12, price: 50000 }, t = { kind: "ticket", action: 1, to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "s" };
-    const end = (id: string, open = 0) => db.raw.prepare("UPDATE calls SET ended = ? WHERE id = ?").run(open ? 0 : 1, id); // QC R-04: one live call per merchant
+    const end = (id: string, open = 0) => db.raw.prepare("UPDATE calls SET ended = ? WHERE id = ?").run(open ? 0 : 1, id); // one live call per merchant
     await send("a", 0, [renew, ticket], [w, t]).expect(200); end("a");
     await send("b", 0, [renew, ticket], [w, t]).expect(200); end("b");
     expect(exp()).toBe(plus(plus(start, 12), 12));
@@ -87,7 +87,7 @@ describe("internal API", () => {
     expect(db.repos.handoffs.list(false).filter(h => h.callId === "c1")).toHaveLength(1);
     await request(app).post("/internal/v1/calls/nope/finish").set(I).send(f).expect(404);
   });
-  it("finish: các trường chấm điểm §13 của Enrich (A6) tới được write-back", async () => {
+  it("finish: các trường chấm điểm của Enrich tới được write-back", async () => {
     const { app, db } = mk();
     await request(app).put("/internal/v1/calls/c2/turn").set(I).send({ ...turnBody, merchantId: "M4B-000004", patch: {} }).expect(200);
     const scoring = { listener: "family", stepsDone: 3, stepsTotal: 4, helpPhrase: "cannot", issueDescription: "vague" };
@@ -95,7 +95,7 @@ describe("internal API", () => {
     expect(db.repos.profile.get("M4B-000004")!.master!.stores[0]!.data).toMatchObject({ callReceiver: "Người nhà", stepsCompleted: "3 / 4", helpPhrase: "Không biết làm, để con làm", issueDescription: "Mô tả chung: “nó dở”" });
     await request(app).post("/internal/v1/calls/c2/finish").set(I).send({ enrich: { ...enrich, stepsDone: -1 }, enrichFailed: false }).expect(400);
   });
-  it("voice guideline v2 §9: câu trả lời tín hiệu đã hỏi tới master_data (nhãn chấm lại), đổi giọng lưu trong quality của cuộc gọi", async () => {
+  it("câu trả lời tín hiệu đã hỏi tới master_data (nhãn chấm lại), đổi giọng lưu trong quality của cuộc gọi", async () => {
     const { app, db } = mk();
     await request(app).put("/internal/v1/calls/c3/turn").set(I).send({ ...turnBody, merchantId: "M4B-000004", patch: {} }).expect(200);
     const before = db.repos.profile.get("M4B-000004")!;

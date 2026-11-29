@@ -20,7 +20,7 @@ export function EnrichCard({ result }: { result: CallFinished }) {
   </div></Card>;
 }
 
-/** F6: what the bot did on the merchant's behalf (committed tool results; ticket cards link to their queue). */
+/** What the bot did on the merchant's behalf (committed tool results; ticket cards link to their queue). */
 export function ActionCards({ actions }: { actions: ToolAction[] }) {
   const cards=actionCards(actions);
   return cards.length ? <Card title="AI thao tác hệ thống · đã thực hiện"><div className="card-body stack">{cards.map((c,i)=><p key={i} className="inline wrap">
@@ -39,7 +39,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const m=useMerchant(call.call?.merchantId??merchantId).data;
   const merchants=useMerchants().data?.items??[];
   const handoffs=useHandoffs().data?.items??[];
-  const handoff=call.handoff&&handoffs.find(h=>h.callId===call.call?.id&&h.to===call.handoff!.to); // F6: the call's tickets share its callId; only the transfer is "Chuyển"
+  const handoff=call.handoff&&handoffs.find(h=>h.callId===call.call?.id&&h.to===call.handoff!.to); // the call's tickets share its callId; only the transfer is "Chuyển"
   const hasCall=!!call.call?.seq;
   const view=useCallView(hasCall?call.call!.id:'',true).data;
   const inProgress=hasCall&&!call.call?.ended;

@@ -1,4 +1,4 @@
-// Đánh giá độc lập 29/11, one-time and offline: scores every seeded call that has an Enrich quality score with the REAL judge prompt (agents/judge.ts), then derives
+// Independent judge, one-time and offline: scores every seeded call that has an Enrich quality score with the REAL judge prompt (agents/judge.ts), then derives
 // ~18 human re-scores on the same criteria (most agree within 1 point, a few disagree, each with a reviewer note), and writes judge.json. Reset never calls an LLM.
 // Seed model: Haiku (claude-haiku-5-5) to keep the one-time seed cheap; live calls are judged by JUDGE_MODEL (default claude-sonnet-5-5).
 // Run from the repo root: set -a; . ../.env; set +a; SEED_JUDGE_MODEL=claude-haiku-5-5 npx tsx services/data/seed/gen-judge.ts

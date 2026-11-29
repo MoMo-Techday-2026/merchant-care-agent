@@ -1,4 +1,4 @@
-// Chất lượng 29/11, one-time and offline: scores every seeded call (loc29 CALL-…) and replay library call (T-…) with the REAL Enrich prompt, writes quality.json.
+// Call quality, one-time and offline: scores every seeded call (loc29 CALL-…) and replay library call (T-…) with the REAL Enrich prompt, writes quality.json.
 // The JSON is committed seed data: reset and replay never call an LLM. Doubles as the Haiku eval of the scoring rules (agreement with the library's own labels is printed).
 // Run from the repo root: set -a; . ../.env; set +a; AUTO_MODEL=claude-haiku-5-5 npx tsx services/data/seed/gen-quality.ts   (ONLY_MISSING=1: score only calls with no entry yet)
 import { readFileSync, writeFileSync } from "node:fs";

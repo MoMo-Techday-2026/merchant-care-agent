@@ -27,7 +27,7 @@ describe("httpPort", () => {
   it.each([
     ["chữ thường nối bằng dấu phẩy", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em gọi bên Cơm Tấm Cô Ba nha.", "em gọi bên Cơm Tấm Cô Ba nha.", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em gọi bên Cơm Tấm Cô Ba nha."],
     ["viết hoa thì dấu phẩy thành dấu chấm", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ.", "Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ.", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ."],
-  ])("F8 (FAST_OPENING bật): câu công bố + câu model nối tiếp phát 2 đoạn, transcript lưu 1 dòng — %s", async (_case, model, rest, line) => {
+  ])("FAST_OPENING bật: câu công bố + câu model nối tiếp phát 2 đoạn, transcript lưu 1 dòng — %s", async (_case, model, rest, line) => {
     vi.stubEnv("FAST_OPENING", "on"); afterAll(() => vi.unstubAllEnvs());
     const kit = await startData(() => NOW); afterAll(() => kit.close());
     const callId = crypto.randomUUID(), ev: WireEvent[] = [];

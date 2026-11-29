@@ -1,4 +1,4 @@
-# Đối chiếu brief cập nhật PRD · 26/11/2026
+# Đối chiếu brief cập nhật PRD
 
 Phạm vi: chỉ các mục 1–11 trong brief. Giao diện tiếp tục dùng font/brand MoMo Business, nền trung tính và các component hiện tại.
 

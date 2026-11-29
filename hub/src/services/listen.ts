@@ -1,4 +1,4 @@
-// F7 "Lắng nghe": the server commits a whole turn at once, so the listener paces it here. Presentation timing only, no rules.
+// "Lắng nghe": the server commits a whole turn at once, so the listener paces it here. Presentation timing only, no rules.
 export type ListenLine = { role: 'agent' | 'merchant'; text: string; at?: string };
 
 /** How long the merchant "types" before their line shows: 35 ms per character, between 0.8 s and 3 s. */
@@ -12,7 +12,7 @@ export const catchUp = (lines: ListenLine[]) => Math.max(0, lines.map(l => l.rol
 export const newestFirst = <T extends { call: { startedAt: string; id: string } }>(cards: T[]) =>
   [...cards].sort((a, b) => b.call.startedAt.localeCompare(a.call.startedAt) || a.call.id.localeCompare(b.call.id));
 
-/** F8 board: Cuộc gọi đến | Cuộc gọi ra columns in server order; `live` counts the calls still on the line (cards fading out are not counted). */
+/** Live board: Cuộc gọi đến | Cuộc gọi ra columns in server order; `live` counts the calls still on the line (cards fading out are not counted). */
 export function boardColumns<T extends { direction: 'inbound' | 'outbound' }>(cards: { call: T; leaving: boolean }[]) {
   return (['inbound', 'outbound'] as const).map(direction => {
     const list = cards.filter(c => c.call.direction === direction);

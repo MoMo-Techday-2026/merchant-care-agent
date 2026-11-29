@@ -1,4 +1,4 @@
--- Phase 3 normalized schema. Booleans are 0/1, timestamps are ISO-8601 UTC strings (sortable), JSON columns are TEXT.
+-- Normalized schema. Booleans are 0/1, timestamps are ISO-8601 UTC strings (sortable), JSON columns are TEXT.
 -- PRAGMA foreign_keys = ON is set by openDb per connection, not here.
 CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
 

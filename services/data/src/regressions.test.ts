@@ -4,7 +4,6 @@ import { createDataApp } from "./app.js";
 import { openDb } from "./db.js";
 import { planTouch } from "@mca/shared";
 
-// QC fix round 28/11 (qcfix-contract.md)
 const NOW = new Date("2026-11-27T05:00:00Z");
 const mk = (now = () => NOW) => { const db = openDb(":memory:", now); return { db, app: createDataApp({ db, accessCode: "x", internalToken: "t" }) }; };
 const I = { "x-internal-token": "t" }, P = { "x-access-code": "x" };
@@ -18,7 +17,7 @@ async function inbound(app: Parameters<typeof request>[0], id: string, merchantI
 }
 const row = async (app: Parameters<typeof request>[0], id: string) => (await request(app).get(`/api/v1/merchants/${id}`).set(P).expect(200)).body;
 
-describe("QC fix: device confirmation + test sound + shop closed", () => {
+describe("device confirmation + test sound + shop closed", () => {
   it("test sound: SIM valid → played, speaker online, system-evidence confirmation + audit; SIM expired → not delivered, nothing written; unknown → 404", async () => {
     const { app } = mk();
     expect((await request(app).post("/internal/v1/devices/M4B-000003/test-sound").set(I).send({}).expect(200)).body).toEqual({ delivered: true, reason: "played" });
@@ -58,8 +57,8 @@ describe("QC fix: device confirmation + test sound + shop closed", () => {
   });
 });
 
-describe("QC fix: remote reset + SIM renewal", () => {
-  it("B-01: reset does not bring back a speaker whose SIM expired (no audit); B-02: renewal reconnects it in the same commit, result says ~1 minute", async () => {
+describe("remote reset + SIM renewal", () => {
+  it("reset does not bring back a speaker whose SIM expired (no audit); renewal reconnects it in the same commit, result says ~1 minute", async () => {
     const { app, db } = mk();
     const body = (seq: number, patch: object, actions: object[] = []) => ({ ...turn("M4B-000014"), expectedSeq: seq, ended: false, lines: [], actions, patch });
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send(body(0, { deviceReset: true })).expect(200);
@@ -85,7 +84,7 @@ describe("QC fix: remote reset + SIM renewal", () => {
   });
 });
 
-describe("QC fix: mismatch → technical ticket", () => {
+describe("mismatch → technical ticket", () => {
   it("still offline 3 days after a merchant-only claim → one FO ticket with dossier (no duplicate); back online → none", async () => {
     let t = NOW.getTime();
     const { app, db } = mk(() => new Date(t));
@@ -101,7 +100,7 @@ describe("QC fix: mismatch → technical ticket", () => {
   });
 });
 
-describe("QC fix: call purpose + manual calls", () => {
+describe("call purpose + manual calls", () => {
   it("manual call on a merchant in an open incident (plan = in-app) → incident call with purpose; plain manual → uncounted check-in", async () => {
     const { app, db } = mk();
     db.raw.exec("DELETE FROM touchpoints WHERE merchant_id = 'M-000002' AND incident_id IS NOT NULL"); // not yet told about its seed incident
@@ -111,7 +110,7 @@ describe("QC fix: call purpose + manual calls", () => {
     expect(chk).toMatchObject({ trigger: "nurturing", purpose: { source: "manual", trigger: "nurturing", reason: "Hỏi thăm định kỳ" } });
     expect((await request(app).get("/internal/v1/calls/c2").set(I).expect(200)).body.purpose).toEqual(chk.purpose);
   });
-  it("B-03: a manual check-in is not counted toward the 30-day cap at finish", async () => {
+  it("a manual check-in is not counted toward the 30-day cap at finish", async () => {
     const { app, db } = mk(), before = db.repos.profile.get("M-H00002")!.proactiveCalls30d;
     await request(app).post("/internal/v1/calls/c1/start").set(I).send({ merchantId: "M-H00002" }).expect(200);
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turn("M-H00002", "outbound"), trigger: "nurturing" }).expect(200);
@@ -121,9 +120,9 @@ describe("QC fix: call purpose + manual calls", () => {
   });
 });
 
-describe("QC fix: tickets", () => {
+describe("ticket linking", () => {
   const ask = { to: "CS", reason: "Merchant xin gặp người", summary: "Chị muốn gặp nhân viên" };
-  it("B5: a repeat 'xin gặp người' joins the open ticket; the call's Enrich summary replaces only its own segment", async () => {
+  it("a repeat 'xin gặp người' joins the open ticket; the call's Enrich summary replaces only its own segment", async () => {
     const { app, db } = mk();
     for (const id of ["c1", "c2"]) {
       await request(app).put(`/internal/v1/calls/${id}/turn`).set(I).send({ ...turn("M-000028"), handoff: ask }).expect(200);
@@ -143,7 +142,7 @@ describe("QC fix: tickets", () => {
   });
 });
 
-describe("QC D1 (owner 28/11): after the incident notice, normal care resumes", () => {
+describe("after the incident notice, normal care resumes", () => {
   it("seed-incident merchants already notified get their SIM guide while the incident is still open; that incident is never raised again", () => {
     let t = NOW.getTime();
     const { db } = mk(() => new Date(t)), { profile, settings, schedules, calls } = db.repos;
@@ -160,7 +159,7 @@ describe("QC D1 (owner 28/11): after the incident notice, normal care resumes", 
   });
 });
 
-describe("QC fix: incident in-app (B1/B2)", () => {
+describe("incident in-app notice", () => {
   it("each incident's in-app notice reaches A / DNC / holdout once, with the PIC-approved text, counted, without restarting the cadence", () => {
     let t = NOW.getTime();
     const { db } = mk(() => new Date(t)), { incidents, schedules } = db.repos;
@@ -173,11 +172,11 @@ describe("QC fix: incident in-app (B1/B2)", () => {
     const got = db.raw.prepare("SELECT merchant_id AS m, summary, proactive FROM touchpoints WHERE incident_id = ? AND channel = 'in_app' ORDER BY merchant_id").all(inc.id);
     expect(got).toEqual(ids.sort().map(m => ({ m, summary: "Báo số dư chậm: Tiền vẫn về ví an toàn", proactive: 0 })));
     expect(incidents.get(inc.id)!.progress.inappSent).toBe(3);
-    expect(planTouch(db.repos.profile.get("M-000002")!, new Date(t), db.repos.settings.get())).toEqual({ touch: null, skipped: "incident_notified" }); // D1: never twice for one incident
+    expect(planTouch(db.repos.profile.get("M-000002")!, new Date(t), db.repos.settings.get())).toEqual({ touch: null, skipped: "incident_notified" }); // never twice for one incident
   });
 });
 
-describe("QC fix: portal API", () => {
+describe("portal API", () => {
   it("search by full phone (any spacing, +84) and without accents; results stay masked", async () => {
     const { app } = mk();
     for (const q of ["0900000801", "0900 000 801", "+84 900 000 801"]) {
@@ -197,7 +196,7 @@ describe("QC fix: portal API", () => {
     await request(app).post("/api/v1/schedules").set(P).send({ merchantIds: ["M-000012"], by }).expect(409, { error: "do_not_call", message: "Merchant đang trong danh sách không gọi, không thể gọi", ids: ["M-000012"] });
     await request(app).post("/api/v1/schedules").set(P).send({ merchantIds: ["M-000012"], dueAt: NOW.toISOString(), by }).expect(200);
   });
-  it("O7: a claimed ticket past its SLA is overdue; an Admin may close someone else's claimed ticket", async () => {
+  it("a claimed ticket past its SLA is overdue; an Admin may close someone else's claimed ticket", async () => {
     let t = NOW.getTime();
     const { app, db } = mk(() => new Date(t));
     const h = db.repos.handoffs.add({ merchantId: "M-000020", to: "TELESALE", reason: "Kiểm tra", summary: "s" });
@@ -208,8 +207,8 @@ describe("QC fix: portal API", () => {
   });
 });
 
-describe("QC fix: 'AI đã xử lý'", () => {
-  it("D6: M-000027's open urgent ticket shows like any handoff; a merchant confirmation shows as its line", async () => {
+describe("'AI đã xử lý'", () => {
+  it("M-000027's open urgent ticket shows like any handoff; a merchant confirmation shows as its line", async () => {
     let t = NOW.getTime();
     const { app } = mk(() => new Date(t));
     expect((await row(app, "M-000027")).row.aiNote).toMatchObject({ agent: "Cuộc gọi AI", text: expect.stringMatching(/^Đã giao CS.* kèm hồ sơ · (chờ nhận ca|đang xử lý)$/) });
@@ -220,8 +219,8 @@ describe("QC fix: 'AI đã xử lý'", () => {
   });
 });
 
-describe("QC fix: incident approval + registration CCCD", () => {
-  it("C6/O9: approving with an empty speaker or in-app text → 400 in Vietnamese", async () => {
+describe("incident approval + registration CCCD", () => {
+  it("approving with an empty speaker or in-app text → 400 in Vietnamese", async () => {
     const { app } = mk();
     const body = { title: "Chậm báo số dư diện rộng", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY", scope: { merchantIds: ["M-000020"] }, etaText: "",
       approvedMessage: "MoMo đang xử lý", soundboxText: "", inapp: { title: "Báo số dư chậm", body: "" }, by: "Ops A" };
@@ -231,7 +230,7 @@ describe("QC fix: incident approval + registration CCCD", () => {
     await request(app).post(`/api/v1/incidents/${inc.id}/approve`).set(P).send({ action: "approve", expectedVersion: 1, by: "PIC B",
       message: { approvedMessage: "MoMo đang xử lý", soundboxText: "Loa có thể báo chậm", inapp: { title: "Báo số dư chậm", body: "Tiền vẫn về ví" } } }).expect(200);
   });
-  it("C2: registration takes the CCCD last 4 from the form (validated, used by verify_caller, never returned)", async () => {
+  it("registration takes the CCCD last 4 from the form (validated, used by verify_caller, never returned)", async () => {
     const { app, db } = mk();
     const form = { storeName: "Tiệm Bánh Mì Hoa Mai", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Nguyễn Thị Mai", phone: "0911222333",
       province: "TP. Hồ Chí Minh", district: "Quận 1", ward: "Bến Nghé", street: "Lê Lợi", houseNumber: "12", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng",
@@ -240,14 +239,14 @@ describe("QC fix: incident approval + registration CCCD", () => {
     const { id } = (await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "2468" }).expect(201)).body;
     expect(db.repos.profile.get(id)!.idLast4).toBe("2468");
     expect(JSON.stringify((await request(app).get(`/api/v1/merchants/${id}`).set(P).expect(200)).body)).not.toContain("2468");
-    // D12: the same speaker serial cannot be registered to a second store
+    // the same speaker serial cannot be registered to a second store
     await request(app).post("/api/v1/merchants").set(P).send({ ...form, phone: "0911222444", serial: "QC1-000001", model: "MT" }).expect(201);
     expect((await request(app).post("/api/v1/merchants").set(P).send({ ...form, phone: "0911222555", serial: "qc1-000001", model: "MT" }).expect(400)).body)
       .toEqual({ error: "bad_request", fields: { serial: "Serial loa này đã gắn với một cửa hàng khác" } });
   });
 });
 
-describe("QC retest R-04: one live call per merchant", () => {
+describe("one live call per merchant", () => {
   it("a manual outbound or portal inbound call on a merchant already in a call → 409 with a Vietnamese message; free again once that call ends", async () => {
     const { app, db } = mk();
     db.tx(() => db.repos.calls.insertOutbound("bg", db.repos.profile.get("M-000020")!, "nurturing", "r", false)); // a background call in progress
@@ -257,7 +256,7 @@ describe("QC retest R-04: one live call per merchant", () => {
     db.repos.calls.closeIncomplete("bg", "Đã kết thúc");
     await request(app).post("/internal/v1/calls/c1/start").set(I).send({ merchantId: "M-000020" }).expect(200);
   });
-  it("feedback 29/11: a call whose tab left without /end frees the merchant after 90 s of silence, not after the 4-minute limit", async () => {
+  it("a call whose tab left without /end frees the merchant after 90 s of silence, not after the 4-minute limit", async () => {
     let t = NOW.getTime();
     const { app } = mk(() => new Date(t));
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turn("M-000020"), ended: false }).expect(200); // one committed line, then the tab closed
@@ -268,8 +267,8 @@ describe("QC retest R-04: one live call per merchant", () => {
   });
 });
 
-describe("QC fix: leftovers", () => {
-  it("D14: do-not-call log reads as words, the list says who and when (seed rows too)", async () => {
+describe("do-not-call log and stale calls", () => {
+  it("do-not-call log reads as words, the list says who and when (seed rows too)", async () => {
     const { app, db } = mk();
     await request(app).patch("/api/v1/merchants/M-000009/dnc").set(P).send({ doNotCall: true, reason: "Chủ quán yêu cầu", by: "ĐINH QUỐC BẢO" }).expect(200);
     expect(db.repos.audit.list("merchant", "M-000009").find(a => a.kind === "dnc_on")).toMatchObject({ before: "Cho phép gọi", after: "Không gọi" });
@@ -277,7 +276,7 @@ describe("QC fix: leftovers", () => {
     expect(items.find(r => r.id === "M-000009")).toMatchObject({ by: "ĐINH QUỐC BẢO", at: NOW.toISOString() });
     expect(items.find(r => r.id === "M-000012")).toMatchObject({ by: null, at: expect.any(String) });
   });
-  it("D18: a call cut off by a restart is not 'Đang gọi' forever once past the call time limit", async () => {
+  it("a call cut off by a restart is not 'Đang gọi' forever once past the call time limit", async () => {
     let t = NOW.getTime();
     const { app, db } = mk(() => new Date(t));
     await request(app).put("/internal/v1/calls/c1/turn").set(I).send({ ...turn("M-000020"), ended: false }).expect(200);

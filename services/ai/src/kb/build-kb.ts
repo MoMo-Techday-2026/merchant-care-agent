@@ -25,7 +25,7 @@ for (const sheet of wb.SheetNames) {
   // Chỉ lấy §4 (kịch bản + câu hỏi mẫu + câu trả lời); bỏ taxonomy §1–§2, versioning §5 (tên người, commit), cột prod config/nguồn/ảnh.
   for (const r of rows.slice(h + 1)) {
     const id = cell(r, 0); if (!/^[A-Z]+-\d+$/.test(id)) continue;
-    // Analysis rows need analytics tools we lack. Inline sheets keep theirs: today's prompt bytes (cache, R31) and get_recent_transactions covers them.
+    // Analysis rows need analytics tools we lack. Inline sheets keep theirs: today's prompt bytes (cache) and get_recent_transactions covers them.
     if (tier === "search" && cL >= 0 && cell(r, cL) === "Analysis") continue;
     kb.push({ intent, sheet, text: sanitizeKb(`${id} · ${cell(r, cK)}\nHỏi mẫu: ${cell(r, cQ)}\nTrả lời: ${cell(r, cA)}`), tier });
   }

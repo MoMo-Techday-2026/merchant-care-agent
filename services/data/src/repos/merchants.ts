@@ -14,7 +14,7 @@ import { confirmationSource } from "./careFacts.js";
 const DAY = 86400000;
 const INDUSTRY: Record<NewMerchantBody["industry"], string> = { "Ăn uống": "FNB", "Tạp hóa": "GROCERY", "Bán lẻ": "RETAIL", "Nhà thuốc": "RETAIL", "Dịch vụ": "SERVICE" };
 const HUB_FLAG: Record<string, MerchantFlag> = { do_not_call: "DO_NOT_CALL", holdout: "HOLDOUT", suspected_fraud: "SUSPENDED", high_value: "HIGH_VALUE", open_complaint: "OPEN_COMPLAINT", churn_intent: "CHURN_INTENT" };
-/** QC D14: the do-not-call audit reads as words, not true/false. */
+/** The do-not-call audit reads as words, not true/false. */
 export const DNC_ON = "Không gọi", DNC_OFF = "Cho phép gọi";
 export const TECH_CHECK_REASON = "Lệch dữ liệu loa – cần kiểm tra kỹ thuật";
 /** "Kế hoạch tiếp theo" names the team holding the case, in the Hub's words. */
@@ -74,12 +74,12 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       q.trim(), phoneQuery(q) ? q.replace(/\D/g, "").replace(/^84(?=\d{9}$)/, "0") : null),
     exists: (id: string) => !!row(db, "SELECT 1 FROM merchants WHERE id = ?", id),
 
-    /** D7: M4B registration → merchant + device + master data + audit in one tx. 409 "exists" (with the id) when the phone is already registered. */
+    /** M4B registration → merchant + device + master data + audit in one tx. 409 "exists" (with the id) when the phone is already registered. */
     create({ by, ...b }: NewMerchantBody): { id: string } {
       return tx(() => {
         const dup = row<{ id: string }>(db, "SELECT id FROM merchants WHERE phone = ? ORDER BY id LIMIT 1", b.phone);
         if (dup) throw Object.assign(new HttpErr(409, "exists"), { id: dup.id });
-        // QC D12: one speaker belongs to one store (catalog: "Serial duy nhất")
+        // one speaker belongs to one store (catalog: "Serial duy nhất")
         if (b.serial && row(db, "SELECT 1 FROM devices WHERE upper(serial) = upper(?)", b.serial)) throw Object.assign(new HttpErr(400, "bad_request"), { fields: { serial: "Serial loa này đã gắn với một cửa hàng khác" } });
         const id = `M4B-${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`, at = now().toISOString();
         const address = `${b.houseNumber} ${b.street}, ${b.ward}, ${b.district}, ${b.province}`;
@@ -100,7 +100,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         return { id };
       });
     },
-    /** FR-04: Care-lead override (null clears it); the audit row keeps the reason as a learning label. */
+    /** Care-lead override (null clears it); the audit row keeps the reason as a learning label. */
     setGroup(id: string, group: Group | null, reason: string, by: string): void {
       tx(() => {
         const before = profile.get(id)!.segment!.group;
@@ -109,8 +109,8 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         audit.add({ actor: by, entity: "merchant", entityId: id, action: "group_override", before, after: group ?? `auto ${profile.get(id)!.segment!.group}`, reason });
       });
     },
-    /** FR-19: false when the flag already had that value (no audit row, the shown reason stays). */
-    setDnc(id: string, on: boolean, reason: string, by: string, unverified = false): boolean { // unverified: quyết định 3, an inbound caller who never passed the owner check
+    /** False when the flag already had that value (no audit row, the shown reason stays). */
+    setDnc(id: string, on: boolean, reason: string, by: string, unverified = false): boolean { // unverified: an inbound caller who never passed the owner check
       if (hasDnc(id) === on) return false;
       tx(() => {
         if (on) run(db, "INSERT INTO merchant_flags(merchant_id, flag, set_at, reason, unverified) VALUES(?, 'do_not_call', ?, ?, ?)", id, now().toISOString(), reason, unverified ? 1 : 0);
@@ -119,7 +119,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       });
       return true;
     },
-    /** Tiến 29/11: Ops/Admin lift the owner-check lock early (the call step only; account and speaker were never locked). false = not locked now. */
+    /** Ops/Admin lift the owner-check lock early (the call step only; account and speaker were never locked). false = not locked now. */
     unlockVerify(id: string, reason: string, by: string): boolean {
       const until = row<{ u: string | null }>(db, "SELECT verify_locked_until AS u FROM merchants WHERE id = ?", id)?.u, at = now().toISOString();
       if (!until || until <= at) return false;
@@ -156,7 +156,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: handoffs.forMerchant(id), incidents: incidents.forMerchant(id), audit: audit.list("merchant", id),
         verifyLock: p.verifyLockedUntil ? { until: p.verifyLockedUntil, fails: VERIFY_LOCK.fails } : null };
     },
-    /** qcfix-contract.md §2 mock: the speaker plays a test sound when its SIM is valid and it has power; played = system evidence → online + confirmation + audit. undefined = unknown merchant. */
+    /** Mock: the speaker plays a test sound when its SIM is valid and it has power; played = system evidence → online + confirmation + audit. undefined = unknown merchant. */
     testSound(id: string): { delivered: boolean; reason: "played" | "no_device" | "sim_expired" | "no_power" } | undefined {
       return tx(() => {
         if (!row(db, "SELECT 1 FROM merchants WHERE id = ?", id)) return undefined;
@@ -173,7 +173,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         return { delivered: true, reason: "played" };
       });
     },
-    /** QC 28/11 (approved): still offline MISMATCH_TICKET_DAYS after a merchant-only "still works" → one FO ticket with a dossier, once per claim. Runs on the Hub's schedules poll. */
+    /** Still offline MISMATCH_TICKET_DAYS after a merchant-only "still works" → one FO ticket with a dossier, once per claim. Runs on the Hub's schedules poll. */
     mismatchTickets(at: Date = now()): number {
       return tx(() => {
         const due = rows<{ id: string; since: string }>(db, `SELECT id, json_extract(device_confirmation, '$.at') AS since FROM merchants WHERE json_extract(device_confirmation, '$.value') = 'still_works'

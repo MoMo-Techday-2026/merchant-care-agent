@@ -7,7 +7,7 @@ import {careLabels,careTypes,confidenceText,confidenceTone,groupText} from '../l
 import {Badge,Button,EmptyState,ErrorState,Modal,Skeleton} from '../components/ui';
 import '../master-data.css';
 
-// Read-only (R41): rows arrive formatted and masked; search, filters and paging are server query params.
+// Read-only: rows arrive formatted and masked; search, filters and paging are server query params.
 const SIZE=20,NONE='Chưa có dữ liệu',SOURCES=['Minh họa','Đăng ký từ form'];
 const tagTone=(use:string)=>use==='Phân nhóm'?'purple':use==='Guardrail'?'red':use==='Cần duyệt'?'orange':use==='Khóa nối'?'blue':use==='Onboarding'||use==='Không sử dụng'?'gray':'green';
 const at=(values:Record<string,string>,key:string)=>values[key]??NONE;

@@ -29,7 +29,7 @@ export function viewsRepo({ db, now }: Ctx, merchants: MerchantsRepo, handoffs: 
       }
       return { groups, review: rs.filter(r => r.needsReview).length,
         coverage30: { cared: eligible.filter(r => cared.has(r.id)).length, eligible: eligible.length }, coverageByStage,
-        // chất lượng 29/11: the hard-coded churn card and the "0 phút" first-touch card are gone; every number below is computed from the DB
+        // the hard-coded churn card and the "0 phút" first-touch card are gone; every number below is computed from the DB
         handoffs: handoffs.counts(at), incidentsActive: incidents.active(), touchesPlanned, ...quality.dashboard() };
     },
     /** Trang Thống kê: lọc theo ngày onboard (YYYY-MM-DD, giờ Việt Nam); bỏ trống = mọi merchant, tính đến hiện tại. */

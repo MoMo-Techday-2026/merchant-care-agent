@@ -11,7 +11,7 @@ const H = { "x-access-code": "c" };
 const by = "Lan Ops";
 const clearSeeded = (db: ReturnType<typeof openDb>) => db.raw.exec("DELETE FROM schedules");
 
-describe("schedules (FR-20/US-09)", () => {
+describe("schedules", () => {
   it("seed: 2 quá hạn + 2 tương lai; due = 2", async () => {
     const { app } = mk();
     const b = (await request(app).get("/api/v1/schedules").set(H).expect(200)).body;
@@ -130,7 +130,7 @@ describe("schedules (FR-20/US-09)", () => {
   });
 });
 
-describe("review 29/11: bộ đếm lịch đến hạn theo khung giờ của mục đích, giống bước nhận lịch", () => {
+describe("bộ đếm lịch đến hạn theo khung giờ của mục đích, giống bước nhận lịch", () => {
   it("17:30: lịch hỏi thăm không được đếm (cũng không được nhận); lịch Ops và lịch sự cố vẫn đếm", () => {
     vi.stubEnv("CALL_WINDOW", "");
     try {

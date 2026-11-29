@@ -21,7 +21,7 @@ Hub dùng HTTP và SSE. Data-service sở hữu cơ sở dữ liệu (SQLite, ho
 
 ## Dữ liệu mẫu
 
-- Seed 62 merchant: 29 từ Hub của Lộc, 3 hero `M-H00001`–`M-H00003` và 30 merchant theo bộ dữ liệu v13. Tên, điện thoại, CCCD và giao dịch dùng dữ liệu giả lập. Seed 40 merchant dùng ở các hàng eval luật. Eval cuộc gọi sử dụng các hero từ data-service.
+- Seed 62 merchant: 29 từ bộ dữ liệu Hub mẫu, 3 hero `M-H00001`–`M-H00003` và 30 merchant theo bộ dữ liệu v13. Tên, điện thoại, CCCD và giao dịch dùng dữ liệu giả lập. Seed 40 merchant dùng ở các hàng eval luật. Eval cuộc gọi sử dụng các hero từ data-service.
 - Dữ liệu dùng chung giữa các phiên. Nút **Đặt lại dữ liệu** (vai trò Admin) đưa merchant, incident, cuộc gọi và hàng chờ về seed, giữ cấu hình. Nút chỉ hiện khi Hub được build với `VITE_ADMIN_RESET` và server có `ADMIN_CODE`; **Production không bật**, nên chỉ dùng khi chạy local, lúc không còn cuộc gọi nào đang chạy.
 - Thẻ churn so với holdout trên Dashboard là kịch bản dựng sẵn và có nhãn **minh họa**. Số merchant đã nghe loa và đã mở tin trong ứng dụng của mỗi incident đọc từ nhật ký chăm sóc. Phủ chăm sóc, nhóm và hàng chờ đọc từ DB. Audio được phát trong phiên, transcript và kết quả được lưu.
 - Hub chưa đăng nhập theo từng người: mọi người dùng chung một mã truy cập (bảo vệ toàn bộ API công khai); ô **Đang xem với vai trò** mở đúng màn hình của Ops, CS, Sale/FO, Admin. Khi chạy dữ liệu thật sẽ đăng nhập SSO, phân quyền theo vai trò và dùng IAM giữa các service.
@@ -62,7 +62,7 @@ CLAUDE_MODEL=claude-haiku-5-5 TTS_DISABLED=1 npm run dev -w @mca/ai
 npm run dev -w @mca/hub
 ```
 
-Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx. Data-service chạy theo giờ thật: cuộc gọi tự động và theo lịch chỉ chạy trong 08:00–21:00 giờ Việt Nam; gọi trực tiếp từ portal luôn chạy, kể cả ngoài khung giờ (Tiến chốt 28/11). Đặt `CALL_WINDOW=off` cho data-service để bỏ khung giờ của cuộc gọi tự động và theo lịch khi demo ngoài giờ; Eval và test cố định đồng hồ ở 12:00 để dùng cùng một bộ ca kiểm thử.
+Mở `http://localhost:5173`. Đường dẫn API qua Vite giống qua nginx. Data-service chạy theo giờ thật: cuộc gọi tự động và theo lịch chỉ chạy trong 08:00–21:00 giờ Việt Nam; gọi trực tiếp từ portal luôn chạy, kể cả ngoài khung giờ. Đặt `CALL_WINDOW=off` cho data-service để bỏ khung giờ của cuộc gọi tự động và theo lịch khi demo ngoài giờ; Eval và test cố định đồng hồ ở 12:00 để dùng cùng một bộ ca kiểm thử.
 
 ## Luật chăm sóc
 
@@ -74,7 +74,7 @@ Sửa các giá trị trong **Cấu hình chung → Luật chăm sóc** với va
 | S4 | Mở app từ 14 ngày trong 30 ngày, cùng các điều kiện S4 khác |
 | Chuyển CS thanh toán | Vượt 1.000.000 đồng |
 | Giờ gọi chủ động | 08:00–21:00 giờ Việt Nam cho cuộc gọi tự động và theo lịch (`CALL_WINDOW=off` bỏ khung giờ khi thử ngoài giờ); gọi trực tiếp từ portal luôn được |
-| Giới hạn gọi chủ động | Tối đa 2 lượt trong 30 ngày (FR-14), tính từ lúc bắt đầu gọi |
+| Giới hạn gọi chủ động | Tối đa 2 lượt trong 30 ngày, tính từ lúc bắt đầu gọi |
 | Nhịp theo cảm xúc | Tích cực 60 ngày, trung tính 30 ngày, tiêu cực 7 ngày |
 | Báo sự cố | Một lần cho mỗi incident (cuộc gọi có người nghe hoặc tin trong ứng dụng); sau đó chăm sóc thường (SIM, pin, hỏi thăm, gọi nhắc) chạy tiếp, không nhắc lại incident đó |
 | Hỏi lại sau sự cố | Một lần, trong 24–72 giờ tính từ lúc incident được đánh dấu **Đã xử lý** (không phải lúc đóng); sau đó tạm dừng hỏi thăm định kỳ 14 ngày |

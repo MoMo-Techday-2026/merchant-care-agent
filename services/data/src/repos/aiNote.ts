@@ -16,7 +16,7 @@ export interface NoteInputs {
   openIncident?: boolean;
 }
 
-/** What our agents last did for this merchant and how it ended, in plain words with the flow-v2 agent name (Merchant list "AI đã xử lý"). */
+/** What our agents last did for this merchant and how it ended, in plain words with the agent's name in the care flow (Merchant list "AI đã xử lý"). */
 export function aiNoteOf(i: NoteInputs): AiNote | null {
   const c: AiNote[] = [];
   const t = i.touch;
@@ -37,10 +37,10 @@ export function aiNoteOf(i: NoteInputs): AiNote | null {
   if (a?.kind === "device_reset") c.push({ agent: "AI thao tác hệ thống", text: "AI đã khởi động lại loa từ xa · loa đã kết nối lại", at: a.at });
   if (a?.kind === "sim_renewed") c.push({ agent: "AI thao tác hệ thống", text: `AI đã ${lower(a.reason.split(",")[0]!)}`, at: a.at });
   if (a?.kind === "device_test_sound") c.push({ agent: "AI thao tác hệ thống", text: "AI phát âm thanh thử · loa đã nhận, đang kết nối", at: a.at });
-  if (a?.kind === "device_confirmed" || a?.kind === "shop_closed") c.push({ agent: "Cuộc gọi AI", text: a.reason, at: a.at }); // reason = the ready-to-show line (qcfix-contract.md §3)
+  if (a?.kind === "device_confirmed" || a?.kind === "shop_closed") c.push({ agent: "Cuộc gọi AI", text: a.reason, at: a.at }); // reason = the ready-to-show line
   const h = i.handoff;
   const ticket = h && { agent: TEAM_AGENT(h.to), text: `Đã giao ${slaFor(h.to as Parameters<typeof slaFor>[0]).team} kèm hồ sơ · ${h.status === "taken" ? "đang xử lý" : "chờ nhận ca"}`, at: h.at };
-  if (ticket && h.priority === "urgent") return ticket; // QC D6: an unfinished urgent case is what Ops must see, whatever happened after it
+  if (ticket && h.priority === "urgent") return ticket; // an unfinished urgent case is what Ops must see, whatever happened after it
   if (ticket) c.push(ticket);
   if (i.schedule) c.push({ agent: "Lên kế hoạch chăm sóc", text: `Đã xếp cuộc gọi: ${short(i.schedule.reason, 70)}`, at: i.schedule.at });
   if (i.orchestration) c.push({ agent: "Lên kế hoạch chăm sóc", text: i.orchestration.headline, at: i.orchestration.at });

@@ -1,4 +1,4 @@
-// Thin HTTP client over /api/v1 (R41): every derived field (group, touch, SLA, overdue…) arrives computed in a view DTO.
+// Thin HTTP client over /api/v1: every derived field (group, touch, SLA, overdue…) arrives computed in a view DTO.
 import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
@@ -42,11 +42,11 @@ export const useActiveCalls=()=>useQuery({queryKey:['calls','active'],queryFn:()
 export const useSettings=()=>useQuery({queryKey:['settings'],queryFn:()=>get<SettingsView>('/api/v1/settings')});
 export const useDashboard=()=>useQuery({queryKey:['dashboard'],queryFn:()=>get<DashboardView>('/api/v1/views/dashboard'),...poll(SUMMARY_POLL_MS)});
 export const useUsers=()=>useQuery({queryKey:['users'],queryFn:()=>get<{items:User[]}>('/api/v1/users'),staleTime:Infinity});
-// Master data arrives formatted and masked; search, filters and paging run on the server (R41).
+// Master data arrives formatted and masked; search, filters and paging run on the server.
 export const useMasterData=(q:{q?:string;source?:string;group?:Group;page:number;size:number})=>useQuery({queryKey:['master-data',q],queryFn:()=>get<MasterPage>(`/api/v1/master-data?${qs({...q,page:String(q.page),size:String(q.size)})}`),placeholderData:keepPreviousData});
 export const useMasterCatalog=()=>useQuery({queryKey:['master-data-catalog'],queryFn:()=>get<MasterCatalogView>('/api/v1/master-data/catalog'),staleTime:Infinity});
 export const useDnc=()=>useQuery({queryKey:['dnc'],queryFn:()=>get<{items:DncRow[]}>('/api/v1/dnc')});
-// Chất lượng 29/11: trang Insight và người chấm lại cuộc gọi (số liệu tính ở data service).
+// Trang Insight và người chấm lại cuộc gọi (số liệu tính ở data service).
 /** Trang Thống kê: lọc theo ngày onboard (YYYY-MM-DD); giữ số cũ trong lúc đổi bộ lọc. */
 export const useCare=(r:{from?:string;to?:string})=>useQuery({queryKey:['care',r.from??'',r.to??''],queryFn:()=>get<CareView>(`/api/v1/views/care?${qs({from:r.from,to:r.to})}`),placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
 /** Một ô ở chỉ số chính: server lọc, sắp xếp, phân trang (hàng ngàn merchant). Giữ trang cũ khi đổi bộ lọc để bảng không nháy. */
@@ -91,15 +91,15 @@ export async function draftIncident(incident:{title:string;description:string;et
   return {approvedMessage:draft.callScript,soundboxText:draft.speakerText,inapp:{title:draft.inAppTitle,body:draft.inAppBody}};
 }
 
-// FR-20/US-09: scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).
+// Scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).
 const SCHEDULE_INTERVAL=15_000;
 /** Due schedules must still run when the only Hub tab is hidden, so this one keeps polling in the background, but 4× slower. */
 export const schedulePollMs=(visible:boolean)=>visible?SCHEDULE_INTERVAL:60_000;
 export const useSchedules=()=>useQuery({queryKey:['schedules'],queryFn:()=>get<{items:ScheduleRow[];due:number;traffic:boolean;serverNow:string;callWindowOff:boolean}>('/api/v1/schedules'),refetchInterval:()=>schedulePollMs(document.visibilityState==='visible'),refetchIntervalInBackground:true});
 export const createSchedules=(merchantIds:string[],by:string,dueAt?:string,reason?:string)=>send<{items:ScheduleRow[]}>('POST','/api/v1/schedules',{merchantIds,dueAt,reason,by});
 export const cancelSchedule=(id:number,by:string)=>send<ScheduleRow>('POST',`/api/v1/schedules/${id}/cancel`,{by});
-/** No cron: while the Hub is open (any page) it asks the ai-service to run one due schedule, or start background call traffic (F7), per tick; both claims are atomic server-side. */
-/** Work for one tick: due schedules always (FR-20), background traffic only from a visible tab so a forgotten hidden tab does not spend the budget. */
+/** No cron: while the Hub is open (any page) it asks the ai-service to run one due schedule, or start background call traffic, per tick; both claims are atomic server-side. */
+/** Work for one tick: due schedules always, background traffic only from a visible tab so a forgotten hidden tab does not spend the budget. */
 export const tickWork=(s:{due:number;traffic:boolean}|undefined,visible:boolean)=>(s?.due??0)+(s?.traffic&&visible?1:0);
 export function useScheduleTicker(){
  const {data,dataUpdatedAt}=useSchedules(),qc=useQueryClient(),busy=useRef(false),nextAttempt=useRef(0);

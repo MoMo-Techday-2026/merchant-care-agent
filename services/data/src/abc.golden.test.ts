@@ -8,7 +8,7 @@ const master = (id: string) => ROWS.find(r => r.id === id)!.master;
 const pct = (p: number) => Math.round(p * 100);
 const FORM = ["M4B-88590026EB", "M4B-AF9D005450"];
 
-describe("m4b30.json (convert-v13 output, bộ trường 29/11)", () => {
+describe("m4b30.json (convert-v13 output, bộ trường mới)", () => {
   it("30 merchants, masked phones, no mid, multi-store split, no v13-only keys", () => {
     expect(ROWS).toHaveLength(30);
     for (const r of ROWS) {

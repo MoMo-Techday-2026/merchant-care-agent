@@ -9,7 +9,7 @@ import { Badge, Button, Card, ErrorState, Modal, PageTitle, Skeleton, Tabs } fro
 import { date, num } from '../lib/format';
 import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } from '../lib/quality';
 
-/** Insight khách hàng (Phong 29/11): merchant đang nói gì, cảm thấy thế nào, có ai sắp rời đi.
+/** Insight khách hàng: merchant đang nói gì, cảm thấy thế nào, có ai sắp rời đi.
  * Thiết kế cho quy mô lớn: trang chỉ có số tổng và tên vấn đề; bấm vào mới mở chi tiết và danh sách merchant (theo trang), bấm merchant vào hồ sơ. */
 const pct = (part: number, total: number) => total ? `${Math.round(100 * part / total)}%` : '—';
 /** 61.234 → 61,2K; 1.250.000 → 1,3 tr: số lớn đọc nhanh. */

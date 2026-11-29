@@ -10,7 +10,7 @@ import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
 import { DateRangeInput, PillSelect, SortSelect } from '../components/Filters';
 
-/** Thống kê (Phong 29/11): bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
+/** Thống kê: bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
  * Mọi số do GET /views/care tính từ cơ sở dữ liệu; không tính nhóm đối chứng. */
 const DAY = 86_400_000;
 const vnDay = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -227,7 +227,7 @@ function Tier2({ v }: { v: CareView }) {
   const openCall = (callId: string) => { const next = new URLSearchParams(params); next.delete('pdrill'); next.set('callId', callId); setParams(next); };
   const activeRows = [...v.active.reasons].sort((a, b) => b.merchants - a.merchants), passiveRows = [...p.groups].sort((a, b) => b.merchants - a.merchants);
   return <>
-    {/* Tầng 2 (Phong 29/11): hai thẻ cùng khuôn — số chính, một dòng phụ, 3 dòng nhiều merchant nhất, bấm "Xem thêm" để xổ phần còn lại */}
+    {/* Tầng 2: hai thẻ cùng khuôn — số chính, một dòng phụ, 3 dòng nhiều merchant nhất, bấm "Xem thêm" để xổ phần còn lại */}
     <div className="grid2 care-tier">
       <Card title="Chủ động · MoMo liên hệ trước" description="MoMo liên hệ merchant trước khi merchant phải gọi.">
         <div className="card-body branch-body">

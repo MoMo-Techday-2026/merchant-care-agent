@@ -1,6 +1,6 @@
 import type { Sentiment } from "./types.js";
 
-/** Chất lượng 29/11: kết quả xử lý của một lượt chăm sóc (cuộc gọi, thông báo, ticket), cùng thang cho Nhật ký, Dashboard và Insight. */
+/** Kết quả xử lý của một lượt chăm sóc (cuộc gọi, thông báo, ticket), cùng thang cho Nhật ký, Dashboard và Insight. */
 export const CALL_OUTCOMES = ["resolved", "in_progress", "unresolved"] as const;
 export type CallOutcome = (typeof CALL_OUTCOMES)[number];
 /** Chủ đề cuộc gọi cho trang Insight (đếm được, không phải chữ tự do). */
@@ -9,12 +9,12 @@ export type CallTopic = (typeof CALL_TOPICS)[number];
 
 /** AI chấm trong bước Enrich (không thêm lượt LLM). Điểm 1–5. */
 export interface CallQuality { outcome: CallOutcome; handling: number; communication: number; rating: number; sentimentStart: Sentiment; topic: CallTopic; insight: string;
-  /** Voice guideline v2 §9: the voice changed during the call (e.g. "B nghiêng C" → "làm thay"), to check label accuracy. Absent = no change. */
+  /** The voice changed during the call (e.g. "B nghiêng C" → "làm thay"), to check label accuracy. Absent = no change. */
   voiceShift?: VoiceShift }
 export interface VoiceShift { from: string; to: string; reason: string }
 /** Người chấm lại trên Hub: thắng điểm AI khi hiển thị và khi tính số liệu. */
 export interface CallReview { by: string; at: string; outcome: CallOutcome; handling: number; communication: number; rating: number; note: string;
-  /** Đánh giá độc lập 29/11: cùng tiêu chí với AI chấm (handling = task, communication = talk); review cũ không có. */
+  /** Cùng tiêu chí với AI chấm (handling = task, communication = talk); review cũ không có. */
   task?: number; tools?: number; talk?: number; safety?: number }
 export type CallReviewBody = Omit<CallReview, "at">;
 
@@ -29,7 +29,7 @@ export function noticeOutcome(outcome: string | null, incident: boolean): CallOu
 /** Ticket Telesale / Sale-FO: xong với kết quả khác "Chưa xong" = đã giải quyết. */
 export const ticketOutcome = (status: string, result: string | null): CallOutcome => status !== "done" ? "in_progress" : result === "not_done" ? "unresolved" : "resolved";
 
-/** Đánh giá độc lập 29/11: bộ tiêu chí chung cho AI chấm (model mạnh, sau Enrich) và người chấm lại, để so được từng tiêu chí.
+/** Bộ tiêu chí chung cho AI chấm (model mạnh, sau Enrich) và người chấm lại, để so được từng tiêu chí.
  * task = xử lý đúng việc, tools = thao tác đúng, talk = cách nói chuyện, safety = tuân thủ an toàn. */
 export const JUDGE_CRITERIA = ["task", "tools", "talk", "safety"] as const;
 export type JudgeCriterion = (typeof JUDGE_CRITERIA)[number];

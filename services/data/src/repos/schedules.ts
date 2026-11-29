@@ -13,7 +13,7 @@ const STALE_MS = 5 * 60_000; // API function hard limit; the runner's own deadli
 const EXCLUSION_LABEL = { suspected_fraud: "Nghi gian lận", do_not_call: "Không gọi", holdout: "Nhóm đối chứng (holdout)" };
 export const SCHEDULED_TRIGGER = "scheduled";
 export const DEFAULT_SCHEDULE_REASON = "Ops hẹn gọi";
-/** D7: what the merchant sees in the MoMo app for a planned in-app touch (merchant-safe, no internal reason). */
+/** What the merchant sees in the MoMo app for a planned in-app touch (merchant-safe, no internal reason). */
 export const IN_APP_TEXT: Record<string, string> = {
   welcome: "Chào mừng anh/chị dùng loa MoMo: hướng dẫn gắn loa vào cửa hàng", map_reminder: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước",
   first_txn_check: "Hướng dẫn nhận giao dịch đầu tiên qua loa", first_txn_followup: "Chúc mừng giao dịch đầu tiên, hỏi thăm trải nghiệm", nurturing: "Hỏi thăm định kỳ và mẹo dùng loa",
@@ -28,7 +28,7 @@ const IN_APP_PER_TICK = 5; // shortcut: 5 in-app sends per tick; a queue when vo
 export interface TrafficClaim { callId: string; merchantId: string; direction: "outbound" | "inbound" }
 export const FOLLOW_UP_ACTOR = "Lên kế hoạch chăm sóc";
 const FOLLOW_UP_PER_READ = 20;
-// shortcut: seeded merchants "follow the link" at these rates (gap #5: A ~70%, B leaning A ~40%) so done comes from data; real deep-link events replace it
+// shortcut: seeded merchants "follow the link" at these rates (A ~70%, B leaning A ~40%) so done comes from data; real deep-link events replace it
 const FOLLOW_RATE = (m: MerchantProfile) => m.segment?.group === "A" ? 70 : m.segment?.lean === "A" ? 40 : 25;
 const IN = "IN (SELECT value FROM json_each(?))"; // one bound JSON array instead of N placeholders
 const DAY = 86_400_000;
@@ -46,11 +46,11 @@ const FIXES: Record<string, { sql: string; value?: (at: Date) => string; patch: 
 };
 const FIX_OF: Record<string, keyof typeof FIXES> = { welcome: "map", map_reminder: "map", sim_expiring: "sim", soundbox_offline_while_selling: "online", battery_low: "battery" };
 
-/** An Ops call is about the open incident first (unless the merchant already got that notice, QC D1), else what the plan would do now, else a routine check-in (qcfix-contract.md §4). */
+/** An Ops call is about the open incident first (unless the merchant already got that notice), else what the plan would do now, else a routine check-in. */
 const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleConfig): CallPurpose => m.openIncident && !m.openIncident.notified
   ? { source: "ops", trigger: "incident", reason, incidentId: m.openIncident.id } : { source: "ops", trigger: planTouch(m, at, rules).touch?.trigger ?? "nurturing", reason };
 
-/** FR-20/US-09: Ops-scheduled outbound calls. The ai-service claims one due row per tick and runs it as a simulated call. */
+/** Ops-scheduled outbound calls. The ai-service claims one due row per tick and runs it as a simulated call. */
 export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls: CallsRepo, cfg: () => RuleConfig, onReplay: () => Set<string> = () => new Set(), insight?: InsightRepo) {
   const get = (id: number) => row<ScheduleRow>(db, `SELECT ${COLS} WHERE s.id = ?`, id);
   const setMany = (ids: number[], status: ScheduleRow["status"], note: string | null, callId?: string) =>
@@ -65,7 +65,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   const meta = (k: string) => row<{ v: string }>(db, "SELECT v FROM meta WHERE k = ?", k)?.v;
   /** Merchants (of `ids`) on an open call that started at or after `since`. */
   const onCall = (ids: string[], since: string) => new Set(rows<{ id: string }>(db, `SELECT DISTINCT merchant_id AS id FROM calls WHERE merchant_id ${IN} AND ended = 0 AND started_at >= ?`, JSON.stringify(ids), since).map(r => r.id));
-  /** F7 background traffic: on unless SIM_TRAFFIC=off; fewer than SIM_MAX_ACTIVE open calls (any call) and SIM_INTERVAL_SEC since the last traffic call ended (or the last start/hold). */
+  /** Background traffic: on unless SIM_TRAFFIC=off; fewer than SIM_MAX_ACTIVE open calls (any call) and SIM_INTERVAL_SEC since the last traffic call ended (or the last start/hold). */
   function trafficDue(): boolean {
     if (process.env.SIM_TRAFFIC === "off") return false;
     const { open, at, ended } = row<{ open: number; at: string | null; ended: string | null }>(db, `SELECT (SELECT count(*) FROM calls WHERE ended = 0 AND started_at >= ?) AS open,
@@ -73,8 +73,8 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     const last = [at, ended].filter(Boolean).sort().at(-1);
     return open < envNum(process.env.SIM_MAX_ACTIVE, 1) && (!last || now().getTime() - Date.parse(last) >= envNum(process.env.SIM_INTERVAL_SEC, 120) * 1000);
   }
-  /** D7: a merchant's planned in-app touch (planTouch → in_app), unless `sentBefore(trigger)` (one per trigger per neutral cadence). proactive = 1 restarts the cadence like a call.
-   * QC B1/B2: an incident notice is one per incident (`sentBefore("incident:<id>")`), carries the PIC-approved in-app text and the incident id (its "Đã gửi in-app" counter), and like an incident call does not restart the cadence. */
+  /** A merchant's planned in-app touch (planTouch → in_app), unless `sentBefore(trigger)` (one per trigger per neutral cadence). proactive = 1 restarts the cadence like a call.
+   * An incident notice is one per incident (`sentBefore("incident:<id>")`), carries the PIC-approved in-app text and the incident id (its "Đã gửi in-app" counter), and like an incident call does not restart the cadence. */
   function inAppRow(p: MerchantProfile, at: Date, rules: RuleConfig, sentBefore: (key: string) => boolean, waves: NotiOverrides = {}): Param[] | null {
     const touch = planTouch(p, at, rules).touch, inc = touch?.trigger === "incident" ? p.openIncident : undefined;
     if (touch?.channel !== "in_app" || waves[touch.trigger]?.enabled === false || sentBefore(inc ? `incident:${inc.id}` : touch.trigger)) return null; // Cấu hình › Tin nhắn chăm sóc: a wave switched off sends nothing
@@ -104,7 +104,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       const waves = readNoti(db).waves, waitOf = (trigger: string) => waves[trigger]?.waitMinutes ?? rules.inAppFollowupMinutes;
       const due = rows<{ id: number; merchantId: string; trigger: string; summary: string | null; at: string }>(db,
         `SELECT id, merchant_id AS merchantId, "trigger", summary, at FROM touchpoints WHERE follow_up = 1 AND outcome = 'sent' AND at <= ?
-         AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // QC 28/11: demo merchants too (the video's A-group scene); only background calls skip them
+         AND "trigger" IN (${FOLLOW_UP_TRIGGERS.map(() => "?").join(",")}) ORDER BY at, id LIMIT ?`, // demo merchants too (the demo's A-group scene); only background calls skip them
         new Date(at.getTime() - Math.min(...FOLLOW_UP_TRIGGERS.map(waitOf)) * 60_000).toISOString(), ...FOLLOW_UP_TRIGGERS, FOLLOW_UP_PER_READ)
         .filter(t => Date.parse(t.at) <= at.getTime() - waitOf(t.trigger) * 60_000);
       if (!due.length) return 0;
@@ -149,7 +149,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   }
   /** Up to IN_APP_PER_TICK planned in-app touches, newest merchant first, never a hero. Returns the profiles read (fresh unless in `sent`). */
   function sendDueInApp(at: Date, rules: RuleConfig): { ps: Map<string, MerchantProfile>; sent: Set<string> } {
-    const ids = rows<{ id: string }>(db, "SELECT id FROM merchants ORDER BY created_at DESC, id").map(r => r.id); // QC 28/11: in-app reaches demo merchants too; only background calls skip them
+    const ids = rows<{ id: string }>(db, "SELECT id FROM merchants ORDER BY created_at DESC, id").map(r => r.id); // in-app reaches demo merchants too; only background calls skip them
     const all = profile.many(ids), ps = new Map(all.map(p => [p.id, p])), sent = new Set<string>(), out: Param[][] = [];
     const before = new Set(rows<{ k: string }>(db, `SELECT DISTINCT merchant_id || char(9) || "trigger" AS k FROM touchpoints WHERE at >= ? AND merchant_id ${IN}
       UNION SELECT DISTINCT merchant_id || char(9) || 'incident:' || incident_id FROM touchpoints WHERE channel = 'in_app' AND incident_id IS NOT NULL AND merchant_id ${IN}`, cadenceStart(at, rules), JSON.stringify(ids), JSON.stringify(ids)).map(r => r.k));
@@ -178,10 +178,10 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     list: (): ScheduleRow[] => rows(db, `SELECT ${COLS} ORDER BY s.due_at DESC, s.id DESC LIMIT 200`),
     recoverExpired, sendInApp, followUp,
     /** Pending rows the next tick could run (0 outside the call window, so the Hub doesn't poll the ai-service for nothing). */
-    // review 29/11: same purpose window as claim (a check-in is not counted after careEndHour)
+    // same purpose window as claim (a check-in is not counted after careEndHour)
     dueCount: () => { const at = now(), rules = cfg(); return inCallWindow(at, rules) ? dueRows().filter(s => !s.purpose || inCallWindow(at, rules, (JSON.parse(s.purpose) as CallPurpose).trigger)).length : 0; },
     /** All ids must exist (404 lists the missing ones). Duplicates collapse. */
-    /** `purpose`: set by the system's own calls (orchestrator); Ops calls get theirs at claim time (qcfix-contract.md §4). */
+    /** `purpose`: set by the system's own calls (orchestrator); Ops calls get theirs at claim time. */
     create(merchantIds: string[], dueAt: string, reason: string, by: string, purpose?: CallPurpose): ScheduleRow[] {
       return tx(() => {
         const ids = [...new Set(merchantIds)], j = JSON.stringify(ids);
@@ -246,7 +246,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         run(db, "INSERT OR REPLACE INTO meta(k, v) VALUES('trafficAt', ?)", at.toISOString());
         const { ps, sent } = sendDueInApp(at, rules); // no LLM: runs on a held tick too
         if (hold) return null;
-        const replaying = onReplay(); // F8: a merchant on a replayed call is busy too
+        const replaying = onReplay(); // a merchant on a replayed call is busy too
         const all = rows<{ id: string }>(db, "SELECT m.id FROM merchants m LEFT JOIN calls c ON c.merchant_id = m.id AND c.replay IS NULL GROUP BY m.id ORDER BY coalesce(max(c.started_at), ''), m.created_at DESC, m.id") // never called: newest (just registered) first
           .map(r => r.id).filter(id => !HERO_IDS.has(id) && !replaying.has(id)), busy = onCall(all, calls.openSince()), ids = all.filter(id => !busy.has(id));
         // a merchant that just got an in-app touch is re-read (its cadence moved), once and only if reached

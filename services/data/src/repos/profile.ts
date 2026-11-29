@@ -34,7 +34,7 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
   const devsOf = by(rows<DevRow & { mid: string }>(db, `SELECT merchant_id AS mid, online, offline_since, battery_pct, connection, sim_expires_at FROM devices WHERE merchant_id ${IN} ORDER BY rowid`, j));
   const txns = by(rows<MerchantProfile["transactions"][number] & { mid: string }>(db,
     `SELECT merchant_id AS mid, at, amount, status FROM transactions WHERE merchant_id ${IN} AND at BETWEEN ? AND ? ORDER BY merchant_id, at, rowid`, j, ago(30), at));
-  // notified (QC D1): an in-app notice or an answered call about this incident already reached the merchant
+  // notified: an in-app notice or an answered call about this incident already reached the merchant
   const incs = one(rows<{ mid: string; id: string; title: string; approvedMessage: string; etaText: string; inappTitle: string; inappBody: string; notified: number }>(db, `SELECT mid, id, title, approvedMessage, etaText, inappTitle, inappBody,
     EXISTS(SELECT 1 FROM touchpoints t WHERE t.merchant_id = x.mid AND t.incident_id = x.id AND (t.channel = 'in_app' OR (t.channel = 'ai_call' AND coalesce(t.outcome, '') != 'no_answer'))) AS notified FROM (
     SELECT im.merchant_id AS mid, i.id, i.title, i.approved_message AS approvedMessage, i.eta_text AS etaText, i.inapp_title AS inappTitle, i.inapp_body AS inappBody, row_number() OVER (PARTITION BY im.merchant_id ORDER BY i.created_at DESC, i.rowid DESC) AS rn

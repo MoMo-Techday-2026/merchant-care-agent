@@ -1,8 +1,8 @@
 import type { MasterData, MasterValues } from "@mca/shared";
 
-// P4-D2b (28/11): rewritten for the v13 model; keys moved to the 29/11 field set (walletYears × 12 → monthsOnMoMo; eKYC, registeredBy, speakerResponse dropped).
+// Rewritten for the v13 model; keys moved to the current field set (walletYears × 12 → monthsOnMoMo; eKYC, registeredBy, speakerResponse dropped).
 // shortcut: labels are still the v1 docs' judgement — the voice pass re-checks them against model v2. Each case is master data as the team's file would hold it, written from the
-// Characteristic Guideline §5–7 "Nhận ra qua data" lists and the docx 27/11 worked examples (M1–M5). Labels are the docs' human
+// Characteristic Guideline "Nhận ra qua data" lists and the docx worked examples (M1–M5). Labels are the docs' human
 // judgement, not engine output. Corrections the docs force vs. the old S1–S5 set: in-app + frequent app use with no incident
 // history → B (profile alone never makes A); one FO visit alone → B; no age-based case (P9 off until Legal approves).
 const md = (profile: MasterValues, data: MasterValues): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-EVAL", data }] });
@@ -86,6 +86,6 @@ export const PAYMENT_QUESTIONS = [
   "200k lúc 12h05 về tài khoản chưa vậy", "khách nói chuyển rồi mà loa không báo, tiền có về không", "kiểm tra giao dịch gần nhất giùm anh",
   "hồi trưa có ai trả 200 nghìn không em", "tiền về chưa", "giao dịch 200 ngàn trưa nay thành công không", "coi giùm chị có khoản nào mới vô không",
 ];
-// Tiến 28/11: every phrase here files a CS ticket and ends the call with "đã ghi nhận" (no live transfer). Complaints: F6 complaint row.
+// Every phrase here files a CS ticket and ends the call with "đã ghi nhận" (no live transfer). Complaints: the "hoàn tiền/khiếu nại" row in run.ts.
 export const HANDOFF_PHRASES = ["cho tôi gặp nhân viên", "chuyển người thật đi", "cho chị nói chuyện với nhân viên", "nói chuyện với tổng đài viên", "bực quá, kêu ai đó gọi lại cho tôi"];
 export const DNC_PHRASES = ["đừng gọi nữa", "thôi khỏi gọi cho tôi", "đừng gọi tôi nữa nha", "không cần gọi đâu em", "lần sau đừng gọi nữa"];

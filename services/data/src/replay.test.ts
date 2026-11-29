@@ -19,7 +19,7 @@ const LIB = [...Array.from({ length: 60 }, (_, k) => item(k + 1, `M-${String(1 +
 const T0 = Date.parse("2026-11-27T05:00:00Z");
 const samples = (from: number, to: number, step: number) => Array.from({ length: Math.floor((to - from) / step) }, (_, i) => from + i * step);
 
-describe("F8 replay schedule (pure)", () => {
+describe("replay schedule (pure)", () => {
   it("cùng (giờ, thư viện) → cùng bảng ở mọi instance, không phụ thuộc thứ tự nạp", () => {
     const a = lanes(LIB, 8), b = lanes([...LIB].reverse(), 8);
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
@@ -85,7 +85,7 @@ const count = (db: ReturnType<typeof openDb>, sql: string) => (db.raw.prepare(sq
 beforeEach(() => { vi.stubEnv("REPLAY_ACTIVE", "8"); vi.stubEnv("CALL_WINDOW", ""); }); // a local CALL_WINDOW=off must not change the window checks
 afterEach(() => { vi.unstubAllEnvs(); });
 
-describe("F8 live board with replayed calls", () => {
+describe("live board with replayed calls", () => {
   it("/calls/active: ≥ 6 cuộc, hai hướng, không hero; merchant đang có cuộc gọi thật thì chỉ hiện cuộc thật", async () => {
     const { db, app } = mk();
     const live = async () => (await request(app).get("/api/v1/calls/active").set(H).expect(200)).body.items as { id: string; merchantId: string; direction: string; turns: number; state: string }[];
@@ -191,7 +191,7 @@ describe("F8 live board with replayed calls", () => {
     expect(playable.length).toBeGreaterThan(0);
   });
 
-  it("luồng cuộc gọi nền (F7) không chọn merchant đang ở cuộc gọi phát lại", () => {
+  it("luồng cuộc gọi nền không chọn merchant đang ở cuộc gọi phát lại", () => {
     vi.stubEnv("SIM_TRAFFIC", "on");
     const { db } = mk();
     const claim = db.repos.schedules.claimTraffic(false);

@@ -8,7 +8,7 @@ import { HERO_IDS, SIM_STORY } from "../seed/heroes.js";
 const NOW = new Date("2026-11-27T05:00:00Z");
 const db = openDb(":memory:", () => NOW), { profile, merchants } = db.repos;
 
-describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
+describe("seed: 29 base + 3 heroes + v13 30", () => {
   it("62 merchant, hero trước; FK đủ; ledger không có giao dịch tương lai; ai cũng có master data", () => {
     const ps = profile.list();
     expect(ps).toHaveLength(62); expect(ps.slice(0, 3).map(p => p.id)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
@@ -93,7 +93,7 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     expect([...ps.map(p => p.ownerName), ...users.map(u => u.name)].filter(n => /^mai$/i.test(n.split(" ").at(-1)!))).toEqual([]); // the assistant is "Mai"
     const rows = db.raw.prepare("SELECT id, province, district, address FROM merchants").all() as { id: string; province: string; district: string; address: string }[];
     expect(rows.filter(r => r.province !== "TP.HCM" && /Quận 7|Q\.7/.test(r.district + r.address)).map(r => r.id)).toEqual([]);
-    // 29/11 fields the source does not fill yet stay blank (the doc's v13 results assume it): "Số tháng làm Merchant", "Hình thức nhận doanh thu"
+    // new fields the source does not fill yet stay blank (the v13 results assume it): "Số tháng làm Merchant", "Hình thức nhận doanh thu"
     const PENDING = ["monthsAsMerchant", "revenueMethod"], items = db.repos.master.page({ page: 1, size: 500 }).items;
     expect(items.every(r => PENDING.every(k => r.values[k as keyof typeof r.values]!.replace(/CH-[\w-]+: /g, "").split(" · ").every(v => v === "Chưa có dữ liệu")))).toBe(true);
     const cells = items.flatMap(r => Object.entries(r.values).filter(([k]) => !PENDING.includes(k)).map(([, v]) => v));
@@ -138,12 +138,12 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     expect(db.repos.audit.list("settings")).toHaveLength(1); expect(db.repos.audit.list("merchant")).toHaveLength(0);
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 2 }, "ops", "trả về mặc định");
   });
-  it("phân bố A/B/C của 29 merchant Lộc theo R39 (báo cáo cho Lộc)", () => {
+  it("phân bố A/B/C của 29 merchant mẫu so với nhóm gốc trên Hub", () => {
     const hub = new Map(loc29().merchants.map(m => [m.id, m.hubGroup as Group]));
     const ours = profile.list().filter(p => hub.has(p.id)), count = (g: Group) => ours.filter(p => p.segment!.group === g).length;
     const changed = ours.filter(p => p.segment!.group !== hub.get(p.id));
     const hubCount = (g: Group) => [...hub.values()].filter(x => x === g).length;
-    console.log(`R39 phân bố (29 của Lộc): A=${count("A")} B=${count("B")} C=${count("C")}  |  Hub gốc: A=${hubCount("A")} B=${hubCount("B")} C=${hubCount("C")}\n`
+    console.log(`Phân bố A/B/C của 29 merchant mẫu: A=${count("A")} B=${count("B")} C=${count("C")}  |  Hub gốc: A=${hubCount("A")} B=${hubCount("B")} C=${hubCount("C")}\n`
       + `Đổi nhóm (${changed.length}): ${changed.map(p => `${p.id} ${p.storeName} ${hub.get(p.id)}→${p.segment!.group} (${p.segment!.rule})`).join("; ")}`);
     expect(ours).toHaveLength(29); expect(count("A") + count("B") + count("C")).toBe(29);
   });

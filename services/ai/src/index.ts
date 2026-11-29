@@ -4,7 +4,7 @@ import { createApp } from "@mca/http";
 import { COSTLY_ROUTES, registerRoutes } from "./routes.js";
 import { httpPort } from "./dataPort.js";
 
-process.on("unhandledRejection", e => console.error("unhandledRejection", e)); // CR-A#1: a stray async throw must not exit the only instance
+process.on("unhandledRejection", e => console.error("unhandledRejection", e)); // a stray async throw must not exit the only instance
 const accessCode = process.env.ACCESS_CODE, internalToken = process.env.INTERNAL_TOKEN;
 if (!accessCode) throw new Error("ACCESS_CODE is required");
 if (!internalToken) throw new Error("INTERNAL_TOKEN is required");
