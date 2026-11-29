@@ -124,6 +124,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
             {call.speaking?'Ngắt lời':'Dừng nghe'}
           </Button>}
         </div>
+        {call.finished&&<EnrichCard result={call.finished}/>}
         {call.lines.length>0&&<TranscriptBox live>
           {call.lines.map((line,i)=>line.role==='tool'?<div key={i}><Badge tone="gray">{line.text}</Badge></div>:
             <div className={`context-block bubble-in ${line.role==='agent'?'notice info':''}`} key={i}><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
@@ -143,7 +144,6 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
       </div>
     </Card>
     {view&&<ActionCards actions={view.actions}/>}
-    {call.finished&&<EnrichCard result={call.finished}/>}
     {(call.call?.ended||call.call?.quotaExhausted&&!hasCall)&&<div><Button onClick={call.reset}>Cuộc gọi mới</Button></div>}
   </div>;
 }

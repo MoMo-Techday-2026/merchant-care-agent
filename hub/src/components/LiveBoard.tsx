@@ -101,6 +101,7 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
       <div className="card-body stack">
         <div><Badge tone="purple">Kịch bản · {scriptChip({ group: call.group, reason: call.reason, salutation })}</Badge></div>
         <p role="status" key={status} className="inline muted state-fade">{speaking && <Equalizer/>}{status}</p>
+        {done && c?.finished && <EnrichCard result={c.finished}/>}
         {(shown.length > 0 || typing) && <TranscriptBox live>
           {shown.map((line, i) => <div key={i} className={`context-block bubble-in ${line.role === 'agent' ? 'notice info' : ''}`}><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
           {typing && <div className="context-block bubble-in"><strong>Merchant</strong><span className="typing" aria-label="Merchant đang trả lời"><i/><i/><i/></span></div>}
@@ -108,6 +109,5 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
       </div>
     </Card>
     {c && <ActionCards actions={c.actions}/>}
-    {done && c?.finished && <EnrichCard result={c.finished}/>}
   </div>;
 }

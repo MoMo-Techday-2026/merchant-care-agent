@@ -22,15 +22,15 @@ export default function CallDrawer() {
         <p>{call.reason||label(call.trigger)}</p>
         <Link className="link" to={'/merchants/'+call.merchantId}>Mở Merchant 360</Link>
         <QualityCard callId={id} call={call}/>
+        {call.finished?<EnrichCard result={call.finished}/>:call.enrich&&<div className="context-block">
+          <strong>{call.enrich.summary}</strong><p>{call.enrich.actionTaken}</p><Badge value={call.enrich.sentiment}/>
+        </div>}
         <strong>Lời thoại</strong>
         {!call.transcript.length?<p className="muted">Cuộc gọi chưa có lời thoại.</p>:<TranscriptBox key={id}>
           {call.transcript.map((line,i)=><div key={i} className="context-block"><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
         </TranscriptBox>}
         {!!call.actions.length&&<div className="inline wrap">{call.actions.map((a,i)=><Badge key={i}>{toolName(a.tool)}</Badge>)}</div>}
         <ActionCards actions={call.actions}/>
-        {call.finished?<EnrichCard result={call.finished}/>:call.enrich&&<div className="context-block">
-          <strong>{call.enrich.summary}</strong><p>{call.enrich.actionTaken}</p><Badge value={call.enrich.sentiment}/>
-        </div>}
       </div>}
   </Modal>;
 }
