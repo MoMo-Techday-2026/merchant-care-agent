@@ -31,18 +31,18 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     for (const [id, g] of Object.entries(ARCHETYPE_OF)) expect([id, profile.get(id)!.segment!.group]).toEqual([id, g]);
     expect(["M-H00001", "M-H00002", "M-H00003"].map(id => profile.get(id)!.segment!.group)).toEqual(["B", "A", "C"]);
   });
-  it("hàng chờ duyệt có 2 hồ sơ form tạm tính (B+)", () => {
+  it("hàng chờ duyệt có 2 hồ sơ form: B nghiêng A, độ tin cậy Thấp 53%", () => {
     const form = m4b30().filter(r => r.source === "Đăng ký từ form").map(r => r.id), review = merchants.rows({ review: true });
     expect(form).toHaveLength(2);
-    expect(review.filter(r => form.includes(r.id)).map(r => [r.group, r.band, r.provisional])).toEqual([["B", "B+", true], ["B", "B+", true]]);
-    expect(review.every(r => r.provisional || r.confidence < 0.7)).toBe(true);
+    expect(review.filter(r => form.includes(r.id)).map(r => [r.group, r.lean, r.confidence])).toEqual([["B", "A", { level: "Thấp", pct: 53 }], ["B", "A", { level: "Thấp", pct: 53 }]]);
+    expect(review.every(r => r.confidence.level === "Thấp" || r.confidence.pct < 70)).toBe(true);
   });
-  it("30 merchant v13: A 14 · B 9 (2 form = B+ tạm) · C 7; SĐT 0900xxxxxx; xin ngừng liên hệ → do_not_call", () => {
+  it("30 merchant v13: A 14 · B 9 (2 form = B 53% Thấp) · C 7; SĐT 0900xxxxxx; xin ngừng liên hệ → do_not_call", () => {
     const rows = m4b30(), ps = rows.map(r => profile.get(r.id)!), res = ps.map(p => scoreAbc(p.master));
     expect(ps.every(Boolean)).toBe(true);
     expect(["A", "B", "C"].map(g => res.filter(r => r.label === g).length)).toEqual([14, 9, 7]);
     const form = rows.flatMap((r, i) => (r.source === "Đăng ký từ form" ? [res[i]] : []));
-    expect(form).toHaveLength(2); expect(form.every(r => r.label === "B" && r.band === "B+" && r.provisional)).toBe(true);
+    expect(form).toHaveLength(2); expect(form.every(r => r.label === "B" && r.lean === "A" && r.confidence.level === "Thấp")).toBe(true);
     expect(ps.every(p => /^0900\d{6}$/.test(p.phone))).toBe(true);
     const dnc = rows.filter(r => r.master.profile.doNotContact === "Có").map(r => r.id);
     expect(dnc).toHaveLength(2); expect(ps.filter(p => p.flags.doNotCall).map(p => p.id)).toEqual(dnc);
@@ -93,7 +93,10 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     expect([...ps.map(p => p.ownerName), ...users.map(u => u.name)].filter(n => /^mai$/i.test(n.split(" ").at(-1)!))).toEqual([]); // the assistant is "Mai"
     const rows = db.raw.prepare("SELECT id, province, district, address FROM merchants").all() as { id: string; province: string; district: string; address: string }[];
     expect(rows.filter(r => r.province !== "TP.HCM" && /Quận 7|Q\.7/.test(r.district + r.address)).map(r => r.id)).toEqual([]);
-    const cells = db.repos.master.page({ page: 1, size: 500 }).items.flatMap(r => Object.values(r.values));
+    // 29/11 fields the source does not fill yet stay blank (the doc's v13 results assume it): "Số tháng làm Merchant", "Hình thức nhận doanh thu"
+    const PENDING = ["monthsAsMerchant", "revenueMethod"], items = db.repos.master.page({ page: 1, size: 500 }).items;
+    expect(items.every(r => PENDING.every(k => r.values[k as keyof typeof r.values]!.replace(/CH-[\w-]+: /g, "").split(" · ").every(v => v === "Chưa có dữ liệu")))).toBe(true);
+    const cells = items.flatMap(r => Object.entries(r.values).filter(([k]) => !PENDING.includes(k)).map(([, v]) => v));
     expect(cells.filter(v => v.includes("Chưa có dữ liệu")).length / cells.length).toBeLessThan(0.02);
   });
   it("demo seed #26: M4B-000014 SIM đã hết hạn nên loa im; M4B-000009 (A) / M4B-000010 (B) SIM hết hạn trong 7 ngày; traffic nền không đụng", () => {
@@ -123,7 +126,8 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     const t = profile.get("M-H00002")!.transactions.at(-1)!;
     expect(t).toMatchObject({ amount: 200000, at: new Date(NOW.getTime() - 10 * 60000).toISOString() });
     const h3 = profile.get("M-H00003")!;
-    expect(h3.segment!.group).toBe("C"); expect(planTouch(h3, NOW, db.repos.settings.get()).touch?.trigger).toBe("sim_expiring");
+    expect(h3.segment!.group).toBe("C"); expect(planTouch(h3, NOW, db.repos.settings.get()).touch).toMatchObject({ trigger: "sim_expiring", channel: "telesale" }); // C: a CS task, no proactive AI call
+    expect(db.repos.calls.startOutbound("seed-h3", "M-H00003")).toMatchObject({ trigger: "sim_expiring", direction: "outbound" }); // a person pressing "Gọi" still calls about the SIM (manual)
   });
   it("reset: dựng lại sạch, settings (và audit settings) sống sót", () => {
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 1 }, "ops", "thử nghiệm reset");

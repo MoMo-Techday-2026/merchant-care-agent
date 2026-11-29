@@ -233,9 +233,9 @@ describe("QC fix: incident approval + registration CCCD", () => {
   });
   it("C2: registration takes the CCCD last 4 from the form (validated, used by verify_caller, never returned)", async () => {
     const { app, db } = mk();
-    const form = { storeName: "Tiệm Bánh Mì Hoa Mai", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Nguyễn Thị Mai", phone: "0911222333",
+    const form = { storeName: "Tiệm Bánh Mì Hoa Mai", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Nguyễn Thị Mai", phone: "0911222333",
       province: "TP. Hồ Chí Minh", district: "Quận 1", ward: "Bến Nghé", street: "Lê Lợi", houseNumber: "12", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng",
-      purchaseChannel: "Tự mua in-app", registeredBy: "Tự đăng ký", acceptedTerms: true };
+      purchaseChannel: "Tự mua in-app", acceptedTerms: true };
     expect((await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "12a4" }).expect(400)).body.fields).toEqual({ cccdLast4: "4 số cuối căn cước gồm đúng 4 chữ số" });
     const { id } = (await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "2468" }).expect(201)).body;
     expect(db.repos.profile.get(id)!.idLast4).toBe("2468");

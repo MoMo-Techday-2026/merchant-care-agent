@@ -10,7 +10,7 @@ import type { Llm, TurnMsg } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null,
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, answers: null, voiceShift: null,
     quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "Merchant ổn, không cần hỗ trợ thêm." } }); }, // P4-A6 scoring fields; chất lượng 29/11
   async text() { return "Dạ ổn em"; },
 };
@@ -354,7 +354,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const { app, db } = await mk(l); const callId = uuid();
     const r = await turn(app, { callId });
     db.raw.prepare("UPDATE merchants SET master_data = ? WHERE id = 'M-H00001'").run(JSON.stringify({ source: "Minh họa", profile: { storeCount: 4, phoneModel: "Android đời cũ" },
-      stores: [{ code: "CH-1", data: { model: "Y6W", serial: "SN0801", operator: "Người nhà", annualRevenue: 900_000_000 } }] }));
+      stores: [{ code: "CH-1", data: { model: "Y6W", serial: "SN0801", operator: "Người nhà", monthlyRevenue: 75_000_000 } }] }));
     expect(db.repos.profile.get("M-H00001")!.master).toBeDefined();
     const r2 = await turn(app, { callId, seq: 1, utterance: "alo" }).expect(200);
     expect(systems).toHaveLength(2); expect(systems[1]).toBe(systems[0]); expect(systems[0]).not.toContain("Y6W");

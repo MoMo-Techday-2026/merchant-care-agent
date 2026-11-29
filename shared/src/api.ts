@@ -9,7 +9,7 @@ export type HandoffTeam = Handoff["to"] | "INCIDENT_P1";
 
 export interface MerchantRow {
   id: string; storeName: string; ownerName: string; salutation: string; phoneMasked: string; industry: string; province: string; district: string;
-  stage: Stage; group: Group; band: "B+" | "B-" | null; provisional: boolean; score: number | null; rule: SegmentResult["rule"]; confidence: number; needsReview: boolean; overridden: boolean; careOverride: Group | null; flags: MerchantFlag[];
+  stage: Stage; group: Group; lean: SegmentResult["lean"] | null; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; needsReview: boolean; overridden: boolean; careOverride: Group | null; flags: MerchantFlag[];
   sentiment: Sentiment; touch: Touch | null; skipped?: string; lastTouchAt: string | null; stats: { txn7d: number; txnAvg28d: number; lastTxnAt: string | null };
   openIncidentId: string | null; openHandoffs: number; orchestration: OrchestrationView | null; aiNote: AiNote | null;
   /** Teams holding an unfinished ticket for this merchant, earliest deadline first (team = business name, dueAt = that team's nearest SLA). */
@@ -61,7 +61,7 @@ export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: 
   /** Owner-check lock (Tiến 29/11): present only while locked; `fails` = the wrong 4-digit answers that set it. */
   verifyLock: { until: string; fails: number } | null }
 
-export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: number; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
+export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
 export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked";
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
@@ -82,7 +82,7 @@ export interface CallView { seq: number; ended: boolean; closed: boolean; transc
   lineAt?: (string | null)[]; quality?: CallQuality | null; review?: CallReview | null; judge?: CallJudge | null } // chất lượng 29/11: giờ từng câu; review undefined = cuộc gọi chưa lưu (chưa chấm lại được)
 export interface DashboardView { groups: Record<Group, number>; review: number; coverage30: { cared: number; eligible: number };
   coverageByStage: Partial<Record<Stage, { cared: number; eligible: number }>>; handoffs: { open: number; overdue: number };
-  incidentsActive: number; touchesPlanned: { ai_call: number; in_app: number };
+  incidentsActive: number; touchesPlanned: Record<Touch["channel"], number>;
   affected: { merchants: number; reached: number; cared: number }; resolution: ResolutionRow[]; quality: QualityStats }
 /** 30 ngày, theo kênh (noti, AI call, Telesale, Sale/FO). */
 export interface ResolutionRow { channel: "notice" | "ai_call" | "telesale" | "field"; resolved: number; inProgress: number; unresolved: number }
@@ -98,7 +98,7 @@ export interface User { id: string; name: string; email: string; role: "OPS_TEAM
 export interface SettingsView { rules: RuleConfig; updatedAt: string | null; updatedBy: string | null }
 
 export interface MasterRow {
-  id: string; storeName: string; source: "Minh họa" | "Đăng ký từ form" | null; group: Group; band: "B+" | "B-" | null; provisional: boolean; phoneMasked: string;
+  id: string; storeName: string; source: "Minh họa" | "Đăng ký từ form" | null; group: Group; lean: SegmentResult["lean"] | null; confidence: SegmentResult["confidence"] | null; phoneMasked: string;
   /** every catalog key → display string; multi-store values joined as "CH-…-01: x · CH-…-02: y" (the team's export format) */
   values: Record<MasterKey, string>;
   stores: { code: string; values: Record<MasterKey, string> }[];
@@ -108,9 +108,9 @@ export interface MasterCatalogView { groups: readonly MasterGroup[]; fields: rea
 
 /** D7: M4B registration form choices (coworker OnboardingInput); the data service's zod body and the form's selects share these. */
 export const NEW_MERCHANT_OPTIONS = {
-  industry: ["Ăn uống", "Tạp hóa", "Bán lẻ", "Nhà thuốc", "Dịch vụ"], businessType: ["Hộ kinh doanh", "Doanh nghiệp"], segment: ["MicroSME", "SME", "TopBrand"],
+  industry: ["Ăn uống", "Tạp hóa", "Bán lẻ", "Nhà thuốc", "Dịch vụ"], businessType: ["Hộ kinh doanh", "Doanh nghiệp"],
   addressType: ["Địa chỉ cố định", "Địa chỉ không cố định"], operator: ["Chủ cửa hàng", "Nhân viên", "Người nhà"],
-  purchaseChannel: ["Tự mua in-app", "Qua Sale", "Đại lý", "Chưa mua loa"], registeredBy: ["Tự đăng ký", "Sale đăng ký hộ", "Người nhà đăng ký hộ"], model: ["MT", "WL", "Y6W", "Y6G"],
+  purchaseChannel: ["Tự mua in-app", "Qua Sale", "Đại lý", "Chưa mua loa"], model: ["MT", "WL", "Y6W", "Y6G"],
 } as const;
 /** Feedback 29/11: the registration form picks province and district from this list, never free text ("Quận 7" vs "Q.7"), so incident scope by province matches.
  * The data service stores "TP. Hồ Chí Minh" as "TP.HCM", like the seed. */
@@ -128,9 +128,9 @@ export const ADDRESS_OPTIONS = {
 type Opt<K extends keyof typeof NEW_MERCHANT_OPTIONS> = (typeof NEW_MERCHANT_OPTIONS)[K][number];
 /** POST /api/v1/merchants body. 201 { id }; 409 { error: "exists", id } (same phone); 400 { error: "bad_request", fields: { <field>: message } }. */
 export interface NewMerchantBody {
-  storeName: string; industry: Opt<"industry">; businessType: Opt<"businessType">; segment: Opt<"segment">; ownerName: string; phone: string;
+  storeName: string; industry: Opt<"industry">; businessType: Opt<"businessType">; ownerName: string; phone: string;
   province: string; district: string; ward: string; street: string; houseNumber: string; addressType: Opt<"addressType">; operator: Opt<"operator">;
-  purchaseChannel: Opt<"purchaseChannel">; registeredBy: Opt<"registeredBy">; serial?: string; model?: Opt<"model">; acceptedTerms: true; by?: string;
+  purchaseChannel: Opt<"purchaseChannel">; serial?: string; model?: Opt<"model">; acceptedTerms: true; by?: string;
   cccdLast4?: string; // QC C2: 4 digits; what verify_caller asks for on this merchant's calls (absent → random). Stored only, never returned
 
 }

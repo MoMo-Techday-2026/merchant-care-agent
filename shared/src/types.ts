@@ -1,10 +1,12 @@
+import type { AbcRule, AskNext, Confidence, SignalNote, StoreLabel } from "./abc.js";
 import type { MasterData } from "./master.js";
 import type { CallQuality } from "./quality.js";
 
 export type Group = "A" | "B" | "C";
 export type Sentiment = "positive" | "neutral" | "negative";
 export type Stage = "REGISTERED" | "UNMAPPED" | "MAPPED_NO_TXN" | "ACTIVATED" | "ACTIVE" | "AT_RISK" | "DORMANT" | "CHURNED";
-export type Channel = "in_app" | "ai_call";
+/** How a planned touch reaches the merchant: in-app (+ speaker), an AI call, or a CS (Telesale) task — group C is never called proactively by the AI (incident notices excepted). */
+export type Channel = "in_app" | "ai_call" | "telesale";
 
 export interface Transaction { at: string; amount: number; status: "success" | "pending" | "failed" }
 
@@ -51,13 +53,30 @@ export const DEVICE_MISMATCH_LABEL = "Lệch dữ liệu – cần kiểm tra k�
 /** `until`: ISO instant the pause ends (reopen day 00:00 VN). */
 export interface ShopClosed { reason: string; until: string }
 
+/** A merchant's self-handling label (model v2: shared/src/abc.ts, doc "Nhãn A/B/C" 29/11). The one contract the Hub, the data service and the AI agents read.
+ * Every merchant has a label; little data only lowers the confidence (no "tạm tính", no "chưa phân nhóm", no B+ / B−).
+ * - `group`: the label (A tự xử lý được · B tự xử lý được nếu được hỗ trợ · C không tự xử lý được). A Care-lead override wins.
+ * - `rule`: what decided the model label: "C1" | "C2" | "C3" hard rule, "SCORE" highest group score, "CAP30" an A held at B by a C event in the last 30 days.
+ * - `probs`: the model's P(A), P(B), P(C), summing to 1 (unchanged by an override).
+ * - `confidence`: of `group` = its probability, `pct` 0–100; level "Cao" ≥ 85 · "Trung bình" 60–84 · "Thấp" < 60. Override → { "Cao", 100 }.
+ *   Anything that used to branch on "tạm tính" / unclassified now branches on level "Thấp".
+ * - `lean`: present iff `group` is B: "A" when P(A) > P(C), else "C" (replaces B+ / B−; AI calls pick their pacing from it).
+ * - `M`: tilt −2…+2 (positive = towards A); `E`: evidence 0…12 (sum of the weights with data, capped).
+ * - `reasons`: plain Vietnamese lines, ready to show: the override line, a hard-rule / 30-day / little-data line, then the top signals. Never a signal code.
+ * - `top`: ≤ 3 signals behind the model label (`code` for logic, `name` / `text` for people).
+ * - `askNext`: ≤ 2 blank signals worth asking in the next call or CS contact, only when confidence is not "Cao", in the doc's order; an answer means re-score.
+ * - `stores`: stores whose own label differs from the MID label (a speaker / SIM issue of that store uses it; wallet, account, money issues use `group`). */
 export interface SegmentResult {
   group: Group;
-  rule: "C1" | "C2" | "C3" | "SCORE" | "DEFAULT";
-  band?: "B+" | "B-"; score?: number; coverage?: number; coverage12?: number; provisional?: boolean;
+  rule: AbcRule;
+  probs: Record<Group, number>;
+  confidence: Confidence;
+  lean?: "A" | "C";
+  M: number; E: number;
   reasons: string[];
-  confidence: number;
-  insufficientData: boolean;
+  top: SignalNote[];
+  askNext: AskNext[];
+  stores: StoreLabel[];
 }
 
 export interface ToolAction { tool: string; input: unknown; result: unknown }
@@ -107,7 +126,18 @@ export interface EnrichResult {
   deviceConfirmation?: DeviceConfirmationValue | null;          // QC 28/11: null/absent = not discussed
   shopClosed?: { reason: string; until: string | null } | null; // until = reopen date "YYYY-MM-DD" (VN) or null = unknown
   quality?: CallQuality;                                         // chất lượng 29/11: AI chấm cùng lượt Enrich
+  answers?: SignalAnswers;                                       // voice guideline v2 §5/§9: answers to the "Nên hỏi thêm" questions
 }
+
+/** Voice guideline v2 §5: the answer values per asked signal (K3 map result, H12 operator, H1 self Wi-Fi setup, K2 SIM renewal, H5 self money operations, H9 HKD link). */
+export const SIGNAL_ANSWERS = {
+  mapping: ["self_same_day", "self", "guided", "sale", "fo"], operator: ["owner", "family", "staff"], wifiSelf: ["yes", "sometimes", "no"],
+  simRenewal: ["self_before", "self_after", "helped"], moneySelf: ["withdraw", "dynamic_qr", "auto_withdraw"], hkdLink: ["self", "guided", "helped"],
+} as const;
+type Answer<K extends keyof typeof SIGNAL_ANSWERS> = (typeof SIGNAL_ANSWERS)[K][number];
+/** What the merchant said in the call about each asked signal; applyEnrich writes it into the master fields it feeds, so the label re-scores. Absent = not discussed.
+ * `moneySelf`: the money operations the merchant does alone (empty = none). */
+export interface SignalAnswers { mapping?: Answer<"mapping">; operator?: Answer<"operator">; wifiSelf?: Answer<"wifiSelf">; simRenewal?: Answer<"simRenewal">; moneySelf?: Answer<"moneySelf">[]; hkdLink?: Answer<"hkdLink"> }
 
 /** qcfix-contract.md §4: why an outbound call happens, for the opening line (call.trigger is "scheduled" for reminder/Ops calls). null on inbound calls. */
 export interface CallPurpose { source: "plan" | "reminder" | "ops" | "manual"; trigger: TouchTrigger; reason: string; incidentId?: string }

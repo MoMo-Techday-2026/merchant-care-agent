@@ -57,7 +57,7 @@ describe.each(CLOCKS.map(t => [t.toISOString(), t] as const))("lịch sử cuộ
   });
 
   it("không đổi nhóm / điểm / kế hoạch của merchant nào (lịch sử chỉ là cuộc gọi + ticket của nó)", () => {
-    const snap = () => db.repos.merchants.rows().map(r => [r.id, r.group, r.band, r.score, r.rule, r.confidence, r.needsReview, r.touch?.trigger ?? null, r.skipped ?? null]);
+    const snap = () => db.repos.merchants.rows().map(r => [r.id, r.group, r.lean, r.rule, r.confidence, r.needsReview, r.touch?.trigger ?? null, r.skipped ?? null]);
     const before = snap();
     db.raw.exec("DELETE FROM handoffs WHERE call_id LIKE 'CALL-X%'; DELETE FROM call_lines WHERE call_id LIKE 'CALL-X%'; DELETE FROM calls WHERE id LIKE 'CALL-X%';");
     expect(snap()).toEqual(before);

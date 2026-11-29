@@ -1,7 +1,7 @@
 import type { MasterData, MasterValues } from "./master.js";
-import type { MerchantProfile } from "./types.js";
+import type { Group, MerchantProfile, SegmentResult } from "./types.js";
 
-/** No master data → the v13 model gives B, DEFAULT, provisional. */
+/** No master data → model v2 gives B 50%, confidence Thấp. */
 export function makeMerchant(o: Partial<MerchantProfile> = {}): MerchantProfile {
   return {
     id: "M-TEST", storeName: "Tiệm Test", ownerName: "Nguyễn Văn Test", phone: "0900000000", idLast4: "1234",
@@ -16,16 +16,25 @@ export function makeMerchant(o: Partial<MerchantProfile> = {}): MerchantProfile 
   };
 }
 
+/** A v2 SegmentResult for tests that need a given label without master data: Cao 90%, lean "C" for B unless given. */
+export function makeSegment(group: Group, o: Partial<SegmentResult> = {}): SegmentResult {
+  const probs = { A: 0.05, B: 0.05, C: 0.05, [group]: 0.9 } as Record<Group, number>;
+  return { group, rule: "SCORE", probs, confidence: { level: "Cao", pct: 90 }, ...(group === "B" && { lean: "C" as const }),
+    M: group === "A" ? 1.4 : group === "C" ? -1.4 : 0, E: 12, reasons: [], top: [], askNext: [], stores: [], ...o };
+}
+
 const master = (profile: MasterValues, data: MasterValues): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-TEST", data }] });
-/** Docx "Ví dụ tính tay" M5: new, bought in-app, self-mapped in 2 h → K3 +2 · P1 · P2 · P3 · P4 · P6 = B+ provisional, S ≈ 0.89, W 10. */
-export const MASTER_M5 = master({ ekycMethod: "Tự quét chip CCCD", walletYears: 3, phoneModel: "iPhone 13", appVersion: "4.5.2", registeredBy: "Tự đăng ký" },
+/** Doc v2 "Ví dụ tính tay" M4: just registered, bought in-app, long MoMo use, new phone → P1 +1 · P2 +0,5 · P4 +1 = B 51% (A 46%), Thấp, lean A. */
+export const MASTER_M4 = master({ monthsOnMoMo: 36, phoneModel: "iPhone 13", appVersion: "4.5.2" }, { purchaseChannel: "Tự mua in-app" });
+/** Doc v2 M5: M4 + self-mapped within the day (K3 +2) → A 81%, Trung bình. */
+export const MASTER_M5 = master({ monthsOnMoMo: 36, phoneModel: "iPhone 13", appVersion: "4.5.2" },
   { mappedBy: "Tự map", mapHours: 2, mapFailures: 0, purchaseChannel: "Tự mua in-app" });
-/** Docx M1-like: self-fixed ticket, SIM renewed early, self-mapped, own Wi-Fi setup → A (S ≈ 1.42). */
-export const MASTER_A = master({ ekycMethod: "Tự quét chip CCCD", walletYears: 4 },
+/** M1-like: self-fixed ticket, SIM renewed early, self-mapped, own Wi-Fi setup → A, Cao. */
+export const MASTER_A = master({ monthsOnMoMo: 48 },
   { ticketResult: "Tự xử lý", simRenewal: "Tự trước hạn", mappedBy: "Tự map", mapHours: 2, mapFailures: 0, selfWifi: "Có", purchaseChannel: "Tự mua in-app" });
-/** Docx M2-like: done with guidance, SIM renewed late, one repeat call in 7 days → B (S ≈ −0.19). */
-export const MASTER_B = master({ walletYears: 1, registeredBy: "Sale đăng ký hộ" },
+/** M2-like: done with guidance, SIM renewed late, one repeat call in 7 days → B, Cao, lean C. */
+export const MASTER_B = master({ monthsOnMoMo: 12 },
   { ticketResult: "Theo hướng dẫn", simRenewal: "Tự sau hạn", mappedBy: "Theo hướng dẫn", repeatCalls7: 1, stepsCompleted: "4 / 5", purchaseChannel: "Qua Sale" });
-/** Docx M3-like: FO needed, SIM renewed for them, 2 repeat calls, family operates → C (hard rules C1, C3). */
-export const MASTER_C = master({ walletYears: 0, registeredBy: "Người nhà đăng ký hộ" },
+/** M3-like: FO needed, SIM renewed for them, 2 repeat calls, family operates → C (hard rules C1, C3). */
+export const MASTER_C = master({ monthsOnMoMo: 0 },
   { ticketResult: "Cần FO", simRenewal: "Được gia hạn hộ", mappedBy: "FO map hộ", repeatCalls7: 2, supportChannel: "Gọi thẳng Sale / FO", helpPhrase: "Không biết làm, để con làm", operator: "Người nhà", purchaseChannel: "Đại lý" });

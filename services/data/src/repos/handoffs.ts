@@ -61,6 +61,11 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
         ` | Cuộc gọi ${vnTime(at)}: ${clean(h.summary, last4Of(h.merchantId))}`, h.priority ?? "normal", new Date(at.getTime() + cfg().urgentSlaMinutes * 60_000).toISOString(), h.callId ?? null, open.id); // shortcut: grows per linked call; cap it if a ticket links many calls
       return { ticket: get(open.id)!, existing: true };
     },
+    /** One unfinished ticket per merchant + team + reason; an open one is returned untouched (a planned CS task has no call segment to append). */
+    addOnce(h: AddInput): { ticket: HandoffRow; existing: boolean } {
+      const open = row<{ id: number }>(db, "SELECT id FROM handoffs WHERE merchant_id = ? AND to_team = ? AND reason = ? AND status != 'done' ORDER BY id DESC LIMIT 1", h.merchantId, h.to, h.reason);
+      return open ? { ticket: get(open.id)!, existing: true } : { ticket: repo.add(h), existing: false };
+    },
     /** sla_due_at = created + slaMinutes[to] (settings), escalate_to from the PIC table. Urgent: the SLA is capped at urgentSlaMinutes. The dossier gets the merchant's name, label and the call id stamped here. */
     add(h: AddInput): HandoffRow {
       const at = now(), c = cfg(), sla = slaFor(h.to, c), priority = h.priority ?? "normal";

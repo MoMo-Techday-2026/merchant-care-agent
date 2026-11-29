@@ -1,6 +1,6 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch } from "@mca/shared";
+import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch, SIGNAL_ANSWERS } from "@mca/shared";
 import type { Db } from "../db.js";
 import { HttpErr } from "../repos/ctx.js";
 import { clean } from "../pii.js";
@@ -38,7 +38,11 @@ const Enrich = z.object({
   shopClosed: z.object({ reason: z.string().trim().min(1).max(500), until: z.string().max(40).nullable() }).nullable().optional(),
   // chất lượng 29/11: AI chấm cùng lượt Enrich
   quality: z.object({ outcome: z.enum(CALL_OUTCOMES), handling: z.number().int().min(1).max(5), communication: z.number().int().min(1).max(5), rating: z.number().int().min(1).max(5),
-    sentimentStart: z.enum(["positive", "neutral", "negative"]), topic: z.enum(CALL_TOPICS), insight: z.string().trim().min(1).max(300) }).optional(),
+    sentimentStart: z.enum(["positive", "neutral", "negative"]), topic: z.enum(CALL_TOPICS), insight: z.string().trim().min(1).max(300),
+    voiceShift: z.object({ from: z.string().min(1).max(20), to: z.string().min(1).max(20), reason: z.string().trim().min(1).max(300) }).optional() }).optional(), // voice guideline v2 §9
+  // voice guideline v2 §9: answers to the asked signals; applyEnrich writes them into master_data (K3, H12, H1, K2, H5, H9)
+  answers: z.object({ mapping: z.enum(SIGNAL_ANSWERS.mapping).optional(), operator: z.enum(SIGNAL_ANSWERS.operator).optional(), wifiSelf: z.enum(SIGNAL_ANSWERS.wifiSelf).optional(),
+    simRenewal: z.enum(SIGNAL_ANSWERS.simRenewal).optional(), moneySelf: z.array(z.enum(SIGNAL_ANSWERS.moneySelf)).max(3).optional(), hkdLink: z.enum(SIGNAL_ANSWERS.hkdLink).optional() }).optional(),
 });
 const Crit = z.object({ score: z.number().int().min(1).max(5), reason: z.string().trim().min(1).max(300) });
 const JudgeBody = z.object({ outcome: z.enum(CALL_OUTCOMES), overall: z.number().int().min(1).max(5), scores: z.object({ task: Crit, tools: Crit, talk: Crit, safety: Crit }), model: z.string().min(1).max(60) }); // đánh giá độc lập 29/11

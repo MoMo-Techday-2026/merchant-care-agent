@@ -95,6 +95,20 @@ describe("internal API", () => {
     expect(db.repos.profile.get("M4B-000004")!.master!.stores[0]!.data).toMatchObject({ callReceiver: "Người nhà", stepsCompleted: "3 / 4", helpPhrase: "Không biết làm, để con làm", issueDescription: "Mô tả chung: “nó dở”" });
     await request(app).post("/internal/v1/calls/c2/finish").set(I).send({ enrich: { ...enrich, stepsDone: -1 }, enrichFailed: false }).expect(400);
   });
+  it("voice guideline v2 §9: câu trả lời tín hiệu đã hỏi tới master_data (nhãn chấm lại), đổi giọng lưu trong quality của cuộc gọi", async () => {
+    const { app, db } = mk();
+    await request(app).put("/internal/v1/calls/c3/turn").set(I).send({ ...turnBody, merchantId: "M4B-000004", patch: {} }).expect(200);
+    const before = db.repos.profile.get("M4B-000004")!;
+    const quality = { outcome: "resolved", handling: 4, communication: 4, rating: 4, sentimentStart: "neutral", topic: "check_in", insight: "Chủ quán nhờ người nhà thao tác.",
+      voiceShift: { from: "B nghiêng C", to: "làm thay", reason: "Merchant nói không biết làm" } };
+    const answers = { mapping: "fo", operator: "family", simRenewal: "helped", moneySelf: ["withdraw"], hkdLink: "helped" };
+    await request(app).post("/internal/v1/calls/c3/finish").set(I).send({ enrich: { ...enrich, needsHuman: false, answers, quality }, enrichFailed: false }).expect(200);
+    const after = db.repos.profile.get("M4B-000004")!;
+    expect(after.master!.stores[0]!.data).toMatchObject({ mappedBy: "FO map hộ", operator: "Người nhà", simRenewal: "Được gia hạn hộ", businessLink: "Được làm hộ" });
+    expect(after.segment!.M).toBeLessThan(before.segment!.M);
+    expect(JSON.parse((db.raw.prepare("SELECT quality FROM calls WHERE id = 'c3'").get() as { quality: string }).quality).voiceShift).toEqual(quality.voiceShift);
+    await request(app).post("/internal/v1/calls/c3/finish").set(I).send({ enrich: { ...enrich, answers: { mapping: "robot" } }, enrichFailed: false }).expect(400);
+  });
   it("ticket TELESALE nâng cấp hộ kinh doanh: SLA 7 ngày (hứa 3–7 ngày); TELESALE khác vẫn 4 giờ", async () => {
     const { app, db } = mk();
     const ticket = (action: number, reason: string) => ({ kind: "ticket", action, to: "TELESALE", reason, summary: "Chị nhờ làm hồ sơ" });

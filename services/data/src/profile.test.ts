@@ -40,10 +40,10 @@ describe("profileOf", () => {
       ('d1','m1','s1','MD711','SIM',1,NULL,80,'${ago(-30)}'),('d2','m1','s2','Y6G','SIM',0,'${ago(2.5)}',25,'${ago(-5)}')`);
     expect(p(db).device).toEqual({ soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 5, batteryPct: 25, simExpiresAt: ago(-5) }); // F6: renew_sim extends the earliest
   });
-  it("override → segment.group = override (confidence 1)", () => {
+  it("override → segment.group = override (độ tin cậy Cao 100)", () => {
     const db = mk(); expect(p(db).segment!.group).toBe("B");
     db.exec(`INSERT INTO group_overrides(merchant_id, grp, reason, "by", at) VALUES('m1','C','Care lead','ops','${ago(1)}')`);
-    expect(p(db)).toMatchObject({ groupOverride: { group: "C", reason: "Care lead" }, segment: { group: "C", confidence: 1 } });
+    expect(p(db)).toMatchObject({ groupOverride: { group: "C", reason: "Care lead" }, segment: { group: "C", confidence: { level: "Cao", pct: 100 } } });
   });
   it("giao dịch 30 ngày (không phải 200 dòng gần nhất) → txn_drop / AT_RISK có dữ liệu", () => {
     const db = mk(); const ins = db.prepare("INSERT INTO transactions(merchant_id, at, amount) VALUES('m1', ?, 35000)");
@@ -73,7 +73,7 @@ describe("profileOf", () => {
   });
   it("master_data NULL → không có master; có JSON → master đúng object", () => {
     const db = mk(); expect(p(db).master).toBeUndefined();
-    const master = { source: "Minh họa", profile: { walletYears: 6 }, stores: [{ code: "CH-1", data: { ticketResult: "Tự xử lý" } }] };
+    const master = { source: "Minh họa", profile: { monthsOnMoMo: 72 }, stores: [{ code: "CH-1", data: { ticketResult: "Tự xử lý" } }] };
     db.prepare("UPDATE merchants SET master_data = ? WHERE id = 'm1'").run(JSON.stringify(master));
     expect(p(db).master).toEqual(master);
   });

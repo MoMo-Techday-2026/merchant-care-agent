@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import type { MerchantRow } from '@mca/shared';
 import { useHandoffs, useMerchants, useSettings } from '../services/api';
 import { label, stages } from '../lib/labels';
-import { careTypes } from '../lib/careLabels';
+import { careTypes, touchChannel } from '../lib/careLabels';
 import { date, minutes, now, plain, relative } from '../lib/format';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton } from '../components/ui';
 import CareRouting from '../components/CareRouting';
@@ -37,12 +37,12 @@ export default function Orchestrator() {
   const ladder: [string, number, string, string][] = [
     ['Thông báo', pool.filter(m => m.touch?.channel === 'in_app').length, 'merchant sắp nhận', settings ? `chưa làm sau ${minutes(settings.rules.inAppFollowupMinutes)} thì AI gọi nhắc` : ''],
     ['AI Call Center', pool.filter(m => m.touch?.channel === 'ai_call').length, 'merchant sắp được gọi', 'gọi hướng dẫn, làm giúp nếu merchant kẹt'],
-    ['CS', open('TELESALE'), 'merchant đang chờ xử lý', 'nhận ca AI chưa xử lý xong'],
+    ['CS', open('TELESALE'), 'merchant đang chờ xử lý', 'gọi merchant nhóm C, nhận ca AI chưa xử lý xong'],
     ['Sale / FO', open('FO'), 'merchant đang chờ xử lý', 'việc cần đến tận điểm bán'],
   ];
   return <>
     <PageTitle title="Điều phối chăm sóc"/>
-    <p className="muted mb16">AI phân nhóm A/B/C cho từng merchant và chọn bước chăm sóc kế tiếp theo thứ tự Thông báo → AI Call Center → CS → Sale/FO. Ops duyệt các trường hợp cần duyệt và đổi nhóm khi cần.</p>
+    <p className="muted mb16">AI phân nhóm A/B/C cho từng merchant và chọn bước chăm sóc kế tiếp theo thứ tự Thông báo → AI Call Center → CS → Sale/FO; merchant nhóm C do CS gọi, AI không gọi chủ động. Ops duyệt các trường hợp cần duyệt và đổi nhóm khi cần.</p>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <Card className="mb16"><div className="card-body" aria-label="Thứ tự leo thang" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
         {ladder.map(([name, n, unit, hint], i) => <div key={name} className="inline" style={{ alignItems: 'flex-start' }}>
@@ -66,7 +66,7 @@ export default function Orchestrator() {
           { accessorKey: 'stage', header: 'Chặng', cell: ({ row }) => <Badge value={row.original.stage}/> },
           { id: 'onboarded', accessorFn: m => m.onboardedAt ?? '', header: 'Ngày nhận loa', cell: ({ row: { original: m } }) => m.onboardedAt ? <span>{date(m.onboardedAt).split(' ').at(-1)}<br/><small className="muted">{relative(m.onboardedAt)}</small></span> : '—' },
           { id: 'next', header: 'Bước tiếp', cell: ({ row: { original: m } }) => m.touch
-            ? <span className="inline wrap" style={{ maxWidth: 280, whiteSpace: 'normal' }}><Badge tone={m.touch.channel === 'ai_call' ? 'purple' : 'blue'}>{m.touch.channel === 'ai_call' ? 'AI gọi' : 'Thông báo'}</Badge>
+            ? <span className="inline wrap" style={{ maxWidth: 280, whiteSpace: 'normal' }}><Badge tone={touchChannel[m.touch.channel][1]}>{m.touch.channel === 'in_app' ? 'Thông báo' : touchChannel[m.touch.channel][0]}</Badge>
               {m.touch.channel === 'ai_call' ? <Link className="link" to={'/ai-calls?merchantId=' + encodeURIComponent(m.id)}>{plain(m.touch.reason)}</Link> : plain(m.touch.reason)}</span>
             : m.openHandoffs ? <Badge tone="gray">Đang chuyển người xử lý</Badge> : <span className="muted">{m.skipped ? label(m.skipped) : 'Chưa đến lượt chăm sóc'}</span> },
           col('ai'),

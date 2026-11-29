@@ -9,9 +9,9 @@ import './m4b.css';
 
 // Hub imports only types from shared (arch.test); the type check keeps this copy equal to the API's enum lists.
 const OPT: typeof NEW_MERCHANT_OPTIONS = {
-  industry: ['Ăn uống', 'Tạp hóa', 'Bán lẻ', 'Nhà thuốc', 'Dịch vụ'], businessType: ['Hộ kinh doanh', 'Doanh nghiệp'], segment: ['MicroSME', 'SME', 'TopBrand'],
+  industry: ['Ăn uống', 'Tạp hóa', 'Bán lẻ', 'Nhà thuốc', 'Dịch vụ'], businessType: ['Hộ kinh doanh', 'Doanh nghiệp'],
   addressType: ['Địa chỉ cố định', 'Địa chỉ không cố định'], operator: ['Chủ cửa hàng', 'Nhân viên', 'Người nhà'],
-  purchaseChannel: ['Tự mua in-app', 'Qua Sale', 'Đại lý', 'Chưa mua loa'], registeredBy: ['Tự đăng ký', 'Sale đăng ký hộ', 'Người nhà đăng ký hộ'], model: ['MT', 'WL', 'Y6W', 'Y6G'],
+  purchaseChannel: ['Tự mua in-app', 'Qua Sale', 'Đại lý', 'Chưa mua loa'], model: ['MT', 'WL', 'Y6W', 'Y6G'],
 };
 const ADDRESS: typeof ADDRESS_OPTIONS = {
   'TP. Hồ Chí Minh': ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 7', 'Quận 10', 'Quận Bình Thạnh', 'Quận Gò Vấp', 'Quận Phú Nhuận', 'Quận Tân Bình', 'TP. Thủ Đức'],
@@ -24,10 +24,10 @@ const ADDRESS: typeof ADDRESS_OPTIONS = {
   'Đồng Nai': ['TP. Biên Hòa', 'TP. Long Khánh'],
   'Khánh Hòa': ['TP. Cam Ranh', 'TP. Nha Trang'],
 };
-const STEP1: Key[] = ['storeName', 'industry', 'businessType', 'segment', 'province', 'district'], STEP2: Key[] = ['ownerName', 'phone', 'operator', 'registeredBy', 'purchaseChannel'];
+const STEP1: Key[] = ['storeName', 'industry', 'businessType', 'province', 'district'], STEP2: Key[] = ['ownerName', 'phone', 'operator', 'purchaseChannel'];
 type Key = Exclude<keyof NewMerchantBody, 'acceptedTerms' | 'by'>;
-const empty = Object.fromEntries((['storeName', 'industry', 'businessType', 'segment', 'ownerName', 'phone', 'province', 'district', 'ward', 'street', 'houseNumber',
-  'addressType', 'operator', 'purchaseChannel', 'registeredBy', 'serial', 'model', 'cccdLast4'] as Key[]).map(k => [k, k === 'addressType' ? OPT.addressType[0] : ''])) as Record<Key, string>;
+const empty = Object.fromEntries((['storeName', 'industry', 'businessType', 'ownerName', 'phone', 'province', 'district', 'ward', 'street', 'houseNumber',
+  'addressType', 'operator', 'purchaseChannel', 'serial', 'model', 'cccdLast4'] as Key[]).map(k => [k, k === 'addressType' ? OPT.addressType[0] : ''])) as Record<Key, string>;
 
 export default function Register() {
   const [form, setForm] = useState(empty), [terms, setTerms] = useState(false);
@@ -94,7 +94,6 @@ export default function Register() {
             {field('storeName', 'Tên cửa hàng / Tên thương hiệu', { placeholder: 'Tên trên bảng hiệu' })}
             {field('industry', 'Lĩnh vực kinh doanh', { options: OPT.industry })}
             {field('businessType', 'Loại hình kinh doanh', { options: OPT.businessType })}
-            {field('segment', 'Phân khúc', { options: OPT.segment })}
           </section>
           <section className="m4b-form-card" aria-labelledby="reg-address"><div className="m4b-card-title"><h3 id="reg-address">Địa chỉ cửa hàng</h3></div>
             <fieldset className="m4b-radio-list"><legend className="sr-only">Loại địa chỉ</legend>
@@ -112,7 +111,6 @@ export default function Register() {
             {field('phone', 'Số điện thoại liên hệ', { numeric: true, placeholder: '10 chữ số, bắt đầu bằng 0' })}
             {field('cccdLast4', '4 số cuối căn cước công dân (dùng khi xác thực cuộc gọi)', { numeric: true, required: false, placeholder: '4 chữ số' })}
             {field('operator', 'Người thao tác thường xuyên', { options: OPT.operator })}
-            {field('registeredBy', 'Người đăng ký', { options: OPT.registeredBy })}
             {field('purchaseChannel', 'Kênh mua loa', { options: OPT.purchaseChannel })}
           </section>
           <section className="m4b-form-card" aria-labelledby="reg-device"><div className="m4b-card-title"><h3 id="reg-device">Thiết bị loa</h3><span className="m4b-tag">Tùy chọn</span></div>

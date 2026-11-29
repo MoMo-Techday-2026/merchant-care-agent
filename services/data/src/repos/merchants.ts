@@ -45,8 +45,9 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
     return ps.map(p => {
       const m = ms.get(p.id)!, s = stats.get(p.id), f = flags.get(p.id) ?? [], d = planTouch(p, at, c), seg = p.segment!;
       return { id: p.id, storeName: p.storeName, ownerName: m.owner_name, salutation: p.salutation ?? "anh/chị", phoneMasked: m.phone_masked ?? "", industry: p.industry ?? "", province: p.province ?? "", district: p.district,
-        stage: stageOf(p, at), group: seg.group, band: seg.band ?? null, provisional: !!seg.provisional, score: seg.score ?? null, rule: seg.rule, confidence: seg.confidence,
-        needsReview: (!!seg.provisional || seg.confidence < c.lowConfidence) && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
+        stage: stageOf(p, at), group: seg.group, lean: seg.lean ?? null, rule: seg.rule, confidence: seg.confidence,
+        // low confidence ("Thấp", or under the Settings threshold) replaces v1 "tạm tính"
+        needsReview: (seg.confidence.level === "Thấp" || seg.confidence.pct < c.lowConfidence * 100) && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
         flags: p.openIncident ? [...f, "INCIDENT_AFFECTED"] : f, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
         lastTouchAt: lastTouch.get(p.id) ?? null, onboardedAt: p.lifecycle.purchasedAt ?? null,
         stats: { txn7d: s?.n7 ?? 0, txnAvg28d: Math.round((s?.n28 ?? 0) / 4), lastTxnAt: s?.last ?? null }, openIncidentId: p.openIncident?.id ?? null,
@@ -81,9 +82,9 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         if (b.serial && row(db, "SELECT 1 FROM devices WHERE upper(serial) = upper(?)", b.serial)) throw Object.assign(new HttpErr(400, "bad_request"), { fields: { serial: "Serial loa này đã gắn với một cửa hàng khác" } });
         const id = `M4B-${randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase()}`, at = now().toISOString();
         const address = `${b.houseNumber} ${b.street}, ${b.ward}, ${b.district}, ${b.province}`;
-        const { ownerName, phone, segment, registeredBy, serial, model, acceptedTerms: _, cccdLast4, ...store } = b;
+        const { ownerName, phone, serial, model, acceptedTerms: _, cccdLast4, ...store } = b;
         const idLast4 = cccdLast4 ?? String(Math.floor(Math.random() * 10_000)).padStart(4, "0"); // verify_caller asks for these digits; no form value → nobody can pass it
-        const master = { source: "Đăng ký từ form", createdAt: at, profile: { ownerName, phone, segment, registeredBy, acceptedTerms: true, storeCount: 1, walletId: `WALLET-${id}` },
+        const master = { source: "Đăng ký từ form", createdAt: at, profile: { ownerName, phone, acceptedTerms: true, storeCount: 1, walletId: `WALLET-${id}` },
           stores: [{ code: `CH-${id.slice(4)}`, data: { storeCode: `CH-${id.slice(4)}`, ...store, address, ...(serial && { serial, model }) } }] };
         run(db, `INSERT INTO merchants(id, store_name, owner_name, salutation, phone, phone_masked, id_last4, industry, province, district, address, purchase_channel, app_open_days30,
           purchased_at, delivered_at, created_at, master_data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?)`,

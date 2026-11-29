@@ -18,7 +18,7 @@ describe("portal", () => {
     expect(all.items).toHaveLength(62); expect(typeof all.serverNow).toBe("string");
     expect(all.items[0]).toMatchObject({ id: "M-H00001", group: "B", stage: "ACTIVE", touch: { trigger: "soundbox_offline_while_selling", channel: "ai_call" }, careOverride: null, stats: { txn7d: expect.any(Number) } });
     const rv = (await request(app).get("/api/v1/merchants?review=1").set(H)).body.items;
-    expect(rv.length).toBeGreaterThan(0); expect(rv.every((x: { confidence: number; provisional: boolean; needsReview: boolean }) => x.needsReview && (x.provisional || x.confidence < 0.7))).toBe(true);
+    expect(rv.length).toBeGreaterThan(0); expect(rv.every((x: { confidence: { level: string; pct: number }; needsReview: boolean }) => x.needsReview && (x.confidence.level === "Thấp" || x.confidence.pct < 70))).toBe(true);
     expect((await request(app).get("/api/v1/merchants?group=A").set(H)).body.items.every((x: { group: string }) => x.group === "A")).toBe(true);
     expect((await request(app).get("/api/v1/merchants?q=tạp hóa minh").set(H)).body.items.map((x: { id: string }) => x.id)).toEqual(["M-H00002"]);
     await request(app).get("/api/v1/merchants?group=Z").set(H).expect(400);
@@ -52,7 +52,7 @@ describe("portal", () => {
     await request(app).patch("/api/v1/merchants/M-H00001/group").set(H).send({ group: "C", by: "Lan" }).expect(400);
     await request(app).patch("/api/v1/merchants/M-H00001/group").set(H).send({ group: "C", reason: "Chị Ba nhờ cháu làm hộ" }).expect(400);
     const d = (await request(app).patch("/api/v1/merchants/M-H00001/group").set(H).send({ group: "C", reason: "Chị Ba nhờ cháu làm hộ", ...who }).expect(200)).body;
-    expect(d.merchant.segment).toMatchObject({ group: "C", confidence: 1 }); expect(d.merchant.groupOverride.reason).toBe("Chị Ba nhờ cháu làm hộ"); expect(d.row).toMatchObject({ careOverride: "C", overridden: true });
+    expect(d.merchant.segment).toMatchObject({ group: "C", confidence: { level: "Cao", pct: 100 } }); expect(d.merchant.groupOverride.reason).toBe("Chị Ba nhờ cháu làm hộ"); expect(d.row).toMatchObject({ careOverride: "C", overridden: true });
     expect(d.audit[0]).toMatchObject({ kind: "group_override", before: "B", after: "C", reason: "Chị Ba nhờ cháu làm hộ", actor: "Lan CS" });
     const rv = (await request(app).get("/api/v1/merchants?review=1").set(H)).body.items;
     expect(rv.some((x: { id: string }) => x.id === "M-H00001")).toBe(false);
@@ -157,10 +157,10 @@ describe("portal", () => {
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
   });
-  it("master-data: catalog 11 nhóm / 81 trường; list 62 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
+  it("master-data: catalog 11 nhóm / 77 trường (bộ 29/11); list 62 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
     const { app } = mk();
     const cat = (await request(app).get("/api/v1/master-data/catalog").set(H).expect(200)).body;
-    expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(81); expect(cat.fields[0].key).toBe("mid");
+    expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(77); expect(cat.fields[0].key).toBe("mid");
     const first = (await request(app).get("/api/v1/master-data").set(H).expect(200)).body;
     expect(first).toMatchObject({ total: 62, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
     expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(2);

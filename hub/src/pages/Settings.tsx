@@ -11,7 +11,7 @@ import { Badge, Button, Card, DataTable, ErrorState, Field, PageTitle, Skeleton,
 import NotiSettings from '../components/NotiSettings';
 
 const groups: {title: string; fields: [string,string][]}[] = [
-  {title:'Phân nhóm A/B/C (chấm điểm 29 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng cần duyệt (0–1)']]},
+  {title:'Phân nhóm A/B/C (chấm điểm 27 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng cần duyệt (0–1)']]},
   {title:'Nhịp chăm sóc & giới hạn gọi',fields:[
     ['callWindow.startHour','Giờ bắt đầu'],['callWindow.endHour','Giờ kết thúc gọi sự cố, thiết bị'],['callWindow.careEndHour','Giờ kết thúc gọi hỏi thăm, gợi ý tính năng'],
     ['maxProactiveCalls30d','Số cuộc chủ động / 30 ngày'],['maxCallMinutes','Thời lượng tối đa (phút)'],
