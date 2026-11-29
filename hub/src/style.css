@@ -429,11 +429,11 @@ button.card.branch:hover,.card.branch.active{border-color:#FFC2DF}
 .login-step{margin:22px 0 14px;font-size:15px;font-weight:650;color:#454752;text-align:center}
 .login-roles{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .login-role{display:flex;flex-direction:column;gap:12px;text-align:left;padding:18px;border:1px solid #ECE3EA;border-radius:16px;background:#fff;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
-.login-role:hover:not(:disabled){border-color:#b0337c;box-shadow:0 8px 24px rgba(176,51,124,.12);transform:translateY(-1px)}
-.login-role:focus-visible{outline:3px solid #b0337c;outline-offset:2px}
+.login-role:hover:not(:disabled){border-color:#FF0077;box-shadow:0 8px 24px rgba(255,0,119,.12);transform:translateY(-1px)}
+.login-role:focus-visible{outline:3px solid #FF0077;outline-offset:2px}
 .login-role:disabled{cursor:default}.login-role:disabled:not([aria-busy=true]){opacity:.55}
 .login-role-head{display:flex;align-items:center;gap:10px}
-.login-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:12px;background:#FBEAF3;color:#b0337c}
+.login-icon{display:flex;align-items:center;justify-content:center;width:40px;height:40px;flex-shrink:0;border-radius:12px;background:#FFEBF5;color:#FF0077}
 .login-role-name{display:flex;flex-direction:column;line-height:1.25;min-width:0}
 .login-role-name strong{font-size:17px}
 .login-role-intro{font-size:13.5px;line-height:1.45;color:#454752}
@@ -441,8 +441,8 @@ button.card.branch:hover,.card.branch.active{border-color:#FFC2DF}
 .login-perm b{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#7a6b77}
 .login-chips{display:flex;flex-wrap:wrap;gap:4px}
 .login-chips i{font-style:normal;font-size:12px;line-height:1;padding:5px 8px;border-radius:999px;border:1px solid #E6E1E5;color:#5F5866;background:#fff}
-.login-chips i.chip-edit{border-color:#F3CFE2;background:#FBEAF3;color:#93295f;font-weight:600}
-.login-go{margin-top:auto;padding-top:4px;display:inline-flex;align-items:center;gap:6px;font-weight:650;color:#b0337c;font-size:13.5px}
+.login-chips i.chip-edit{border-color:#FFC2DF;background:#FFEBF5;color:#FF0077;font-weight:600}
+.login-go{margin-top:auto;padding-top:4px;display:inline-flex;align-items:center;gap:6px;font-weight:650;color:#FF0077;font-size:13.5px}
 .login-foot{margin-top:18px;text-align:center}
 @media(max-width:1000px){.login-roles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.user-text,.logout-text{display:none}.btn.logout{padding:0 10px}.login-page{align-items:flex-start}.login-roles{grid-template-columns:1fr}.login-brand h1{font-size:22px}}

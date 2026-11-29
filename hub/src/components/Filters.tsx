@@ -51,9 +51,10 @@ export function DateRangeInput({ from, to, max, onChange }: { from?: string; to?
     const [a, b] = day < start ? [day, start] : [start, day];
     onChange(a, b); setStart(null); setOpen(false);
   }
-  const Month = ({ m }: { m: Date }) => {
+  // gọi như hàm, không phải component: khai báo component trong render làm React gắn lại cả lịch mỗi lần rê chuột qua một ngày
+  const renderMonth = (m: Date) => {
     const first = startOfWeek(startOfMonth(m), { weekStartsOn: 1 }), days = Array.from({ length: 42 }, (_, i) => addDays(first, i));
-    return <div className="cal-month">
+    return <div className="cal-month" key={iso(m)}>
       <div className="cal-title">Tháng {format(m, 'M, yyyy')}</div>
       <div className="cal-grid">{WEEKDAYS.map(w => <span key={w} className="cal-wd">{w}</span>)}
         {days.map(d => { const k = iso(d), out = !isSameMonth(d, m), off = k > max;
@@ -71,7 +72,7 @@ export function DateRangeInput({ from, to, max, onChange }: { from?: string; to?
         <button type="button" className="icon-btn" aria-label="Tháng trước" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18}/></button>
         <button type="button" className="icon-btn" aria-label="Tháng sau" disabled={iso(addMonths(month, 1)) > max} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight size={18}/></button>
       </div>
-      <div className="cal-months"><Month m={addMonths(month, -1)}/><Month m={month}/></div>
+      <div className="cal-months">{renderMonth(addMonths(month, -1))}{renderMonth(month)}</div>
       <div className="cal-foot"><span className="muted">{start ? `Từ ${dmy(start)} · chọn ngày kết thúc` : 'Chọn ngày bắt đầu'}</span>
         <button type="button" className="link" onClick={() => setOpen(false)}>Đóng</button></div>
     </div>}
