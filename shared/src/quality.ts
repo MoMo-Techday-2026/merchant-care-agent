@@ -19,11 +19,11 @@ export interface CallReview { by: string; at: string; outcome: CallOutcome; hand
 export type CallReviewBody = Omit<CallReview, "at">;
 
 /** Thông báo (trong ứng dụng / loa) → kết quả. Thông báo sự cố chỉ cần tới được merchant: đã mở / loa đã phát = xong.
- * not_done / not_done_cs / done_by_agent đã chuyển sang kênh kế tiếp (gọi nhắc, CS gọi, AI/FO làm giúp): undefined = không tính ở kênh thông báo. */
+ * not_done / done_by_agent đã chuyển sang kênh kế tiếp (gọi nhắc, AI/FO làm giúp): undefined = không tính ở kênh thông báo. */
 export function noticeOutcome(outcome: string | null, incident: boolean): CallOutcome | undefined {
   if (outcome === "self_done") return "resolved";
   if (outcome === "not_done_no_call") return "unresolved";
-  if (outcome === "not_done" || outcome === "not_done_cs" || outcome === "done_by_agent") return undefined;
+  if (outcome === "not_done" || outcome === "done_by_agent") return undefined;
   return incident && (outcome === "opened" || outcome === "played") ? "resolved" : "in_progress";
 }
 /** Ticket Telesale / Sale-FO: xong với kết quả khác "Chưa xong" = đã giải quyết. */

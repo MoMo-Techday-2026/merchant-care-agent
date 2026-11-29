@@ -159,7 +159,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     expect(db.repos.profile.get("M-H00001")!.device.simExpiresAt).toBe(before); // quote only
     const t2 = await turn(app, { callId, seq: 1, utterance: "ừ chị đồng ý" }).expect(200);
     expect(ev(t2.text, "end")[0]).toEqual({ type: "end", seq: 2, ended: true });
-    expect(ev(t2.text, "say").at(-1)).toMatchObject({ text: expect.stringMatching(/^Dạ em đã ghi nhận, bên tư vấn MoMo sẽ liên hệ .+ trong 3–7 ngày ạ\./) });
+    expect(ev(t2.text, "say").at(-1)).toMatchObject({ text: expect.stringMatching(/^Dạ em đã ghi nhận, bên chăm sóc khách hàng sẽ liên hệ .+ trong 3–7 ngày ạ\./) });
     const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
     const ticket = db.repos.handoffs.forMerchant("M-H00001").find(h => h.callId === callId)!;
     expect(ticket).toMatchObject({ to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "Muốn lên hộ kinh doanh", priority: "normal",

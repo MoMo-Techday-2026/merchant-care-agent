@@ -94,7 +94,7 @@ describe("runCallTurn", () => {
     const t = "Reset xong rồi, loa đã online lại. Em nhờ nhân viên Telesale MoMo gọi chị, lúc nãy loa offline nên em reset lại.";
     const ev: CallEvent[] = [];
     await runCallTurn(fakeLlm([{ text: t, result: { stopReason: "end_turn", content: [{ type: "text", text: t }], toolUses: [] } }]), [], req("alo"), e => ev.push(e));
-    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Khởi động lại xong rồi, loa đã có mạng lại.", "Em nhờ nhân viên tư vấn MoMo gọi chị, lúc nãy loa mất mạng nên em khởi động lại."]);
+    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Khởi động lại xong rồi, loa đã có mạng lại.", "Em nhờ bộ phận chăm sóc khách hàng gọi chị, lúc nãy loa mất mạng nên em khởi động lại."]);
   });
   it("Tiến 28/11: mọi từ khóa cần người → ticket đúng team + kết thúc (không còn giữ cuộc gọi cho khiếu nại)", async () => {
     for (const [utt, to, priority] of [["tôi muốn khiếu nại", "CS", "normal"], ["tôi khiếu nại, cho tôi gặp nhân viên", "CS", "normal"], ["có người dán đè mã QR, cho tôi gặp nhân viên", "RISK", "urgent"],

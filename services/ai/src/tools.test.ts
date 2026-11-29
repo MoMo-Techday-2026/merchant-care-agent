@@ -136,11 +136,11 @@ describe("runTool", () => {
     const r = runTool(s, "create_ticket", { team: "TELESALE", category: "hkd_upgrade", summary: "Muốn nâng cấp hộ kinh doanh", requiredDocs: "giấy phép ĐKKD, CCCD chủ hộ, mã số thuế" }, kb);
     expect(r.isError).toBe(false); expect(s.ended).toBe(true); expect(s.handoff).toBeUndefined();
     expect(JSON.parse(r.content)).toMatchObject({ created: true, team: "TELESALE", contactWithin: "trong 3–7 ngày", nextStep: expect.stringContaining("đến quán"), callEnds: true }); // P4-A6: the HKD window comes from the tool (CG32)
-    expect(s.recorded).toEqual({ to: "TELESALE", within: "trong 3–7 ngày", extra: "Nhân viên tư vấn MoMo liên hệ rồi đến quán hỗ trợ làm hồ sơ." });
+    expect(s.recorded).toEqual({ to: "TELESALE", within: "trong 3–7 ngày", extra: "Bộ phận chăm sóc khách hàng liên hệ rồi hẹn nhân viên MoMo đến quán hỗ trợ làm hồ sơ." });
     expect(HKD_CONTACT_WINDOW).toBe("trong 3–7 ngày");
     expect(JSON.parse(runTool(sess(), "create_ticket", { team: "TELESALE", category: "out_of_scope", summary: "Hỏi gói bán hàng" }, kb).content)).toMatchObject({ contactWithin: "trong 4 giờ" });
     expect(r.write).toEqual({ kind: "ticket", to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "Muốn nâng cấp hộ kinh doanh · Hồ sơ: giấy phép ĐKKD, CCCD chủ hộ, mã số thuế", priority: "normal",
-      dossier: { issue: "Muốn nâng cấp hộ kinh doanh", tried: [], whyFailed: "Việc cần team chuyên trách xử lý", nextStep: "Nhân viên tư vấn MoMo liên hệ rồi đến quán hỗ trợ làm hồ sơ" } });
+      dossier: { issue: "Muốn nâng cấp hộ kinh doanh", tried: [], whyFailed: "Việc cần team chuyên trách xử lý", nextStep: "Bộ phận chăm sóc khách hàng liên hệ rồi hẹn nhân viên MoMo đến quán hỗ trợ làm hồ sơ" } });
     expect(runTool(s, "create_ticket", { team: "RETENTION", category: "other", summary: "abc" }, kb).isError).toBe(true);
   });
   it("Tiến 28/11 priority: RISK luôn urgent (SLA ≤ 15 phút); mất tiền urgent theo agent (30 → 15 phút); cuộc gọi nền không bao giờ urgent", () => {

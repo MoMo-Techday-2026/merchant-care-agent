@@ -5,8 +5,7 @@ import type { CallQuality } from "./quality.js";
 export type Group = "A" | "B" | "C";
 export type Sentiment = "positive" | "neutral" | "negative";
 export type Stage = "REGISTERED" | "UNMAPPED" | "MAPPED_NO_TXN" | "ACTIVATED" | "ACTIVE" | "AT_RISK" | "DORMANT" | "CHURNED";
-/** How a planned touch reaches the merchant: in-app (+ speaker), an AI call, or a CS (Telesale) task — group C is never called proactively by the AI (incident notices excepted). */
-export type Channel = "in_app" | "ai_call" | "telesale";
+export type Channel = "in_app" | "ai_call";
 
 export interface Transaction { at: string; amount: number; status: "success" | "pending" | "failed" }
 

@@ -29,7 +29,7 @@ const MAX_TOOL_ROUNDS = 6;
 const META = /câu em nói|danh sách không gọi|mình đã|tôi đã|\n/i; // farewell must be one plain sentence, not narration
 const LABEL: Record<Handoff["to"], string> = {
   CS: "hỗ trợ khách hàng", CS_PAYMENT: "hỗ trợ thanh toán", RETENTION: "chăm sóc khách hàng",
-  RISK: "kiểm soát giao dịch", FO: "nhân viên MoMo khu vực", TELESALE: "tư vấn MoMo",
+  RISK: "kiểm soát giao dịch", FO: "nhân viên MoMo khu vực", TELESALE: "chăm sóc khách hàng", // TELESALE is the CS team (Hub label "CS")
 };
 // Guideline §3: say a wait line before a slow system check instead of going silent. Distinct lines (auto-play rejects repeats), ≤ 3 per call.
 export const WAIT_LINES = ["Dạ {x} chờ {me} một chút ạ.", "Dạ {me} kiểm tra ngay, {x} giữ máy giúp {me} nha.", "Dạ {x} đợi {me} vài giây ạ."];
@@ -57,7 +57,7 @@ export function addressOf(salutation: string | undefined, merchantLines: string[
 }
 const INTRO_CORE = "trợ lý tổng đài tự động của MoMo";
 /** QC TC-229 / D5: internal or English words never reach the merchant's ear. */
-const PLAIN: [RegExp, string][] = [[/\bTelesale(?: (?:của |bên )?MoMo)?\b/gi, "tư vấn MoMo"], [/\breset(?: lại)?\b/gi, "khởi động lại"], [/\boffline\b/gi, "mất mạng"], [/\bonline\b/gi, "có mạng"]];
+const PLAIN: [RegExp, string][] = [[/(?:\b(?:nhân viên|bên) )?\bTelesale(?: (?:của |bên )?MoMo)?\b/gi, "bộ phận chăm sóc khách hàng"], [/\breset(?: lại)?\b/gi, "khởi động lại"], [/\boffline\b/gi, "mất mạng"], [/\bonline\b/gi, "có mạng"]];
 /** QC TC-207 / D3: every fraud ticket is preceded by this safety line, said by the system when the model skipped it. */
 /** Tiến 29/11: the owner check is locked (VERIFY_LOCK, wrong answers across calls) → the system says this before the CS ticket; minutes from the constant, in words. */
 export const verifyLockedLine = (who: string, me = "em") => `Dạ ${me} tạm khóa bước xác minh vì đọc sai nhiều lần, ${who} vui lòng thử lại sau ${durationVi(VERIFY_LOCK.minutes)} ạ.`;

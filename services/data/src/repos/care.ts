@@ -34,7 +34,7 @@ const NOT_REACHED = new Set<string | null>([null, "no_answer", "not_met"]);
 /** Thông báo mang tính thông tin: merchant mở (loa phát) là xong; chưa mở vẫn còn chờ, như thẻ kênh Thông báo và noticeOutcome. */
 const INFO = new Set(["incident", "welcome", "nurturing", "recovery"]);
 /** Còn chờ kết quả: chưa mở, mới mở, đã hẹn AI gọi, làm dở, chưa làm, chưa liên lạc được. */
-const OPEN = new Set<string | null>([null, "sent", "opened", "call_booked", "partial", "no_answer", "not_met", "not_done", "not_done_cs", "not_done_no_call"]);
+const OPEN = new Set<string | null>([null, "sent", "opened", "call_booked", "partial", "no_answer", "not_met", "not_done", "not_done_no_call"]);
 const isOpen = (trigger: string, outcome: string | null) => INFO.has(trigger) ? NOT_REACHED.has(outcome) || outcome === "sent" : OPEN.has(outcome);
 /** Thông báo xong: merchant tự làm, hệ thống kiểm tra thấy ổn, merchant báo không cần làm thêm, AI/FO đã làm giúp. */
 const NOTICE_DONE = new Set<string | null>(["self_done", "checked_ok", "declined", "done_by_agent"]);

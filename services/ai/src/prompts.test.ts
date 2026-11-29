@@ -219,7 +219,8 @@ describe("voice guideline v2: mức giọng, độ tin cậy, câu hỏi thêm, 
       const v = VOICE[l];
       expect(line(`- ${l}${l === "C" ? " (" : ":"}`), l).toContain(`${v.role} · ai thao tác: ${v.operator} · nhịp: ${v.speech} · mỗi lượt: ${v.perTurn} · kênh kèm: ${v.channel} · thời lượng: ${v.duration}.`);
     }
-    expect(line("- C (")).toMatch(/chỉ khi merchant gọi vào, cuộc gọi báo sự cố hoặc nhân viên MoMo hẹn; MoMo không chủ động gọi/);
+    expect(line("- C (")).toMatch(/mọi cuộc gọi, kể cả khi MoMo chủ động gọi ra/); // C is called proactively too: the call learns or confirms the label
+    expect(line("- C (")).not.toMatch(/chỉ khi merchant gọi vào|không chủ động gọi/);
     expect(line("- B nghiêng A: như B")).toMatch(/gộp 2 bước đơn giản[^\n]*đường dẫn; 2–4 phút/);
     expect(line("- B nghiêng C: như B")).toMatch(/đúng 1 bước mỗi lượt, nhắc lại bước trước[^\n]*kẹt lần thứ hai[^\n]*làm giúp từ xa[^\n]*3–5 phút/);
     expect(line("- C, lo giúm:")).toMatch(/việc tay đó không được thì dừng hướng dẫn; không gửi đường dẫn/);
@@ -243,8 +244,9 @@ describe("voice guideline v2: mức giọng, độ tin cậy, câu hỏi thêm, 
     for (const t of ['"Để em chỉ từng chút một cho dễ nha."', '"Mình làm chậm lại một chút nha."', '"Anh/chị để đó, em làm giúp từ bên này cho anh/chị."', '"Dạ vậy em gửi đường dẫn để anh/chị làm cho nhanh nha."']) expect(d).toContain(t);
     expect(line("- B → làm thay")).toMatch(/"để con làm"[^\n]*theo mục Người nghe máy/); // E7: the merchant's child does it, no acting
   });
-  it("leo thang: nhân viên tư vấn (TELESALE) khi làm giúp từ xa không xong, cần giấy tờ, 2 lần 'phức tạp quá'/'thôi để sau', gần trần thời lượng; người thật ngay khi xin gặp người, nghi lừa đảo, tiền mất/chưa về", () => {
-    expect(line("- Chuyển nhân viên tư vấn")).toMatch(/create_ticket TELESALE[^\n]*làm giúp từ xa mà vẫn không xong[^\n]*giấy tờ[^\n]*lần thứ hai "phức tạp quá" hay "thôi để sau"[^\n]*gần \d+ phút mà chưa xong[^\n]*Hệ thống tự nói ai sẽ gọi lại và trong bao lâu/);
+  it("leo thang: bộ phận chăm sóc khách hàng (mã TELESALE, Hub ghi CS) khi làm giúp từ xa không xong, cần giấy tờ, 2 lần 'phức tạp quá'/'thôi để sau', gần trần thời lượng; người thật ngay khi xin gặp người, nghi lừa đảo, tiền mất/chưa về", () => {
+    expect(s).not.toMatch(/nhân viên tư vấn/); // the merchant never hears "Telesale" or "nhân viên tư vấn"
+    expect(line("- Chuyển bộ phận chăm sóc khách hàng")).toMatch(/create_ticket TELESALE[^\n]*làm giúp từ xa mà vẫn không xong[^\n]*giấy tờ[^\n]*lần thứ hai "phức tạp quá" hay "thôi để sau"[^\n]*gần \d+ phút mà chưa xong[^\n]*Hệ thống tự nói ai sẽ gọi lại và trong bao lâu/);
     expect(line("- Giao người ngay")).toMatch(/xin gặp người → handoff_human CS; nghi lừa đảo → create_ticket RISK; mất tiền hoặc tiền chưa về[^\n]*bất kể số tiền → create_ticket CS_PAYMENT/);
   });
   it("thẻ hồ sơ §2/§6: nhắc lại việc tự làm, nhận trách nhiệm khi có luật cứng, nhãn cửa hàng cho loa/SIM và nhãn MID cho tiền", () => {
