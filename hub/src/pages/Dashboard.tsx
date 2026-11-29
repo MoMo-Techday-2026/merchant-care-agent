@@ -53,7 +53,7 @@ export default function Dashboard() {
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <p className="care-meta">
-        Cập nhật {date(data.asOf)} · {num(data.merchants)} merchant {data.from || data.to ? `onboard ${data.from ? 'từ ' + dmy(data.from) : ''}${data.to ? ' đến ' + dmy(data.to) : ''}` : 'đã onboard'} · {data.holdout ? `không tính ${num(data.holdout)} merchant nhóm đối chứng · ` : ''}dữ liệu minh họa
+        Cập nhật {date(data.asOf)} · {num(data.merchants)} merchant {data.from || data.to ? `onboard ${data.from ? 'từ ' + dmy(data.from) : ''}${data.to ? ' đến ' + dmy(data.to) : ''}` : 'đã onboard'}
       </p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant onboard trong khoảng ngày này.</p></div></Card> : <>
         <Tier1 v={data} open={showMissing} toggle={() => setShowMissing(s => !s)}/>
@@ -131,7 +131,7 @@ function Tier2({ v }: { v: CareView }) {
   return <>
     <div className="grid2 care-tier">
       <Card title={<span>Chủ động · MoMo liên hệ trước</span>}
-        description="Theo lý do chăm sóc. Một merchant có thể có nhiều lý do. Bấm vào một lý do để xem từng sự cố hoặc từng loại chăm sóc.">
+        description="Theo lý do chăm sóc.">
         <div className="card-body stack">
           <div><span className="branch-value">{pct(v.active.merchants, n)}</span> <span className="branch-count">{num(v.active.merchants)}/{num(n)} merchant</span></div>
           {v.active.reasons.map(r => <button key={r.reason} type="button" className="reason-btn" title={REASON_HINT[r.reason]} onClick={() => setDrill(r.reason)}>
@@ -141,7 +141,7 @@ function Tier2({ v }: { v: CareView }) {
         </div>
       </Card>
       <Card title={<span>Bị động · Merchant tự liên hệ</span>}
-        description="Merchant gọi vào tổng đài AI hoặc CS. Mục tiêu: không còn merchant phải gọi khi MoMo chưa liên hệ. Bấm vào một lý do để xem từng cuộc gọi.">
+        description="Merchant gọi vào tổng đài AI hoặc CS.">
         <div className="card-body stack">
           <div><span className="branch-value">{pct(p.merchants, n)}</span> <span className="branch-count">{num(p.merchants)}/{num(n)} merchant</span></div>
           <div className="grid2" style={{ gap: 12 }}>
@@ -243,7 +243,7 @@ function Tier3({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m:
   const steps = v.channels[mode].filter(r => mode !== 'passive' || r.channel !== 'notice');
   return <>
     <div className="spread tier-head care-tier">
-      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong><p className="muted tiny mt4">{FLOW[mode]}. Thanh màu chia 100% những gì kênh đã nhận.</p></div>
+      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong><p className="muted tiny mt4">{FLOW[mode]}</p></div>
       <Tabs items={[['active', 'Chủ động'], ['passive', 'Bị động']]} value={mode} onChange={m => setMode(m as CareMode)}/>
     </div>
     {mode === 'passive' && <div className="flow-start"><PhoneIncoming size={15}/>Merchant gọi vào <b>{num(v.passive.merchants)}</b> merchant · <b>{num(v.passive.calls)}</b> cuộc gọi</div>}
@@ -268,7 +268,6 @@ function ChannelCard({ r, mode, last }: { r: CareChannelRow; mode: CareMode; las
     : r.channel === 'ai_call' ? [
       <>Điểm chất lượng <b>{r.rating == null ? '—' : `${num(r.rating)}/5`}</b></>,
       <>Merchant vui vẻ cuối cuộc gọi <b>{pct(r.positive ?? 0, r.scored ?? 0)}</b> ({num(r.positive ?? 0)}/{num(r.scored ?? 0)})</>,
-      ...(r.agreement && r.agreement.samples > 0 ? [<>Điểm AI tự chấm khớp người chấm lại <b>{r.agreement.matchRate}%</b> ({num(r.agreement.samples)} cuộc)</>] : []),
     ] : [
       <>Đóng đúng hạn SLA <b>{r.closed ? `${num(r.onTime ?? 0)}/${num(r.closed)}` : '—'}</b> ca</>,
       <>Thời gian xử lý trung vị <b>{r.medianHours == null ? '—' : `${num(r.medianHours)} giờ`}</b></>,
