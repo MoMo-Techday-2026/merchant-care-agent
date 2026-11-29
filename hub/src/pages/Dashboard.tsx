@@ -57,7 +57,7 @@ export default function Dashboard() {
       </p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant onboard trong khoảng ngày này.</p></div></Card> : <>
         <Tier1 v={data} open={showMissing} toggle={() => setShowMissing(s => !s)}/>
-        <Tier2 v={data} mode={mode} setMode={m => set({ mode: m === 'passive' ? m : undefined })}/>
+        <Tier2 v={data}/>
         <Tier3 v={data} mode={mode} setMode={m => set({ mode: m === 'passive' ? m : undefined })}/>
       </>}
     </>}
@@ -122,18 +122,16 @@ function Tier1({ v, open, toggle }: { v: CareView; open: boolean; toggle: () => 
   </>;
 }
 
-function Tier2({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m: CareMode) => void }) {
+function Tier2({ v }: { v: CareView }) {
   const n = v.merchants, p = v.passive;
-  const pick = (m: CareMode) => setMode(m);
   const [drill, setDrill] = useState<CareReason | null>(null), opened = v.active.reasons.find(r => r.reason === drill);
   const [passiveDrill, setPassiveDrill] = useState<CarePassiveGroup | null>(null), openedPassive = p.groups.find(g => g.group === passiveDrill);
   const [params, setParams] = useSearchParams();
   const openCall = (callId: string) => { setPassiveDrill(null); const next = new URLSearchParams(params); next.set('callId', callId); setParams(next); };
   return <>
     <div className="grid2 care-tier">
-      <Card className={`mode-card ${mode === 'active' ? 'active' : ''}`} title={<span>Chủ động · MoMo liên hệ trước</span>}
-        description="Theo lý do chăm sóc. Một merchant có thể có nhiều lý do. Bấm vào một lý do để xem từng sự cố hoặc từng loại chăm sóc."
-        action={<button type="button" className="link tiny" onClick={() => pick('active')}>{mode === 'active' ? 'Đang xem kênh bên dưới ↓' : 'Xem chất lượng kênh'}</button>}>
+      <Card title={<span>Chủ động · MoMo liên hệ trước</span>}
+        description="Theo lý do chăm sóc. Một merchant có thể có nhiều lý do. Bấm vào một lý do để xem từng sự cố hoặc từng loại chăm sóc.">
         <div className="card-body stack">
           <div><span className="branch-value">{pct(v.active.merchants, n)}</span> <span className="branch-count">{num(v.active.merchants)}/{num(n)} merchant</span></div>
           {v.active.reasons.map(r => <button key={r.reason} type="button" className="reason-btn" title={REASON_HINT[r.reason]} onClick={() => setDrill(r.reason)}>
@@ -142,9 +140,8 @@ function Tier2({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m:
           </button>)}
         </div>
       </Card>
-      <Card className={`mode-card ${mode === 'passive' ? 'active' : ''}`} title={<span>Bị động · Merchant tự liên hệ</span>}
-        description="Merchant gọi vào tổng đài AI hoặc CS. Mục tiêu: không còn merchant phải gọi khi MoMo chưa liên hệ. Bấm vào một lý do để xem từng cuộc gọi."
-        action={<button type="button" className="link tiny" onClick={() => pick('passive')}>{mode === 'passive' ? 'Đang xem kênh bên dưới ↓' : 'Xem chất lượng kênh'}</button>}>
+      <Card title={<span>Bị động · Merchant tự liên hệ</span>}
+        description="Merchant gọi vào tổng đài AI hoặc CS. Mục tiêu: không còn merchant phải gọi khi MoMo chưa liên hệ. Bấm vào một lý do để xem từng cuộc gọi.">
         <div className="card-body stack">
           <div><span className="branch-value">{pct(p.merchants, n)}</span> <span className="branch-count">{num(p.merchants)}/{num(n)} merchant</span></div>
           <div className="grid2" style={{ gap: 12 }}>

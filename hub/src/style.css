@@ -133,8 +133,6 @@ button.card.branch:hover,.card.branch.active{border-color:#e7a9cc}
 .branch-value{font-size:30px;font-weight:750;letter-spacing:-1px;line-height:1.2;font-variant-numeric:tabular-nums}
 .branch-count{font-size:12px;color:var(--muted)}
 .card.branch>i{display:block;height:4px;border-radius:4px;margin:6px 0 2px}
-.mode-card.active{border-color:#e7a9cc;box-shadow:0 0 0 3px #fae1ef}
-.mode-card .card-head button.link{background:none;border:0;padding:0;cursor:pointer;white-space:nowrap}
 .context-block.warn{background:#fff4f2}
 @media(max-width:1100px){.care-hero{grid-template-columns:1fr}.care-branches{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.hero-value{font-size:38px}.branch-value{font-size:25px}}
