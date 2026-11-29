@@ -1,5 +1,14 @@
 import type {Role,Channel,LifecycleStage,Segment} from '../types/domain';
 export const roles:Record<Role,string>={OPS_TEAM:'Ops team',TELESALE:'CS',FIELD_SALE:'Sale / FO',ADMIN:'Admin'};
+/** Trang đăng nhập: thứ tự thẻ vai trò và một câu giới thiệu việc của vai trò đó. */
+export const loginRoles:Role[]=['TELESALE','OPS_TEAM','FIELD_SALE','ADMIN'];
+export const roleInitials:Record<Role,string>={OPS_TEAM:'OT',TELESALE:'CS',FIELD_SALE:'FO',ADMIN:'AD'};
+export const roleIntro:Record<Role,string>={
+ TELESALE:'Nhận và xử lý ca AI chuyển cho các đội văn phòng: CS, thanh toán, rủi ro, giữ chân.',
+ OPS_TEAM:'Theo dõi toàn bộ việc chăm sóc: duyệt nhóm merchant, duyệt và theo dõi sự cố, cuộc gọi AI, thông báo.',
+ FIELD_SALE:'Nhận ca cần đến tận điểm bán, xem hồ sơ merchant trước khi ghé.',
+ ADMIN:'Cấu hình luật chăm sóc và tin nhắn, xem được mọi màn hình.',
+};
 export const stages:Record<LifecycleStage,string>={REGISTERED:'Mới đăng ký, chưa có loa',UNMAPPED:'Đã nhận, chưa map',MAPPED_NO_TXN:'Đã map, chưa có GD',ACTIVATED:'Mới kích hoạt',ACTIVE:'Đang hoạt động',AT_RISK:'Có dấu hiệu rủi ro',DORMANT:'Ngủ đông',CHURNED:'Đã rời bỏ'};
 export const segments:Record<Segment,string>={LOYAL:'Trung thành',FRAGILE:'Dễ tổn thương',SILENT_ALARM:'Báo động ngầm',RESCUE:'Cần cứu'};
 export const channels:Record<Channel,string>={AI_CALL:'AI Agent gọi',TELESALE:'CS',FIELD:'Sale / FO',SOUNDBOX:'Loa Soundbox',INAPP:'Thông báo trong ứng dụng'};

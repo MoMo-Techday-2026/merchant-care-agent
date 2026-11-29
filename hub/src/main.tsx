@@ -6,6 +6,8 @@ import { Toaster } from 'sonner';
 import App from './App';
 import IncidentConsole from './pages/IncidentConsole';
 import Register from './m4b/Register';
+import Login from './pages/Login';
+import { useRoleStore } from './stores';
 import { Button, Card, Field, Skeleton } from './components/ui';
 import { get, HttpError, setCode } from './services/http';
 import './style.css';
@@ -21,6 +23,7 @@ function Root() {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const signedIn = useRoleStore(s => s.signedIn);
 
   useEffect(() => {
     const ask = () => setAllowed(false);
@@ -49,6 +52,10 @@ function Root() {
   }
 
   if (allowed === undefined) return <main className="section-gap"><Skeleton/></main>;
+  const path = pathname.replace(/\/$/, '');
+  // Hub: chưa có mã, chưa chọn vai trò, hoặc mở /login → trang đăng nhập (mã truy cập nằm luôn trên trang đó)
+  if (path !== '/incident-console' && path !== '/m4b/register') return !allowed || !signedIn || path === '/login'
+    ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <App/>;
   if (!allowed) return <main className="section-gap" style={{maxWidth: 440, margin: '10vh auto'}}>
     <Card title="Merchant Care Hub"><form className="card-body stack" onSubmit={enter}>
       <p className="muted">Hệ thống chăm sóc merchant MoMo. Nhập mã được cấp để xem.</p>
@@ -57,8 +64,7 @@ function Root() {
       <Button type="submit" variant="primary" disabled={busy}>Truy cập</Button>
     </form></Card>
   </main>;
-  const path = pathname.replace(/\/$/, '');
-  return path === '/incident-console' ? <IncidentConsole/> : path === '/m4b/register' ? <Register/> : <App/>;
+  return path === '/incident-console' ? <IncidentConsole/> : <Register/>;
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
