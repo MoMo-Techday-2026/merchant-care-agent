@@ -68,7 +68,7 @@ describe("db", () => {
   it("setGroup: override + audit; clear → auto; setDnc không đổi → false, không audit", () => {
     const db = openDb(":memory:", () => NOW), { merchants, profile, audit } = db.repos;
     merchants.setGroup("M-H00001", "C", "Chị Ba nhờ cháu", "lan");
-    expect(profile.get("M-H00001")!.segment).toMatchObject({ group: "C", confidence: 1 });
+    expect(profile.get("M-H00001")!.segment).toMatchObject({ group: "C", confidence: { level: "Cao", pct: 100 } });
     merchants.setGroup("M-H00001", null, "Hoàn tác", "lan");
     expect(audit.list("merchant", "M-H00001").map(a => [a.before, a.after])).toEqual([["C", "auto B"], ["B", "C"]]);
     expect(merchants.setDnc("M-H00001", false, "không đổi", "lan")).toBe(false); expect(audit.list("merchant", "M-H00001")).toHaveLength(2);
@@ -179,7 +179,7 @@ describe("db", () => {
     expect(merchants.lookup("m-h00001")).toMatchObject([{ id: "M-H00001", storeName: "Cơm Tấm Cô Ba" }]); expect(merchants.lookup("0900000801")[0]!.id).toBe("M-H00001");
     expect(merchants.lookup("801").map(x => x.id)).toContain("M-H00001"); expect(merchants.lookup("%").length).toBe(0); expect(merchants.lookup("").length).toBe(0);
     expect(merchants.rows({ group: "A" }).every(r => r.group === "A")).toBe(true); expect(merchants.rows({ q: "cơm tấm" }).map(r => r.id)).toContain("M-H00001");
-    expect(merchants.rows({ review: true }).every(r => r.needsReview && (r.provisional || r.confidence < 0.7))).toBe(true);
+    expect(merchants.rows({ review: true }).every(r => r.needsReview && (r.confidence.level === "Thấp" || r.confidence.pct < 70))).toBe(true);
     expect(merchants.rows().find(r => r.id === "M-H00001")).toMatchObject({ stage: "ACTIVE", group: "B", careOverride: null, stats: { lastTxnAt: expect.any(String) } });
   });
 });

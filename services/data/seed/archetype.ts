@@ -4,7 +4,7 @@ import type { MasterData } from "@mca/shared";
 export interface M4bRow { id: string; source: MasterData["source"]; createdAt: string; master: MasterData }
 
 /** The team's sample ids/notes say "DEMO" ("DEMO-WL-4A", "WALLET-DEMO-0004", "Mẫu demo: …"): seeded prod-like (owner rule). No scored field changes:
- * ids are not signals and P8 reads saleNote only once it is "Đã chuẩn hóa" (none in v13). */
+ * ids are not signals, and the Sale-note keywords model v2 scores (P6: "tự sử dụng", "người nhà", …) survive the rewrite. */
 const prodLike = (v: string) => v.replace(/^Mẫu demo:\s*(.)/u, (_, c: string) => c.toUpperCase()).replace(/DEMO/g, "MM26");
 const clean = <T>(o: T): T => JSON.parse(JSON.stringify(o), (_, v) => (typeof v === "string" ? prodLike(v) : v));
 

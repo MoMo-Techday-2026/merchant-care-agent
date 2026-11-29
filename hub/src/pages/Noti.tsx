@@ -12,7 +12,7 @@ import { Badge, Card, DataTable, EmptyState, ErrorState, Field, Kpi, PageTitle, 
 
 const KIND_COLOR: Record<string, string> = { 'Kích hoạt': '#3F8FED', 'Chăm sóc định kỳ': '#D84294', 'Thiết bị': '#7759D2', 'Sự cố': '#C8553D', 'Trong cuộc gọi': '#007F6F' };
 const rate = (part: number, all: number) => all ? pct(Math.round(part / all * 1000) / 10) : '—';
-const outcomeTone = (o: string | null) => o === 'self_done' || o === 'done_by_agent' || o === 'checked_ok' ? 'green' : o === 'call_booked' || o === 'not_done' ? 'purple' : o === 'not_done_no_call' ? 'orange' : 'gray';
+const outcomeTone = (o: string | null) => o === 'self_done' || o === 'done_by_agent' || o === 'checked_ok' ? 'green' : o === 'call_booked' || o === 'not_done' || o === 'not_done_cs' ? 'purple' : o === 'not_done_no_call' ? 'orange' : 'gray';
 
 /** Kênh tiếp cận › Thông báo: first rung of the ladder. What the AI sent (in-app with 2 buttons, speaker), what merchants tapped and what happened next. */
 export default function Noti() {

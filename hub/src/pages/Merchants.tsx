@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 import type { Group, MerchantRow, AuditRow, TouchpointView } from '@mca/shared';
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMerchant, useMerchants } from '../services/api';
-import { careLabels, careTypes } from '../lib/careLabels';
+import { careLabels, careTypes, confidenceText, confidenceTone, groupText, touchChannel } from '../lib/careLabels';
 import { auditValue, date, num, pct, plain, relative } from '../lib/format';
 import { label, stages } from '../lib/labels';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Flags, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
@@ -17,10 +17,10 @@ import { OutcomeBadge } from '../components/Quality';
 
 export const merchantColumns: ColumnDef<MerchantRow>[] = [
   { id:'merchant', accessorKey:'storeName', header:'Merchant', cell:({row})=><MerchantLink m={row.original}/> },
-  { accessorKey:'group', header:'Nhóm', cell:({row:{original:m}})=><span className="inline wrap" title={careLabels[m.group]}><Badge value={m.group}>{m.band ?? m.group}</Badge>{m.provisional && <Badge tone="orange">tạm tính</Badge>} {label(m.rule)}</span> },
+  { accessorKey:'group', header:'Nhóm', cell:({row:{original:m}})=><span className="inline wrap" title={careLabels[m.group]}><Badge value={m.group}>{groupText(m)}</Badge><Badge tone={confidenceTone(m.confidence.level)}>{confidenceText(m.confidence)}</Badge> {label(m.rule)}</span> },
   { id:'ai', accessorFn:m=>m.aiNote?.at ?? m.lastTouchAt ?? '', header:'AI đã xử lý', cell:({row:{original:m}})=>m.aiNote ? <div className="ai-note" style={{minWidth:240,maxWidth:360,whiteSpace:'normal',lineHeight:1.5}}><Badge tone="purple">{m.aiNote.agent}</Badge> <span>{plain(m.aiNote.text)}</span>{m.aiNote.at && <small className="muted"> · {relative(m.aiNote.at)}</small>}</div> : <span className="muted">Chưa có lượt chăm sóc</span> },
   { id:'touch', header:'Kế hoạch tiếp', cell:({row:{original:m}})=>m.touch
-    ? <span className="inline wrap"><Badge tone={m.touch.channel==='ai_call'?'purple':'blue'}>{m.touch.channel==='ai_call'?'AI gọi':'Trong ứng dụng'}</Badge>
+    ? <span className="inline wrap"><Badge tone={touchChannel[m.touch.channel][1]}>{touchChannel[m.touch.channel][0]}</Badge>
       {m.touch.channel==='ai_call' ? <Link className="link" to={'/ai-calls?merchantId='+encodeURIComponent(m.id)}>{plain(m.touch.reason)}</Link> : plain(m.touch.reason)}</span>
     : label(m.skipped) },
   { accessorKey:'stage', header:'Chặng', cell:({row})=><Badge value={row.original.stage}/> },

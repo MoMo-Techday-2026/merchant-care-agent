@@ -5,7 +5,7 @@ import { explainSegment } from "./segmentExplain.js";
 import { merchantReply } from "./merchantSim.js";
 import { draftIncident, IncidentDraftLimits } from "./incidentDraft.js";
 import type { Llm } from "../llm.js";
-import { makeMerchant } from "../../../../shared/src/testing.js";
+import { makeMerchant, makeSegment } from "../../../../shared/src/testing.js";
 
 const fake = (parsed: unknown, text = "Dạ loa vẫn im em ơi"): Llm => ({
   async streamTurn() { throw new Error("n/a"); },
@@ -16,7 +16,7 @@ const call = { id: "c", direction: "outbound" as const, startedAt: "2026-11-27T0
 
 describe("one-shot agents", () => {
   const QUALITY = { outcome: "resolved", handling: 4, communication: 5, rating: 4, sentimentStart: "neutral", topic: "speaker_offline", insight: "Loa mất mạng buổi tối, merchant muốn được báo trước khi sửa." };
-  const SCORING_NULL = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null, quality: QUALITY };
+  const SCORING_NULL = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null, quality: QUALITY, answers: null, voiceShift: null };
   it("enrich trả đúng schema", async () => {
     const out = { issue: "soundbox", actionTaken: "reset từ xa", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Loa offline, reset xong", sentiment: "neutral", satisfaction1to5: 4, doNotCallRequested: false };
     expect(await enrichCall(fake({ ...out, ...SCORING_NULL }), makeMerchant(), call)).toEqual({ ...out, listener: "unknown", quality: QUALITY });
@@ -24,7 +24,7 @@ describe("one-shot agents", () => {
   it("P4-A6: enrich trả 4 trường chấm điểm §13; null → bỏ trường", async () => {
     const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: true, selfServiceOutcome: "succeeded", needsHuman: false, summary: "Loa im, tự cắm lại", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false };
     const full = { listener: "family", stepsDone: 2, stepsTotal: 3, helpPhrase: "guided", issueDescription: "symptom", deviceConfirmation: "still_works", shopClosed: { reason: "Về quê", until: "2026-12-10" }, quality: QUALITY };
-    expect(await enrichCall(fake({ ...out, ...full }), makeMerchant(), call)).toEqual({ ...out, ...full });
+    expect(await enrichCall(fake({ ...out, ...full, answers: null, voiceShift: null }), makeMerchant(), call)).toEqual({ ...out, ...full });
     const r = await enrichCall(fake({ ...out, ...SCORING_NULL, stepsTotal: 3 }), makeMerchant(), call);
     expect(r).toMatchObject({ listener: "unknown", stepsTotal: 3 });
     for (const k of ["stepsDone", "helpPhrase", "issueDescription", "deviceConfirmation", "shopClosed"]) expect(r, k).not.toHaveProperty(k);
@@ -32,13 +32,29 @@ describe("one-shot agents", () => {
     const odd = await enrichCall(fake({ ...out, ...SCORING_NULL, summary: "Agent đã reset loa.</summary>", shopClosed: { reason: " ", until: "mùng 10" } }), makeMerchant(), call);
     expect(odd).toMatchObject({ summary: "AI đã reset loa.", shopClosed: { reason: "Merchant báo quán tạm nghỉ", until: null } });
   });
-  it("P4-A6: input của Enrich nêu mức v13 (B+ tạm tính), không nêu 'nhóm'", async () => {
+  it("voice guideline v2: input của Enrich nêu giọng xuất phát và độ tin cậy (không B+, tạm tính, không nêu 'nhóm', không xác suất)", async () => {
     let user = "";
     const llm: Llm = { ...fake(null), async parse(p) { user = p.user; return p.schema.parse({ issue: "none", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL }); } };
-    await enrichCall(llm, makeMerchant({ segment: { group: "B", band: "B+", provisional: true, rule: "SCORE", reasons: [], confidence: 0.5, insufficientData: false } }), call);
-    expect(user).toContain("mức B+ (tạm tính)"); expect(user).not.toContain("nhóm");
-    await enrichCall(llm, makeMerchant({ segment: { group: "C", rule: "C1", reasons: [], confidence: 1, insufficientData: false } }), call);
-    expect(user).toContain("mức C\n");
+    await enrichCall(llm, makeMerchant({ segment: makeSegment("B", { lean: "A", confidence: { level: "Thấp", pct: 51 } }) }), call);
+    expect(user).toContain("Giọng xuất phát: B nghiêng C · độ tin cậy Thấp\n"); expect(user).not.toMatch(/nhóm|B\+|tạm tính|51/);
+    await enrichCall(llm, makeMerchant({ segment: makeSegment("C", { rule: "C1" }) }), call);
+    expect(user).toContain("Giọng xuất phát: C · độ tin cậy Cao\n");
+  });
+  it("voice guideline v2 §9: câu trả lời cho tín hiệu đã hỏi (bỏ null) và đổi giọng giữa cuộc gọi vào quality.voiceShift; không đổi thật thì không ghi", async () => {
+    const out = { issue: "soundbox", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
+    const answers = { mapping: "sale", operator: "family", wifiSelf: null, simRenewal: "self_before", moneySelf: [], hkdLink: null };
+    const m = makeMerchant({ segment: makeSegment("B", { lean: "C" }) });
+    const r = await enrichCall(fake({ ...out, answers, voiceShift: { to: "làm thay", reason: "Merchant nói không biết làm" } }), m, call);
+    expect(r.answers).toEqual({ mapping: "sale", operator: "family", simRenewal: "self_before", moneySelf: [] });
+    expect(r.quality!.voiceShift).toEqual({ from: "B nghiêng C", to: "làm thay", reason: "Merchant nói không biết làm" });
+    const same = await enrichCall(fake({ ...out, answers: { ...answers, mapping: null, operator: null, simRenewal: null, moneySelf: null }, voiceShift: { to: "B nghiêng C", reason: "r" } }), m, call);
+    expect(same).not.toHaveProperty("answers"); expect(same.quality).not.toHaveProperty("voiceShift");
+    const c = await enrichCall(fake({ ...out, voiceShift: { to: "làm thay", reason: "r" } }), makeMerchant({ segment: makeSegment("C") }), call);
+    expect(c.quality).not.toHaveProperty("voiceShift"); // C already means the AI does it
+    let system = "";
+    await enrichCall({ ...fake(null), async parse(p) { system = p.system; return p.schema.parse(out); } }, m, call);
+    expect(system).toMatch(/answers: điều chính merchant nói rõ[^\n]*không suy từ việc AI làm/); expect(system).toMatch(/voiceShift: AI đổi cách hướng dẫn/);
+    expect(system).toMatch(/needsHuman = true[^\n]*hết thời gian/);
   });
   it("QC B-07 / D9: luật Enrich cho các trường chấm điểm: đồng ý cho AI làm giúp không phải 'cannot'; không tả lỗi → null; SIM là soundbox; transcript ghi 'AI' không 'Agent'", async () => {
     let system = "", user = "";

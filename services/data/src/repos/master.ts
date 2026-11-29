@@ -12,7 +12,7 @@ export function masterRepo(ctx: Ctx, list: () => MerchantProfile[]) {
 
   function toRow(p: MerchantProfile, phoneMasked: string): MasterRow {
     const md = p.master, seg = p.segment;
-    const base = { id: p.id, storeName: p.storeName, source: md?.source ?? null, group: seg?.group ?? "C", band: seg?.band ?? null, provisional: seg?.provisional ?? false, phoneMasked } as const;
+    const base = { id: p.id, storeName: p.storeName, source: md?.source ?? null, group: seg?.group ?? "C", lean: seg?.lean ?? null, confidence: seg?.confidence ?? null, phoneMasked } as const;
     const none = Object.fromEntries(MASTER_FIELDS.map(f => [f.key, NONE])) as Record<MasterKey, string>;
     if (!md) return { ...base, values: none, stores: [] };
     // Derived keys come from the merchant record, not the JSON; the live flag wins over master_data for doNotContact.

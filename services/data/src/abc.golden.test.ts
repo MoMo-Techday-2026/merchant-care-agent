@@ -5,64 +5,72 @@ import { decide, scoreAbc, type MasterData } from "@mca/shared";
 type Row = { id: string; source: MasterData["source"]; createdAt: string; master: MasterData };
 const ROWS: Row[] = JSON.parse(readFileSync(new URL("../seed/m4b30.json", import.meta.url), "utf8"));
 const master = (id: string) => ROWS.find(r => r.id === id)!.master;
+const pct = (p: number) => Math.round(p * 100);
+const FORM = ["M4B-88590026EB", "M4B-AF9D005450"];
 
-// [id, label, band, provisional, S, W, W12] — xlsx "Kết quả v13" tab (team, 27/11)
-const EXPECTED: [string, "A"|"B"|"C", "B+"|"B-"|undefined, boolean, number, number, number][] = [
-  ["M4B-000016","A",undefined,false,1.38,46.5,38.5], ["M4B-000007","A",undefined,false,1.38,46.5,38.5], ["M4B-000004","A",undefined,false,1.38,46.5,38.5],
-  ["M4B-000024","A",undefined,false,1.37,48.0,38.5], ["M4B-000020","A",undefined,false,1.37,48.0,38.5], ["M4B-000011","A",undefined,false,1.37,48.0,38.5],
-  ["M4B-000027","A",undefined,false,1.37,48.0,38.5], ["M4B-000021","A",undefined,false,1.36,46.5,38.5], ["M4B-000009","A",undefined,false,1.36,46.5,38.5],
-  ["M4B-000022","A",undefined,false,1.35,48.0,38.5], ["M4B-000019","A",undefined,false,1.34,43.5,35.5], ["M4B-000001","A",undefined,false,1.32,43.5,35.5],
-  ["M4B-000015","A",undefined,false,1.29,32.5,27.5], ["M4B-000018","A",undefined,false,0.96,20.0,13.0],
-  ["M4B-AF9D005450","B","B+",true,0.47,3.5,0.0], ["M4B-88590026EB","B","B+",true,0.47,3.5,0.0],
-  ["M4B-000023","B",undefined,false,0.15,54.0,44.5], ["M4B-000013","B",undefined,false,0.15,54.0,44.5], ["M4B-000026","B",undefined,false,0.12,52.5,44.5],
-  ["M4B-000002","B",undefined,false,0.12,54.0,44.5], ["M4B-000010","B",undefined,false,0.11,52.5,44.5], ["M4B-000008","B",undefined,false,0.10,52.5,44.5],
-  ["M4B-000005","B",undefined,false,0.10,49.5,41.5],
-  ["M4B-000028","C",undefined,false,-1.15,45.0,35.5], ["M4B-000017","C",undefined,false,-1.22,43.5,35.5], ["M4B-000025","C",undefined,false,-1.22,43.5,35.5],
-  ["M4B-000014","C",undefined,false,-1.22,43.5,35.5], ["M4B-000006","C",undefined,false,-1.22,43.5,35.5], ["M4B-000003","C",undefined,false,-1.22,43.5,35.5],
-  ["M4B-000012","C",undefined,false,-1.22,43.5,35.5],
-];
-
-describe("m4b30.json (convert-v13 output)", () => {
-  it("30 merchants, masked phones, no mid, multi-store split", () => {
+describe("m4b30.json (convert-v13 output, bộ trường 29/11)", () => {
+  it("30 merchants, masked phones, no mid, multi-store split, no v13-only keys", () => {
     expect(ROWS).toHaveLength(30);
     for (const r of ROWS) {
       expect(r.master.profile.phone).toMatch(/^0900002\d{3}$/);
-      expect(JSON.stringify(r)).not.toContain('"mid"');
+      expect(JSON.stringify(r)).not.toMatch(/"(mid|walletYears|annualRevenue|ekycMethod|registeredBy|segment|phoneHotspot|speakerResponse|saleNoteStatus|monthsAsMerchant|revenueMethod)"/);
     }
     expect(master("M4B-000024").stores.map(s => s.code)).toEqual(["CH-0024-01", "CH-0024-02", "CH-0024-03"]);
+    expect([master("M4B-000001").profile.monthsOnMoMo, master("M4B-000001").stores[0]!.data.monthlyRevenue]).toEqual([24, 30_000_000]); // 2 năm, 360 triệu/năm
   });
 });
 
-describe("scoreAbc reproduces the team's v13 result tab", () => {
-  it.each(EXPECTED)("%s → %s %s", (id, label, band, provisional, S, W, W12) => {
-    const r = scoreAbc(master(id));
-    expect([r.label, r.band, r.provisional, r.coverage, r.coverage12]).toEqual([label, band, provisional, W, W12]);
-    expect(Math.abs(r.score - S)).toBeLessThanOrEqual(0.006);
-    if (label === "C") { expect(r.rule).toBe("C1"); expect(r.reasons[0]).toMatch(/^Luật cứng C1 · /); }
-    if (band === "B+") expect(r.rule).toBe("DEFAULT");
+// Doc "Chạy trên dữ liệu thật (file v13, model v2)": 14 A · 9 B · 7 C; 28 Cao (7 C by hard rule); all 9 B lean A.
+describe("model v2 on the 30 v13 MIDs", () => {
+  const res = ROWS.map(r => ({ id: r.id, ...scoreAbc(r.master) }));
+  it("14 A · 9 B · 7 C, every MID labelled; 28 with Cao confidence", () => {
+    const n = { A: 0, B: 0, C: 0 };
+    for (const r of res) n[r.label]++;
+    expect(n).toEqual({ A: 14, B: 9, C: 7 });
+    expect(res.filter(r => r.confidence.level === "Cao")).toHaveLength(28);
+    expect(res.filter(r => r.confidence.level !== "Cao").map(r => r.id).sort()).toEqual(FORM);
   });
-
-  it("distribution A 14 · B 7 · B+ 2 · C 7", () => {
-    const n: Record<string, number> = {};
-    for (const r of ROWS) { const x = scoreAbc(r.master); n[x.band ?? x.label] = (n[x.band ?? x.label] ?? 0) + 1; }
-    expect(n).toEqual({ A: 14, B: 7, "B+": 2, C: 7 });
+  it("7 C all by hard rule (C1–C3 all met), 93–95%, M −1,37 to −1,29", () => {
+    const c = res.filter(r => r.label === "C");
+    for (const r of c) { expect([r.rule, r.hard]).toEqual(["C1", ["C1", "C2", "C3"]]); expect(r.reasons[0]).toMatch(/^Luật cứng: /); }
+    expect([Math.min(...c.map(r => pct(r.probs.C))), Math.max(...c.map(r => pct(r.probs.C)))]).toEqual([93, 95]);
+    expect([Math.min(...c.map(r => r.M)), Math.max(...c.map(r => r.M))].map(m => +m.toFixed(2))).toEqual([-1.37, -1.29]);
   });
-
-  it("A reasons match the xlsx '3 lý do chính' wording", () => {
-    expect(scoreAbc(master("M4B-000016")).reasons).toEqual(["K1 Kết quả ticket (+2)", "K2 Gia hạn SIM (+2)", "K3 Kết quả map loa (+2)"]);
+  it("14 A: 87–97%, M +1,12 to +1,51; M4B-000018 A ~87%", () => {
+    const a = res.filter(r => r.label === "A");
+    expect([Math.min(...a.map(r => pct(r.probs.A))), Math.max(...a.map(r => pct(r.probs.A)))]).toEqual([87, 97]);
+    expect([Math.min(...a.map(r => r.M)), Math.max(...a.map(r => r.M))].map(m => +m.toFixed(2))).toEqual([1.12, 1.51]);
+    const r18 = res.find(r => r.id === "M4B-000018")!;
+    expect([r18.label, pct(r18.probs.A), r18.rule]).toEqual(["A", 87, "SCORE"]);
+    expect(r18.top.map(t => t.text)).toEqual(["Map loa: Tự map, 1 giờ", "Tự cấu hình WiFi cho loa", "Liên kết tài khoản hộ kinh doanh: Tự liên kết"]);
+  });
+  it("9 B: 53–88%, M +0,10 to +1,00, all lean A", () => {
+    const b = res.filter(r => r.label === "B");
+    expect(b.every(r => r.lean === "A")).toBe(true);
+    expect([Math.min(...b.map(r => pct(r.probs.B))), Math.max(...b.map(r => pct(r.probs.B)))]).toEqual([53, 88]);
+    expect([Math.min(...b.map(r => r.M)), Math.max(...b.map(r => r.M))].map(m => +m.toFixed(2))).toEqual([0.10, 1.00]);
+  });
+  it("the two form sign-ups: B 53% (A 38%), Thấp, only 'mua in-app'; ask K3, H12", () => {
+    for (const id of FORM) {
+      const r = res.find(x => x.id === id)!;
+      expect([r.label, pct(r.probs.B), pct(r.probs.A), r.confidence.level, r.lean, r.signals]).toEqual(["B", 53, 38, "Thấp", "A", { P4: 1 }]);
+      expect(r.askNext.map(a => a.code)).toEqual(["K3", "H12"]);
+      expect(r.reasons).toEqual(["Dữ liệu còn ít, chưa đủ để xếp A", "Mua loa: Tự mua in-app"]);
+    }
+  });
+  it("A reasons: the three strongest signals, in plain words", () => {
+    expect(scoreAbc(master("M4B-000016")).reasons).toEqual(["Ticket gần nhất: Tự xử lý", "Gia hạn SIM: Tự trước hạn", "Map loa: Tự map, 1 giờ"]);
+  });
+  it("no store label differs from its MID here (no non-owner store with its own data ≥ 4 disagrees)", () => {
+    expect(res.flatMap(r => r.stores)).toEqual([]);
   });
 });
 
 describe("what-ifs on real rows", () => {
-  it("B archetype after one self-fixed call → B+, not A", () => {
-    const { K4: _, ...s } = scoreAbc(master("M4B-000026")).signals;
-    const r = decide({ ...s, K1: 2, H10: 1.5, H11: 1 });
-    expect([r.label, r.band]).toEqual(["B", "B+"]);
-    expect(r.score).toBeCloseTo(0.43, 2);
-  });
   it("A archetype after one guided call (K1 0, K4 −1) stays A", () => {
-    const r = decide({ ...scoreAbc(master("M4B-000004")).signals, K1: 0, K4: -1 });
-    expect(r.label).toBe("A");
-    expect(r.score).toBeCloseTo(1.09, 2);
+    expect(decide({ ...scoreAbc(master("M4B-000004")).signals, K1: 0, K4: -1 }).label).toBe("A");
+  });
+  it("A archetype with a C event in the last 30 days → B, lean A", () => {
+    expect(scoreAbc(master("M4B-000004"), { recentC: "hướng dẫn chưa xong" })).toMatchObject({ label: "B", rule: "CAP30", lean: "A" });
   });
 });

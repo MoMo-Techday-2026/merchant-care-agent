@@ -58,18 +58,32 @@ describe("schedules (FR-20/US-09)", () => {
     for (let i = 0; i < 2; i++) db.tx(() => calls.insertOutbound(crypto.randomUUID(), profile.get(capped)!, "nurturing", "r", true));
     db.raw.exec("UPDATE calls SET ended = 1 WHERE merchant_id = 'M-000004'");
     const [cap] = schedules.create([capped], NOW.toISOString(), "a b c", by);
-    db.tx(() => calls.insertOutbound(crypto.randomUUID(), profile.get("M-000006")!, "nurturing", "r", false)); // open call on M-000006
-    const [busy] = schedules.create(["M-000006"], NOW.toISOString(), "a b c", by);
+    db.tx(() => calls.insertOutbound(crypto.randomUUID(), profile.get("M-000007")!, "nurturing", "r", false)); // open call on M-000007 (B)
+    const [busy] = schedules.create(["M-000007"], NOW.toISOString(), "a b c", by);
     expect(schedules.claim()).toBeNull();
     const byId = new Map(schedules.list().map(s => [s.id, s]));
     expect(byId.get(dnc!.id)).toMatchObject({ status: "skipped", note: "Không gọi" });
     expect(byId.get(cap!.id)).toMatchObject({ status: "skipped", note: expect.stringContaining("30 ngày") });
     expect(byId.get(busy!.id)).toMatchObject({ status: "pending" });
   });
+  it("Tiến 29/11: lịch gọi cho merchant nhóm C → không gọi AI, bỏ qua kèm lý do và tạo một việc CS (Telesale); nhóm B vẫn được gọi", () => {
+    const { db } = mk(); clearSeeded(db);
+    const { schedules, profile, handoffs } = db.repos;
+    expect([profile.get("M-000006")!.segment!.group, profile.get("M-000007")!.segment!.group]).toEqual(["C", "B"]);
+    const calls = () => db.raw.prepare("SELECT count(*) AS n FROM calls WHERE merchant_id = 'M-000006'").get(), before = calls(); // seeded history
+    const [c, b] = schedules.create(["M-000006", "M-000007"], NOW.toISOString(), "Ops hẹn gọi", by);
+    expect(schedules.claim()).toMatchObject({ id: b!.id, merchantId: "M-000007" }); // B: the AI call starts
+    expect(schedules.list().find(s => s.id === c!.id)).toMatchObject({ status: "skipped", note: "Nhóm C: đã chuyển CS gọi thay cuộc gọi AI", callId: null });
+    const cs = handoffs.forMerchant("M-000006").filter(h => h.to === "TELESALE" && h.doneAt === null);
+    expect(cs).toMatchObject([{ reason: "Nhóm C: CS gọi hỗ trợ trực tiếp", summary: expect.stringContaining("AI không gọi chủ động") }]);
+    schedules.create(["M-000006"], NOW.toISOString(), "Ops hẹn gọi lần 2", by); schedules.claim();
+    expect(handoffs.forMerchant("M-000006").filter(h => h.to === "TELESALE" && h.doneAt === null)).toHaveLength(1); // one open task per merchant
+    expect(calls()).toEqual(before); // no AI call was started for the C merchant
+  });
   it("runner hết hạn mức (hold): lịch chạy được giữ pending kèm lý do; có lại hạn mức thì bỏ lý do cũ", () => {
     const { db } = mk(); clearSeeded(db);
     const { schedules } = db.repos;
-    schedules.create(["M-000002", "M-000003"], NOW.toISOString(), "Hỏi thăm", by);
+    schedules.create(["M-000002", "M-000007"], NOW.toISOString(), "Hỏi thăm", by);
     expect(schedules.claim("Hết hạn mức gọi tự động hôm nay")).toBeNull();
     expect(schedules.list().map(s => [s.status, s.note, s.callId])).toEqual([["pending", "Hết hạn mức gọi tự động hôm nay", null], ["pending", "Hết hạn mức gọi tự động hôm nay", null]]);
     expect(schedules.claim()).not.toBeNull();

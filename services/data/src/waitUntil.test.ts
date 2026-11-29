@@ -6,9 +6,9 @@ import type { NewMerchantBody } from "@mca/shared";
 const calls: Promise<unknown>[] = [];
 vi.mock("@vercel/functions", () => ({ waitUntil: (p: Promise<unknown>) => { calls.push(p); } }));
 
-const BODY: NewMerchantBody = { storeName: "Bánh Cuốn Cô Liên", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Ngô Thị Liên", phone: "0911222333",
+const BODY: NewMerchantBody = { storeName: "Bánh Cuốn Cô Liên", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Ngô Thị Liên", phone: "0911222333",
   province: "TP. Hồ Chí Minh", district: "Quận 5", ward: "Phường 2", street: "Trần Hưng Đạo", houseNumber: "88", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng",
-  purchaseChannel: "Tự mua in-app", registeredBy: "Tự đăng ký", serial: "MM26-NEW-0099", model: "Y6W", acceptedTerms: true };
+  purchaseChannel: "Tự mua in-app", serial: "MM26-NEW-0099", model: "Y6W", acceptedTerms: true };
 
 describe("api/index.ts: waitUntil", () => {
   it("POST /api/v1/merchants → 201 ngay, waitUntil nhận đúng một promise; promise xong thì điều phối đã ghi xong", async () => {

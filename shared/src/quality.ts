@@ -8,7 +8,10 @@ export const CALL_TOPICS = ["speaker_offline", "sim_renewal", "payment_missing",
 export type CallTopic = (typeof CALL_TOPICS)[number];
 
 /** AI chấm trong bước Enrich (không thêm lượt LLM). Điểm 1–5. */
-export interface CallQuality { outcome: CallOutcome; handling: number; communication: number; rating: number; sentimentStart: Sentiment; topic: CallTopic; insight: string }
+export interface CallQuality { outcome: CallOutcome; handling: number; communication: number; rating: number; sentimentStart: Sentiment; topic: CallTopic; insight: string;
+  /** Voice guideline v2 §9: the voice changed during the call (e.g. "B nghiêng C" → "làm thay"), to check label accuracy. Absent = no change. */
+  voiceShift?: VoiceShift }
+export interface VoiceShift { from: string; to: string; reason: string }
 /** Người chấm lại trên Hub: thắng điểm AI khi hiển thị và khi tính số liệu. */
 export interface CallReview { by: string; at: string; outcome: CallOutcome; handling: number; communication: number; rating: number; note: string;
   /** Đánh giá độc lập 29/11: cùng tiêu chí với AI chấm (handling = task, communication = talk); review cũ không có. */
@@ -16,11 +19,11 @@ export interface CallReview { by: string; at: string; outcome: CallOutcome; hand
 export type CallReviewBody = Omit<CallReview, "at">;
 
 /** Thông báo (trong ứng dụng / loa) → kết quả. Thông báo sự cố chỉ cần tới được merchant: đã mở / loa đã phát = xong.
- * not_done / done_by_agent đã chuyển sang kênh kế tiếp (gọi nhắc, AI/FO làm giúp): undefined = không tính ở kênh thông báo. */
+ * not_done / not_done_cs / done_by_agent đã chuyển sang kênh kế tiếp (gọi nhắc, CS gọi, AI/FO làm giúp): undefined = không tính ở kênh thông báo. */
 export function noticeOutcome(outcome: string | null, incident: boolean): CallOutcome | undefined {
   if (outcome === "self_done") return "resolved";
   if (outcome === "not_done_no_call") return "unresolved";
-  if (outcome === "not_done" || outcome === "done_by_agent") return undefined;
+  if (outcome === "not_done" || outcome === "not_done_cs" || outcome === "done_by_agent") return undefined;
   return incident && (outcome === "opened" || outcome === "played") ? "resolved" : "in_progress";
 }
 /** Ticket Telesale / Sale-FO: xong với kết quả khác "Chưa xong" = đã giải quyết. */

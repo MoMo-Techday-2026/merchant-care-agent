@@ -4,7 +4,7 @@ import type { Llm } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
 // Peer review F02: the post-call record only states what happened (Production call cb13da88: "Merchant từ chối xác minh căn cước" with no verify attempt).
-const NULLS = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null };
+const NULLS = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null, answers: null, voiceShift: null };
 const out = { issue: "complaint", actionTaken: "Chuyển nhân viên", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: true,
   summary: "Merchant từ chối xác minh căn cước, yêu cầu gặp nhân viên hỗ trợ ngay.", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, ...NULLS,
   quality: { outcome: "in_progress", handling: 4, communication: 4, rating: 4, sentimentStart: "negative", topic: "complaint", insight: "Merchant từ chối xác minh căn cước, muốn gặp nhân viên." } }; // chất lượng 29/11: Enrich also scores the call

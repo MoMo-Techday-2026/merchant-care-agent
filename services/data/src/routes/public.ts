@@ -56,11 +56,11 @@ const ScheduleBody = z.object({ merchantIds: z.array(z.string().trim().min(1).ma
 const text = (label: string, min: number, max: number) => z.string({ error: `Vui lòng nhập ${label}` }).trim().min(min, `Vui lòng nhập ${label}`).max(max, `${label[0]!.toUpperCase()}${label.slice(1)} tối đa ${max} ký tự`);
 const pick = <T extends readonly [string, ...string[]]>(values: T, label: string) => z.enum(values, { error: `Vui lòng chọn ${label}` });
 const NewMerchantBody = z.object({
-  storeName: text("tên cửa hàng", 2, 80), industry: pick(OPT.industry, "lĩnh vực kinh doanh"), businessType: pick(OPT.businessType, "loại hình kinh doanh"), segment: pick(OPT.segment, "phân khúc"),
+  storeName: text("tên cửa hàng", 2, 80), industry: pick(OPT.industry, "lĩnh vực kinh doanh"), businessType: pick(OPT.businessType, "loại hình kinh doanh"),
   ownerName: text("họ tên chủ ví", 2, 60), phone: z.string({ error: "Vui lòng nhập số điện thoại" }).trim().regex(/^0\d{9}$/, "Số điện thoại gồm 10 chữ số, bắt đầu bằng 0"),
   province: pick(Object.keys(ADDRESS_OPTIONS) as [Province, ...Province[]], "tỉnh / thành"), district: text("quận / huyện", 2, 40), ward: text("phường / xã", 0, 40), street: text("tên đường", 0, 80), houseNumber: text("số nhà", 0, 20),
   addressType: pick(OPT.addressType, "loại địa chỉ"), operator: pick(OPT.operator, "người thao tác thường xuyên"), purchaseChannel: pick(OPT.purchaseChannel, "kênh mua loa"),
-  registeredBy: pick(OPT.registeredBy, "người đăng ký"), serial: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{6,24}$/, "Serial loa gồm 6–24 ký tự chữ, số hoặc dấu gạch ngang").optional(),
+  serial: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{6,24}$/, "Serial loa gồm 6–24 ký tự chữ, số hoặc dấu gạch ngang").optional(),
   model: pick(OPT.model, "dòng loa").optional(), cccdLast4: z.string().trim().regex(/^\d{4}$/, "4 số cuối căn cước gồm đúng 4 chữ số").optional(), acceptedTerms: z.literal(true, { error: "Cần đồng ý điều khoản để đăng ký" }), by: By.optional(),
 }).refine(b => !b.serial === !b.model, { message: "Cần nhập cả serial và dòng loa", path: ["serial"] })
   .refine(b => (ADDRESS_OPTIONS[b.province] as readonly string[]).includes(b.district), { message: "Vui lòng chọn quận / huyện trong danh sách", path: ["district"] });

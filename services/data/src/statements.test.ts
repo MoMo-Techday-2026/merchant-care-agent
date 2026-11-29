@@ -54,8 +54,8 @@ describe(`statement budget (< ${BUDGET} per request)`, () => {
     let traffic: { callId: string } | null = null;
     await measure("traffic claim", async () => { traffic = (await request(app).post("/internal/v1/traffic/claim").set(I).send({ hold: false }).expect(200)).body.claimed; });
     expect(traffic).not.toBeNull();
-    const reg = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Phạm Thị Hoa", phone: "0912345678", province: "TP. Hồ Chí Minh", district: "Quận 10",
-      ward: "Phường 12", street: "Ba Tháng Hai", houseNumber: "215A", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Tự mua in-app", registeredBy: "Tự đăng ký", serial: "MM26-NEW-0001", model: "Y6W", acceptedTerms: true };
+    const reg = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Phạm Thị Hoa", phone: "0912345678", province: "TP. Hồ Chí Minh", district: "Quận 10",
+      ward: "Phường 12", street: "Ba Tháng Hai", houseNumber: "215A", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Tự mua in-app", serial: "MM26-NEW-0001", model: "Y6W", acceptedTerms: true };
     await measure("register merchant + orchestrator", async () => { await request(app).post("/api/v1/merchants").set(H).send(reg).expect(201); await Promise.all(work); });
     console.log(JSON.stringify(seen, null, 1));
     expect(Object.entries(seen).filter(([, n]) => n >= BUDGET)).toEqual([]);

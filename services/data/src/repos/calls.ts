@@ -103,6 +103,8 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         busyCheck(merchantId, id);
         const plan = planTouch(merchant, now(), cfg()).touch;
         if (plan?.channel === "ai_call") return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
+        // group C: the plan is a CS task (no proactive AI call); a person pressing "Gọi" still calls about the planned reason, as a manual call outside the cap
+        if (plan?.channel === "telesale") return insertOutbound(id, merchant, plan.trigger, plan.reason, false, { source: "manual", trigger: plan.trigger, reason: plan.reason });
         // A portal call tests the outbound flow (Tiến 28/11): no planned AI call → a routine check-in outside the 30-day cap. DNC / risk hold are never called.
         if (merchant.flags.doNotCall || merchant.flags.suspectedFraud) throw new HttpErr(409, "no_call_planned");
         const inc = merchant.openIncident; // QC B4: an open incident comes first (journey.ts), even on a manual call, until the merchant got its notice (D1)

@@ -1,10 +1,10 @@
-import { segment, type MasterData, type MasterKey, type MasterValues, type MerchantProfile, type SegmentResult } from "@mca/shared";
+import { labelText, segment, type MasterData, type MasterKey, type MasterValues, type MerchantProfile, type SegmentResult } from "@mca/shared";
 import { run, type Ctx } from "./ctx.js";
 import type { AuditInput, AuditRepo } from "./audit.js";
 import type { ProfileRepo } from "./profile.js";
 
 export const INSIGHT_ACTOR = "Cập nhật hồ sơ";
-const tag = (s: SegmentResult) => s.band ?? s.group;
+const tag = (s: SegmentResult) => labelText(s);
 export interface InsightChange { set?: MasterValues; inc?: Partial<Record<MasterKey, number>> }
 export interface InsightWrite { merchantId: string; master: MasterData; audits: AuditInput[] }
 

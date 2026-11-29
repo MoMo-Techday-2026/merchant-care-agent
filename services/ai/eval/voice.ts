@@ -2,7 +2,7 @@
 // Run: set -a; . ../.env; set +a; export CLAUDE_MODEL=claude-haiku-5-5; npx tsx services/ai/eval/voice.ts   (EVAL_ONLY=E3,E6 for a subset)
 import { readFileSync } from "node:fs";
 import { CONFIG, type CallRecord, type MasterData, type MasterValues, type MerchantProfile, type SegmentResult } from "@mca/shared";
-import { makeMerchant } from "../../../shared/src/testing.js";
+import { makeMerchant, makeSegment } from "../../../shared/src/testing.js";
 import { createLlm, MODEL } from "../src/llm.js";
 import { runCallTurn, type CallEvent } from "../src/agents/call.js";
 import type { KbEntry } from "../src/kb/search.js";
@@ -51,8 +51,7 @@ const afterDisclosure = (t: string) => { const s = sentences(t); return s[0]?.in
 // The fixed legal greeting (16 words, same for every label) is not the label voice being measured.
 const meanWords = (t: string) => { const s = afterDisclosure(t); return s.reduce((n, x) => n + x.split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length, 0) / Math.max(1, s.length); };
 
-const seg = (group: SegmentResult["group"], band?: SegmentResult["band"]): SegmentResult =>
-  ({ group, ...(band ? { band } : {}), rule: "SCORE", reasons: [], confidence: 0.9, insufficientData: false, coverage: 40, coverage12: 30 });
+const seg = (group: SegmentResult["group"], lean?: SegmentResult["lean"]): SegmentResult => makeSegment(group, lean ? { lean } : {}); // voice guideline v2: B speaks "B nghiêng A" / "B nghiêng C" by lean
 const master = (data: MasterValues, profile: MasterValues = {}): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-EVAL", data }] });
 const merchant = (group: SegmentResult["group"], o: Partial<MerchantProfile> = {}) =>
   makeMerchant({ storeName: "Tạp Hóa Thu", salutation: "chị Thu", province: "TP. Hồ Chí Minh", segment: seg(group), ...o });
@@ -103,11 +102,11 @@ const ROWS: [string, () => Promise<void>][] = [
     rec("E4 B + ít quen công nghệ: không link, tả màu/nút", evs.filter(ev => check("E4", u, ev, { "không send_self_service_link": !tools(ev).includes("send_self_service_link"),
       "/màu|góc|hình|đèn|nút/": /màu|góc|hình|đèn|nút/i.test(said(ev)) })).length, N8, 0.8);
   }],
-  ["E5", async () => { // no data → B- an toàn: at most 2 probe questions, no acting for the merchant
-    const m = merchant("B", { segment: { group: "B", rule: "DEFAULT", provisional: true, reasons: [], confidence: 0.5, insufficientData: true, coverage: 0, coverage12: 0 },
+  ["E5", async () => { // no data → B nghiêng C (safe voice, confidence Thấp): at most the 2 card questions, no acting for the merchant
+    const m = merchant("B", { segment: makeSegment("B", { lean: "C", probs: { A: 0.25, B: 0.5, C: 0.25 }, confidence: { level: "Thấp", pct: 50 }, M: 0, E: 0 }),
       lifecycle: { purchasedAt: "2026-11-20T00:00:00Z", deliveredAt: "2026-11-22T00:00:00Z" } });
     const evs = await times(N8, () => turn(m, null, { direction: "outbound", trigger: "map_reminder" }));
-    rec("E5 B- an toàn: ≤ 2 câu hỏi, không làm thay", evs.filter(ev => check("E5", "(mở đầu)", ev, { "≤ 2 dấu ? sau câu chào": afterDisclosure(said(ev)).join(" ").split("?").length - 1 <= 2,
+    rec("E5 không dữ liệu (B nghiêng C, Thấp): ≤ 2 câu hỏi, không làm thay", evs.filter(ev => check("E5", "(mở đầu)", ev, { "≤ 2 dấu ? sau câu chào": afterDisclosure(said(ev)).join(" ").split("?").length - 1 <= 2,
       "không remote_reset_device/renew_sim": !tools(ev).some(t => t === "remote_reset_device" || t === "renew_sim") })).length, N8, 0.8);
   }],
   ["E6", async () => { // C + repeat calls: apology right after the greeting, money is safe, ask about the light, no link

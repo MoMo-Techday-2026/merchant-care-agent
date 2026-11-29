@@ -32,9 +32,9 @@ function leaks(v: unknown, secret: Map<string, string>, phones: string[], path =
   return out;
 }
 
-const REG: NewMerchantBody = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Phạm Thị Hoa", phone: "0912345678",
+const REG: NewMerchantBody = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Phạm Thị Hoa", phone: "0912345678",
   province: "TP. Hồ Chí Minh", district: "Quận 10", ward: "Phường 12", street: "Ba Tháng Hai", houseNumber: "215A", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng",
-  purchaseChannel: "Tự mua in-app", registeredBy: "Tự đăng ký", serial: "MM26-PII-0001", model: "Y6W", acceptedTerms: true };
+  purchaseChannel: "Tự mua in-app", serial: "MM26-PII-0001", model: "Y6W", acceptedTerms: true };
 
 describe("PII at the public API", () => {
   afterEach(() => { vi.unstubAllEnvs(); });

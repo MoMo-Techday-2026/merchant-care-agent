@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { applyEnrich, writeBack } from "./applyEnrich.js";
 import { scoreAbc } from "./abc.js";
-import { MASTER_A, MASTER_B, MASTER_M5, makeMerchant } from "./testing.js";
+import { MASTER_A, MASTER_B, MASTER_M4, makeMerchant } from "./testing.js";
 import { segment } from "./segment.js";
 import type { MasterData } from "./master.js";
 import type { CallRecord, EnrichResult, MerchantProfile, ToolAction } from "./types.js";
@@ -91,6 +91,14 @@ describe("writeBack: cuộc gọi ghi vào master data (docx K1/K2/K4/K6/H10/H11
       .toEqual([["Người nhà", -1], ["Chủ", undefined], ["Nhân viên", undefined]]);
     expect(store(wb({ enrich: { listener: "unknown" }, m: { master: { ...BLANK, stores: [{ code: "CH-1", data: { callReceiver: "Chủ" } }] } } })).callReceiver).toBe("Chủ");
   });
+  it("K6/H4 thời lượng hướng dẫn: từ lúc gọi tới lúc ghi kết quả, chỉ khi có hướng dẫn từng bước; quá 60 phút (phát lại, lệch giờ) thì không ghi", () => {
+    const at = (min: number) => writeBack(makeMerchant({ master: BLANK }), call, e({ stepsDone: 5, stepsTotal: 5 }), new Date(NOW.getTime() + min * 60_000))!;
+    expect([store(at(6)).guideCallMinutes, sig(at(6)).H4, sig(at(6)).K6]).toEqual([6, 0.5, 0.5]);
+    expect(store(at(25)).guideCallMinutes).toBe(25); expect(sig(at(25)).H4).toBe(-1.5);
+    expect(store(at(0)).guideCallMinutes).toBe(1);
+    expect(store(at(61)).guideCallMinutes).toBeUndefined(); expect(store(at(-1)).guideCallMinutes).toBeUndefined();
+    expect(store(wb({ enrich: { issue: "payment_status", stepsDone: 2, stepsTotal: 3 } })).guideCallMinutes).toBeUndefined();
+  });
   it("không master → không ghi; không sửa object gốc; mọi cửa hàng nhận kết quả", () => {
     expect(writeBack(makeMerchant(), { ...call, actions: [RESET] }, e({}), NOW)).toBeUndefined();
     const two: MasterData = { ...MASTER_B, stores: [MASTER_B.stores[0]!, { code: "CH-2", data: {} }] }, before = JSON.stringify(two);
@@ -99,16 +107,52 @@ describe("writeBack: cuộc gọi ghi vào master data (docx K1/K2/K4/K6/H10/H11
   });
 });
 
+describe("writeBack: câu trả lời cho tín hiệu đã hỏi (voice guideline v2 §5/§9)", () => {
+  it("K3 / H12 / H1 / K2 / H5 / H9: mỗi câu trả lời ghi đúng trường master mà tín hiệu đọc, ra đúng điểm s", () => {
+    const a = (answers: EnrichResult["answers"]) => wb({ enrich: { issue: "none", answers } });
+    expect((["self_same_day", "self", "guided", "sale", "fo"] as const).map(x => sig(a({ mapping: x })).K3)).toEqual([2, 1, 0, -1, -2]);
+    expect([store(a({ mapping: "self_same_day" })).mappedBy, store(a({ mapping: "self_same_day" })).mapHours, store(a({ mapping: "sale" })).mappedBy]).toEqual(["Tự map", 24, "Sale map hộ"]);
+    expect((["family", "owner", "staff"] as const).map(x => [store(a({ operator: x })).operator, sig(a({ operator: x })).H12])).toEqual([["Người nhà", -1], ["Chủ cửa hàng", undefined], ["Nhân viên", undefined]]);
+    expect((["yes", "sometimes", "no"] as const).map(x => sig(a({ wifiSelf: x })).H1)).toEqual([2, 1, undefined]);
+    expect(store(a({ wifiSelf: "no" })).selfWifi).toBe("Không");
+    expect((["self_before", "self_after", "helped"] as const).map(x => sig(a({ simRenewal: x })).K2)).toEqual([2, 0, -2]);
+    expect([sig(a({ moneySelf: ["withdraw"] })).H5, sig(a({ moneySelf: ["withdraw", "auto_withdraw"] })).H5, sig(a({ moneySelf: [] })).H5]).toEqual([1, 2, undefined]);
+    expect((["self", "guided", "helped"] as const).map(x => sig(a({ hkdLink: x })).H9)).toEqual([2, 0, -1]);
+  });
+  it("số đếm chỉ tăng; việc cuộc gọi này làm (gia hạn SIM hộ) thắng điều merchant kể về lần trước", () => {
+    const m = { master: { ...BLANK, stores: [{ code: "CH-1", data: { selfWithdraw: 7, selfSettings: 5 } }] } };
+    const r = wb({ m, enrich: { answers: { moneySelf: ["withdraw"], wifiSelf: "sometimes" } } });
+    expect([store(r).selfWithdraw, store(r).selfSettings]).toEqual([7, 5]);
+    expect(store(wb({ actions: [RENEWED], enrich: { answers: { simRenewal: "self_before" } } })).simRenewal).toBe("Được gia hạn hộ");
+  });
+  it("trả lời K3 / H12 / K2 → nhãn được chấm lại ngay sau cuộc gọi", () => {
+    const after = (master: MasterData, answers: EnrichResult["answers"]) => applyEnrich(makeMerchant({ master }), { ...call, trigger: "nurturing" }, e({ issue: "none", answers }), NOW).segment!;
+    // doc M4 → M5: "đã tự map loa trong ngày" (K3 +2) moves B 51% Thấp to A 81% Trung bình
+    expect(segment(makeMerchant({ master: MASTER_M4 }))).toMatchObject({ group: "B", confidence: { level: "Thấp" }, askNext: [{ code: "K3" }, { code: "H12" }] });
+    expect(after(MASTER_M4, { mapping: "self_same_day" })).toMatchObject({ group: "A", confidence: { level: "Trung bình", pct: 81 } });
+    // "Sale gắn giúm" + "người nhà cầm máy" pull the same profile towards C
+    const toC = after(MASTER_M4, { mapping: "sale", operator: "family" });
+    expect(toC.M).toBeLessThan(0); expect(toC.probs.C).toBeGreaterThan(toC.probs.A);
+    // K2 on doc M2-like B (SIM renewed late, 0) → told "tự gia hạn trước hạn" (+2): M rises
+    const b = segment(makeMerchant({ master: MASTER_B })), b2 = after(MASTER_B, { simRenewal: "self_before" });
+    expect(b2.M).toBeGreaterThan(b.M); expect(b2.probs.A).toBeGreaterThan(b.probs.A);
+  });
+});
+
 describe("applyEnrich", () => {
   it("hỏi tiền (payment_status, Enrich đầy đủ) chỉ ghi người nghe máy; điểm và nhóm giữ nguyên", () => {
     const full = e({ issue: "payment_status", selfResolved: true, listener: "owner", issueDescription: "symptom", helpPhrase: "guided", stepsDone: 2, stepsTotal: 3 });
     const m = makeMerchant({ master: MASTER_A }), after = applyEnrich(m, { ...call, direction: "inbound", trigger: "inbound" }, full, NOW);
     expect(after.master).toEqual({ ...MASTER_A, stores: [{ ...MASTER_A.stores[0]!, data: { ...MASTER_A.stores[0]!.data, callReceiver: "Chủ" } }] });
-    expect(after.segment!.score).toBe(segment(m).score); expect(after.segment!.group).toBe("A");
+    expect(after.segment!.probs).toEqual(segment(m).probs); expect(after.segment!.group).toBe("A");
   });
-  it("docx M5 (B+ tạm tính) + gửi link + tự sửa loa xong → A (S ≈ 1.14)", () => {
-    const m = makeMerchant({ master: MASTER_M5 }), after = applyEnrich({ ...m, segment: undefined }, { ...call, actions: [LINK] }, e({ selfServiceOutcome: "succeeded", selfResolved: true }), NOW);
-    expect(after.segment).toMatchObject({ group: "A", rule: "SCORE", provisional: false, coverage: 14 }); expect(after.segment!.score).toBeCloseTo(1.14, 2);
+  it("doc M4 (B 51%, Thấp) + gửi link + tự sửa loa xong (K1 +2) → A 88%, Cao", () => {
+    const m = makeMerchant({ master: MASTER_M4 }), after = applyEnrich({ ...m, segment: undefined }, { ...call, actions: [LINK] }, e({ selfServiceOutcome: "succeeded", selfResolved: true }), NOW);
+    expect(after.segment).toMatchObject({ group: "A", rule: "SCORE", confidence: { level: "Cao", pct: 88 }, E: 8.5 });
+  });
+  it("A + hướng dẫn loa chưa xong → về B (sự kiện C trong 30 ngày), nghiêng A", () => {
+    const after = applyEnrich(makeMerchant({ master: MASTER_A }), call, e({ selfServiceOutcome: "failed" }), NOW);
+    expect(after.segment).toMatchObject({ group: "B", rule: "CAP30", lean: "A" });
   });
   it("B (gọi lại 1 lần) + hẹn FO → C theo luật C1", () => {
     const after = applyEnrich(makeMerchant({ master: MASTER_B }), { ...call, actions: [FO] }, e({ selfServiceOutcome: "failed" }), NOW);

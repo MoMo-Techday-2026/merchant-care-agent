@@ -1,6 +1,6 @@
 import { CONFIG, type RuleConfig } from "./config.js";
 import { segment } from "./segment.js";
-import type { MerchantProfile, Touch, TouchDecision, TouchTrigger, Channel } from "./types.js";
+import type { MerchantProfile, SegmentResult, Touch, TouchDecision, TouchTrigger, Channel } from "./types.js";
 
 const DAY = 86400000;
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
@@ -25,6 +25,18 @@ export const inCallWindow = (now: Date, cfg: RuleConfig = CONFIG, trigger?: stri
   const h = vnHour(now), end = trigger && CARE_WINDOW_TRIGGERS.includes(trigger) ? cfg.callWindow.careEndHour : cfg.callWindow.endHour;
   return h >= cfg.callWindow.startHour && h < end;
 };
+/** Voice guideline v2 §1: A gets the in-app notice first (a call only if still not done after the wait); every B is called (lean only sets the pacing, §4); C goes to CS.
+ * Kept from the form flow: a self sign-up from the M4B form with little data (B leaning A, confidence "Thấp") also gets the onboarding notice first.
+ * (Replaces v1 "B+ tries in-app first".) */
+const ONBOARDING: readonly string[] = ["welcome", "map_reminder", "first_txn_check"];
+export const noticeFirst = (m: MerchantProfile, seg: SegmentResult, trigger: string) => seg.group === "A"
+  || (seg.group === "B" && seg.lean === "A" && seg.confidence.level === "Thấp" && m.master?.source === "Đăng ký từ form" && ONBOARDING.includes(trigger));
+/** Tiến 29/11: group C is not called proactively by the AI voice agent; CS (Telesale) gets a task instead. Incident mass notices are unchanged (C still gets the incident call).
+ * Inbound calls from C are still answered by the AI. */
+export const telesaleInstead = (seg: { group: string }, trigger: string) => seg.group === "C" && trigger !== "incident";
+/** The handoff reason of that task (one open task per merchant: handoffs dedupe on merchant + team + reason). */
+export const TELESALE_C_REASON = "Nhóm C: CS gọi hỗ trợ trực tiếp";
+export const telesaleSummary = (why: string) => `${why}. Merchant nhóm C (không tự xử lý được): AI không gọi chủ động, CS gọi hỗ trợ trực tiếp; chưa xong thì chuyển Sale/FO.`;
 export function outboundExclusion({ flags }: MerchantProfile) {
   if (flags.suspectedFraud) return "suspected_fraud";
   if (flags.doNotCall) return "do_not_call";
@@ -113,8 +125,9 @@ export function planTouch(m: MerchantProfile, now: Date = new Date(), cfg: RuleC
 
   const lightOnly = picked.trigger === "welcome"
     || (m.sentimentHistory === "positive" && picked.trigger === "nurturing"); // G1
-  // docx: do-not-call keeps its label but hears only in-app + speaker; B+ tries the deep link before a guided call
-  let channel: Channel = seg.group === "A" || seg.band === "B+" || lightOnly || m.flags.doNotCall || m.flags.holdout ? "in_app" : "ai_call";
+  // doc: do-not-call keeps its label but hears only in-app + speaker; A (and the form sign-up exception) tries the guidance notice before a call
+  let channel: Channel = noticeFirst(m, seg, picked.trigger) || lightOnly || m.flags.doNotCall || m.flags.holdout ? "in_app" : "ai_call";
+  if (channel === "ai_call" && telesaleInstead(seg, picked.trigger)) return { touch: { ...picked, channel: "telesale", countsTowardCap: false } }; // no AI cap / call window: a CS task
   const countsTowardCap = channel === "ai_call" && !NOT_COUNTED.includes(picked.trigger);
   if (countsTowardCap && proactiveCalls30d(m, now) >= cfg.maxProactiveCalls30d) channel = "in_app";
 

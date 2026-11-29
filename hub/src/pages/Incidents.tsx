@@ -61,7 +61,7 @@ function ScopeCard({ incident, wide=false }: { incident: IncidentView; wide?: bo
     :<div className={wide?'grid2':'stack'}><div className="stack">
       <div className="spread"><span>Merchant trong phạm vi</span><strong>{p.merchants.length}</strong></div>
       <div className="spread"><span>AI gọi báo (nhóm B, C)</span><strong>{p.aiCall}</strong></div>
-      <div className="spread"><span>Tin trong ứng dụng (nhóm A, B+, merchant không nhận cuộc gọi)</span><strong>{p.inApp}</strong></div>
+      <div className="spread"><span>Tin trong ứng dụng (nhóm A, merchant không nhận cuộc gọi)</span><strong>{p.inApp}</strong></div>
       <div className="spread"><span>Loa đọc thông báo (merchant có loa)</span><strong>{p.speaker}</strong></div>
     </div>
       {p.merchants.length?<div className="stack">{p.merchants.slice(0,8).map(m=>{const r=rows.get(m.id);return r?<MerchantLink key={m.id} m={r}/>:<span key={m.id}>{m.storeName}</span>;})}

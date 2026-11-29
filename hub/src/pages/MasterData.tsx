@@ -3,7 +3,7 @@ import {useSearchParams} from 'react-router-dom';
 import {Plus,Search,RefreshCw,Store,Layers3,SlidersHorizontal,Info,X,Table2,BookOpen,ShieldCheck} from 'lucide-react';
 import type {Group,MasterCatalogView,MasterRow} from '@mca/shared';
 import {useMasterCatalog,useMasterData} from '../services/api';
-import {careLabels,careTypes} from '../lib/careLabels';
+import {careLabels,careTypes,confidenceText,confidenceTone,groupText} from '../lib/careLabels';
 import {Badge,Button,EmptyState,ErrorState,Modal,Skeleton} from '../components/ui';
 import '../master-data.css';
 
@@ -11,7 +11,7 @@ import '../master-data.css';
 const SIZE=20,NONE='Chưa có dữ liệu',SOURCES=['Minh họa','Đăng ký từ form'];
 const tagTone=(use:string)=>use==='Phân nhóm'?'purple':use==='Guardrail'?'red':use==='Cần duyệt'?'orange':use==='Khóa nối'?'blue':use==='Onboarding'||use==='Không sử dụng'?'gray':'green';
 const at=(values:Record<string,string>,key:string)=>values[key]??NONE;
-const GroupTag=({row}:{row:MasterRow})=><><Badge value={row.group}>{row.band??row.group}</Badge>{row.provisional&&<Badge tone="orange">tạm tính</Badge>}</>;
+const GroupTag=({row}:{row:MasterRow})=><><Badge value={row.group}>{groupText(row)}</Badge>{row.confidence&&<Badge tone={confidenceTone(row.confidence.level)}>{confidenceText(row.confidence)}</Badge>}</>;
 
 export default function MasterData(){
  const [params,setParams]=useSearchParams(),tab=params.get('tab')==='catalog'?'catalog':'master';
@@ -44,12 +44,11 @@ export default function MasterData(){
     <div className="m4b-group-jumps"><span>Cuộn đến nhóm</span><nav aria-label="Cuộn ngang đến nhóm dữ liệu">{cat.groups.map(g=><button key={g.id} aria-label={'Đến nhóm '+g.id+': '+g.name} className={activeGroup===g.id?'active':''} onClick={()=>goToGroup(g.id)}>{g.id}. {g.short}</button>)}</nav></div>
     {data.isPending?<Skeleton/>:!data.data?<ErrorState onRetry={()=>void data.refetch()}/>:data.data.items.length?<>
      <div className="m4b-table-scroll m4b-master-scroll" ref={scrollRef}><table className="m4b-record-table m4b-master-table" aria-label="Merchant Master Data"><thead>
-      <tr className="m4b-master-group-row"><th rowSpan={2} className="m4b-frozen-column">Merchant / MID<small>Định danh duy nhất của mỗi hàng</small></th>{cat.groups.map(g=><th key={g.id} colSpan={fieldsOf(g.id).length} ref={el=>{groupRefs.current[g.id]=el;}} className="m4b-master-group"><div><span>NHÓM {g.id}</span>{g.name}<small>{fieldsOf(g.id).length} trường</small></div></th>)}<th rowSpan={2}>Nguồn hồ sơ</th><th rowSpan={2}>Hồ sơ chi tiết</th></tr>
+      <tr className="m4b-master-group-row"><th rowSpan={2} className="m4b-frozen-column">Merchant / MID<small>Định danh duy nhất của mỗi hàng</small></th>{cat.groups.map(g=><th key={g.id} colSpan={fieldsOf(g.id).length} ref={el=>{groupRefs.current[g.id]=el;}} className="m4b-master-group"><div><span>NHÓM {g.id}</span>{g.name}<small>{fieldsOf(g.id).length} trường</small></div></th>)}<th rowSpan={2}>Hồ sơ chi tiết</th></tr>
       <tr className="m4b-master-field-row">{cat.fields.map(f=><th key={f.key} title={f.rule}><div>{f.label}<Info size={12}/></div><small>{f.unit||f.use}</small></th>)}</tr>
      </thead><tbody>{data.data.items.map(r=><tr key={r.id} data-mid={r.id}>
       <td className="m4b-frozen-column"><button className="m4b-merchant-cell" onClick={()=>setSelected(r)}><span className="m4b-table-avatar"><Store size={18}/></span><span><strong>{r.storeName}</strong><code>{r.id}</code><small><GroupTag row={r}/></small></span></button></td>
       {cat.fields.map(f=><td key={f.key} className={at(r.values,f.key)===NONE?'m4b-missing':''}>{at(r.values,f.key)}</td>)}
-      <td>{r.source?<Badge tone={r.source==='Minh họa'?'gray':'green'}>{r.source}</Badge>:NONE}</td>
       <td><button className="m4b-outline" aria-label={'Xem '+r.storeName} onClick={()=>setSelected(r)}>Xem hồ sơ</button></td></tr>)}</tbody></table></div>
      <div className="m4b-table-footer"><span>Hiển thị {(page-1)*SIZE+1}–{(page-1)*SIZE+data.data.items.length} / {total} merchant</span><div><button disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Trước</button><b>{page} / {pages}</b><button disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>Tiếp</button></div></div>
     </>:<EmptyState title="Chưa có merchant phù hợp" text="Thử đổi từ khóa hoặc bộ lọc." action={<Button onClick={clear}>Xóa bộ lọc</Button>}/>}

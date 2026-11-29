@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { CARE_LABEL, CONFIG, scoreAbc, slaFor, type Dossier, type Group, type MasterData, type MasterValues, type RuleConfig } from "@mca/shared";
+import { CARE_LABEL, CONFIG, confidenceText, labelText, noticeFirst, scoreAbc, slaFor, type Dossier, type Group, type MasterData, type MasterValues, type MerchantProfile, type RuleConfig, type SegmentResult } from "@mca/shared";
 import { HEROES, SIM_STORY } from "./heroes.js";
 import { ARCHETYPE_OF, m4b30, masterFor, type M4bRow } from "./archetype.js";
 import { SEED_TICKETS } from "./tickets.js";
@@ -79,8 +79,8 @@ const WELCOME_TEXT = "Chào mừng anh/chị dùng loa MoMo: hướng dẫn gắ
 const NEW_WELCOME = (speaker: boolean): SeedMerchant["touchpoints"] => [{ at: day(1), channel: "in_app", trigger: "welcome", proactive: true, outcome: "sent", summary: WELCOME_TEXT },
   ...(speaker ? [{ at: day(1), channel: "soundbox" as const, trigger: "welcome", proactive: true, outcome: "sent", summary: SOUNDBOX_WELCOME }] : [])];
 const SEED_ORCHESTRATIONS: [id: string, atMin: number, note: string][] = [
-  ["M4B-88590026EB", -1440, "Nhóm B+ tạm tính: chị tự đăng ký và tự mua loa trong app, chưa có lịch sử dùng loa. Lượt đầu gửi thông báo hướng dẫn gắn loa qua app và loa; chưa làm xong thì AI gọi hướng dẫn sau 2 ngày."],
-  ["M4B-AF9D005450", -1440, "Nhóm B+ tạm tính vì chị tự đăng ký, tự mua loa trong app nhưng hồ sơ còn ít dữ liệu. Thông báo hướng dẫn gắn loa đã gửi, sau 2 ngày chưa gắn xong thì AI gọi hướng dẫn."],
+  ["M4B-88590026EB", -1440, "Nhóm B nghiêng A, độ tin cậy thấp: chị tự đăng ký và tự mua loa trong app, chưa có lịch sử dùng loa. Lượt đầu gửi thông báo hướng dẫn gắn loa qua app và loa; chưa làm xong thì AI gọi hướng dẫn sau 2 ngày."],
+  ["M4B-AF9D005450", -1440, "Nhóm B nghiêng A vì chị tự đăng ký, tự mua loa trong app nhưng hồ sơ còn ít dữ liệu nên độ tin cậy thấp. Thông báo hướng dẫn gắn loa đã gửi, sau 2 ngày chưa gắn xong thì AI gọi hướng dẫn."],
   ["M-000001", -5760, "Nhóm B: chị tự thao tác tiền tốt nhưng từng gọi lại cùng lỗi và cần FO hướng dẫn, loa mua qua Sale. Lượt đầu AI gọi hướng dẫn gắn loa từng bước, chưa xong thì chuyển Sale/FO kèm hồ sơ."],
   ["M-000008", -2880, "Nhóm B vì anh tự rút tiền, tạo QR được nhưng Sale đăng ký hộ và đã cần FO hướng dẫn. Lượt đầu gửi tin chào mừng trong app và AI gọi hướng dẫn map loa."],
 ];
@@ -197,8 +197,9 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
   for (const [id, min, reason] of SEED_SCHEDULES) insS(id, iso({ offsetMin: min }), reason, iso({ offsetMin: -60 }), iso({ offsetMin: -60 }));
   const insO = run("INSERT INTO orchestrations(merchant_id, status, route, headline, note, steps, created_at, finished_at) VALUES(?, 'done', ?,?,?,?,?,?)");
   for (const [id, min, note] of SEED_ORCHESTRATIONS) {
-    const m = merchants.find(x => x.id === id)!, r = scoreAbc(m.master), route = r.label === "A" || r.band === "B+" ? "notify" : "call"; // = routeFor (none of these is DNC / holdout)
-    const label = `${r.band ?? r.label} · ${CARE_LABEL[r.label]}${r.provisional ? " (tạm tính)" : ""}`, inApp = m.touchpoints.find(t => t.channel === "in_app" && t.trigger === "welcome")!.summary;
+    const m = merchants.find(x => x.id === id)!, r = scoreAbc(m.master);
+    const route = noticeFirst({ master: m.master } as MerchantProfile, { group: r.label, lean: r.lean, confidence: r.confidence } as SegmentResult, "welcome") ? "notify" : "call"; // = routeFor (none of these is DNC / holdout / C)
+    const label = `${labelText({ group: r.label, lean: r.lean })} · ${CARE_LABEL[r.label]} · ${confidenceText(r)}`, inApp = m.touchpoints.find(t => t.channel === "in_app" && t.trigger === "welcome")!.summary;
     const steps = [{ agent: "Phân nhóm tự xử lý", text: `Nhóm ${label}` }, { agent: "Lên kế hoạch chăm sóc", text: note }, { agent: "AI thao tác hệ thống", text: `Đã gửi thông báo trong app MoMo: “${inApp}”` },
       route === "notify" ? { agent: "AI thao tác hệ thống", text: SOUNDBOX_WELCOME }
         : { agent: "Cuộc gọi AI", text: `Đã xếp cuộc gọi hướng dẫn, gọi trong khung giờ ${cfg.callWindow.startHour}:00–${cfg.callWindow.endHour}:00; chưa xử lý được thì chuyển Sale/FO kèm hồ sơ` },

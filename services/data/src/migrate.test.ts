@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -61,6 +62,50 @@ describe("migrate", () => {
       expect(db.prepare("SELECT reason FROM audit ORDER BY id").all()).toEqual([{ reason: "Cuộc gọi AI: thôi đừng gọi nữa" }, { reason: "Merchant yêu cầu không gọi nữa (qua cuộc gọi AI)" }]);
       expect(db.prepare("SELECT updated_by AS by FROM settings").get()).toEqual({ by: "Hệ thống" });
     } finally { db.close(); }
+  });
+  describe("021: master_data v13 → bộ trường 29/11", () => {
+    const before = ALL.filter(v => v < "021"), sql021 = readFileSync(new URL("../migrations/021_master_fields_29_11.sql", import.meta.url), "utf8");
+    const files = readdirSync(new URL("../migrations/", import.meta.url)).filter(f => f.endsWith(".sql") && f < "021").sort();
+    const ROWS: [string, unknown][] = [
+      ["old", { source: "Minh họa", createdAt: "2026-11-10T03:00:00.000Z", profile: { walletYears: 2, ekycMethod: "Tự quét chip CCCD", phoneModel: "iPhone 13", registeredBy: "Tự đăng ký", segment: "MicroSME", storeCount: 2 },
+        stores: [{ code: "CH-1", data: { annualRevenue: 360_000_000, phoneHotspot: "Không", speakerResponse: 6, saleNote: "Chủ tự sử dụng app", saleNoteStatus: "Chưa chuẩn hóa", battery: "Không thu thập" } },
+          { code: "CH-2", data: { annualRevenue: 1_030_000_000, inAppResponse: 3 } }] }],
+      ["form", { source: "Đăng ký từ form", profile: { walletYears: "Ví mới mở", registeredBy: "Sale đăng ký hộ", segment: "SME" }, stores: [{ code: "CH-F", data: { annualRevenue: "Chưa có giao dịch", purchaseChannel: "Qua Sale" } }] }],
+      ["text-num", { source: "Minh họa", profile: { walletYears: " 3 " }, stores: [{ code: "a", data: { annualRevenue: "120" } }, { code: "b", data: {} }] }],
+      ["half", { source: "Minh họa", profile: { walletYears: 0.5 }, stores: [] }],
+      ["both", { source: "Minh họa", profile: { walletYears: 1, monthsOnMoMo: 30 }, stores: [{ code: "x", data: { annualRevenue: 12, monthlyRevenue: 7 } }] }],
+      ["new", { source: "Minh họa", profile: { monthsOnMoMo: 24, monthsAsMerchant: 12 }, stores: [{ code: "n", data: { monthlyRevenue: 5 } }] }],
+    ];
+    const EXPECTED: Record<string, unknown> = {
+      old: { source: "Minh họa", createdAt: "2026-11-10T03:00:00.000Z", profile: { phoneModel: "iPhone 13", storeCount: 2, monthsOnMoMo: 24 },
+        stores: [{ code: "CH-1", data: { saleNote: "Chủ tự sử dụng app", battery: "Không thu thập", monthlyRevenue: 30_000_000 } }, { code: "CH-2", data: { inAppResponse: 3, monthlyRevenue: 85_833_333 } }] },
+      form: { source: "Đăng ký từ form", profile: { monthsOnMoMo: "Ví mới mở" }, stores: [{ code: "CH-F", data: { purchaseChannel: "Qua Sale", monthlyRevenue: "Chưa có giao dịch" } }] },
+      "text-num": { source: "Minh họa", profile: { monthsOnMoMo: 36 }, stores: [{ code: "a", data: { monthlyRevenue: 10 } }, { code: "b", data: {} }] },
+      half: { source: "Minh họa", profile: { monthsOnMoMo: 6 }, stores: [] },
+      both: { source: "Minh họa", profile: { monthsOnMoMo: 30 }, stores: [{ code: "x", data: { monthlyRevenue: 7 } }] }, // an existing new key wins
+      new: { source: "Minh họa", profile: { monthsOnMoMo: 24, monthsAsMerchant: 12 }, stores: [{ code: "n", data: { monthlyRevenue: 5 } }] },
+    };
+    type Db = Pick<DatabaseSync, "exec" | "prepare">;
+    const drivers: [string, () => Db][] = [["node:sqlite", () => new Sqlite(":memory:")],
+      ["libsql", () => new (createRequire(import.meta.url)("libsql"))(":memory:") as Db]];
+    it.each(drivers)("%s: đổi tên + quy đổi đơn vị, bỏ 6 trường, không mất dữ liệu khác; chạy lại không đổi gì", (_, open) => {
+      const db = open() as DatabaseSync;
+      try {
+        for (const f of files) db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
+        db.exec(`CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL); INSERT INTO schema_migrations VALUES ${before.map(v => `('${v}','t')`).join(",")};`);
+        const ins = db.prepare("INSERT INTO merchants(id,store_name,owner_name,phone,id_last4,district,purchased_at,created_at,master_data) VALUES(?,'s','o','0900','1234','d','t','t',?)");
+        for (const [id, md] of ROWS) ins.run(id, JSON.stringify(md));
+        ins.run("none", null); ins.run("garbage", "not json");
+        expect(migrate(db, tx(db))).toEqual(ALL.filter(v => v >= "021"));
+        const read = () => Object.fromEntries(db.prepare("SELECT id, master_data AS md FROM merchants ORDER BY id").all().map(r => [(r as { id: string }).id, (r as { md: string | null }).md]));
+        const after = read();
+        for (const [id] of ROWS) expect(JSON.parse(after[id]!), id).toEqual(EXPECTED[id]);
+        expect([after.none, after.garbage]).toEqual([null, "not json"]);
+        expect(after.new).toBe(JSON.stringify(ROWS.find(r => r[0] === "new")![1])); // untouched row keeps its exact text
+        db.exec(sql021);
+        expect(read()).toEqual(after);
+      } finally { (db as { close(): void }).close(); }
+    });
   });
   it("CHECK enum + FK CASCADE", () => {
     const db = new Sqlite(":memory:"); db.exec("PRAGMA foreign_keys = ON"); migrate(db, tx(db));

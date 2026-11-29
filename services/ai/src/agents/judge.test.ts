@@ -46,7 +46,7 @@ describe("AI chấm độc lập (judge.ts)", () => {
 
   it("cuộc gọi nền tự động không chấm; cuộc gọi trực tiếp và theo lịch thì có", async () => {
     const enrichOut = { issue: "none", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Hỏi thăm.", sentiment: "neutral", satisfaction1to5: null,
-      doNotCallRequested: false, listener: "owner", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null,
+      doNotCallRequested: false, listener: "owner", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null, answers: null, voiceShift: null,
       quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "" } };
     const llm = fake(async p => p.schema.parse((p.schema as unknown) === JudgeSchema ? out : enrichOut));
     const run = async (background: boolean) => {

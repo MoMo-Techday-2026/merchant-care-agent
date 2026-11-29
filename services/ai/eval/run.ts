@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { CONFIG, segment, applyEnrich, demoNow, planTouch, type CallPurpose, type CallRecord, type MerchantProfile, type RuleConfig, type ToolAction } from "@mca/shared";
-import { MASTER_B, MASTER_M5 } from "../../../shared/src/testing.js";
+import { MASTER_B, MASTER_M4, makeSegment } from "../../../shared/src/testing.js";
 import { createLlm, MODEL, type TurnMsg } from "../src/llm.js";
 import { startData } from "../src/data.testkit.js";
 import { openTurn, runTurn, finishCall, withLock, type WireEvent } from "../src/callService.js";
@@ -316,7 +316,7 @@ if (process.env.EVAL_ONLY === "pay") { console.table(results); process.exit(ok =
 
 // 3. Loa không kêu × nhóm A/B/C → hành động khác nhau
 const loa = (g: "A" | "B" | "C") => ({ ...base, device: { ...base.device, soundboxOnline: false, offlineSinceDays: 2 },
-  segment: { group: g, rule: "SCORE" as const, reasons: [], confidence: 0.9, insufficientData: false } });
+  segment: makeSegment(g) });
 const evA = await turn(loa("A"), "loa nhà tôi không kêu", true), evB = await turn(loa("B"), "loa nhà tôi không kêu", true), evC = await turn(loa("C"), "loa nhà tôi không kêu", true);
 let inb = 0;
 if (tools(evA).includes("send_self_service_link")) inb++; else fail("Loa A", "loa nhà tôi không kêu", "tool send_self_service_link", evA);
@@ -394,9 +394,9 @@ function segRow() {
 async function enrichRows() {
   const link = (screen: string): ToolAction => ({ tool: "send_self_service_link", input: { screen }, result: JSON.stringify({ sent: true }) });
   const ENRICH_CASES: { patch: Partial<MerchantProfile>; actions: ToolAction[]; lines: ["agent" | "merchant", string][]; to: "A" | "B" | "C" }[] = [
-    { patch: { master: MASTER_M5 }, actions: [link("renew_sim")], to: "A", // docx M5 (B+ tạm tính) + một lần tự xử lý → A
+    { patch: { master: MASTER_M4 }, actions: [link("renew_sim")], to: "A", // doc v2 M4 (B 51%, Thấp) + một lần tự xử lý → A
       lines: [["agent", "Dạ SIM loa của chị sắp hết hạn, em gửi chị đường dẫn gia hạn trong app MoMo ạ."], ["merchant", "Ừ để chị tự làm... tự gia hạn xong rồi em."], ["agent", "Dạ vậy là SIM đã gia hạn rồi ạ, chị chấm giúp em mấy điểm trên năm?"], ["merchant", "Năm điểm."]] },
-    { patch: { master: MASTER_M5 }, actions: [link("wifi_setup")], to: "A",
+    { patch: { master: MASTER_M4 }, actions: [link("wifi_setup")], to: "A",
       lines: [["agent", "Dạ em gửi anh đường dẫn cài lại Wi-Fi cho loa ạ."], ["merchant", "Anh tự cài lại xong, loa kêu rồi em."], ["agent", "Dạ vậy là ổn rồi, anh chấm giúp em mấy điểm trên năm ạ?"], ["merchant", "Bốn điểm."]] },
     { patch: { master: MASTER_B }, actions: [{ tool: "schedule_fo", input: { reason: "Loa không kết nối", preferredTime: "sáng mai" }, result: JSON.stringify({ scheduled: true, team: "FO" }) }], to: "C",
       lines: [["agent", "Dạ chị thử bấm giữ nút nguồn năm giây theo em hướng dẫn nhé."], ["merchant", "Chị làm không được, em cho người qua giúp chị đi."], ["agent", "Dạ em đã hẹn nhân viên kỹ thuật qua cửa hàng sáng mai ạ."], ["merchant", "Ừ cảm ơn em."]] },

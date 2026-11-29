@@ -7,7 +7,7 @@ import type { Llm } from "./llm.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
-  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null,
+  async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, answers: null, voiceShift: null,
     quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "Merchant ổn, không cần hỗ trợ thêm." } }); }, // P4-A6 scoring fields; chất lượng 29/11
   async text() { return "Dạ ổn em"; },
 };
@@ -97,7 +97,7 @@ describe("Vercel function (api/index.ts)", () => {
     await request(app).post("/api/ai/calls/turn").set(H).send({ callId: crypto.randomUUID(), merchantId: "M-H00001", direction: "outbound", utterance: "alo", seq: 3 }).expect(404, { error: "not_found" });
   });
   it("đăng ký merchant → 201 ngay; agent điều phối chạy qua route nội bộ trong cùng function, ghi chú hiện trên bảng Merchant; route nội bộ không công khai", async () => {
-    const steps: (string[] | string)[] = [["phan_loai"], ["dieu_phoi"], "Nhóm B tạm tính, mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa."];
+    const steps: (string[] | string)[] = [["phan_loai"], ["dieu_phoi"], "Nhóm B, độ tin cậy Thấp, mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa."];
     const agent: Llm = { ...llm, async streamTurn() {
       const s = steps.shift()!;
       if (typeof s === "string") return { stopReason: "end_turn", content: [{ type: "text", text: s }], toolUses: [] };
@@ -106,24 +106,24 @@ describe("Vercel function (api/index.ts)", () => {
     } };
     const fn = await createHandler({ llm: agent, dbPath: ":memory:" });
     await request(fn).post("/internal/v1/orchestrate").set("x-internal-token", "tok").send({ merchantId: "M-000002" }).expect(404, { error: "not_found" });
-    const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Tạp Hóa Anh Tuấn", industry: "Tạp hóa", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Đỗ Văn Tuấn",
+    const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Tạp Hóa Anh Tuấn", industry: "Tạp hóa", businessType: "Hộ kinh doanh", ownerName: "Đỗ Văn Tuấn",
       phone: "0987654321", province: "Hà Nội", district: "Quận Cầu Giấy", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
-      registeredBy: "Sale đăng ký hộ", acceptedTerms: true }).expect(201)).body;
+      acceptedTerms: true }).expect(201)).body;
     let row: { orchestration: { status: string; note: string } } | undefined;
     for (let i = 0; i < 100 && row?.orchestration.status !== "done"; i++) {
       await new Promise(r => setTimeout(r, 20));
       row = (await request(fn).get("/api/v1/merchants").set(H)).body.items.find((r: { id: string }) => r.id === id);
     }
-    expect(row).toMatchObject({ group: "B", orchestration: { status: "done", note: "Nhóm B tạm tính, mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." } });
+    expect(row).toMatchObject({ group: "B", orchestration: { status: "done", note: "Nhóm B, độ tin cậy Thấp, mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." } });
   });
   it("hết DAILY_CAP: merchant vẫn tạo được, ghi chú báo hết lượt AI, nhãn engine giữ nguyên", async () => {
     vi.stubEnv("DAILY_CAP", "1");
     try {
       const fn = await createHandler({ llm, dbPath: ":memory:" });
       await request(fn).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" }).expect(200); // spends the only unit
-      const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Quán Chè Bà Tư", industry: "Ăn uống", businessType: "Hộ kinh doanh", segment: "MicroSME", ownerName: "Lê Thị Tư",
+      const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Quán Chè Bà Tư", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Lê Thị Tư",
         phone: "0977000111", province: "Hà Nội", district: "Quận Đống Đa", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
-        registeredBy: "Sale đăng ký hộ", acceptedTerms: true }).expect(201)).body;
+        acceptedTerms: true }).expect(201)).body;
       let row: { group: string; orchestration: { status: string; note: string } } | undefined;
       for (let i = 0; i < 100 && (!row || row.orchestration.status === "pending"); i++) {
         await new Promise(r => setTimeout(r, 20));
