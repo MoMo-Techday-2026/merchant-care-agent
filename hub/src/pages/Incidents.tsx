@@ -129,8 +129,9 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
   const scope=useScope(incident),n=scope.p?.merchants.length??incident.affectedCount;
   const ready=!!by&&incident.version===version&&(action==='approve'?!!message.approvedMessage.trim():reason.trim().length>=3);
   const DECISIONS:[typeof action,string][]=[['approve','Duyệt'],['changes','Yêu cầu sửa'],['reject','Từ chối']];
+  const back=backTo('/incidents/'+incident.id+'/approve',{to:'/incidents/'+incident.id,label:'Chi tiết sự cố'});
   return <>
-    <Link className="link" to={'/incidents/'+incident.id}>← Chi tiết sự cố</Link>
+    <Link className="link" to={back.to} state={RETURNING}>← {back.label}</Link>
     <PageTitle title={'Duyệt · '+incident.title}/>
     <div className="inline wrap mb16"><Badge value={incident.severity}/><span className="muted">{label(incident.system)} · tạo bởi {plain(incident.createdBy)} · {date(incident.createdAt)}</span></div>
     {mayEdit ? <form className="approve-layout" onSubmit={submit}>
