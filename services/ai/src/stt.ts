@@ -30,7 +30,7 @@ export async function transcribe(audio: Buffer, contentType: string, client?: Ab
       signal: client ? AbortSignal.any([timeout, client]) : timeout,
       body: JSON.stringify({
         config: { languageCode: "vi-VN", encoding, ...(encoding === "LINEAR16" ? {} : { sampleRateHertz: opusRate(audio), ...(opusChannels(audio) > 1 && { audioChannelCount: opusChannels(audio) }) }), // WAV carries its rate and channels in the header
-          enableAutomaticPunctuation: true, model: "latest_short" },
+          enableAutomaticPunctuation: true, model: "latest_short", profanityFilter: true }, // vi-VN latest_short supports it (v1 supported-languages table); swear words arrive as "đ*****", so the AI never sees or repeats them
         audio: { content: audio.toString("base64") },
       }),
     });

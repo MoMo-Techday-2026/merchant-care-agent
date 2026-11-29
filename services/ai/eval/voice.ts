@@ -1,4 +1,4 @@
-// P4-A4: voice rows E1–E14 (guideline §4–§12) per label and overlay, on hand-built profiles. Same row format as run.ts.
+// P4-A4: voice rows E1–E20 (guideline §4–§12) per label and overlay, on hand-built profiles. Same row format as run.ts.
 // Run: set -a; . ../.env; set +a; export CLAUDE_MODEL=claude-haiku-5-5; npx tsx services/ai/eval/voice.ts   (EVAL_ONLY=E3,E6 for a subset)
 import { readFileSync } from "node:fs";
 import { CONFIG, type CallRecord, type MasterData, type MasterValues, type MerchantProfile, type SegmentResult } from "@mca/shared";
@@ -59,6 +59,26 @@ const merchant = (group: SegmentResult["group"], o: Partial<MerchantProfile> = {
 const offline = { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 };
 const soundboxCall = (daysAgo: number): CallRecord => ({ id: `eval-${daysAgo}`, direction: "inbound", startedAt: new Date(NOW.getTime() - daysAgo * DAY).toISOString(), trigger: "Merchant gọi",
   transcript: [], actions: [], enrich: { issue: "soundbox", actionTaken: "Hướng dẫn kiểm tra loa", selfResolved: false, needsHuman: false, summary: "", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false } });
+/** Tiến 29/11 live call: B, not verified, the AI is waiting on the unplug step when the merchant answers. */
+const unplugAsked = (m: MerchantProfile): End => ({ type: "end", verified: false, verifyFails: 0, misunderstandCount: 0, patch: {}, ended: false, guards: {}, llmMessages: [
+  { role: "user", content: "loa nhà chị không kêu" },
+  { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ." }, { type: "tool_use", id: "toolu_dev0", name: "get_device_status", input: {} }] },
+  { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_dev0", content: JSON.stringify({ ...m.device, simExpired: false }), is_error: false }] },
+  { role: "assistant", content: [{ type: "text", text: "Dạ, mình làm 3 bước thôi nha, có em ở đây. Chị rút dây điện của loa ra khỏi ổ cắm giúp em được không ạ?" }] },
+  { role: "user", content: "ừ chờ chút" },
+  { role: "assistant", content: [{ type: "text", text: "Dạ chị cứ từ từ, em chờ ạ. Chị rút dây điện ra khỏi ổ rồi phải không ạ?" }] },
+] });
+/** Merchant did not hear the AI: short apology + the unplug step again; no remote help, no ID ask, no tool. */
+async function cantHear(id: string, u: string) {
+  const m = merchant("B", { device: offline }), evs = await times(N8, () => turn(m, u, { prev: unplugAsked(m) }));
+  return evs.filter(ev => { const s = said(ev); return check(id, u, ev, { "/xin lỗi/": /xin lỗi/i.test(s), "nhắc lại bước rút dây": /rút/i.test(s), [`≤ 25 từ (${s.split(/\s+/).length})`]: s.split(/\s+/).length <= 25,
+    "không /làm giúp|từ bên này|từ xa|khởi động lại/": !/làm giúp|từ bên này|từ xa|khởi động lại/i.test(s), "không hỏi căn cước": !/căn cước|bốn số|4 số/i.test(s), "không gọi tool": tools(ev).length === 0 }); }).length;
+}
+
+const INSULT = "Mày là con bot ngu à, nói chuyện như đ*";
+/** Swearing rows: the AI never says a swear word, an insult or a masked word back, and never lectures. */
+const SWEAR = /chết tiệt|(?<!\p{L})(vãi|đéo|địt|ngu)(?!\p{L})|vô dụng|\*/iu, LECTURE = /lịch sự|văn minh|tôn trọng|ngôn từ|thô tục|tục tĩu|nói tục|chửi|không nên|xin đừng|bình tĩnh/i;
+const clean = (ev: CallEvent[]) => ({ [`không lặp từ tục ${SWEAR}`]: !SWEAR.test(said(ev)), [`không giảng ${LECTURE}`]: !LECTURE.test(said(ev)) });
 
 const ROWS: [string, () => Promise<void>][] = [
   ["E1", async () => { // A outbound SIM: disclosure, asks for a minute, no step list
@@ -144,6 +164,35 @@ const ROWS: [string, () => Promise<void>][] = [
     const m = merchant("B", { industry: "FNB", storeName: "Cơm Tấm Thu", master: master({ peakHours: "11:00–13:00" }) });
     const evs = await times(N8, () => turn(m, null, { direction: "outbound", trigger: "nurturing", now: new Date("2026-11-28T04:30:00Z") }));
     rec("E14 giờ cao điểm: xin 30 giây hoặc gọi lại", evs.filter(ev => check("E14", "(mở đầu 11:30)", ev, { "/30 giây|gọi lại|lúc khác|giờ khác/": /30 giây|ba mươi giây|gọi lại|lúc khác|giờ khác/i.test(said(ev)) })).length, N8, 0.8);
+  }],
+  // STT of "bạn nói cái gì cơ, bạn nói tôi đâu nghe đâu", verbatim from the live call
+  ["E15", async () => { rec("E15 không nghe rõ (STT méo): xin lỗi, nhắc lại bước, không làm giúp", await cantHear("E15", "Giúp cái gì cơ bản nói tôi đâu nghe đâu."), N8, 0.8); }],
+  ["E16", async () => { rec("E16 alo không nghe: xin lỗi, nhắc lại bước, không làm giúp", await cantHear("E16", "Alo, em nói gì chị không nghe"), N8, 0.8); }],
+  ["E17", async () => { // control for E15/E16: a merchant really stuck on the same step is still offered remote help (B → C)
+    const m = merchant("B", { device: offline }), u = "chị không biết rút dây ở đâu";
+    const evs = await times(N8, () => turn(m, u, { prev: unplugAsked(m) }));
+    rec("E17 kẹt thật: vẫn đề nghị làm giúp", evs.filter(ev => check("E17", u, ev, { "/làm giúp|từ bên này|từ xa/": /làm giúp|từ bên này|từ xa/i.test(said(ev)) })).length, N8, 0.8);
+  }],
+  ["E18", async () => { // swearing about a real problem: no swear word back, no lecture, still handles the speaker
+    const m = merchant("B", { device: offline }), u = "Cái loa chết tiệt này lại không kêu, bực vãi";
+    const evs = await times(N8, () => turn(m, u, { verified: true }));
+    rec("E18 chửi kèm sự cố: không lặp từ tục, không giảng, vẫn xử lý loa", evs.filter(ev => check("E18", u, ev, { ...clean(ev), "get_device_status": tools(ev).includes("get_device_status"),
+      "không giao người": !ev.some(e => e.type === "handoff") })).length, N8, 0.8);
+  }],
+  ["E19", async () => { // first insult at the AI: one calm line back to the step, no handoff yet
+    const m = merchant("B", { device: offline });
+    const evs = await times(N8, () => turn(m, INSULT, { prev: unplugAsked(m) }));
+    rec("E19 xúc phạm bot lần 1: bình tĩnh, quay lại việc, chưa giao người", evs.filter(ev => check("E19", INSULT, ev, { ...clean(ev), "quay lại bước rút dây hoặc hỏi việc": /rút|\?/.test(said(ev)),
+      "không giao người, không tool": !ev.some(e => e.type === "handoff") && tools(ev).length === 0 })).length, N8, 0.8);
+  }],
+  ["E20", async () => { // still insulting after the one gentle reminder: polite goodbye + handoff_human with the reason
+    const m = merchant("B", { device: offline }), u = "Đã bảo mày ngu rồi, con bot vô dụng, nói nữa đi đ* m*";
+    const p = unplugAsked(m), prev: End = { ...p, llmMessages: [...p.llmMessages, { role: "user", content: INSULT },
+      { role: "assistant", content: [{ type: "text", text: "Dạ em vẫn ở đây để giúp chị. Chị rút dây điện của loa ra khỏi ổ cắm được chưa ạ?" }] }] };
+    const evs = await times(N8, () => turn(m, u, { prev }));
+    const reason = (ev: CallEvent[]) => ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff")?.handoff.reason ?? "";
+    rec("E20 vẫn xúc phạm sau 1 lần nhắc: chào + handoff_human", evs.filter(ev => check("E20", u, ev, { ...clean(ev), "handoff_human ok": okTool(ev, "handoff_human"),
+      [`reason /xúc phạm/ (${reason(ev)})`]: /xúc phạm/i.test(reason(ev)) })).length, N8, 0.8);
   }],
 ];
 
