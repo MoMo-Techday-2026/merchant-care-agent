@@ -3,7 +3,7 @@ import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
-import type {CallReview,CallReviewBody,InsightsView} from '@mca/shared';
+import type {CallReview,CallReviewBody,CareView,InsightsView} from '@mca/shared';
 import {now,syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
 import {get,HttpError,send} from './http';
@@ -45,6 +45,8 @@ export const useMasterData=(q:{q?:string;source?:string;group?:Group;page:number
 export const useMasterCatalog=()=>useQuery({queryKey:['master-data-catalog'],queryFn:()=>get<MasterCatalogView>('/api/v1/master-data/catalog'),staleTime:Infinity});
 export const useDnc=()=>useQuery({queryKey:['dnc'],queryFn:()=>get<{items:DncRow[]}>('/api/v1/dnc')});
 // Chất lượng 29/11: trang Insight và người chấm lại cuộc gọi (số liệu tính ở data service).
+/** Trang Thống kê: lọc theo ngày onboard (YYYY-MM-DD); giữ số cũ trong lúc đổi bộ lọc. */
+export const useCare=(r:{from?:string;to?:string})=>useQuery({queryKey:['care',r.from??'',r.to??''],queryFn:()=>get<CareView>(`/api/v1/views/care?${qs({from:r.from,to:r.to})}`),placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
 export const useInsights=()=>useQuery({queryKey:['insights'],queryFn:()=>get<InsightsView>('/api/v1/views/insights'),refetchInterval:15_000});
 export const reviewCall=(id:string,body:CallReviewBody)=>send<CallReview>('POST',`/api/v1/calls/${encodeURIComponent(id)}/review`,body);
 

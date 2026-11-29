@@ -14,6 +14,8 @@ import type { AgentAnswer } from "../repos/orchestrations.js";
 
 const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const CareRange = z.object({ from: Day.optional(), to: Day.optional() });
 const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: Reason, by: By });
 const DncBody = z.object({ doNotCall: z.boolean(), reason: Reason, by: By });
 const UnlockBody = z.object({ reason: Reason, by: By });
@@ -166,6 +168,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
 
   r.get("/incidents", (_q, res) => res.json({ items: incidents.list(), serverNow: db.now().toISOString() }));
   r.get("/views/dashboard", (_q, res) => res.json(views.dashboard()));
+  r.get("/views/care", (req, res) => { const q = CareRange.safeParse(req.query); return q.success ? res.json(views.care(q.data)) : bad(res); });
   r.get("/views/insights", (_q, res) => { res.json(quality.insights()); });
   r.post("/calls/:id/review", (req, res) => { // chất lượng 29/11: only Ops/Admin may score; fail closed for unknown reviewers
     const b = ReviewBody.safeParse(req.body); if (!b.success) return bad(res);

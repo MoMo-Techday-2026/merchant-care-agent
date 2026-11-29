@@ -148,3 +148,44 @@ export interface NotiWave { trigger: string; kind: string; title: string; when: 
 export interface IncidentNotiTemplate { system: string; systemLabel: string; title: string; body: string; speaker: string; yes: string; no: string }
 export interface NotiConfigView { waves: NotiWave[]; incidents: IncidentNotiTemplate[]; defaultWaitMinutes: number; updatedAt: string | null; updatedBy: string | null }
 export interface NotiWaveInput { trigger: string; enabled: boolean; waitMinutes: number | null; text: string; ask: string; yes: string; no: string }
+
+/** Trang Thống kê (Phong 29/11): chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại. Không tính nhóm đối chứng.
+ * Chủ động = MoMo liên hệ trước (mọi trigger trừ `inbound`); bị động = merchant tự liên hệ (`inbound`). */
+export type CareMode = "all" | "active" | "passive";
+export type CareReason = "incident" | "device" | "txn" | "onboarding" | "nurturing" | "other";
+/** telesale = CS và nhóm chuyên môn (mọi ca chuyển người trừ Sale/FO); field = Sale/FO. */
+export type CareChannel = "notice" | "ai_call" | "telesale" | "field";
+/** Một kênh: tiếp nhận → đến được merchant → xong → chuyển bước sau, kèm chỉ số riêng của kênh. null = kênh không đo bước đó. */
+export interface CareChannelRow {
+  channel: CareChannel; handled: number; reached: number | null; resolved: number; forwarded: number | null;
+  /** Chia 100% số kênh nhận: xong ngay ở kênh này, chuyển bước sau, chưa xong, không liên lạc được. done + forwarded + open + missed = handled. */
+  split: { done: number; forwarded: number; open: number; missed: number };
+  /** Thông báo: merchant tự làm theo hướng dẫn. */ selfDone?: number;
+  /** AI gọi: điểm (người chấm thắng AI), cảm xúc tích cực trên số cuộc đã chấm, độ khớp AI chấm với người chấm. */ rating?: number | null; positive?: number; scored?: number; agreement?: JudgeAgreement;
+  /** CS, Sale/FO: ca đã đóng, đóng đúng SLA, số giờ xử lý trung vị. */ closed?: number; onTime?: number; medianHours?: number | null;
+}
+/** Bấm một lý do ở tầng 2: hiệu suất từng sự cố (key inc:<mã>) hoặc từng loại chăm sóc (key tr:<trigger>).
+ * merchants = merchant đã được liên hệ; done = lượt gần nhất đã có kết quả; doneBy = kênh của lượt chốt. Sự cố có thêm số merchant bị ảnh hưởng trong bộ lọc. */
+export interface CareItem {
+  key: string; trigger: string | null; merchants: number; done: number; doneBy: { notice: number; ai_call: number; field: number };
+  incident: { id: string; title: string; severity: string; status: string; createdAt: string; affected: number } | null;
+}
+/** Bị động: cuộc gọi vào tổng đài AI, nhóm theo chủ đề AI chấm (quality.topic). Kết quả của merchant = cuộc gọi gần nhất của chủ đề đó:
+ * ai = AI xử lý xong ngay; human = chuyển người và người đã xử lý xong; waiting = chuyển người, ca chưa xong; open = chưa xong; missed = gọi nhỡ. */
+export type CarePassiveGroup = "device" | "money" | "incident" | "account" | "complaint" | "question" | "other";
+export type CarePassiveOutcome = "ai" | "human" | "waiting" | "open" | "missed";
+export interface CarePassiveItem {
+  topic: string; merchants: number; done: number; calls: number; split: Record<CarePassiveOutcome, number>;
+  recent: { callId: string; merchantId: string; storeName: string; at: string; outcome: CarePassiveOutcome; summary: string }[];
+}
+export interface CareView {
+  from: string | null; to: string | null; asOf: string;
+  /** merchant trong bộ lọc, không tính nhóm đối chứng */ merchants: number; holdout: number;
+  /** được MoMo chủ động liên hệ (ít nhất một lượt đến được merchant) */ proactive: number;
+  /** done + inProgress + waitingHuman = proactive; notContacted = merchants − proactive */
+  status: { done: number; inProgress: number; waitingHuman: number; notContacted: number };
+  notContacted: { id: string; storeName: string; stage: Stage; onboardedAt: string | null; calledIn: boolean }[];
+  active: { merchants: number; reasons: { reason: CareReason; merchants: number; done: number; items: CareItem[] }[] };
+  passive: { merchants: number; beforeProactive: number; afterProactive: number; calls: number; groups: { group: CarePassiveGroup; merchants: number; done: number; calls: number; items: CarePassiveItem[] }[] };
+  channels: Record<CareMode, CareChannelRow[]>;
+}

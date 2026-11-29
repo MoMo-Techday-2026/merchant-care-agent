@@ -4,6 +4,7 @@ import type { HandoffsRepo } from "./handoffs.js";
 import type { IncidentsRepo } from "./incidents.js";
 import type { MerchantsRepo } from "./merchants.js";
 import type { QualityRepo } from "./quality.js";
+import { careView } from "./care.js";
 
 const DAY = 86400000;
 const REACHED = "('completed','connected','escalated','visited','opened','sent','played','self_done','not_done','not_done_no_call')";
@@ -29,6 +30,8 @@ export function viewsRepo({ db, now }: Ctx, merchants: MerchantsRepo, handoffs: 
         // chất lượng 29/11: the hard-coded churn card and the "0 phút" first-touch card are gone; every number below is computed from the DB
         handoffs: handoffs.counts(at), incidentsActive: incidents.active(), touchesPlanned, ...quality.dashboard() };
     },
+    /** Trang Thống kê: lọc theo ngày onboard (YYYY-MM-DD, giờ Việt Nam); bỏ trống = mọi merchant, tính đến hiện tại. */
+    care: (range: { from?: string; to?: string } = {}) => careView({ db, now }, merchants, range),
   };
 }
 export type ViewsRepo = ReturnType<typeof viewsRepo>;
