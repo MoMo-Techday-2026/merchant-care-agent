@@ -6,12 +6,13 @@ import { careTypes } from '../lib/careLabels';
 import { overrideCareType, setDoNotCall, unlockVerify, useActor } from '../services/api';
 import { now } from '../lib/format';
 import { Badge, Button, Field, Modal, Select, useAction } from './ui';
+import GroupReview from './GroupReview';
 
 export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dnc?: boolean }) {
   const role = useRoleStore(s => s.role);
   const by = useActor();
   const { run, pending } = useAction();
-  const [mode, setMode] = useState<'group' | 'dnc'>();
+  const [mode, setMode] = useState<'group' | 'dnc'>(), [review, setReview] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [group, setGroup] = useState<Group | ''>(row.careOverride ?? row.group);
@@ -29,7 +30,9 @@ export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dn
   }
 
   return <>
-    <Button small onClick={() => {setGroup(row.careOverride ?? row.group); setReason(''); setError(''); setMode('group');}}>Đổi nhóm</Button>
+    {/* Merchant đang chờ duyệt nhóm: "Đổi nhóm" mở cùng màn Duyệt nhóm (một luồng duy nhất để chốt nhóm) */}
+    <Button small onClick={() => { if (row.needsReview) { setReview(true); return; } setGroup(row.careOverride ?? row.group); setReason(''); setError(''); setMode('group'); }}>Đổi nhóm</Button>
+    {review && <GroupReview ids={[row.id]} onClose={() => setReview(false)}/>}
     {dnc && <Button small onClick={() => {setReason(''); setError(''); setMode('dnc');}}>{doNotCall ? 'Cho phép gọi lại' : 'Không gọi'}</Button>}
     <Modal open={!!mode} title={mode === 'group' ? 'Đổi nhóm chăm sóc' : doNotCall ? 'Cho phép gọi lại' : 'Đưa vào danh sách không gọi'}
       onClose={() => {if (!pending) setMode(undefined);}}>

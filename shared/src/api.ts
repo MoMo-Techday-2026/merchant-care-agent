@@ -16,6 +16,8 @@ export interface MerchantRow {
   openTeams: { team: string; dueAt: string }[];
   deviceConfirmation: DeviceConfirmation | null; shopClosed: ShopClosed | null; // qcfix-contract.md §3
   onboardedAt?: string | null; // Điều phối: when the merchant bought / registered the speaker ("Mới onboard trước")
+  /** Danh sách Merchant (Phong 29/11): lúc tạo hồ sơ và lần cập nhật gần nhất (lượt chăm sóc, việc AI làm, hoặc lúc tạo) để sắp xếp. */
+  createdAt?: string | null; updatedAt?: string | null;
 }
 /** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the flow-v2 box (Agent Voice, Agent Action, Agent Insight, AI 2 · Điều phối, Giao Sale/FO). `at` empty = nothing done yet. */
 export interface AiNote { agent: string; text: string; at: string }
@@ -198,3 +200,30 @@ export interface CareView {
   passive: { merchants: number; beforeProactive: number; afterProactive: number; calls: number; groups: { group: CarePassiveGroup; merchants: number; done: number; calls: number; items: CarePassiveItem[] }[] };
   channels: Record<CareMode, CareChannelRow[]>;
 }
+
+/** Trang Insight khách hàng (Phong 29/11): tiếng nói của merchant trong kỳ, đếm theo merchant, so với kỳ trước.
+ * today = từ 0 giờ hôm nay (giờ Việt Nam) đến hiện tại, so với cùng khoảng giờ hôm qua; 7/30 = cửa sổ trượt, so với cửa sổ liền trước.
+ * Chạy được ở quy mô lớn: trang chỉ có số tổng và danh sách vấn đề; danh sách merchant lấy theo trang khi bấm vào. before = null khi kỳ trước chưa có dữ liệu. */
+export type InsightPeriod = "today" | "7" | "30";
+export interface InsightPair { now: number; base: number; before: number | null; beforeBase: number }
+export type ChurnReason = "leave" | "complaint" | "revenue";
+export interface MerchantInsightsView {
+  period: InsightPeriod; asOf: string; merchants: number; provinces: string[]; hasBefore: boolean;
+  /** spoke: có phản hồi (nói chuyện với AI hoặc trả lời thông báo) / mọi merchant; negative: cuộc gọi gần nhất tiêu cực / merchant đã nói chuyện;
+   * churn: có tín hiệu rời bỏ / mọi merchant; open: còn vấn đề chưa xong / merchant đã nêu vấn đề. */
+  health: { spoke: InsightPair; negative: InsightPair; churn: InsightPair; open: InsightPair };
+  /** Vấn đề merchant nêu ra (bỏ cuộc gọi hỏi thăm không có vấn đề): số merchant, kỳ trước, tiêu cực, chưa xong, một câu insight mẫu. */
+  problems: { topic: CallTopic; merchants: number; before: number | null; negative: number; unresolved: number; sample: string | null }[];
+  checkInOnly: number;
+  churn: { reason: ChurnReason; merchants: number; before: number | null; sample: string | null }[];
+}
+/** Bấm một vấn đề hoặc một lý do rời bỏ: merchant trong kỳ, mới nhất trước, lấy theo trang. */
+export interface MerchantInsightRow { merchantId: string; storeName: string; province: string; group: Group; at: string; outcome: CallOutcome | null; sentiment: Sentiment | null; insight: string | null; callId: string | null }
+export interface MerchantInsightsList { items: MerchantInsightRow[]; total: number; page: number; size: number }
+
+/** Tab Hành trình (Phong 29/11): các lần chăm sóc của một merchant, mỗi lần một khối (một sự cố, một lý do chủ động, một lần merchant gọi vào),
+ * bên trong là các bước theo thời gian: ai làm gì, kết quả ra sao. Không tính lượt loa phát. */
+export type TimelineTone = "green" | "orange" | "blue" | "gray";
+export interface TimelineStep { at: string; actor: string; text: string; result: string | null; tone: TimelineTone; callId: string | null }
+export interface TimelineCase { key: string; kind: "incident" | "proactive" | "inbound" | "handoff"; title: string; status: "done" | "open" | "watch"; from: string; to: string; steps: TimelineStep[] }
+export interface TimelineView { cases: TimelineCase[] }

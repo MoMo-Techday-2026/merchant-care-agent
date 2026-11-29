@@ -16,6 +16,9 @@ const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const CareRange = z.object({ from: Day.optional(), to: Day.optional() });
+const InsightQuery = z.object({ period: z.enum(["today", "7", "30"]).optional(), group: z.enum(["A", "B", "C"]).optional(), province: z.string().trim().max(60).optional() });
+const InsightList = InsightQuery.extend({ kind: z.enum(["problem", "churn"]), key: z.string().trim().min(1).max(40),
+  page: z.coerce.number().int().min(1).max(10_000).optional(), size: z.coerce.number().int().min(1).max(100).optional() });
 const CareList = CareRange.extend({ status: z.enum(["done", "inProgress", "waitingHuman", "notContacted"]), q: z.string().max(100).optional(),
   stage: z.enum(["REGISTERED", "UNMAPPED", "MAPPED_NO_TXN", "ACTIVATED", "ACTIVE", "AT_RISK", "DORMANT", "CHURNED"]).optional(),
   reason: z.enum(["incident", "device", "txn", "onboarding", "nurturing", "other"]).optional(), team: z.string().max(30).optional(),
@@ -115,6 +118,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   });
   r.get("/merchants/lookup", (req, res) => { const q = Lookup.safeParse(req.query); return q.success ? res.json({ items: merchants.lookup(q.data.q) }) : bad(res); }); // before /:id
   r.get("/merchants/:id", (req, res) => { const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
+  r.get("/merchants/:id/timeline", (req, res) => { const t = views.timeline(req.params.id); return t ? res.json(t) : notFound(res); });
 
   r.patch("/merchants/:id/group", (req, res) => { // FR-04: override needs a reason; the reason is kept as a learning label
     const b = GroupBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
@@ -180,6 +184,8 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     res.json(views.careList({ ...f, calledIn: calledIn === "1", ...(all ? { size: Infinity } : {}) }));
   });
   r.get("/views/insights", (_q, res) => { res.json(quality.insights()); });
+  r.get("/views/merchant-insights", (req, res) => { const q = InsightQuery.safeParse(req.query); return q.success ? res.json(views.merchantInsights(q.data)) : bad(res); });
+  r.get("/views/merchant-insights/list", (req, res) => { const q = InsightList.safeParse(req.query); return q.success ? res.json(views.merchantInsightsList(q.data)) : bad(res); });
   r.post("/calls/:id/review", (req, res) => { // chất lượng 29/11: only Ops/Admin may score; fail closed for unknown reviewers
     const b = ReviewBody.safeParse(req.body); if (!b.success) return bad(res);
     if (!["OPS_TEAM", "ADMIN"].includes(roleOf(b.data.by) ?? "")) return res.status(403).json({ error: "forbidden", message: "Vai trò này chỉ xem, không chấm điểm" });

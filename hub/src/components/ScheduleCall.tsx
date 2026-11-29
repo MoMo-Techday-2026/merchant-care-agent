@@ -27,14 +27,18 @@ export default function ScheduleCall({ merchantId }: { merchantId?: string }) {
   const q = fold(find.trim());
   const options = (merchants.data?.items ?? []).filter(m => !q || fold(m.storeName).includes(q) || fold(m.id).includes(q));
   const warning = windowWarning(at, hours?.startHour, hours?.endHour, hours?.careEndHour);
-  const callNow = () => void run(() => createSchedules([merchantId!], by), 'Đã xếp cuộc gọi');
+  const [confirm, setConfirm] = useState(false), store = merchants.data?.items.find(m => m.id === merchantId)?.storeName ?? merchantId;
+  const callNow = () => void run(() => createSchedules([merchantId!], by), 'Đã xếp cuộc gọi · theo dõi ở AI Call Center → Đang diễn ra', () => setConfirm(false));
   const toggle = (id: string) => setPicked(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id]);
   function submit(e: FormEvent) {
     e.preventDefault();
     void run(() => createSchedules(list, by, new Date(`${at}+07:00`).toISOString(), reason.trim() || undefined), `Đã hẹn ${list.length} cuộc gọi`, () => setOpen(false));
   }
   return <>
-    {merchantId && <Button small disabled={pending} onClick={callNow}>Gọi ngay</Button>}
+    {merchantId && <Button small disabled={pending} onClick={() => setConfirm(true)}>Gọi ngay</Button>}
+    {merchantId && <Modal open={confirm} title={`Gọi ngay ${store}?`} description="AI sẽ gọi merchant trong ít phút, nếu đang trong khung giờ cho phép gọi. Kết quả ghi vào hồ sơ merchant." onClose={() => { if (!pending) setConfirm(false); }}>
+      <div className="spread"><Button onClick={() => setConfirm(false)} disabled={pending}>Hủy</Button><Button variant="primary" onClick={callNow} disabled={pending}>Gọi ngay</Button></div>
+    </Modal>}
     <Button small variant={merchantId ? 'secondary' : 'primary'} onClick={() => { setAt(vnInput(new Date(now().getTime() + 10 * 60_000))); setReason(''); setPicked([]); setFind(''); setOpen(true); }}>Hẹn giờ gọi</Button>
     <Modal open={open} title="Hẹn giờ gọi" description="AI tự gọi đúng giờ hẹn, trong khung giờ cho phép." onClose={() => { if (!pending) setOpen(false); }}>
       <form className="stack" onSubmit={submit}>

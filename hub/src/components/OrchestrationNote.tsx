@@ -9,7 +9,7 @@ export default function OrchestrationNote({ o }: { o: OrchestrationView }) {
     action={o.status === 'pending' ? undefined : <Badge tone={o.status === 'done' ? 'green' : 'orange'}>{o.status === 'done' ? 'AI đã lên kế hoạch' : 'Chạy theo quy tắc nhóm'}</Badge>}>
     <div className="card-body stack">
       {o.status === 'pending' ? <p className="inline"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</p>
-        : o.steps.map((s, i) => <div key={i} className="feed-item"><Badge tone="purple">{s.agent}</Badge><p>{plain(s.text)}</p></div>)}
+        : <div className="step-list">{o.steps.map((s, i) => <div key={i} className="step-row"><span className="step-agent">{s.agent}</span><p>{plain(s.text)}</p></div>)}</div>}
     </div>
   </Card>;
 }

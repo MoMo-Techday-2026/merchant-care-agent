@@ -3,7 +3,7 @@ import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
-import type {CallReview,CallReviewBody,CareListPage,CareListSort,CareReason,CareStatus,CareView,InsightsView,Stage} from '@mca/shared';
+import type {CallReview,CallReviewBody,CareListPage,CareListSort,CareReason,CareStatus,CareView,InsightsView,MerchantInsightsList,MerchantInsightsView,Stage,TimelineView} from '@mca/shared';
 import {now,syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
 import {get,HttpError,send} from './http';
@@ -21,6 +21,8 @@ const poll=(ms:number)=>({refetchInterval:ms,staleTime:ms/2});
 export const activePollMs=(items?:unknown[])=>items?.length?3_000:10_000;
 
 export const useMerchants=(q:{review?:boolean;group?:Group;q?:string}={})=>useQuery({queryKey:['merchants',q],queryFn:()=>get<{items:MerchantRow[];serverNow:string}>(`/api/v1/merchants?${qs(q)}`).then(r=>{syncClock(r.serverNow);return r;}),staleTime:5_000,refetchInterval:q=>q.state.data?.items.some(m=>freshPending(m.orchestration))?1500:SUMMARY_POLL_MS}); // the orchestrator agent answers within seconds of a registration
+/** Tab Hành trình: các lần chăm sóc của một merchant, tính ở server. */
+export const useMerchantTimeline=(id:string,enabled:boolean)=>useQuery({queryKey:['merchant-timeline',id],queryFn:()=>get<TimelineView>(`/api/v1/merchants/${encodeURIComponent(id)}/timeline`),enabled:!!id&&enabled,staleTime:5_000,refetchInterval:SUMMARY_POLL_MS});
 export const useMerchant=(id:string)=>useQuery({queryKey:['merchant',id],queryFn:()=>get<Merchant360>(`/api/v1/merchants/${encodeURIComponent(id)}`),enabled:!!id,staleTime:5_000,refetchInterval:q=>freshPending(q.state.data?.row.orchestration)?1500:SUMMARY_POLL_MS});
 export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),...poll(LIST_POLL_MS)});
 export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[];serverNow:string}>('/api/v1/incidents').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)});
@@ -53,6 +55,10 @@ const careListQs=(f:CareListFilter)=>qs({...f,page:f.page?String(f.page):undefin
 export const useCareList=(f:CareListFilter|null)=>useQuery({queryKey:['care','list',f],queryFn:()=>get<CareListPage>(`/api/v1/views/care/list?${careListQs(f!)}`),enabled:!!f,placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
 /** Mọi dòng đã lọc (xuất CSV). */
 export const fetchCareListAll=(f:CareListFilter)=>get<CareListPage>(`/api/v1/views/care/list?${careListQs({...f,page:undefined,size:undefined})}&all=1`);
+/** Insight khách hàng: kỳ hôm nay / 7 / 30 ngày, nhóm A/B/C, khu vực; giữ số cũ trong lúc đổi bộ lọc. */
+export const useMerchantInsights=(q:{period:string;group?:string;province?:string})=>useQuery({queryKey:['merchant-insights',q.period,q.group??'',q.province??''],queryFn:()=>get<MerchantInsightsView>(`/api/v1/views/merchant-insights?${qs({period:q.period,group:q.group,province:q.province})}`),placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
+/** Bấm một vấn đề hoặc lý do rời bỏ: merchant theo trang, chỉ tải khi mở. */
+export const useMerchantInsightsList=(q:{period:string;group?:string;province?:string;kind:string;key:string;page:number},enabled:boolean)=>useQuery({queryKey:['merchant-insights-list',q],queryFn:()=>get<MerchantInsightsList>(`/api/v1/views/merchant-insights/list?${qs({period:q.period,group:q.group,province:q.province,kind:q.kind,key:q.key,page:String(q.page),size:'20'})}`),enabled,placeholderData:keepPreviousData,staleTime:10_000});
 export const useInsights=()=>useQuery({queryKey:['insights'],queryFn:()=>get<InsightsView>('/api/v1/views/insights'),refetchInterval:15_000});
 export const reviewCall=(id:string,body:CallReviewBody)=>send<CallReview>('POST',`/api/v1/calls/${encodeURIComponent(id)}/review`,body);
 

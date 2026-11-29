@@ -42,6 +42,14 @@ describe("segment = model v2 (shared/src/abc.ts)", () => {
     const toB = segment({ ...makeMerchant({ master: MASTER_A }), groupOverride: { group: "B", reason: "x", at: "2026-11-27T05:00:00Z" } });
     expect([toB.group, toB.lean]).toEqual(["B", "A"]); // lean is set whenever the label is B (from the model's P(A) vs P(C))
   });
+  it("Duyệt nhóm: đồng ý đúng nhóm AI đề xuất thì giữ nguyên nhãn và độ nghiêng (B nghiêng A vẫn gửi thông báo trước)", () => {
+    for (const master of [MASTER_A, MASTER_B, MASTER_C, MASTER_M4, MASTER_M5]) {
+      const m = makeMerchant({ master }), auto = segment(m);
+      const r = segment({ ...m, groupOverride: { group: auto.group, reason: "Đồng ý nhóm AI đề xuất", at: "2026-11-27T05:00:00Z" } });
+      expect([r.group, r.lean]).toEqual([auto.group, auto.lean]);
+      expect(r.confidence).toEqual({ level: "Cao", pct: 100 });
+    }
+  });
 });
 
 describe("chặn A khi có sự kiện C trong 30 ngày (nhật ký cuộc gọi có ngày)", () => {

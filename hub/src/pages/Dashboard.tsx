@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Clock, Download, PhoneIncoming, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Clock, Download, PhoneIncoming, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareListSort, CareReason, CareStatus, CareView, Stage } from '@mca/shared';
-import { fetchCareListAll, useCare, useCareList, useDashboard, useIncidents, type CareListFilter } from '../services/api';
+import { fetchCareListAll, useCare, useCareList, useDashboard, useHandoffs, useIncidents, type CareListFilter } from '../services/api';
 import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Select, Skeleton, Tabs } from '../components/ui';
 import { date, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
@@ -20,7 +20,7 @@ const REASON_LABEL: Record<CareReason, string> = { incident: 'Sự cố hệ th�
 const REASON_HINT: Record<CareReason, string> = { incident: 'Báo sự cố, hướng dẫn xử lý và hỏi thăm sau sự cố', device: 'Loa mất kết nối khi đang bán, pin yếu, SIM sắp hết hạn', txn: 'Giao dịch giảm hoặc bất thường so với thường ngày', onboarding: 'Chào mừng, nhắc map loa, kiểm tra và hỏi thăm sau giao dịch đầu tiên', nurturing: 'Hỏi thăm, nhắc tính năng định kỳ, giữ chân merchant ngừng dùng loa', other: 'Lý do khác' };
 /** Bị động: nhóm chủ đề cuộc gọi vào, cùng cách gọi với tầng chủ động. */
 const PASSIVE_LABEL: Record<CarePassiveGroup, string> = { device: 'Loa gặp vấn đề', money: 'Tiền & giao dịch', incident: 'Sự cố hệ thống', account: 'Hồ sơ hộ kinh doanh', complaint: 'Khiếu nại, rủi ro, muốn ngừng', question: 'Hỏi cách dùng', other: 'Chưa phân loại' };
-const CHANNEL: Record<CareChannel, [string, string]> = { notice: ['Thông báo', '/noti'], ai_call: ['AI Call Center', '/ai-calls'], telesale: ['CS & nhóm chuyên môn', '/ai-calls?tab=handoffs'], field: ['Sale / FO', '/queues/field'] };
+const CHANNEL: Record<CareChannel, [string, string]> = { notice: ['Thông báo', '/noti'], ai_call: ['AI Call Center', '/ai-calls'], telesale: ['CS', '/queues/telesale'], field: ['Sale / FO', '/queues/field'] };
 const STATUS_COLOR = { done: '#2E9E6A', inProgress: '#3F8FED', waitingHuman: '#F79009', notContacted: '#D92D20' };
 
 export default function Dashboard() {
@@ -57,8 +57,8 @@ export default function Dashboard() {
         Cập nhật {date(data.asOf)} · {num(data.merchants)} merchant {data.from || data.to ? `onboard ${data.from ? 'từ ' + dmy(data.from) : ''}${data.to ? ' đến ' + dmy(data.to) : ''}` : 'đã onboard'}
       </p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant onboard trong khoảng ngày này.</p></div></Card> : <>
-        <Tier1 v={data} onOpen={k => set({ list: k })}/>
-        {openList && <CareListDrawer status={openList} total={data.status[openList]} from={from} to={to} onClose={() => set({ list: undefined })}/>}
+        <Tier1 v={data} onOpen={k => set({ ...CLEAR_LIST, list: k })}/>
+        {openList && <CareListDrawer status={openList} total={data.status[openList]} from={from} to={to} onClose={() => set({ ...CLEAR_LIST, list: undefined })}/>}
         <Tier2 v={data}/>
         <Tier3 v={data} mode={mode} setMode={m => set({ mode: m === 'passive' ? m : undefined })}/>
       </>}
@@ -68,13 +68,18 @@ export default function Dashboard() {
 
 /** Việc cần làm (không phải chỉ số): giữ từ trang cũ. */
 function TodayStrip() {
-  const { data } = useDashboard(), { data: incidents } = useIncidents();
+  const { data } = useDashboard(), { data: incidents } = useIncidents(), { data: handoffs } = useHandoffs();
+  // Ca chưa ai nhận, tách theo trang xử lý: CS (mọi đội văn phòng) và Sale/FO — bấm vào mở đúng trang, lọc sẵn "Chờ nhận"
+  const open = (handoffs?.items ?? []).filter(h => !h.doneAt), waiting = open.filter(h => !h.takenAt), cs = waiting.filter(h => h.to !== 'FO').length, fo = waiting.length - cs;
+  const late = open.filter(h => h.overdue || Date.parse(h.slaDueAt) < now().getTime()), lateFo = late.filter(h => h.to === 'FO').length;
   const p1 = incidents?.items.filter(i => i.severity === 'P1' && i.status === 'PENDING_APPROVAL') ?? [];
   return <section className="today-strip section-gap" aria-label="Việc cần làm hôm nay">
     <strong><Clock size={17}/>Việc cần làm hôm nay</strong>
     <Link to={p1[0] ? '/incidents/' + p1[0].id + '/approve' : '/incidents'}><Badge tone="red">{p1.length}</Badge> sự cố P1 chờ duyệt</Link>
-    <Link to="/orchestrator?tab=review"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant cần duyệt</Link>
-    <Link to="/ai-calls?tab=handoffs"><Badge tone="orange">{data?.handoffs.open ?? 0}</Badge> ca chờ người nhận · {data?.handoffs.overdue ?? 0} quá SLA</Link>
+    <Link to="/merchants?review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
+    <Link to="/queues/telesale?view=waiting"><Badge tone="orange">{cs}</Badge> ca CS chờ nhận</Link>
+    <Link to="/queues/field?view=waiting"><Badge tone="orange">{fo}</Badge> ca Sale/FO chờ nhận</Link>
+    {!!late.length && <Link to={lateFo > late.length - lateFo ? '/queues/field?view=late' : '/queues/telesale?view=late'}><Badge tone="red">{late.length}</Badge> ca quá hạn</Link>}
   </section>;
 }
 
@@ -82,7 +87,7 @@ function TodayStrip() {
 const LIST: Record<CareStatus, { title: string; hint: string; desc: string }> = {
   done: { title: 'Đã chăm sóc xong', hint: 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người', desc: 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người.' },
   inProgress: { title: 'Đang xử lý', hint: 'Còn lượt chờ merchant làm theo hoặc AI gọi lại', desc: 'Cột "Còn chờ" là lý do chăm sóc chưa xong.' },
-  waitingHuman: { title: 'Đang chờ người', hint: 'Có ca chuyển CS, Sale/FO hoặc nhóm chuyên môn chưa xong', desc: 'Cột "Đang ở" là đội đang giữ ca chưa xong.' },
+  waitingHuman: { title: 'Đang chờ người', hint: 'Có ca chuyển CS hoặc Sale/FO chưa xong', desc: 'Cột "Đang ở" là đội đang giữ ca chưa xong.' },
   notContacted: { title: 'Chưa được liên hệ', hint: 'MoMo chưa có lượt chủ động nào đến được merchant', desc: 'Merchant đã tự gọi vào vẫn nằm ở đây vì MoMo chưa liên hệ trước.' },
 };
 const STATUS_KEYS: CareStatus[] = ['done', 'inProgress', 'waitingHuman', 'notContacted'];
@@ -118,12 +123,22 @@ function Tier1({ v, onOpen }: { v: CareView; onOpen: (k: CareStatus) => void }) 
 }
 
 /** Danh sách một ô: tìm, lọc theo chặng / lý do / đội, sắp xếp, 50 dòng mỗi trang; xuất CSV lấy mọi dòng đã lọc. */
+const CLEAR_LIST = { lq: undefined, lstage: undefined, lreason: undefined, lteam: undefined, lin: undefined, lsort: undefined, lpage: undefined };
 function CareListDrawer({ status, total, from, to, onClose }: { status: CareStatus; total: number; from?: string; to?: string; onClose: () => void }) {
-  const [term, setTerm] = useState(''), [q, setQ] = useState('');
-  const [stage, setStage] = useState<Stage | ''>(''), [reason, setReason] = useState<CareReason | ''>(''), [team, setTeam] = useState(''), [calledIn, setCalledIn] = useState(false);
-  const [sort, setSort] = useState<CareListSort>('recent'), [page, setPage] = useState(1), [exporting, setExporting] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setQ(term.trim()), 300); return () => clearTimeout(t); }, [term]);
-  useEffect(() => setPage(1), [q, stage, reason, team, calledIn, sort]);
+  // Bộ lọc của ngăn lưu trên URL (lq, lstage…): mở merchant rồi bấm "←" thì ngăn, bộ lọc và trang vẫn y như lúc rời đi
+  const [params, setParams] = useSearchParams(), g = (k: string) => params.get(k) ?? '';
+  const q = g('lq'), stage = g('lstage') as Stage | '', reason = g('lreason') as CareReason | '', team = g('lteam'), calledIn = g('lin') === '1';
+  const sort = (g('lsort') || 'recent') as CareListSort, page = Math.max(1, Number(g('lpage')) || 1);
+  const put = (patch: Record<string, string>, keepPage = false) => setParams(prev => {
+    const next = new URLSearchParams(prev);
+    for (const [k, v] of Object.entries(patch)) if (v) next.set(k, v); else next.delete(k);
+    if (!keepPage) next.delete('lpage');
+    return next;
+  }, { replace: true });
+  const setStage = (v: Stage | '') => put({ lstage: v }), setReason = (v: CareReason | '') => put({ lreason: v }), setTeam = (v: string) => put({ lteam: v });
+  const setCalledIn = (v: boolean) => put({ lin: v ? '1' : '' }), setSort = (v: CareListSort) => put({ lsort: v === 'recent' ? '' : v }), setPage = (n: number) => put({ lpage: n > 1 ? String(n) : '' }, true);
+  const [term, setTerm] = useState(q), [exporting, setExporting] = useState(false);
+  useEffect(() => { const t = setTimeout(() => { if (term.trim() !== q) put({ lq: term.trim() }); }, 300); return () => clearTimeout(t); }, [term]); // eslint-disable-line react-hooks/exhaustive-deps
   const f: CareListFilter = { status, from, to, q: q || undefined, stage: stage || undefined, reason: reason || undefined, team: team || undefined, calledIn, sort, page, size: PAGE_SIZE };
   const { data, isPending, isFetching, isError, refetch } = useCareList(f);
   const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1, at = data?.page ?? page, filtered = !!(q || stage || reason || team || calledIn);
@@ -184,37 +199,55 @@ function CareListDrawer({ status, total, from, to, onClose }: { status: CareStat
   </Modal>;
 }
 
+/** Danh sách lý do / chủ đề gọn: mỗi dòng một hàng (tên · thanh % xong · số merchant), hiện TOP dòng, phần còn lại xổ xuống. */
+const TOP = 3;
+function BranchList({ caption, unit, rows }: { caption: string; unit: string; rows: { key: string; name: string; hint?: string; merchants: number; done: number; open: () => void }[] }) {
+  const [all, setAll] = useState(false), shown = all ? rows : rows.slice(0, TOP), rest = rows.length - TOP;
+  if (!rows.length) return <p className="muted tiny">Chưa có dữ liệu trong khoảng ngày này.</p>;
+  return <div>
+    <div className="branch-caption">{caption}</div>
+    <div className="branch-rows">{shown.map(r => <button key={r.key} type="button" className="branch-row" title={r.hint} onClick={r.open}>
+      <span className="br-name">{r.name}</span>
+      <span className="br-bar" aria-hidden><i style={{ width: `${r.merchants ? Math.round(100 * r.done / r.merchants) : 0}%` }}/></span>
+      <span className="br-pct"><b>{pct(r.done, r.merchants)}</b> xong</span>
+      <span className="br-n">{num(r.merchants)} merchant</span>
+      <ChevronRight size={15} className="muted"/>
+    </button>)}</div>
+    {rest > 0 && <button type="button" className="branch-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? <>Thu gọn <ChevronUp size={14}/></> : <>Xem thêm {rest} {unit} <ChevronDown size={14}/></>}</button>}
+  </div>;
+}
+
 function Tier2({ v }: { v: CareView }) {
   const n = v.merchants, p = v.passive;
-  const [drill, setDrill] = useState<CareReason | null>(null), opened = v.active.reasons.find(r => r.reason === drill);
-  const [passiveDrill, setPassiveDrill] = useState<CarePassiveGroup | null>(null), openedPassive = p.groups.find(g => g.group === passiveDrill);
+  // Ngăn chi tiết lý do lưu trên URL (?drill=, ?pdrill=) để quay về từ hồ sơ merchant vẫn mở đúng ngăn
   const [params, setParams] = useSearchParams();
-  const openCall = (callId: string) => { setPassiveDrill(null); const next = new URLSearchParams(params); next.set('callId', callId); setParams(next); };
+  const drill = params.get('drill'), opened = v.active.reasons.find(r => r.reason === drill);
+  const passiveDrill = params.get('pdrill'), openedPassive = p.groups.find(g => g.group === passiveDrill);
+  const put = (key: string, value: string | null) => setParams(prev => { const next = new URLSearchParams(prev); if (value) next.set(key, value); else next.delete(key); return next; }, { replace: true });
+  const setDrill = (r: CareReason | null) => put('drill', r), setPassiveDrill = (g: CarePassiveGroup | null) => put('pdrill', g);
+  const openCall = (callId: string) => { const next = new URLSearchParams(params); next.delete('pdrill'); next.set('callId', callId); setParams(next); };
+  const activeRows = [...v.active.reasons].sort((a, b) => b.merchants - a.merchants), passiveRows = [...p.groups].sort((a, b) => b.merchants - a.merchants);
   return <>
+    {/* Tầng 2 (Phong 29/11): hai thẻ cùng khuôn — số chính, một dòng phụ, 3 dòng nhiều merchant nhất, bấm "Xem thêm" để xổ phần còn lại */}
     <div className="grid2 care-tier">
-      <Card title={<span>Chủ động · MoMo liên hệ trước</span>}
-        description="Theo lý do chăm sóc.">
-        <div className="card-body stack">
-          <div><span className="branch-value">{pct(v.active.merchants, n)}</span> <span className="branch-count">{num(v.active.merchants)}/{num(n)} merchant</span></div>
-          {v.active.reasons.map(r => <button key={r.reason} type="button" className="reason-btn" title={REASON_HINT[r.reason]} onClick={() => setDrill(r.reason)}>
-            <span className="spread"><strong>{REASON_LABEL[r.reason]}</strong><span>{num(r.merchants)} merchant · <b>{pct(r.done, r.merchants)}</b> xong <ChevronRight size={15}/></span></span>
-            <Progress value={r.done} max={r.merchants} color="#2E9E6A"/>
-          </button>)}
+      <Card title="Chủ động · MoMo liên hệ trước" description="MoMo liên hệ merchant trước khi merchant phải gọi.">
+        <div className="card-body branch-body">
+          <div className="branch-head"><span className="branch-value">{pct(v.active.merchants, n)}</span><span className="branch-count">{num(v.active.merchants)}/{num(n)} merchant</span></div>
+          <div className="branch-split">
+            <span><b>{pct(v.status.done, v.proactive)}</b> đã chăm sóc xong <small>{num(v.status.done)}/{num(v.proactive)} merchant được liên hệ</small></span>
+            <span><b>{pct(v.status.inProgress + v.status.waitingHuman, v.proactive)}</b> còn đang xử lý <small>{num(v.status.inProgress + v.status.waitingHuman)}/{num(v.proactive)} merchant được liên hệ</small></span>
+          </div>
+          <BranchList caption="Theo lý do chăm sóc" unit="lý do" rows={activeRows.map(r => ({ key: r.reason, name: REASON_LABEL[r.reason], hint: REASON_HINT[r.reason], merchants: r.merchants, done: r.done, open: () => setDrill(r.reason) }))}/>
         </div>
       </Card>
-      <Card title={<span>Bị động · Merchant tự liên hệ</span>}
-        description="Merchant gọi vào tổng đài AI hoặc CS.">
-        <div className="card-body stack">
-          <div><span className="branch-value">{pct(p.merchants, n)}</span> <span className="branch-count">{num(p.merchants)}/{num(n)} merchant</span></div>
-          <div className="grid2" style={{ gap: 12 }}>
-            <div className={`context-block ${p.beforeProactive ? 'warn' : ''}`}><small className="muted">Gọi khi MoMo chưa liên hệ</small><div className="kpi-value">{pct(p.beforeProactive, p.merchants)}</div><small className="muted">{num(p.beforeProactive)}/{num(p.merchants)} merchant · điểm mù</small></div>
-            <div className="context-block"><small className="muted">Gọi lại sau khi đã được liên hệ</small><div className="kpi-value">{pct(p.afterProactive, p.merchants)}</div><small className="muted">{num(p.afterProactive)}/{num(p.merchants)} merchant</small></div>
+      <Card title="Bị động · Merchant tự liên hệ" description="Merchant gọi vào tổng đài AI hoặc CS.">
+        <div className="card-body branch-body">
+          <div className="branch-head"><span className="branch-value">{pct(p.merchants, n)}</span><span className="branch-count">{num(p.merchants)}/{num(n)} merchant</span></div>
+          <div className="branch-split">
+            <span className={p.beforeProactive ? 'warn' : ''} title="Merchant phải tự gọi khi MoMo chưa liên hệ lần nào: điểm mù cần giảm"><b>{pct(p.beforeProactive, p.merchants)}</b> gọi khi MoMo chưa liên hệ <small>{num(p.beforeProactive)}/{num(p.merchants)} · điểm mù</small></span>
+            <span><b>{pct(p.afterProactive, p.merchants)}</b> gọi lại sau khi đã được liên hệ <small>{num(p.afterProactive)}/{num(p.merchants)}</small></span>
           </div>
-          {!!p.groups.length && <small className="muted">Theo chủ đề AI phân loại trên {num(p.calls)} cuộc gọi vào tổng đài AI</small>}
-          {p.groups.map(g => <button key={g.group} type="button" className="reason-btn" onClick={() => setPassiveDrill(g.group)}>
-            <span className="spread"><strong>{PASSIVE_LABEL[g.group]}</strong><span>{num(g.merchants)} merchant · <b>{pct(g.done, g.merchants)}</b> xong <ChevronRight size={15}/></span></span>
-            <Progress value={g.done} max={g.merchants} color="#2E9E6A"/>
-          </button>)}
+          <BranchList caption={`Theo chủ đề cuộc gọi · ${num(p.calls)} cuộc gọi vào tổng đài AI`} unit="chủ đề" rows={passiveRows.map(g => ({ key: g.group, name: PASSIVE_LABEL[g.group], merchants: g.merchants, done: g.done, open: () => setPassiveDrill(g.group) }))}/>
         </div>
       </Card>
     </div>
@@ -299,8 +332,8 @@ function PassiveItemCard({ it, onOpen }: { it: CarePassiveItem; onOpen: (callId:
 /** Thứ tự leo thang theo nhánh ở tầng 2: chủ động bắt đầu từ thông báo; bị động bắt đầu khi merchant gọi vào nên không có bước thông báo. */
 const FLOW: Record<CareMode, string> = {
   all: '',
-  active: 'MoMo liên hệ trước: Thông báo → AI gọi ra → CS & nhóm chuyên môn → Sale/FO',
-  passive: 'Merchant gọi vào: AI Call Center nghe máy → CS & nhóm chuyên môn → Sale/FO',
+  active: 'MoMo liên hệ trước: Thông báo → AI gọi ra → CS → Sale/FO',
+  passive: 'Merchant gọi vào: AI Call Center nghe máy → CS → Sale/FO',
 };
 
 function Tier3({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m: CareMode) => void }) {

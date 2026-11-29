@@ -1,62 +1,160 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
-import { useInsights } from '../services/api';
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Kpi, PageTitle, Progress, Skeleton } from '../components/ui';
-import { OutcomeBadge, SentimentBadge } from '../components/Quality';
-import { date, num, pct, shortDate } from '../lib/format';
-import { sentimentColor, sentimentLabel, topicLabel } from '../lib/quality';
+import { useUrlState } from '../lib/urlState';
+import { ChevronRight, TrendingDown, TrendingUp } from 'lucide-react';
+import type { CallTopic, ChurnReason, InsightPair, MerchantInsightsView } from '@mca/shared';
+import { useMerchantInsights, useMerchantInsightsList } from '../services/api';
+import { Badge, Button, Card, ErrorState, Field, Modal, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
+import { date, num } from '../lib/format';
+import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } from '../lib/quality';
 
-/** Chất lượng 29/11: what merchants talk about, how they feel over time, who needs attention. Every number comes from scored calls in the DB (GET /views/insights). */
+/** Insight khách hàng (Phong 29/11): merchant đang nói gì, cảm thấy thế nào, có ai sắp rời đi.
+ * Thiết kế cho quy mô lớn: trang chỉ có số tổng và tên vấn đề; bấm vào mới mở chi tiết và danh sách merchant (theo trang), bấm merchant vào hồ sơ. */
+const pct = (part: number, total: number) => total ? `${Math.round(100 * part / total)}%` : '—';
+/** 61.234 → 61,2K; 1.250.000 → 1,3 tr: số lớn đọc nhanh. */
+const big = (n: number) => n >= 1e6 ? `${num(Math.round(n / 1e5) / 10)} tr` : n >= 1e4 ? `${num(Math.round(n / 100) / 10)}K` : num(n);
+const PERIODS = [['today', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']];
+const since = (period: string) => period === 'today' ? 'cùng giờ hôm qua' : `${period} ngày trước`;
+/** Vấn đề → nhóm nên nhận việc và việc nên làm. */
+const OWNER: Record<CallTopic, [string, string]> = {
+  speaker_offline: ['Kỹ thuật loa · Sale/FO', 'Kiểm tra theo vùng và dòng loa; reset từ xa không được thì cử FO'],
+  sim_renewal: ['Product', 'Nhắc gia hạn sớm hơn, đường dẫn gia hạn một chạm'],
+  payment_missing: ['CS thanh toán', 'Tra soát giao dịch, báo lại merchant trong ngày'],
+  transaction_check: ['Product', 'Làm rõ chỗ tra cứu giao dịch trong ứng dụng'],
+  incident: ['Ops trực sự cố', 'Cập nhật tiến độ cho merchant bị ảnh hưởng'],
+  business_account: ['Nhóm hộ kinh doanh', 'Gọi lại hướng dẫn hồ sơ, thuế'],
+  fraud: ['Rủi ro', 'Kiểm tra giao dịch, hướng dẫn bảo vệ mã QR'],
+  complaint: ['CS · Giữ chân', 'Gọi lại trong ngày, xử lý nguyên nhân gốc'],
+  feature_question: ['Product · Nội dung', 'Bổ sung hướng dẫn ngay trong ứng dụng'],
+  check_in: ['—', ''],
+  stop_calls: ['CRM', 'Tôn trọng yêu cầu, giảm tần suất liên hệ'],
+  txn_drop: ['Sale/FO', 'Hỏi nguyên nhân doanh thu giảm, kiểm tra loa'],
+};
+const CHURN: Record<ChurnReason, [string, string, string]> = {
+  leave: ['Nói muốn ngừng dùng, chuyển đơn vị khác', 'Giữ chân', 'Gọi lại trong 24 giờ, tìm lý do và đề xuất giữ chân'],
+  complaint: ['Khiếu nại, đang bức xúc', 'CS · Giữ chân', 'Xử lý khiếu nại trong ngày, báo lại kết quả cho merchant'],
+  revenue: ['Doanh thu giảm, nghi loa lỗi', 'Sale/FO', 'Kiểm tra loa và giao dịch tại điểm bán, giải thích rõ cho merchant'],
+};
+type Open = { kind: 'problem' | 'churn'; key: string } | null;
+
 export default function Insights() {
-  const { data, isPending, refetch } = useInsights();
   const [params, setParams] = useSearchParams();
-  const open = (callId: string) => { const next = new URLSearchParams(params); next.set('callId', callId); setParams(next); };
-  if (isPending) return <Skeleton/>;
-  if (!data) return <ErrorState onRetry={() => void refetch()}/>;
-  const { quality: q, topics, sentimentDaily, watch, watchTotal, recent } = data;
-  const top = Math.max(1, q.scored);
-  const days = sentimentDaily.map(d => ({ ...d, name: shortDate(d.date + 'T05:00:00Z') }));
+  const period = params.get('period') === 'today' || params.get('period') === '30' ? params.get('period')! : '7', group = params.get('group') ?? '', province = params.get('province') ?? '';
+  const { data, isPending, refetch } = useMerchantInsights({ period, group: group || undefined, province: province || undefined });
+  // Ngăn chi tiết lưu trên URL (?xem=problem:speaker_offline): mở merchant rồi bấm "←" thì ngăn vẫn mở đúng chỗ
+  const view = params.get('xem') ?? '', cut = view.indexOf(':');
+  const open: Open = cut > 0 && /^(problem|churn)$/.test(view.slice(0, cut)) ? { kind: view.slice(0, cut) as 'problem' | 'churn', key: view.slice(cut + 1) } : null;
+  const setOpen = (o: Open) => setParams(prev => { const next = new URLSearchParams(prev); next.delete('trang'); if (o) next.set('xem', `${o.kind}:${o.key}`); else next.delete('xem'); return next; }, { replace: true });
+  const set = (k: string, v: string) => { const next = new URLSearchParams(params); if (v) next.set(k, v); else next.delete(k); setParams(next, { replace: true }); };
   return <>
     <PageTitle title="Insight khách hàng"/>
-    <div className="kpi-grid section-gap">
-      <Kpi title="Cuộc gọi đã chấm" value={num(q.scored)} detail="30 ngày gần nhất"/>
-      <Kpi title="Điểm chất lượng" value={q.rating === null ? '—' : `${num(q.rating)}/5`} detail={`${q.reviewed} cuộc gọi người chấm lại`}/>
-      <Kpi title="Cảm xúc tích cực" value={q.scored ? pct(Math.round(1000 * q.sentiment.positive / q.scored) / 10) : '—'} detail={`${q.sentiment.negative} cuộc gọi tiêu cực`}/>
-      <Kpi title="Merchant cần chú ý" value={watchTotal} detail="Cuộc gọi gần nhất chưa ổn"/>
-    </div>
-    {!q.scored ? <Card className="section-gap"><EmptyState title="Chưa có insight" text="Insight xuất hiện sau khi cuộc gọi kết thúc và được chấm chất lượng."/></Card> : <>
-      <div className="grid2 section-gap">
-        <Card title="Chủ đề hay gặp" description="Số cuộc gọi theo chủ đề chính trên tổng cuộc gọi đã chấm, 30 ngày"><div className="card-body stack">
-          {topics.map(t => <div key={t.topic} className="stack" style={{ gap: 4 }}>
-            <Progress label={topicLabel[t.topic]} value={t.calls} max={top}/>
-            {(t.negative > 0 || t.unresolved > 0) && <small className="muted">{t.negative > 0 && `${t.negative} tiêu cực`}{t.negative > 0 && t.unresolved > 0 && ' · '}{t.unresolved > 0 && `${t.unresolved} chưa giải quyết`}</small>}
-          </div>)}
-        </div></Card>
-        <Card title="Cảm xúc theo ngày" description="Số cuộc gọi đã chấm theo cảm xúc cuối cuộc gọi, 14 ngày"><div className="chart" style={{ height: 280 }} aria-label="Cảm xúc theo ngày">
-          <ResponsiveContainer><BarChart data={days} margin={{ left: 0, top: 15, right: 10 }}>
-            <CartesianGrid vertical={false} stroke="#eee9ef"/><XAxis dataKey="name" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={8}/><YAxis allowDecimals={false} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} width={32}/>
-            <Tooltip/><Legend iconType="circle" wrapperStyle={{ fontSize: 13 }}/>
-            {(['positive', 'neutral', 'negative'] as const).map((k, i) => <Bar key={k} dataKey={k} name={sentimentLabel[k]} stackId="s" fill={sentimentColor[k]} isAnimationActive={false} radius={i === 2 ? [4, 4, 0, 0] : 0}/>)}
-          </BarChart></ResponsiveContainer>
-        </div></Card>
-      </div>
-      <Card className="section-gap" title="Merchant cần chú ý" description="Cuộc gọi gần nhất của merchant chưa giải quyết, có cảm xúc tiêu cực hoặc điểm từ 2 trở xuống.">
-        {!watch.length ? <EmptyState title="Không có merchant cần chú ý" text="Cuộc gọi gần nhất của mọi merchant đều ổn."/> : <DataTable data={watch} pagination={false} columns={[
-          { accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: w } }) => <Link className="link" to={'/merchants/' + w.merchantId}>{w.storeName}</Link> },
-          { id: 'reasons', header: 'Lý do', cell: ({ row: { original: w } }) => <span className="inline wrap">{w.reasons.map(r => <Badge key={r} tone="orange">{r}</Badge>)}</span> },
-          { accessorKey: 'insight', header: 'Insight', cell: ({ row }) => <span style={{ whiteSpace: 'normal' }}>{row.original.insight}</span> },
-          { accessorKey: 'at', header: 'Cuộc gọi', cell: ({ row }) => date(row.original.at) },
-          { id: 'open', header: '', cell: ({ row: { original: w } }) => <Button small onClick={() => open(w.callId)}>Xem</Button> },
-        ]}/>}
-        {watchTotal > watch.length && <p className="muted card-body">và {watchTotal - watch.length} merchant khác cần chú ý</p>}
-      </Card>
-      <Card className="section-gap" title="Insight mới nhất" description="Mỗi cuộc gọi một câu cho nhân viên chăm sóc"><div className="card-body stack">
-        {recent.map(r => <div key={r.callId} className="feed-item">
-          <div style={{ flex: 1 }}><strong><Link className="link" to={'/merchants/' + r.merchantId}>{r.storeName}</Link></strong> <small className="muted">· {topicLabel[r.topic]} · {date(r.at)}</small>
-            <p>{r.insight}</p><span className="inline wrap"><OutcomeBadge outcome={r.outcome}/><SentimentBadge value={r.sentiment}/><small className="muted">{r.rating}/5</small></span></div>
-          <Button small onClick={() => open(r.callId)}>Xem cuộc gọi</Button>
-        </div>)}
-      </div></Card>
+    <section className="care-filter section-gap" aria-label="Bộ lọc">
+      <Tabs items={PERIODS} value={period} onChange={v => set('period', v === '7' ? '' : v)}/>
+      <Field label="Nhóm"><Select value={group} options={[['', 'Tất cả'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} onChange={e => set('group', e.target.value)}/></Field>
+      <Field label="Khu vực"><Select value={province} options={[['', 'Tất cả'], ...(data?.provinces ?? []).map(p => [p, p] as [string, string])]} onChange={e => set('province', e.target.value)}/></Field>
+    </section>
+    {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
+      <p className="care-meta">Cập nhật {date(data.asOf)} · {big(data.merchants)} merchant · {period === 'today' ? 'từ 0 giờ hôm nay' : `${period} ngày gần nhất`}, so với {since(period)} · đếm theo merchant · dữ liệu minh họa</p>
+      {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant khớp bộ lọc.</p></div></Card> : <>
+        <Health v={data} period={period}/>
+        <div className="grid2 care-tier">
+          <Problems v={data} onOpen={key => setOpen({ kind: 'problem', key })}/>
+          <Churn v={data} onOpen={key => setOpen({ kind: 'churn', key })}/>
+        </div>
+        {open && <Detail v={data} open={open} filters={{ period, group, province }} onClose={() => setOpen(null)}/>}
+      </>}
     </>}
   </>;
+}
+
+/** Thay đổi so với kỳ trước theo số merchant; `upIsBad` tô đỏ khi tăng. */
+function Delta({ now, before, upIsBad, period }: { now: number; before: number | null; upIsBad: boolean; period: string }) {
+  if (before === null) return <small className="muted">Chưa có dữ liệu {since(period)} để so</small>;
+  const d = now - before;
+  if (!d) return <small className="muted">Không đổi so với {since(period)}</small>;
+  return <small className={`delta-chip ${(d > 0) === upIsBad ? 'bad' : 'good'}`}>{d > 0 ? '▲' : '▼'} {big(Math.abs(d))} so với {since(period)}</small>;
+}
+
+function Health({ v, period }: { v: MerchantInsightsView; period: string }) {
+  const h = v.health;
+  const cards: [InsightPair, string, string, boolean][] = [
+    [h.spoke, 'Merchant có phản hồi', 'nói chuyện với AI hoặc trả lời thông báo · trên mọi merchant', false],
+    [h.negative, 'Cảm xúc tiêu cực', 'cuộc gọi gần nhất tiêu cực · trên merchant đã nói chuyện', true],
+    [h.churn, 'Có tín hiệu rời bỏ', 'muốn ngừng, khiếu nại, doanh thu giảm · trên mọi merchant', true],
+    [h.open, 'Vấn đề chưa xong', 'vấn đề merchant nêu chưa giải quyết · trên merchant có nêu vấn đề', true],
+  ];
+  return <div className="care-branches care-tier">
+    {cards.map(([p, title, hint, bad]) => <div key={title} className="card branch">
+      <span className="branch-title">{title}</span>
+      <span className="branch-value">{pct(p.now, p.base)}</span>
+      <span className="branch-count">{big(p.now)}/{big(p.base)} merchant</span>
+      <Delta now={p.now} before={p.before} upIsBad={bad} period={period}/>
+      <small className="muted tiny">{hint}</small>
+    </div>)}
+  </div>;
+}
+
+/** Một dòng chỉ có tên, số merchant và xu hướng; bấm vào mở chi tiết. */
+function Row({ title, merchants, before, onClick }: { title: string; merchants: number; before: number | null; onClick: () => void }) {
+  const d = before === null ? 0 : merchants - before;
+  return <button type="button" className="insight-row" onClick={onClick}>
+    <strong>{title}</strong>
+    <span className="inline">
+      {!!d && <span className={`delta-chip ${d > 0 ? 'bad' : 'good'}`}>{d > 0 ? <TrendingUp size={13}/> : <TrendingDown size={13}/>}{d > 0 ? '+' : '−'}{big(Math.abs(d))}</span>}
+      <span><b>{big(merchants)}</b> merchant</span><ChevronRight size={16} className="muted"/>
+    </span>
+  </button>;
+}
+
+/** Mặc định 5 dòng lớn nhất; phần còn lại mở khi cần. */
+const TOP = 5;
+function Problems({ v, onOpen }: { v: MerchantInsightsView; onOpen: (topic: string) => void }) {
+  const [more, setMore] = useState(false), shown = more ? v.problems : v.problems.slice(0, TOP);
+  return <Card title="Merchant đang gặp gì" description="Vấn đề merchant nêu trong cuộc gọi, AI phân loại. Bấm vào một vấn đề để xem chi tiết và từng merchant.">
+    <div className="card-body insight-list">
+      {!v.problems.length ? <p className="muted">Không có merchant nào nêu vấn đề trong kỳ.</p>
+        : shown.map(p => <Row key={p.topic} title={topicLabel[p.topic]} merchants={p.merchants} before={p.before} onClick={() => onOpen(p.topic)}/>)}
+      {v.problems.length > TOP && <button type="button" className="link tiny more-btn" onClick={() => setMore(m => !m)}>{more ? 'Thu gọn' : `Xem thêm ${v.problems.length - TOP} vấn đề`}</button>}
+    </div>
+  </Card>;
+}
+
+function Churn({ v, onOpen }: { v: MerchantInsightsView; onOpen: (reason: string) => void }) {
+  const h = v.health.churn;
+  return <Card title="Rủi ro rời bỏ" description={`${big(h.now)} merchant (${pct(h.now, h.base)}) có ít nhất một tín hiệu. Bấm vào một lý do để xem chi tiết và từng merchant.`}>
+    <div className="card-body insight-list">
+      {!v.churn.length ? <p className="muted">Không có merchant nào có tín hiệu rời bỏ trong kỳ.</p>
+        : v.churn.map(c => <Row key={c.reason} title={CHURN[c.reason][0]} merchants={c.merchants} before={c.before} onClick={() => onOpen(c.reason)}/>)}
+    </div>
+  </Card>;
+}
+
+/** Chi tiết một vấn đề hoặc một lý do rời bỏ: số liệu, nên giao cho ai, câu insight mẫu, rồi danh sách merchant theo trang (bấm vào hồ sơ). */
+function Detail({ v, open, filters, onClose }: { v: MerchantInsightsView; open: NonNullable<Open>; filters: { period: string; group: string; province: string }; onClose: () => void }) {
+  const [pageS, setPageS] = useUrlState('trang', '1'), page = Math.max(1, Number(pageS) || 1), setPage = (f: (x: number) => number) => setPageS(String(f(page)));
+  const { data, isFetching } = useMerchantInsightsList({ period: filters.period, group: filters.group || undefined, province: filters.province || undefined, kind: open.kind, key: open.key, page }, true);
+  const p = open.kind === 'problem' ? v.problems.find(x => x.topic === open.key) : undefined, c = open.kind === 'churn' ? v.churn.find(x => x.reason === open.key) : undefined;
+  const row = p ?? c; if (!row) return null;
+  const title = p ? topicLabel[p.topic] : CHURN[c!.reason][0], [owner, action] = p ? OWNER[p.topic] : [CHURN[c!.reason][1], CHURN[c!.reason][2]];
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
+  return <Modal open drawer onClose={onClose} title={`${title} · ${big(row.merchants)} merchant`} description={`${pct(row.merchants, v.merchants)} tổng merchant · ${filters.period === 'today' ? 'hôm nay' : `${filters.period} ngày gần nhất`}`}>
+    <div className="stack" style={{ gap: 16 }}>
+      <div className="item-stats">
+        <div><span className="branch-value">{big(row.merchants)}</span><Delta now={row.merchants} before={row.before} upIsBad period={filters.period}/></div>
+        {p && <div><span className="branch-value">{pct(p.negative, p.merchants)}</span><small>tiêu cực · {num(p.negative)}/{num(p.merchants)} merchant</small></div>}
+        {p && <div><span className="branch-value">{pct(p.unresolved, p.merchants)}</span><small>chưa xong · {num(p.unresolved)}/{num(p.merchants)} merchant</small></div>}
+      </div>
+      <p className="assign">Nên giao <b>{owner}</b>: {action}</p>
+      {row.sample && <q className="quote"><span>{row.sample}</span></q>}
+      <div>
+        <div className="spread mb8"><strong>Merchant</strong>{data && <small className="muted">{num((page - 1) * data.size + Math.min(1, data.items.length))}–{num((page - 1) * data.size + data.items.length)} / {num(data.total)} · mới nhất trước</small>}</div>
+        <div className={`mlist ${isFetching ? 'loading' : ''}`}>{data?.items.map(m => <Link key={m.merchantId} className="mrow" to={'/merchants/' + m.merchantId}>
+          <div className="spread"><strong>{m.storeName}</strong><span className="inline">{m.outcome && <Badge tone={outcomeTone[m.outcome]}>{outcomeLabel[m.outcome]}</Badge>}{m.sentiment && <Badge tone={sentimentTone[m.sentiment]}>{sentimentLabel[m.sentiment]}</Badge>}<ChevronRight size={15} className="muted"/></span></div>
+          <small className="muted">{m.province} · Nhóm {m.group} · {date(m.at)}</small>
+          {m.insight && <p>{m.insight}</p>}
+        </Link>)}</div>
+        {pages > 1 && <div className="spread mt8"><Button small disabled={page <= 1} onClick={() => setPage(x => x - 1)}>Trang trước</Button><small className="muted">Trang {page}/{pages}</small><Button small disabled={page >= pages} onClick={() => setPage(x => x + 1)}>Trang sau</Button></div>}
+      </div>
+    </div>
+  </Modal>;
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, LoaderCircle, Plus } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronUp, LoaderCircle, Plus } from 'lucide-react';
 import { scopePreview } from '../lib/scopePreview';
 import type { IncidentNextStatus, IncidentStatus, IncidentView } from '@mca/shared';
 import { approveIncident, changeIncident, draftIncident, useActor, useIncident, useIncidentCatalog, useIncidents, useMerchants } from '../services/api';
@@ -8,8 +8,11 @@ import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { date, num, plain } from '../lib/format';
 import { label } from '../lib/labels';
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, Kpi, MerchantLink, PageTitle, Select, Skeleton, Tabs, useAction } from '../components/ui';
+import { groupText } from '../lib/careLabels';
+import { backTo, RETURNING } from '../lib/backTo';
+import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, PageTitle, Select, Skeleton, Tabs, useAction } from '../components/ui';
 import IncidentConsole from './IncidentConsole';
+import { merchantColumns } from './Merchants';
 import IncidentMessageFields from '../components/IncidentMessage';
 
 const transitions: Partial<Record<IncidentStatus, IncidentNextStatus[]>> = {
@@ -28,7 +31,8 @@ export default function Incidents() {
   const items=data?.items.filter(i=>tab==='all'||!['CLOSED','REJECTED'].includes(i.status))??[];
   return <>
     <PageTitle title="Sự cố" actions={edit&&<>
-      <Link className="btn" to="/incident-console">Trang tạo riêng <ArrowUpRight size={15}/></Link>
+      {/* Trang tạo sự cố độc lập (không có menu Hub) cho đội vận hành: mở tab mới để không mất chỗ đang xem */}
+      <a className="btn" href="/incident-console" target="_blank" rel="noopener" title="Trang tạo sự cố gọn cho đội vận hành, mở ở tab mới">Trang cho đội vận hành <ArrowUpRight size={15}/></a>
       <Link className="btn btn-primary" to="/incidents/new"><Plus size={15}/> Tạo sự cố</Link>
     </>}/>
     <Tabs items={[[ 'active','Đang theo dõi'],['all','Tất cả']]} value={tab}/>
@@ -50,24 +54,34 @@ const ScopeChips=({scope:s}:{scope:IncidentView['scope']})=>{
   const chips=[...(s.provinces??[]).map(v=>'Tỉnh / thành: '+v),...(s.models??[]).map(v=>'Model loa: '+v),...(s.providers??[]).map(v=>'Nhà mạng: '+v),...(s.merchantIds?.length?[`${s.merchantIds.length} merchant chỉ định`]:[])];
   return <div className="inline wrap">{chips.length?chips.map(c=><Badge key={c}>{c}</Badge>):<span className="muted">Toàn bộ merchant</span>}</div>;
 };
-function ScopeCard({ incident, wide=false }: { incident: IncidentView; wide?: boolean }) {
+/** Phạm vi để người duyệt xem trước: tính một lần, dùng cho thẻ phạm vi và nút "Duyệt và gửi cho N merchant". */
+function useScope(incident: IncidentView | undefined) {
   const catalog=useIncidentCatalog(),merchants=useMerchants();
-  const rows=new Map(merchants.data?.items.map(r=>[r.id,r]));
-  const p=catalog.data&&merchants.data?scopePreview(catalog.data,incident.scope,merchants.data.items):undefined;
-  return <Card title="Phạm vi ảnh hưởng" description="Merchant nhận thông báo ngay khi người phụ trách duyệt."><div className="card-body stack">
+  return { p: incident&&catalog.data&&merchants.data?scopePreview(catalog.data,incident.scope,merchants.data.items):undefined,
+    rows: new Map(merchants.data?.items.map(r=>[r.id,r])), error: catalog.isError||merchants.isError,
+    retry: ()=>{void catalog.refetch();void merchants.refetch();} };
+}
+/** Màn sự cố (Phong 29/11): số liệu một hàng, danh sách merchant thu gọn — bấm mới xổ ra, không trải cả trang. */
+function ScopeCard({ incident, s }: { incident: IncidentView; s: ReturnType<typeof useScope> }) {
+  const [open,setOpen]=useState(false),p=s.p,SHOW=30;
+  return <Card title="Phạm vi ảnh hưởng" description="Merchant nhận thông báo ngay khi sự cố được duyệt."><div className="card-body stack">
     <ScopeChips scope={incident.scope}/>
-    {catalog.isError||merchants.isError?<p className="error-text" role="alert">Chưa tải được danh sách merchant. <Button small onClick={()=>{void catalog.refetch();void merchants.refetch();}}>Thử lại</Button></p>
+    {s.error?<p className="error-text" role="alert">Chưa tải được danh sách merchant. <Button small onClick={s.retry}>Thử lại</Button></p>
     :!p?<p className="muted inline"><LoaderCircle className="spin" size={16}/>Đang tính phạm vi…</p>
-    :<div className={wide?'grid2':'stack'}><div className="stack">
-      <div className="spread"><span>Merchant trong phạm vi</span><strong>{p.merchants.length}</strong></div>
-      <div className="spread"><span>AI gọi báo (nhóm B, C)</span><strong>{p.aiCall}</strong></div>
-      <div className="spread"><span>Tin trong ứng dụng (nhóm A, merchant không nhận cuộc gọi)</span><strong>{p.inApp}</strong></div>
-      <div className="spread"><span>Loa đọc thông báo (merchant có loa)</span><strong>{p.speaker}</strong></div>
-    </div>
-      {p.merchants.length?<div className="stack">{p.merchants.slice(0,8).map(m=>{const r=rows.get(m.id);return r?<MerchantLink key={m.id} m={r}/>:<span key={m.id}>{m.storeName}</span>;})}
-        {p.merchants.length>8&&<small className="muted">và {p.merchants.length-8} merchant khác</small>}</div>
-        :<p className="muted">Không có merchant nào khớp phạm vi. Chọn "Yêu cầu chỉnh sửa" để người tạo sửa lại.</p>}
-    </div>}
+    :<>
+      <div className="stat-row">
+        <div><strong>{num(p.merchants.length)}</strong><span>merchant trong phạm vi</span></div>
+        <div><strong>{num(p.aiCall)}</strong><span>AI gọi báo</span><small>nhóm B, C</small></div>
+        <div><strong>{num(p.inApp)}</strong><span>tin trong ứng dụng</span><small>nhóm A, merchant không nhận cuộc gọi</small></div>
+        <div><strong>{num(p.speaker)}</strong><span>loa phát thông báo</span><small>merchant có loa</small></div>
+      </div>
+      {p.merchants.length?<div>
+        <button type="button" className="branch-more" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?<>Ẩn danh sách <ChevronUp size={14}/></>:<>Xem {num(p.merchants.length)} merchant <ChevronDown size={14}/></>}</button>
+        {open&&<div className="scope-merchants">{p.merchants.slice(0,SHOW).map(m=>{const r=s.rows.get(m.id);
+          return <Link key={m.id} to={'/merchants/'+m.id} title={r?`${r.storeName} · ${[r.district,r.province].filter(Boolean).join(', ')}`:m.storeName}><span>{r?.storeName??m.storeName}</span><small>{m.id}{r?.group?' · nhóm '+groupText(r):''}</small></Link>;})}
+          {p.merchants.length>SHOW&&<small className="muted">và {num(p.merchants.length-SHOW)} merchant khác</small>}</div>}
+      </div>:<p className="muted">Không có merchant nào khớp phạm vi. Chọn "Yêu cầu sửa" để người tạo sửa lại.</p>}
+    </>}
   </div></Card>;
 }
 
@@ -112,25 +126,36 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
       action==='approve'?{approvedMessage,soundboxText,inapp}:undefined),'Đã cập nhật sự cố',()=>navigate('/incidents/'+incident.id));
   }
   const mayEdit=can(role,'incidents','edit')&&incident.status==='PENDING_APPROVAL';
+  const scope=useScope(incident),n=scope.p?.merchants.length??incident.affectedCount;
+  const ready=!!by&&incident.version===version&&(action==='approve'?!!message.approvedMessage.trim():reason.trim().length>=3);
+  const DECISIONS:[typeof action,string][]=[['approve','Duyệt'],['changes','Yêu cầu sửa'],['reject','Từ chối']];
+  const back=backTo('/incidents/'+incident.id+'/approve',{to:'/incidents/'+incident.id,label:'Chi tiết sự cố'});
   return <>
-    <Link className="link" to={'/incidents/'+incident.id}>← Chi tiết sự cố</Link>
+    <Link className="link" to={back.to} state={RETURNING}>← {back.label}</Link>
     <PageTitle title={'Duyệt · '+incident.title}/>
-    {mayEdit && <div className="mb16"><ScopeCard incident={incident} wide/></div>}
-    {mayEdit ? <Card title="Duyệt nội dung thông báo" action={<Button small onClick={()=>void suggest()} disabled={drafting||pending}>{drafting?'Đang soạn…':'AI soạn nội dung'}</Button>}>
-      <form className="card-body stack" onSubmit={submit}>
-        {draftError&&<p className="error-text" role="alert">{draftError}</p>}
+    <div className="inline wrap mb16"><Badge value={incident.severity}/><span className="muted">{label(incident.system)} · tạo bởi {plain(incident.createdBy)} · {date(incident.createdAt)}</span></div>
+    {mayEdit ? <form className="approve-layout" onSubmit={submit}>
+      <div className="stack">
+        <ScopeCard incident={incident} s={scope}/>
+        <Card title="Nội dung gửi merchant" description="Mỗi kênh một nội dung; merchant nhận theo kênh của nhóm mình."
+          action={<Button type="button" small onClick={()=>void suggest()} disabled={drafting||pending}>{drafting?'Đang soạn…':'AI soạn lại'}</Button>}>
+          <div className="card-body stack">
+            {draftError&&<p className="error-text" role="alert">{draftError}</p>}
+            <IncidentMessageFields value={message} onChange={next=>setMessage({...message,...next})} counts={scope.p&&{aiCall:scope.p.aiCall,inApp:scope.p.inApp,speaker:scope.p.speaker}}/>
+          </div>
+        </Card>
+      </div>
+      <aside className="approve-side"><Card title="Quyết định"><div className="card-body stack">
         {incident.version!==version&&<div className="notice warning">Sự cố vừa thay đổi. <Button type="button" small onClick={()=>{setVersion(incident.version);setMessage(incident);}}>Tải bản mới</Button></div>}
-        <div className="inline wrap"><Badge value={incident.severity}/><strong>Người tạo: {plain(incident.createdBy)}</strong></div>
-        <Field label="Người duyệt"><Select value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).map(a=>[a.name,a.name] as [string,string])]}
-          onChange={e=>setActor(e.target.value)}/></Field>
-        <Field label="Quyết định"><Select value={action} onChange={e=>setAction(e.target.value as typeof action)}
-          options={[[ 'approve','Duyệt'],['changes','Yêu cầu chỉnh sửa'],['reject','Từ chối']]}/></Field>
-        {action==='approve'?<IncidentMessageFields value={message} onChange={next=>setMessage({...message,...next})}/>:
-          <Field label="Lý do"><textarea value={reason} required minLength={3} maxLength={300} onChange={e=>setReason(e.target.value)}/></Field>}
-        <Button type="submit" variant="primary" disabled={pending||drafting||!by||incident.version!==version||
-          (action==='approve'?!message.approvedMessage.trim():reason.trim().length<3)}>Xác nhận</Button>
-      </form>
-    </Card>:<EmptyState title="Incident này không còn chờ duyệt" text="Có thể người khác đã duyệt hoặc xử lý. Mở chi tiết sự cố để xem trạng thái mới nhất." action={<Link className="btn" to={'/incidents/'+incident.id}>Xem chi tiết</Link>}/>}
+        <Field label="Người duyệt"><Select value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).map(a=>[a.name,a.name] as [string,string])]} onChange={e=>setActor(e.target.value)}/></Field>
+        <div className="field"><span>Quyết định</span><div className="seg" role="radiogroup" aria-label="Quyết định">{DECISIONS.map(([k,t])=>
+          <button key={k} type="button" role="radio" aria-checked={action===k} className={action===k?'on':''} onClick={()=>setAction(k)}>{t}</button>)}</div></div>
+        {action!=='approve'&&<Field label="Lý do"><textarea rows={3} value={reason} minLength={3} maxLength={300} onChange={e=>setReason(e.target.value)} placeholder={action==='changes'?'Ví dụ: phạm vi thiếu Hải Phòng':'Ví dụ: báo nhầm, hệ thống vẫn chạy bình thường'}/></Field>}
+        <p className="muted tiny">{action==='approve'?`Bấm duyệt là gửi ngay cho ${num(n)} merchant theo nội dung bên trái.`:action==='changes'?'Người tạo nhận lại sự cố để sửa phạm vi hoặc nội dung. Chưa gửi gì cho merchant.':'Sự cố được đóng, không gửi gì cho merchant.'}</p>
+        <Button type="submit" variant="primary" disabled={pending||drafting||!ready}>{action==='approve'?`Duyệt và gửi cho ${num(n)} merchant`:action==='changes'?'Gửi yêu cầu sửa':'Từ chối sự cố'}</Button>
+        {!by?<small className="muted">Chọn người duyệt để tiếp tục.</small>:action!=='approve'&&reason.trim().length<3?<small className="muted">Ghi lý do (ít nhất 3 ký tự) để tiếp tục.</small>:null}
+      </div></Card></aside>
+    </form>:<EmptyState title="Sự cố này không còn chờ duyệt" text="Có thể người khác đã duyệt hoặc xử lý. Mở chi tiết sự cố để xem trạng thái mới nhất." action={<Link className="btn" to={'/incidents/'+incident.id}>Xem chi tiết</Link>}/>}
   </>;
 }
 
@@ -141,45 +166,48 @@ export function IncidentDetail() {
   const role=useRoleStore(s=>s.role);
   const actor=useActor();
   const {run,pending}=useAction();
+  const scope=useScope(inc);
   if (isPending)return <Skeleton/>;
   if(!inc)return error&&'status' in error&&error.status===404?<EmptyState title="Không tìm thấy sự cố" text="Mã sự cố không đúng hoặc đã bị xóa."/>:<ErrorState onRetry={()=>void refetch()}/>;
   const affected=merchants.filter(m=>inc.affectedMerchantIds.includes(m.id));
   const next=can(role,'incidents','edit')?transitions[inc.status]??[]:[];
-  const progress=inc.progress;
+  const progress=inc.progress,back=backTo('/incidents/'+inc.id,{to:'/incidents',label:'Sự cố'}),waiting=inc.status==='PENDING_APPROVAL';
+  const cols=([['merchant',30],['group',8],['stage',22],['ai',40]] as const).map(([k,size])=>({...merchantColumns.find(c=>c.id===k||(c as {accessorKey?:string}).accessorKey===k)!,size}));
   return <>
-    <Link className="link" to="/incidents">← Sự cố</Link>
-    <PageTitle title={inc.title} actions={can(role,'incidents','edit')&&inc.status==='PENDING_APPROVAL'&&
-      <Link className="btn btn-primary" to={'/incidents/'+inc.id+'/approve'}>Duyệt sự cố</Link>}/>
-    <div className="inline wrap mb16"><Badge value={inc.severity}/><Badge value={inc.status}/>
-      <span>{label(inc.system)} · {plain(inc.createdBy)} · {date(inc.createdAt)}</span></div>
-    <div className="grid2 section-gap">
-      <Card title="Thông tin sự cố"><div className="card-body stack">
-        <p>{inc.description||<span className="muted">Chưa có mô tả.</span>}</p><p>Bắt đầu {date(inc.startedAt)} · Dự kiến {inc.etaText||'chưa có'}</p>
-        <ScopeChips scope={inc.scope}/>
-        {!!next.length&&<div className="inline wrap">{next.map(status=><Button small key={status} disabled={pending}
-          onClick={()=>void run(()=>changeIncident(inc.id,inc.version,status,actor),'Đã cập nhật trạng thái')}>{statusLabel[status]}</Button>)}</div>}
-      </div></Card>
-      <Card title={inc.status==='PENDING_APPROVAL'?'Nội dung dự thảo':'Nội dung thông báo'}><div className="card-body stack">
-        <p><strong>AI gọi</strong> · {inc.approvedMessage||'—'}</p>
-        <p><strong>Loa</strong> · {inc.soundboxText||'—'}</p>
-        <p><strong>Trong ứng dụng</strong> · {[inc.inapp.title,inc.inapp.body].filter(Boolean).join(' · ')||'—'}</p>
-      </div></Card>
-    </div>
-    {inc.status!=='PENDING_APPROVAL'&&<div className="kpi-grid section-gap">{/* nothing is sent before approval: the scope card below holds the counts */}
-      <Kpi title="Merchant bị ảnh hưởng" value={inc.affectedCount}/>
-      <Kpi title="Đã gọi / kết nối" value={progress.called+' / '+progress.connected}/>
-      <Kpi title="Đã gửi trong ứng dụng" value={progress.inappSent}/>
-      <Kpi title="Đã phát loa" value={progress.soundboxPlayed??'—'}/>
-      <Kpi title="Đã mở trong ứng dụng" value={progress.inappOpened??'—'}/>
-      <Kpi title="Hài lòng trung bình" value={progress.avgSatisfaction===null?'—':num(progress.avgSatisfaction)+' / 5'}/>
+    <Link className="link" to={back.to} state={RETURNING}>← {back.label}</Link>
+    <PageTitle title={inc.title} actions={<>{next.map(status=><Button small key={status} disabled={pending}
+      onClick={()=>void run(()=>changeIncident(inc.id,inc.version,status,actor),'Đã cập nhật trạng thái')}>{statusLabel[status]}</Button>)}
+      {can(role,'incidents','edit')&&waiting&&<Link className="btn btn-primary" to={'/incidents/'+inc.id+'/approve'}>Duyệt sự cố</Link>}</>}/>
+    <div className="inline wrap mb16"><Badge value={inc.severity}/><Badge value={inc.status}/><span className="muted">{label(inc.system)} · tạo bởi {plain(inc.createdBy)} · {date(inc.createdAt)}</span></div>
+    {!waiting&&<div className="stat-row mb16">{/* chưa duyệt thì chưa gửi gì: số liệu nằm ở thẻ phạm vi bên dưới */}
+      <div><strong>{num(inc.affectedCount)}</strong><span>merchant bị ảnh hưởng</span></div>
+      <div><strong>{num(progress.called)}</strong><span>AI đã gọi</span><small>{num(progress.connected)} cuộc kết nối được</small></div>
+      <div><strong>{num(progress.inappSent)}</strong><span>tin trong ứng dụng đã gửi</span><small>{progress.inappOpened===null?'chưa có số đã mở':num(progress.inappOpened)+' đã mở'}</small></div>
+      <div><strong>{progress.soundboxPlayed===null?'—':num(progress.soundboxPlayed)}</strong><span>lượt loa đã phát</span></div>
+      <div><strong>{progress.avgSatisfaction===null?'—':num(progress.avgSatisfaction)}</strong><span>hài lòng trung bình</span><small>thang 5, sau cuộc gọi</small></div>
     </div>}
-    <div className="grid2 section-gap">
-      {inc.status==='PENDING_APPROVAL'?<ScopeCard incident={inc}/>:<Card title="Merchant bị ảnh hưởng"><div className="card-body stack">
-        {affected.length?affected.map(m=><MerchantLink key={m.id} m={m}/>):<span className="muted">Chưa có merchant được gắn.</span>}
-      </div></Card>}
-      <Card title="Nhật ký sự cố"><div className="card-body stack">{inc.timeline.length?inc.timeline.map((item,i)=><div key={i} className="feed-item">
-        <div><strong>{plain(item.label)}</strong><p>{date(item.at)} · {plain(item.by)||'Hệ thống'}</p>{item.reason&&<p>{plain(item.reason)}</p>}</div>
-      </div>):<span className="muted">Chưa có nhật ký.</span>}</div></Card>
+    <div className="grid2 incident-grid">
+      <div className="stack">
+        <Card title="Thông tin sự cố"><div className="card-body">
+          <p className={inc.description?'':'muted'}>{inc.description||'Chưa có mô tả.'}</p>
+          <dl className="kv-list mt8">
+            <div><dt>Bắt đầu</dt><dd>{date(inc.startedAt)}</dd></div>
+            <div><dt>Dự kiến khắc phục</dt><dd>{inc.etaText||'Chưa có'}</dd></div>
+            <div><dt>Phạm vi</dt><dd><ScopeChips scope={inc.scope}/></dd></div>
+          </dl>
+        </div></Card>
+        <Card title={waiting?'Nội dung dự thảo':'Nội dung đã gửi'}><div className="card-body text-rows">
+          <div><small>AI gọi</small><p>{inc.approvedMessage||'—'}</p></div>
+          <div><small>Loa</small><p>{inc.soundboxText||'—'}</p></div>
+          <div><small>Trong ứng dụng</small><p>{[inc.inapp.title,inc.inapp.body].filter(Boolean).join(' · ')||'—'}</p></div>
+        </div></Card>
+      </div>
+      <Card title="Nhật ký sự cố"><div className="card-body">{inc.timeline.length?<ol className="tl-list">{inc.timeline.map((item,i)=><li key={i}>
+        <strong>{plain(item.label)}</strong><small>{date(item.at)} · {plain(item.by)||'Hệ thống'}</small>{item.reason&&<p>{plain(item.reason)}</p>}
+      </li>)}</ol>:<span className="muted">Chưa có nhật ký.</span>}</div></Card>
     </div>
+    <div className="section-gap">{waiting?<ScopeCard incident={inc} s={scope}/>:<Card title={`Merchant bị ảnh hưởng · ${num(affected.length)}`}>
+      {affected.length?<DataTable className="merchant-table" data={affected} columns={cols} pageSize={10} pageParam="trang"/>:<div className="card-body"><span className="muted">Chưa có merchant được gắn.</span></div>}
+    </Card>}</div>
   </>;
 }
