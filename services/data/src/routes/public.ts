@@ -16,6 +16,11 @@ const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const CareRange = z.object({ from: Day.optional(), to: Day.optional() });
+const CareList = CareRange.extend({ status: z.enum(["done", "inProgress", "waitingHuman", "notContacted"]), q: z.string().max(100).optional(),
+  stage: z.enum(["REGISTERED", "UNMAPPED", "MAPPED_NO_TXN", "ACTIVATED", "ACTIVE", "AT_RISK", "DORMANT", "CHURNED"]).optional(),
+  reason: z.enum(["incident", "device", "txn", "onboarding", "nurturing", "other"]).optional(), team: z.string().max(30).optional(),
+  calledIn: z.literal("1").optional(), sort: z.enum(["recent", "oldest", "name"]).optional(),
+  page: z.coerce.number().int().min(1).max(100_000).optional(), size: z.coerce.number().int().min(10).max(200).optional(), all: z.literal("1").optional() });
 const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: Reason, by: By });
 const DncBody = z.object({ doNotCall: z.boolean(), reason: Reason, by: By });
 const UnlockBody = z.object({ reason: Reason, by: By });
@@ -169,6 +174,11 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/incidents", (_q, res) => res.json({ items: incidents.list(), serverNow: db.now().toISOString() }));
   r.get("/views/dashboard", (_q, res) => res.json(views.dashboard()));
   r.get("/views/care", (req, res) => { const q = CareRange.safeParse(req.query); return q.success ? res.json(views.care(q.data)) : bad(res); });
+  r.get("/views/care/list", (req, res) => { // all=1: mọi dòng đã lọc (Hub xuất CSV)
+    const q = CareList.safeParse(req.query); if (!q.success) return bad(res);
+    const { all, calledIn, ...f } = q.data;
+    res.json(views.careList({ ...f, calledIn: calledIn === "1", ...(all ? { size: Infinity } : {}) }));
+  });
   r.get("/views/insights", (_q, res) => { res.json(quality.insights()); });
   r.post("/calls/:id/review", (req, res) => { // chất lượng 29/11: only Ops/Admin may score; fail closed for unknown reviewers
     const b = ReviewBody.safeParse(req.body); if (!b.success) return bad(res);

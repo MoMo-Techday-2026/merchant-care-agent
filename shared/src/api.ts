@@ -180,15 +180,20 @@ export interface CarePassiveItem {
 }
 export type CareStatus = "done" | "inProgress" | "waitingHuman" | "notContacted";
 /** lastAt = lượt chủ động gần nhất đến được merchant; openReasons = lý do còn chưa xong; teams = đội đang giữ ca chưa xong. calledIn = merchant đã tự gọi vào. */
-export interface CareMerchant { id: string; storeName: string; stage: Stage; onboardedAt: string | null; calledIn: boolean; lastAt: string | null; openReasons: CareReason[]; teams: string[] }
+export interface CareMerchant { id: string; storeName: string; phoneMasked: string; province: string; stage: Stage; onboardedAt: string | null; calledIn: boolean; lastAt: string | null; openReasons: CareReason[]; teams: string[] }
+export type CareListSort = "recent" | "oldest" | "name";
+/** GET /views/care/list: một ô ở chỉ số chính, lọc và phân trang ở server (chịu được hàng ngàn merchant).
+ * facets đếm trên cả ô (chưa áp bộ lọc chặng / lý do / đội / tìm kiếm) để bộ lọc hiện số lượng. */
+export interface CareListPage {
+  status: CareStatus; total: number; page: number; size: number; items: CareMerchant[];
+  facets: { stages: Partial<Record<Stage, number>>; reasons: Partial<Record<CareReason, number>>; teams: Record<string, number>; calledIn: number };
+}
 export interface CareView {
   from: string | null; to: string | null; asOf: string;
   /** merchant trong bộ lọc, không tính nhóm đối chứng */ merchants: number; holdout: number;
   /** được MoMo chủ động liên hệ (ít nhất một lượt đến được merchant) */ proactive: number;
   /** done + inProgress + waitingHuman = proactive; notContacted = merchants − proactive */
   status: { done: number; inProgress: number; waitingHuman: number; notContacted: number };
-  /** Danh sách merchant của từng ô ở chỉ số chính (tối đa 100 mỗi ô). */
-  lists: Record<CareStatus, CareMerchant[]>;
   active: { merchants: number; reasons: { reason: CareReason; merchants: number; done: number; items: CareItem[] }[] };
   passive: { merchants: number; beforeProactive: number; afterProactive: number; calls: number; groups: { group: CarePassiveGroup; merchants: number; done: number; calls: number; items: CarePassiveItem[] }[] };
   channels: Record<CareMode, CareChannelRow[]>;

@@ -12,11 +12,12 @@ describe("views.care (Thống kê)", () => {
     const s = v.status;
     expect(s.done + s.inProgress + s.waitingHuman).toBe(v.proactive);
     expect(v.proactive + s.notContacted).toBe(v.merchants);
-    for (const k of ["done", "inProgress", "waitingHuman", "notContacted"] as const) expect(v.lists[k]).toHaveLength(Math.min(s[k], 100));
-    for (const m of v.lists.waitingHuman) expect(m.teams.length).toBeGreaterThan(0);
-    for (const m of v.lists.inProgress) expect(m.openReasons.length).toBeGreaterThan(0);
-    for (const m of v.lists.done) { expect(m.openReasons).toEqual([]); expect(m.teams).toEqual([]); }
-    for (const m of v.lists.notContacted) expect(m.lastAt).toBeNull();
+    const all = (status: "done" | "inProgress" | "waitingHuman" | "notContacted") => db.repos.views.careList({ status, size: Infinity }).items;
+    for (const k of ["done", "inProgress", "waitingHuman", "notContacted"] as const) expect(db.repos.views.careList({ status: k }).total).toBe(s[k]);
+    for (const m of all("waitingHuman")) expect(m.teams.length).toBeGreaterThan(0);
+    for (const m of all("inProgress")) expect(m.openReasons.length).toBeGreaterThan(0);
+    for (const m of all("done")) { expect(m.openReasons).toEqual([]); expect(m.teams).toEqual([]); }
+    for (const m of all("notContacted")) expect(m.lastAt).toBeNull();
     expect(v.active.merchants).toBe(v.proactive);
     expect(v.passive.beforeProactive + v.passive.afterProactive).toBe(v.passive.merchants);
     for (const r of v.active.reasons) { expect(r.done).toBeLessThanOrEqual(r.merchants); expect(r.merchants).toBeLessThanOrEqual(v.proactive); }
@@ -83,5 +84,29 @@ describe("views.care (Thống kê)", () => {
         expect(it.recent.every(c => !/\d{9,}/.test(c.summary))).toBe(true);
       }
     }
+  });
+
+  it("danh sách một ô: phân trang, lọc và facets ở server", () => {
+    const db = openDb(":memory:", demoNow), views = db.repos.views;
+    const k = (["done", "inProgress", "waitingHuman", "notContacted"] as const).reduce((a, b) => views.care().status[a] >= views.care().status[b] ? a : b);
+    const full = views.careList({ status: k, size: Infinity });
+    expect(full.total).toBeGreaterThan(10);
+    // trang 10 dòng ghép lại đúng bằng danh sách đầy đủ, không trùng
+    const pages = Math.ceil(full.total / 10), ids: string[] = [];
+    for (let p = 1; p <= pages; p++) { const pg = views.careList({ status: k, size: 10, page: p }); expect(pg.items.length).toBeLessThanOrEqual(10); ids.push(...pg.items.map(m => m.id)); }
+    expect(ids).toEqual(full.items.map(m => m.id));
+    expect(views.careList({ status: k, size: 10, page: 9999 }).page).toBe(pages); // trang vượt quá: kẹp về trang cuối
+    // facets đếm trên cả ô, không đổi theo bộ lọc
+    const stage = full.items[0]!.stage, byStage = views.careList({ status: k, stage });
+    expect(byStage.total).toBe(full.facets.stages[stage]);
+    expect(byStage.facets).toEqual(full.facets);
+    expect(byStage.items.every(m => m.stage === stage)).toBe(true);
+    // tìm theo tên không dấu và theo mã
+    const m = full.items[0]!, plain = m.storeName.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().slice(0, 6);
+    expect(views.careList({ status: k, q: plain, size: Infinity }).items.map(x => x.id)).toContain(m.id);
+    expect(views.careList({ status: k, q: m.id }).items[0]!.id).toBe(m.id);
+    // sắp xếp theo tên
+    const named = views.careList({ status: k, sort: "name", size: Infinity }).items.map(x => x.storeName);
+    expect(named).toEqual([...named].sort((a, b) => a.localeCompare(b, "vi")));
   });
 });

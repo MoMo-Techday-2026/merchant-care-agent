@@ -3,7 +3,7 @@ import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
-import type {CallReview,CallReviewBody,CareView,InsightsView} from '@mca/shared';
+import type {CallReview,CallReviewBody,CareListPage,CareListSort,CareReason,CareStatus,CareView,InsightsView,Stage} from '@mca/shared';
 import {now,syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
 import {get,HttpError,send} from './http';
@@ -47,6 +47,12 @@ export const useDnc=()=>useQuery({queryKey:['dnc'],queryFn:()=>get<{items:DncRow
 // Chất lượng 29/11: trang Insight và người chấm lại cuộc gọi (số liệu tính ở data service).
 /** Trang Thống kê: lọc theo ngày onboard (YYYY-MM-DD); giữ số cũ trong lúc đổi bộ lọc. */
 export const useCare=(r:{from?:string;to?:string})=>useQuery({queryKey:['care',r.from??'',r.to??''],queryFn:()=>get<CareView>(`/api/v1/views/care?${qs({from:r.from,to:r.to})}`),placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
+/** Một ô ở chỉ số chính: server lọc, sắp xếp, phân trang (hàng ngàn merchant). Giữ trang cũ khi đổi bộ lọc để bảng không nháy. */
+export type CareListFilter={status:CareStatus;from?:string;to?:string;q?:string;stage?:Stage;reason?:CareReason;team?:string;calledIn?:boolean;sort?:CareListSort;page?:number;size?:number};
+const careListQs=(f:CareListFilter)=>qs({...f,page:f.page?String(f.page):undefined,size:f.size?String(f.size):undefined});
+export const useCareList=(f:CareListFilter|null)=>useQuery({queryKey:['care','list',f],queryFn:()=>get<CareListPage>(`/api/v1/views/care/list?${careListQs(f!)}`),enabled:!!f,placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
+/** Mọi dòng đã lọc (xuất CSV). */
+export const fetchCareListAll=(f:CareListFilter)=>get<CareListPage>(`/api/v1/views/care/list?${careListQs({...f,page:undefined,size:undefined})}&all=1`);
 export const useInsights=()=>useQuery({queryKey:['insights'],queryFn:()=>get<InsightsView>('/api/v1/views/insights'),refetchInterval:15_000});
 export const reviewCall=(id:string,body:CallReviewBody)=>send<CallReview>('POST',`/api/v1/calls/${encodeURIComponent(id)}/review`,body);
 

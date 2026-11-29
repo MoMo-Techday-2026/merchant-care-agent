@@ -65,7 +65,7 @@ describe("PII at the public API", () => {
       for (const id of ids) { seenCalls.add(id); await walk(`/calls/${id}`); }
     };
     for (const p of ["/master-data/catalog", "/merchants", "/merchants?review=1", "/merchants/lookup?q=802", `/merchants/lookup?q=${heroPhone}`, "/merchants/lookup?q=M-H00001", "/dnc",
-      "/calls", "/calls/active", "/notifications", "/handoffs?status=all", "/settings", "/users", "/incidents", "/incidents/catalog", "/views/dashboard", "/views/care", "/schedules"]) await walk(p);
+      "/calls", "/calls/active", "/notifications", "/handoffs?status=all", "/settings", "/users", "/incidents", "/incidents/catalog", "/views/dashboard", "/views/care", "/views/care/list?status=done&all=1", "/views/care/list?status=notContacted&all=1", "/schedules"]) await walk(p);
     for (let page = 1; ; page++) { const b = await get(`/master-data?size=50&page=${page}`); found.push(...leaks(b, secret, phones, `/master-data p${page}`)); if (page * 50 >= b.total) break; }
     for (const id of secret.keys()) await walk(`/merchants/${id}`, id);
     for (const { id } of (await get("/incidents")).items as { id: string }[]) await walk(`/incidents/${id}`);

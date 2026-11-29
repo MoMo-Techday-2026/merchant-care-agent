@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Clock, PhoneIncoming } from 'lucide-react';
-import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareReason, CareStatus, CareView } from '@mca/shared';
-import { useCare, useDashboard, useIncidents } from '../services/api';
-import { Badge, Card, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
+import { ChevronRight, Clock, Download, PhoneIncoming, Search } from 'lucide-react';
+import { toast } from 'sonner';
+import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareListSort, CareReason, CareStatus, CareView, Stage } from '@mca/shared';
+import { fetchCareListAll, useCare, useCareList, useDashboard, useIncidents, type CareListFilter } from '../services/api';
+import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Select, Skeleton, Tabs } from '../components/ui';
 import { date, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
@@ -26,7 +27,7 @@ export default function Dashboard() {
   const [params, setParams] = useSearchParams();
   const from = params.get('from') ?? undefined, to = params.get('to') ?? undefined, mode: CareMode = params.get('mode') === 'passive' ? 'passive' : 'active';
   const preset = params.get('range') ?? (from || to ? 'custom' : 'all');
-  const [openList, setOpenList] = useState<CareStatus | null>(null);
+  const openList = STATUS_KEYS.find(k => k === params.get('list')) ?? null;
   const { data, isPending, refetch } = useCare({ from, to });
   const set = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params);
@@ -56,7 +57,8 @@ export default function Dashboard() {
         Cập nhật {date(data.asOf)} · {num(data.merchants)} merchant {data.from || data.to ? `onboard ${data.from ? 'từ ' + dmy(data.from) : ''}${data.to ? ' đến ' + dmy(data.to) : ''}` : 'đã onboard'}
       </p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant onboard trong khoảng ngày này.</p></div></Card> : <>
-        <Tier1 v={data} open={openList} toggle={k => setOpenList(o => o === k ? null : k)}/>
+        <Tier1 v={data} onOpen={k => set({ list: k })}/>
+        {openList && <CareListDrawer status={openList} total={data.status[openList]} from={from} to={to} onClose={() => set({ list: undefined })}/>}
         <Tier2 v={data}/>
         <Tier3 v={data} mode={mode} setMode={m => set({ mode: m === 'passive' ? m : undefined })}/>
       </>}
@@ -76,58 +78,110 @@ function TodayStrip() {
   </section>;
 }
 
-/** Bấm một ô để mở danh sách merchant của ô đó; cột thứ ba đổi theo ô. */
+/** Bấm một ô để mở danh sách merchant của ô đó (drawer, lọc và phân trang ở server). */
 const LIST: Record<CareStatus, { title: string; hint: string; desc: string }> = {
-  done: { title: 'Đã chăm sóc xong', hint: 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người', desc: 'Liên hệ gần nhất trước.' },
-  inProgress: { title: 'Đang xử lý', hint: 'Còn lượt chờ merchant làm theo hoặc AI gọi lại', desc: 'Liên hệ gần nhất trước. Cột "Còn chờ" là lý do chăm sóc chưa xong.' },
-  waitingHuman: { title: 'Đang chờ người', hint: 'Có ca chuyển CS, Sale/FO hoặc nhóm chuyên môn chưa xong', desc: 'Liên hệ gần nhất trước. Cột "Đang ở" là đội đang giữ ca chưa xong.' },
-  notContacted: { title: 'Chưa được liên hệ', hint: 'MoMo chưa có lượt chủ động nào đến được merchant', desc: 'Mới onboard trước. Merchant đã tự gọi vào vẫn nằm ở đây vì MoMo chưa liên hệ trước.' },
+  done: { title: 'Đã chăm sóc xong', hint: 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người', desc: 'Mọi lượt chủ động đã có kết quả, không còn ca chờ người.' },
+  inProgress: { title: 'Đang xử lý', hint: 'Còn lượt chờ merchant làm theo hoặc AI gọi lại', desc: 'Cột "Còn chờ" là lý do chăm sóc chưa xong.' },
+  waitingHuman: { title: 'Đang chờ người', hint: 'Có ca chuyển CS, Sale/FO hoặc nhóm chuyên môn chưa xong', desc: 'Cột "Đang ở" là đội đang giữ ca chưa xong.' },
+  notContacted: { title: 'Chưa được liên hệ', hint: 'MoMo chưa có lượt chủ động nào đến được merchant', desc: 'Merchant đã tự gọi vào vẫn nằm ở đây vì MoMo chưa liên hệ trước.' },
 };
 const STATUS_KEYS: CareStatus[] = ['done', 'inProgress', 'waitingHuman', 'notContacted'];
 const day = (iso: string | null) => iso ? date(iso).split(' ').at(-1) : '—';
+const PAGE_SIZE = 50;
 
-function Tier1({ v, open, toggle }: { v: CareView; open: CareStatus | null; toggle: (k: CareStatus) => void }) {
-  const n = v.merchants, s = v.status, list = open && s[open] > 0 ? v.lists[open] : null;
-  return <>
-    <div className="care-hero care-tier">
-      <div className="card hero">
-        <span className="branch-title">Được MoMo chủ động chăm sóc</span>
-        <span className="hero-value">{pct(v.proactive, n)}</span>
-        <span className="branch-count">{num(v.proactive)}/{num(n)} merchant · mục tiêu 100%</span>
-        <Progress value={v.proactive} max={n} color="#D84294"/>
-        <small className="muted tiny">Có ít nhất một lượt MoMo liên hệ trước (thông báo, AI gọi, FO ghé) đến được merchant.</small>
-      </div>
-      <div className="care-branches">
-        {STATUS_KEYS.map(k => {
-          const { title, hint } = LIST[k], alert = k === 'notContacted' ? 'alert' : '';
-          const body = <>
-            <span className="branch-title">{title}</span>
-            <span className="branch-value">{pct(s[k], n)}</span>
-            <span className="branch-count">{num(s[k])}/{num(n)} merchant</span>
-            <i style={{ background: STATUS_COLOR[k], width: `${n && s[k] ? Math.max(4, 100 * s[k] / n) : 0}%` }}/>
-            <small className="muted tiny">{hint}</small>
-          </>;
-          return s[k] > 0
-            ? <button key={k} type="button" className={`card branch ${alert} ${open === k ? 'active' : ''}`} aria-expanded={open === k} onClick={() => toggle(k)}>{body}<small className="link tiny">{open === k ? 'Ẩn danh sách' : 'Xem danh sách'}</small></button>
-            : <div key={k} className="card branch">{body}</div>;
-        })}
-      </div>
+function Tier1({ v, onOpen }: { v: CareView; onOpen: (k: CareStatus) => void }) {
+  const n = v.merchants, s = v.status;
+  return <div className="care-hero care-tier">
+    <div className="card hero">
+      <span className="branch-title">Được MoMo chủ động chăm sóc</span>
+      <span className="hero-value">{pct(v.proactive, n)}</span>
+      <span className="branch-count">{num(v.proactive)}/{num(n)} merchant · mục tiêu 100%</span>
+      <Progress value={v.proactive} max={n} color="#D84294"/>
+      <small className="muted tiny">Có ít nhất một lượt MoMo liên hệ trước (thông báo, AI gọi, FO ghé) đến được merchant.</small>
     </div>
-    {open && list && <Card className="section-gap" title={`${num(s[open])} merchant ${LIST[open].title.toLowerCase()}`} description={LIST[open].desc + (s[open] > list.length ? ` Hiện ${list.length} merchant đầu.` : '')}>
-      <div className="table-scroll"><table>
+    <div className="care-branches">
+      {STATUS_KEYS.map(k => {
+        const { title, hint } = LIST[k], alert = k === 'notContacted' ? 'alert' : '';
+        const body = <>
+          <span className="branch-title">{title}</span>
+          <span className="branch-value">{pct(s[k], n)}</span>
+          <span className="branch-count">{num(s[k])}/{num(n)} merchant</span>
+          <i style={{ background: STATUS_COLOR[k], width: `${n && s[k] ? Math.max(4, 100 * s[k] / n) : 0}%` }}/>
+          <small className="muted tiny">{hint}</small>
+        </>;
+        return s[k] > 0
+          ? <button key={k} type="button" className={`card branch ${alert}`} aria-haspopup="dialog" onClick={() => onOpen(k)}>{body}<small className="link tiny">Xem danh sách</small></button>
+          : <div key={k} className="card branch">{body}</div>;
+      })}
+    </div>
+  </div>;
+}
+
+/** Danh sách một ô: tìm, lọc theo chặng / lý do / đội, sắp xếp, 50 dòng mỗi trang; xuất CSV lấy mọi dòng đã lọc. */
+function CareListDrawer({ status, total, from, to, onClose }: { status: CareStatus; total: number; from?: string; to?: string; onClose: () => void }) {
+  const [term, setTerm] = useState(''), [q, setQ] = useState('');
+  const [stage, setStage] = useState<Stage | ''>(''), [reason, setReason] = useState<CareReason | ''>(''), [team, setTeam] = useState(''), [calledIn, setCalledIn] = useState(false);
+  const [sort, setSort] = useState<CareListSort>('recent'), [page, setPage] = useState(1), [exporting, setExporting] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setQ(term.trim()), 300); return () => clearTimeout(t); }, [term]);
+  useEffect(() => setPage(1), [q, stage, reason, team, calledIn, sort]);
+  const f: CareListFilter = { status, from, to, q: q || undefined, stage: stage || undefined, reason: reason || undefined, team: team || undefined, calledIn, sort, page, size: PAGE_SIZE };
+  const { data, isPending, isFetching, isError, refetch } = useCareList(f);
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1, at = data?.page ?? page, filtered = !!(q || stage || reason || team || calledIn);
+  const fc = data?.facets, opt = (label: string, n?: number) => n === undefined ? label : `${label} (${num(n)})`;
+  const contact = status === 'notContacted' ? 'Ngày onboard' : 'Liên hệ gần nhất';
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const all = await fetchCareListAll(f);
+      const head = ['Mã merchant', 'Tên cửa hàng', 'SĐT', 'Tỉnh/TP', 'Chặng', 'Ngày onboard', 'Liên hệ chủ động gần nhất', 'Còn chờ', 'Đang ở', 'Đã tự gọi vào'];
+      const rows = all.items.map(m => [m.id, m.storeName, m.phoneMasked, m.province, stages[m.stage] ?? m.stage, day(m.onboardedAt), day(m.lastAt),
+        m.openReasons.map(r => REASON_LABEL[r]).join(', '), m.teams.map(t => teams[t] ?? t).join(', '), m.calledIn ? 'Có' : '']);
+      const cell = (v = '') => '"' + (/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replaceAll('"', '""') + '"';
+      const url = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a'); a.href = url; a.download = `merchant-${status}-${vnDay(now().getTime())}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success(`Đã xuất ${num(all.total)} merchant`);
+    } catch { toast.error('Chưa xuất được CSV, thử lại sau'); } finally { setExporting(false); }
+  }
+  return <Modal open drawer onClose={onClose} title={`${LIST[status].title} · ${num(total)} merchant`} description={LIST[status].desc}>
+    <div className="care-list-tools">
+      <label className="care-list-search"><Search size={16}/><input type="search" value={term} onChange={e => setTerm(e.target.value)} placeholder="Tên, mã hoặc số cuối SĐT" aria-label="Tìm merchant"/></label>
+      <Select aria-label="Chặng" value={stage} onChange={e => setStage(e.target.value as Stage | '')}
+        options={[['', 'Mọi chặng'], ...(Object.keys(stages) as Stage[]).filter(k => fc?.stages[k]).map(k => [k, opt(stages[k], fc?.stages[k])] as [string, string])]}/>
+      {status === 'inProgress' && <Select aria-label="Còn chờ" value={reason} onChange={e => setReason(e.target.value as CareReason | '')}
+        options={[['', 'Mọi lý do'], ...(Object.keys(REASON_LABEL) as CareReason[]).filter(k => fc?.reasons[k]).map(k => [k, opt(REASON_LABEL[k], fc?.reasons[k])] as [string, string])]}/>}
+      {status === 'waitingHuman' && <Select aria-label="Đội đang giữ ca" value={team} onChange={e => setTeam(e.target.value)}
+        options={[['', 'Mọi đội'], ...Object.entries(fc?.teams ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => [k, opt(teams[k] ?? k, n)] as [string, string])]}/>}
+      {status === 'notContacted' && !!fc?.calledIn && <label className="inline tiny"><input type="checkbox" checked={calledIn} onChange={e => setCalledIn(e.target.checked)}/> Đã tự gọi vào ({num(fc.calledIn)})</label>}
+      <Select aria-label="Sắp xếp" value={sort} onChange={e => setSort(e.target.value as CareListSort)}
+        options={[['recent', status === 'notContacted' ? 'Mới onboard trước' : 'Liên hệ gần nhất trước'], ['oldest', status === 'notContacted' ? 'Onboard lâu nhất trước' : 'Lâu chưa liên hệ trước'], ['name', 'Tên A–Z']]}/>
+      <Button small onClick={() => void exportCsv()} disabled={exporting || !data?.total}><Download size={15}/>{exporting ? 'Đang xuất…' : 'Xuất CSV'}</Button>
+    </div>
+    {isPending ? <Skeleton/> : isError && !data ? <ErrorState onRetry={() => void refetch()}/> : !data?.total ? <EmptyState title="Không có merchant phù hợp" text={filtered ? 'Thử đổi từ khóa hoặc bộ lọc.' : 'Ô này chưa có merchant.'}/> : <>
+      <p className="muted tiny care-list-count">{num((at - 1) * data.size + 1)}–{num(Math.min(at * data.size, data.total))} trên {num(data.total)} merchant{filtered ? ' phù hợp' : ''}</p>
+      <div className={`table-scroll ${isFetching ? 'is-refreshing' : ''}`}><table>
         <thead><tr><th>Merchant</th><th>Chặng</th>
-          {open === 'inProgress' && <th>Còn chờ</th>}{open === 'waitingHuman' && <th>Đang ở</th>}
-          {open === 'notContacted' ? <><th>Ngày onboard</th><th></th></> : <th>Liên hệ gần nhất</th>}</tr></thead>
-        <tbody>{list.map(m => <tr key={m.id}>
-          <td><Link className="link" to={'/merchants/' + m.id}>{m.storeName}</Link><br/><small className="muted">{m.id}</small></td>
-          <td>{stages[m.stage as keyof typeof stages] ?? m.stage}</td>
-          {open === 'inProgress' && <td>{m.openReasons.map(r => REASON_LABEL[r]).join(', ')}</td>}
-          {open === 'waitingHuman' && <td>{m.teams.map(t => teams[t] ?? t).join(', ')}</td>}
-          {open === 'notContacted' ? <><td>{day(m.onboardedAt)}</td><td>{m.calledIn && <Badge tone="orange">Đã tự gọi vào</Badge>}</td></> : <td>{day(m.lastAt)}</td>}
+          {status === 'inProgress' && <th>Còn chờ</th>}{status === 'waitingHuman' && <th>Đang ở</th>}
+          <th>{contact}</th>{status === 'notContacted' && <th></th>}</tr></thead>
+        <tbody>{data.items.map(m => <tr key={m.id}>
+          <td><Link className="link" to={'/merchants/' + m.id}>{m.storeName}</Link><br/><small className="muted">{m.id} · {m.phoneMasked}</small></td>
+          <td>{stages[m.stage] ?? m.stage}</td>
+          {status === 'inProgress' && <td>{m.openReasons.map(r => REASON_LABEL[r]).join(', ')}</td>}
+          {status === 'waitingHuman' && <td>{m.teams.map(t => teams[t] ?? t).join(', ')}</td>}
+          <td>{day(status === 'notContacted' ? m.onboardedAt : m.lastAt)}</td>
+          {status === 'notContacted' && <td>{m.calledIn && <Badge tone="orange">Đã tự gọi vào</Badge>}</td>}
         </tr>)}</tbody>
       </table></div>
-    </Card>}
-  </>;
+      {pages > 1 && <div className="table-footer">
+        <span>Trang {num(at)} / {num(pages)}</span>
+        <div className="inline">
+          <Button small disabled={at <= 1} onClick={() => setPage(1)}>Đầu</Button>
+          <Button small disabled={at <= 1} onClick={() => setPage(at - 1)}>Trước</Button>
+          <Button small disabled={at >= pages} onClick={() => setPage(at + 1)}>Sau</Button>
+          <Button small disabled={at >= pages} onClick={() => setPage(pages)}>Cuối</Button>
+        </div>
+      </div>}
+    </>}
+  </Modal>;
 }
 
 function Tier2({ v }: { v: CareView }) {

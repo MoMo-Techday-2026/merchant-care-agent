@@ -1,4 +1,4 @@
-import { judgeAgreement, type CallJudge, type CallReview, type CareChannel, type CareChannelRow, type CareItem, type CareMode, type CarePassiveGroup, type CarePassiveItem, type CarePassiveOutcome, type CareReason, type CareStatus, type CareView } from "@mca/shared";
+import { judgeAgreement, type CallJudge, type CallReview, type CareChannel, type CareChannelRow, type CareItem, type CareMode, type CarePassiveGroup, type CarePassiveItem, type CarePassiveOutcome, type CareReason, type CareStatus, type CareView, type CareMerchant, type CareListPage, type CareListSort, type Stage, normalizeVi } from "@mca/shared";
 import { clean } from "../pii.js";
 import { rows, type Ctx } from "./ctx.js";
 import type { MerchantsRepo } from "./merchants.js";
@@ -45,8 +45,37 @@ const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs
 const round1 = (n: number | null) => n === null ? null : Math.round(10 * n) / 10;
 const modeOf = (trigger: string | null): Exclude<CareMode, "all"> => trigger === "inbound" ? "passive" : "active";
 
+type Range = { from?: string; to?: string };
+type Lists = Record<CareStatus, CareMerchant[]>;
+
 /** `from`/`to`: ngày onboard theo giờ Việt Nam (YYYY-MM-DD), bỏ trống = không giới hạn. 5 statements ngoài merchants.rows(). */
-export function careView({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo, range: { from?: string; to?: string } = {}): CareView {
+export function careView(ctx: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo, range: Range = {}): CareView {
+  return careCore(ctx, merchants, range, false).view!;
+}
+
+export interface CareListQuery extends Range {
+  status: CareStatus; q?: string; stage?: Stage; reason?: CareReason; team?: string; calledIn?: boolean; sort?: CareListSort; page?: number; size?: number;
+}
+const count = <K extends string>(xs: K[]) => { const o: Partial<Record<K, number>> = {}; for (const x of xs) o[x] = (o[x] ?? 0) + 1; return o; };
+/** Danh sách của một ô ở chỉ số chính: lọc, sắp xếp và phân trang ở server. `size = Infinity` lấy hết (xuất CSV). */
+export function careList(ctx: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo, f: CareListQuery): CareListPage {
+  const base = careCore(ctx, merchants, f, true).lists[f.status];
+  const facets: CareListPage["facets"] = { stages: count(base.map(m => m.stage)), reasons: count(base.flatMap(m => m.openReasons)),
+    teams: count(base.flatMap(m => m.teams)) as Record<string, number>, calledIn: base.filter(m => m.calledIn).length };
+  const q = f.q?.trim().toLowerCase(), qn = q ? normalizeVi(q) : "";
+  const hit = base.filter(m => (!q || m.id.toLowerCase().includes(q) || normalizeVi(m.storeName).includes(qn) || m.phoneMasked.replace(/\D/g, "").endsWith(q.replace(/\D/g, "") || "\0"))
+    && (!f.stage || m.stage === f.stage) && (!f.reason || m.openReasons.includes(f.reason)) && (!f.team || m.teams.includes(f.team)) && (!f.calledIn || m.calledIn));
+  // chưa liên hệ: theo ngày onboard; các ô khác: theo lượt liên hệ gần nhất. "recent" = mới nhất trước.
+  const key = (m: CareMerchant) => (f.status === "notContacted" ? m.onboardedAt : m.lastAt) ?? "";
+  const sort = f.sort ?? "recent";
+  hit.sort((a, b) => sort === "name" ? a.storeName.localeCompare(b.storeName, "vi") || a.id.localeCompare(b.id)
+    : (sort === "recent" ? key(b).localeCompare(key(a)) : key(a).localeCompare(key(b))) || a.id.localeCompare(b.id));
+  const size = f.size ?? 50, pages = Math.max(1, Math.ceil(hit.length / size)), page = Number.isFinite(size) ? Math.min(Math.max(1, f.page ?? 1), pages) : 1;
+  const items = Number.isFinite(size) ? hit.slice((page - 1) * size, page * size) : hit;
+  return { status: f.status, total: hit.length, page, size: Number.isFinite(size) ? size : hit.length, items, facets };
+}
+
+function careCore({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo, range: Range, listsOnly: boolean): { lists: Lists; view?: CareView } {
   const at = now(), iso = at.toISOString();
   const lo = range.from ? Date.parse(`${range.from}T00:00:00+07:00`) : -Infinity, hi = range.to ? Date.parse(`${range.to}T23:59:59.999+07:00`) : Infinity;
   const inRange = (d?: string | null) => (!range.from && !range.to) || (!!d && Date.parse(d) >= lo && Date.parse(d) <= hi);
@@ -103,17 +132,15 @@ export function careView({ db, now }: Pick<Ctx, "db" | "now">, merchants: Mercha
   const waiting = new Map<string, Set<string>>();
   for (const t of tickets) if (t.status !== "done") waiting.set(t.mid, (waiting.get(t.mid) ?? new Set()).add(t.team));
   const status = { done: 0, inProgress: 0, waitingHuman: 0, notContacted: 0 };
-  const lists: CareView["lists"] = { done: [], inProgress: [], waitingHuman: [], notContacted: [] };
+  const lists: Lists = { done: [], inProgress: [], waitingHuman: [], notContacted: [] };
   for (const m of cohort) {
     const s = st.get(m.id)!, open = [...s.cases.values()].filter(c => c.open);
     const k: CareStatus = !s.firstActive ? "notContacted" : waiting.has(m.id) ? "waitingHuman" : open.length ? "inProgress" : "done";
     status[k]++;
-    lists[k].push({ id: m.id, storeName: m.storeName, stage: m.stage, onboardedAt: m.onboardedAt ?? null, calledIn: !!s.firstPassive, lastAt: s.lastActive,
+    lists[k].push({ id: m.id, storeName: m.storeName, phoneMasked: m.phoneMasked, province: m.province, stage: m.stage, onboardedAt: m.onboardedAt ?? null, calledIn: !!s.firstPassive, lastAt: s.lastActive,
       openReasons: [...new Set(open.map(c => c.reason))], teams: [...waiting.get(m.id) ?? []] });
   }
-  // chưa liên hệ: mới onboard trước; các ô khác: lượt liên hệ gần nhất trước
-  for (const k of Object.keys(lists) as CareStatus[]) lists[k] = lists[k].sort((a, b) => k === "notContacted"
-    ? (b.onboardedAt ?? "").localeCompare(a.onboardedAt ?? "") : (b.lastAt ?? "").localeCompare(a.lastAt ?? "")).slice(0, 100);
+  if (listsOnly) return { lists };
   const BY: Record<string, keyof CareItem["doneBy"]> = { in_app: "notice", ai_call: "ai_call", field: "field" };
   const reasons = CARE_REASONS.map(reason => {
     let n = 0, done = 0;
@@ -189,11 +216,10 @@ export function careView({ db, now }: Pick<Ctx, "db" | "now">, merchants: Mercha
     ];
   }
 
-  return { from: range.from ?? null, to: range.to ?? null, asOf: iso, merchants: cohort.length, holdout: picked.length - cohort.length,
+  return { lists, view: { from: range.from ?? null, to: range.to ?? null, asOf: iso, merchants: cohort.length, holdout: picked.length - cohort.length,
     proactive: cohort.length - status.notContacted, status,
-    lists,
     active: { merchants: cohort.length - status.notContacted, reasons },
     passive: { merchants: passive, beforeProactive: before, afterProactive: passive - before,
       calls: inbound.length, groups },
-    channels };
+    channels } };
 }
