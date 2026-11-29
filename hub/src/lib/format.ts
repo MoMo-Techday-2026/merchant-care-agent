@@ -13,6 +13,8 @@ export const day=(d:string)=>new Intl.DateTimeFormat('vi-VN',{day:'2-digit',mont
 export const signed=(n:number)=>new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'}).format(n);
 /** Search key without accents or case, so "co ba" finds "Cô Ba" and "dong" finds "Đông". */
 export const fold=(s:string)=>s.normalize('NFD').replace(/\p{M}/gu,'').replace(/[đĐ]/g,'d').toLowerCase();
+/** Tên người dễ đọc: "LÂM GIA HÂN" → "Lâm Gia Hân" (dữ liệu nhân sự lưu chữ in hoa). */
+export const personName=(s:string)=>s.toLocaleLowerCase('vi').replace(/(^|\s)(\p{L})/gu,(_,sp:string,c:string)=>sp+c.toLocaleUpperCase('vi'));
 /** Số ngày theo lịch Việt Nam (UTC+7), không theo 24 giờ: 23:00 hôm qua là "1 ngày trước", khớp bộ lọc "Hôm nay". */
 export const relative=(d?:string|null)=>{if(!d)return'Chưa chăm sóc';const day=(t:number)=>Math.floor((t+7*3600000)/86400000);const n=day(now().getTime())-day(new Date(d).getTime());return n<=0?'Hôm nay':`${n} ngày trước`;};
 export const minutes=(n:number)=>n<60?`${n} phút`:n%60?`${Math.floor(n/60)} giờ ${n%60} phút`:`${n/60} giờ`;

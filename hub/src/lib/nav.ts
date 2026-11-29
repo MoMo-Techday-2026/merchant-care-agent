@@ -1,6 +1,7 @@
 import {LayoutDashboard,Store,Database,Workflow,Bot,Activity,Headphones,MapPin,Settings,Bell} from 'lucide-react';
 import {Lightbulb} from 'lucide-react';
-import type {Module} from './permissions';
+import {can,type Module} from './permissions';
+import type {Role} from '../types/domain';
 // Sidebar order = array order within each group (Tiến 28/11: "Dữ liệu merchant" lives under Cấu hình).
 export const navGroups=['Tổng quan','Kênh tiếp cận','Cấu hình'];
 export const navs:{module:Module;path:string;title:string;Icon:React.ElementType;group:string}[]=[
@@ -16,3 +17,8 @@ export const navs:{module:Module;path:string;title:string;Icon:React.ElementType
  {module:'incidents',path:'/incidents',title:'Sự cố',Icon:Activity,group:'Cấu hình'},
  {module:'settings',path:'/settings',title:'Cấu hình chung',Icon:Settings,group:'Cấu hình'},
 ];
+/** Trang đăng nhập: các trang của một vai trò theo thứ tự menu, lấy thẳng từ bảng quyền (thao tác được / chỉ xem). */
+export const pagesFor=(role:Role)=>({
+ edit:navs.filter(n=>can(role,n.module,'edit')).map(n=>n.title),
+ view:navs.filter(n=>can(role,n.module)&&!can(role,n.module,'edit')).map(n=>n.title),
+});

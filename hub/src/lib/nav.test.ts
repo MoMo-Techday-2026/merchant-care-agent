@@ -13,3 +13,16 @@ it("Kênh tiếp cận đọc theo thứ tự leo thang; Thông báo dùng quy�
   expect(moduleOf("/noti")).toBe("comms");
   expect([can("OPS_TEAM", "comms"), can("ADMIN", "comms"), can("TELESALE", "comms"), can("FIELD_SALE", "comms")]).toEqual([true, true, false, false]);
 });
+
+it("Trang đăng nhập: thẻ vai trò theo thứ tự CS → Ops team → Sale/FO → Admin, chú thích quyền lấy từ bảng quyền", async () => {
+  const { pagesFor } = await import("./nav");
+  const { loginRoles, roles } = await import("./labels");
+  expect(loginRoles.map(r => roles[r])).toEqual(["CS", "Ops team", "Sale / FO", "Admin"]);
+  for (const r of loginRoles) expect(pagesFor(r).edit.length + pagesFor(r).view.length, r).toBeGreaterThan(0);
+  expect(pagesFor("TELESALE").edit).toContain("CS");
+  expect(pagesFor("FIELD_SALE").edit).toEqual(["Sale / FO"]);
+  expect(pagesFor("ADMIN").edit).toContain("Cấu hình chung");
+  expect([...pagesFor("TELESALE").edit, ...pagesFor("TELESALE").view]).not.toContain("Thống kê");
+  // một trang không nằm ở cả hai danh sách
+  for (const r of loginRoles) expect(pagesFor(r).edit.filter(t => pagesFor(r).view.includes(t)), r).toEqual([]);
+});

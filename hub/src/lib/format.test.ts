@@ -43,3 +43,10 @@ describe('plain spelling and audit values', () => {
     expect(auditValue('x', 'Nếu merchant chưa mở app trong vòng một tuần qua thì AI sẽ gọi nhắc lại nếu merchant chưa')).toMatch(/…$/);
   });
 });
+
+it("personName: tên in hoa thành viết hoa chữ đầu, giữ dấu tiếng Việt", async () => {
+  const { personName } = await import("./format");
+  expect(personName("LÂM GIA HÂN")).toBe("Lâm Gia Hân");
+  expect(personName("ĐINH QUỐC BẢO")).toBe("Đinh Quốc Bảo");
+  expect(personName("vũ thanh hà")).toBe("Vũ Thanh Hà");
+});
