@@ -17,7 +17,7 @@ const PRESETS: [string, string, number | null][] = [['all', 'Tất cả', null],
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const pct = (part: number, total: number) => total ? `${Math.round(100 * part / total)}%` : '—';
 const REASON_LABEL: Record<CareReason, string> = { incident: 'Sự cố hệ thống', device: 'Loa gặp vấn đề', txn: 'Giao dịch giảm bất thường', onboarding: 'Merchant mới', nurturing: 'Chăm sóc định kỳ', other: 'Khác' };
-const REASON_HINT: Record<CareReason, string> = { incident: 'Báo sự cố, hướng dẫn xử lý và hỏi thăm sau sự cố', device: 'Loa mất kết nối khi đang bán, pin yếu, SIM sắp hết hạn', txn: 'Giao dịch giảm hoặc bất thường so với thường ngày', onboarding: 'Chào mừng, nhắc map loa, kiểm tra giao dịch đầu tiên', nurturing: 'Hỏi thăm, nhắc tính năng định kỳ', other: 'Lý do khác' };
+const REASON_HINT: Record<CareReason, string> = { incident: 'Báo sự cố, hướng dẫn xử lý và hỏi thăm sau sự cố', device: 'Loa mất kết nối khi đang bán, pin yếu, SIM sắp hết hạn', txn: 'Giao dịch giảm hoặc bất thường so với thường ngày', onboarding: 'Chào mừng, nhắc map loa, kiểm tra và hỏi thăm sau giao dịch đầu tiên', nurturing: 'Hỏi thăm, nhắc tính năng định kỳ, giữ chân merchant ngừng dùng loa', other: 'Lý do khác' };
 /** Bị động: nhóm chủ đề cuộc gọi vào, cùng cách gọi với tầng chủ động. */
 const PASSIVE_LABEL: Record<CarePassiveGroup, string> = { device: 'Loa gặp vấn đề', money: 'Tiền & giao dịch', incident: 'Sự cố hệ thống', account: 'Hồ sơ hộ kinh doanh', complaint: 'Khiếu nại, rủi ro, muốn ngừng', question: 'Hỏi cách dùng', other: 'Chưa phân loại' };
 const CHANNEL: Record<CareChannel, [string, string]> = { notice: ['Thông báo', '/noti'], ai_call: ['AI Call Center', '/ai-calls'], telesale: ['CS & nhóm chuyên môn', '/ai-calls?tab=handoffs'], field: ['Sale / FO', '/queues/field'] };
@@ -239,17 +239,19 @@ const TRIGGER_LABEL: Record<string, [string, string]> = {
   welcome: ['Chào mừng nhận loa', 'Hướng dẫn gắn loa vào cửa hàng'],
   onboarding: ['Gọi hướng dẫn sau khi map', 'AI gọi hướng dẫn dùng loa'],
   first_txn_check: ['Kiểm tra giao dịch đầu tiên', 'Hướng dẫn nhận giao dịch đầu tiên qua loa'],
+  first_txn_followup: ['Hỏi thăm sau giao dịch đầu tiên', 'Hỏi loa báo tiền có hoạt động tốt sau giao dịch đầu'],
   map_reminder: ['Nhắc map loa', 'Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước'],
   nurturing: ['Hỏi thăm định kỳ', 'Hỏi thăm trải nghiệm theo nhu cầu cửa hàng'],
+  win_back: ['Giữ chân merchant ngừng dùng loa', 'Mời quán dùng lại loa báo tiền, kèm cách bắt đầu lại'],
   visit: ['Sale/FO ghé điểm bán', 'Việc cần đến tận nơi'],
-  other: ['Khác', 'Lượt chăm sóc khác'],
 };
+const OTHER_TRIGGER: [string, string] = ['Chăm sóc khác', 'Lượt chăm sóc khác'];
 const DONE_COLOR = { notice: '#2E9E6A', ai_call: '#3F8FED', field: '#0E7C66', open: '#F79009', missed: '#C9C3CC' };
 
 /** Một sự cố hoặc một loại chăm sóc: đã báo, đã xong, xong nhờ kênh nào. */
 function ItemCard({ it }: { it: CareItem }) {
   const inc = it.incident, total = inc ? Math.max(inc.affected, it.merchants) : it.merchants;
-  const [title, hint] = inc ? [inc.title, `${inc.id} · tạo lúc ${date(inc.createdAt)}`] : it.key === 'inc:' ? ['Sự cố chưa gắn mã', 'Lượt báo sự cố không ghi mã sự cố'] : TRIGGER_LABEL[it.trigger ?? 'other'] ?? [it.trigger ?? 'Khác', ''];
+  const [title, hint] = inc ? [inc.title, `${inc.id} · tạo lúc ${date(inc.createdAt)}`] : it.key === 'inc:' ? ['Sự cố chưa gắn mã', 'Lượt báo sự cố không ghi mã sự cố'] : TRIGGER_LABEL[it.trigger ?? ''] ?? OTHER_TRIGGER;
   const parts = ([['notice', 'Xong qua thông báo', it.doneBy.notice], ['ai_call', 'Xong qua AI gọi', it.doneBy.ai_call], ['field', 'Xong qua Sale/FO', it.doneBy.field],
     ['open', 'Chưa xong', it.merchants - it.done], ['missed', 'Chưa liên hệ được', total - it.merchants]] as const).filter(([, , n]) => n > 0);
   const note = inc && !it.merchants ? (inc.status === 'PENDING_APPROVAL' ? 'Sự cố đang chờ duyệt nên chưa báo merchant.' : 'Chưa có lượt liên hệ nào gắn với sự cố này.') : '';
@@ -330,6 +332,8 @@ function ChannelCard({ r, mode, last }: { r: CareChannelRow; mode: CareMode; las
     : r.channel === 'ai_call' ? [
       <>Điểm chất lượng <b>{r.rating == null ? '—' : `${num(r.rating)}/5`}</b></>,
       <>Merchant vui vẻ cuối cuộc gọi <b>{pct(r.positive ?? 0, r.scored ?? 0)}</b> ({num(r.positive ?? 0)}/{num(r.scored ?? 0)})</>,
+      // đánh giá độc lập: AI chấm so với người chấm lại, trên các cuộc gọi có cả hai (ẩn khi chưa có)
+      ...(r.agreement?.samples ? [<>Tỷ lệ AI chấm khớp người chấm lại <b>{r.agreement.matchRate}%</b> trên {num(r.agreement.samples)} cuộc gọi</>] : []),
     ] : [
       <>Đóng đúng hạn SLA <b>{r.closed ? `${num(r.onTime ?? 0)}/${num(r.closed)}` : '—'}</b> ca</>,
       <>Thời gian xử lý trung vị <b>{r.medianHours == null ? '—' : `${num(r.medianHours)} giờ`}</b></>,

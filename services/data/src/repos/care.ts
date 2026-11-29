@@ -1,18 +1,19 @@
 import { judgeAgreement, type CallJudge, type CallReview, type CareChannel, type CareChannelRow, type CareItem, type CareMode, type CarePassiveGroup, type CarePassiveItem, type CarePassiveOutcome, type CareReason, type CareStatus, type CareView, type CareMerchant, type CareListPage, type CareListSort, type Stage, normalizeVi } from "@mca/shared";
-import { clean } from "../pii.js";
+import { clean, phoneQuery } from "../pii.js";
 import { rows, type Ctx } from "./ctx.js";
 import type { MerchantsRepo } from "./merchants.js";
 import { EFFECTIVE } from "./quality.js";
 
 /** Trang Thống kê (Phong 29/11): chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại (bộ lọc chọn merchant, không chọn ngày hoạt động).
  * Chủ động = MoMo liên hệ trước: mọi trigger trừ `inbound` (lượt báo sự cố lưu proactive = 0 nên không dùng cột proactive). Bị động = `inbound`.
- * `noti_response` là câu trả lời của merchant: thay kết quả của thông báo trong ứng dụng ngay trước đó. Cuộc gọi AI đọc từ bảng calls (lượt có call_id bỏ qua để không đếm hai lần). */
+ * Kết quả thông báo đọc từ chính dòng thông báo (`noti_response` chỉ là dòng hành trình, bỏ qua). Cuộc gọi AI đọc từ bảng calls (lượt có call_id bỏ qua để không đếm hai lần). */
 const REASON: Record<string, CareReason> = {
   incident: "incident", recovery: "incident", // recovery = hỏi thăm sau sự cố
   soundbox_offline_while_selling: "device", battery_low: "device", sim_expiring: "device",
   txn_drop: "txn", anomaly: "txn",
-  welcome: "onboarding", onboarding: "onboarding", first_txn_check: "onboarding", map_reminder: "onboarding",
-  nurturing: "nurturing",
+  welcome: "onboarding", onboarding: "onboarding", first_txn_check: "onboarding", map_reminder: "onboarding", first_txn_followup: "onboarding",
+  // win_back (giữ chân merchant đã ngừng dùng loa) takes the periodic slot (planTouch: same cadence, in place of nurturing); txn = the transaction-anomaly detector
+  nurturing: "nurturing", win_back: "nurturing",
 };
 /** Bị động: chủ đề cuộc gọi (AI chấm) → nhóm cùng cách gọi với tầng chủ động. Cuộc gọi chưa chấm = other. */
 const PASSIVE_GROUP: Record<string, CarePassiveGroup> = {
@@ -26,21 +27,22 @@ const PASSIVE_GROUPS: readonly CarePassiveGroup[] = ["device", "money", "inciden
 const RECENT = 20;
 export const CARE_REASONS: readonly CareReason[] = ["incident", "device", "txn", "onboarding", "nurturing", "other"];
 const MODES: readonly CareMode[] = ["all", "active", "passive"];
-/** Lượt nội bộ (dữ liệu cảm xúc nạp sẵn, mở khoá xác minh): không phải liên hệ với merchant. */
-const INTERNAL = new Set(["sentiment_history", "verify_unlocked"]);
+/** Không phải lượt MoMo liên hệ: dữ liệu nạp sẵn, mở khoá xác minh; `noti_response` = dòng hành trình khi merchant bấm nút (kết quả đã ghi vào chính thông báo);
+ * `handoff` = CS/FO đóng ca (ca tính ở thẻ kênh CS, Sale/FO); `self_service_link` = link AI gửi trong cuộc gọi (cuộc gọi đã tính). */
+const INTERNAL = new Set(["sentiment_history", "verify_unlocked", "noti_response", "handoff", "self_service_link"]);
 const NOT_REACHED = new Set<string | null>([null, "no_answer", "not_met"]);
-/** Thông báo mang tính thông tin: đến được merchant là xong. */
+/** Thông báo mang tính thông tin: merchant mở (loa phát) là xong; chưa mở vẫn còn chờ, như thẻ kênh Thông báo và noticeOutcome. */
 const INFO = new Set(["incident", "welcome", "nurturing", "recovery"]);
 /** Còn chờ kết quả: chưa mở, mới mở, đã hẹn AI gọi, làm dở, chưa làm, chưa liên lạc được. */
 const OPEN = new Set<string | null>([null, "sent", "opened", "call_booked", "partial", "no_answer", "not_met", "not_done", "not_done_no_call"]);
-const isOpen = (trigger: string, outcome: string | null) => INFO.has(trigger) ? NOT_REACHED.has(outcome) : OPEN.has(outcome);
+const isOpen = (trigger: string, outcome: string | null) => INFO.has(trigger) ? NOT_REACHED.has(outcome) || outcome === "sent" : OPEN.has(outcome);
 /** Thông báo xong: merchant tự làm, hệ thống kiểm tra thấy ổn, merchant báo không cần làm thêm, AI/FO đã làm giúp. */
 const NOTICE_DONE = new Set<string | null>(["self_done", "checked_ok", "declined", "done_by_agent"]);
 const HOUR = 3_600_000;
 
 type Ev = { mid: string; at: string; channel: string; trigger: string; outcome: string | null; inc: string | null };
-type CallRow = { id: string; mid: string; at: string; trigger: string; topic: string | null; summary: string | null; last4: string | null; scored: number; outcome: string | null; human: number; rating: number | null; sentiment: string | null; judge: string | null; review: string | null; touch: string | null };
-type Ticket = { mid: string; callId: string | null; team: string; status: string; result: string | null; created: string; due: string; done: string | null; trigger: string | null };
+type CallRow = { id: string; mid: string; at: string; trigger: string; topic: string | null; summary: string | null; last4: string | null; scored: number; outcome: string | null; rating: number | null; sentiment: string | null; judge: string | null; review: string | null; touch: string | null; inc: string | null };
+type Ticket = { mid: string; callId: string | null; linked: string | null; team: string; status: string; result: string | null; created: string; due: string; done: string | null; trigger: string | null };
 const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
 const round1 = (n: number | null) => n === null ? null : Math.round(10 * n) / 10;
 const modeOf = (trigger: string | null): Exclude<CareMode, "all"> => trigger === "inbound" ? "passive" : "active";
@@ -63,7 +65,11 @@ export function careList(ctx: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo,
   const facets: CareListPage["facets"] = { stages: count(base.map(m => m.stage)), reasons: count(base.flatMap(m => m.openReasons)),
     teams: count(base.flatMap(m => m.teams)) as Record<string, number>, calledIn: base.filter(m => m.calledIn).length };
   const q = f.q?.trim().toLowerCase(), qn = q ? normalizeVi(q) : "";
-  const hit = base.filter(m => (!q || m.id.toLowerCase().includes(q) || normalizeVi(m.storeName).includes(qn) || m.phoneMasked.replace(/\D/g, "").endsWith(q.replace(/\D/g, "") || "\0"))
+  // phone: last digits match only the digits still shown at the end of the masked number ("09xx xxx 678" → 678); a full number matches the real phone, as on the Merchant list
+  const qd = q && /^[\d\s.+()-]+$/.test(q) ? q.replace(/\D/g, "") : "", byPhone = q ? phoneQuery(q) : undefined;
+  const phones = byPhone && new Map(rows<{ id: string; phone: string }>(ctx.db, "SELECT id, phone FROM merchants WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(base.map(m => m.id))).map(r => [r.id, r.phone]));
+  const shown = (masked: string) => /(\d+)\D*$/.exec(masked)?.[1] ?? "";
+  const hit = base.filter(m => (!q || m.id.toLowerCase().includes(q) || normalizeVi(m.storeName).includes(qn) || (!!qd && shown(m.phoneMasked).endsWith(qd)) || !!(phones?.get(m.id) && byPhone!(phones.get(m.id)!)))
     && (!f.stage || m.stage === f.stage) && (!f.reason || m.openReasons.includes(f.reason)) && (!f.team || m.teams.includes(f.team)) && (!f.calledIn || m.calledIn));
   // chưa liên hệ: theo ngày onboard; các ô khác: theo lượt liên hệ gần nhất. "recent" = mới nhất trước.
   const key = (m: CareMerchant) => (f.status === "notContacted" ? m.onboardedAt : m.lastAt) ?? "";
@@ -82,32 +88,38 @@ function careCore({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo
   const picked = merchants.rows().filter(m => inRange(m.onboardedAt));
   const cohort = picked.filter(m => !m.flags.includes("HOLDOUT")), ids = JSON.stringify(cohort.map(m => m.id)), IN = "IN (SELECT value FROM json_each(?))";
 
-  const touches = rows<Ev & { callId: string | null }>(db, `SELECT merchant_id AS mid, at, channel, "trigger", outcome, incident_id AS inc, call_id AS callId FROM touchpoints
+  const touches = rows<Ev & { callId: string | null; response: string | null }>(db, `SELECT merchant_id AS mid, at, channel, "trigger", outcome, incident_id AS inc, call_id AS callId, response FROM touchpoints
     WHERE merchant_id ${IN} AND at <= ? ORDER BY at, id`, ids, iso);
-  const calls = rows<CallRow>(db, `SELECT c.id, c.merchant_id AS mid, c.started_at AS at, c."trigger", json_extract(c.quality, '$.topic') AS topic, c.summary,
+  // a reminder / Ops call is stored as "scheduled": its care step is in purpose (callService: purpose.trigger ?? trigger). The call's touchpoint (finish) holds its outcome and the
+  // incident id checked against incident_merchants. Rating: a person's review, else the independent judge, else Enrich's own score (the system grading itself comes last).
+  const calls = rows<CallRow>(db, `SELECT c.id, c.merchant_id AS mid, c.started_at AS at, coalesce(json_extract(c.purpose, '$.trigger'), c."trigger") AS "trigger", json_extract(c.quality, '$.topic') AS topic, c.summary,
       (SELECT m.id_last4 FROM merchants m WHERE m.id = c.merchant_id) AS last4, c.quality IS NOT NULL AS scored, ${EFFECTIVE("outcome")} AS outcome,
-      coalesce(c.needs_human, 0) AS human, ${EFFECTIVE("rating")} AS rating, c.sentiment, c.judge, c.review,
-      (SELECT t.outcome FROM touchpoints t WHERE t.call_id = c.id ORDER BY t.id DESC LIMIT 1) AS touch
-    FROM calls c WHERE c.merchant_id ${IN} AND c.ended = 1 AND c.started_at <= ?`, ids, iso);
-  const tickets = rows<Ticket>(db, `SELECT h.merchant_id AS mid, h.call_id AS callId, h.to_team AS team, h.status, h.done_result AS result, h.created_at AS created, h.sla_due_at AS due,
-      h.done_at AS done, c."trigger" AS "trigger" FROM handoffs h LEFT JOIN calls c ON c.id = h.call_id WHERE h.merchant_id ${IN} AND h.created_at <= ?`, ids, iso);
+      coalesce(json_extract(c.review, '$.rating'), json_extract(c.judge, '$.overall'), json_extract(c.quality, '$.rating')) AS rating, c.sentiment, c.judge, c.review,
+      t.outcome AS touch, t.incident_id AS inc
+    FROM calls c LEFT JOIN touchpoints t ON t.id = (SELECT max(id) FROM touchpoints WHERE call_id = c.id)
+    WHERE c.merchant_id ${IN} AND c.ended = 1 AND c.started_at <= ?`, ids, iso);
+  const tickets = rows<Ticket>(db, `SELECT h.merchant_id AS mid, h.call_id AS callId, h.linked_call_id AS linked, h.to_team AS team, h.status, h.done_result AS result, h.created_at AS created, h.sla_due_at AS due,
+      h.done_at AS done, coalesce(json_extract(c.purpose, '$.trigger'), c."trigger") AS "trigger" FROM handoffs h LEFT JOIN calls c ON c.id = h.call_id WHERE h.merchant_id ${IN} AND h.created_at <= ? ORDER BY h.id`, ids, iso);
+  // a ticket belongs to the call that filed it and to the repeat call merged into it (addOrLink → linked_call_id); several tickets on one call: the newest (highest id) wins
+  const ticketOf = new Map<string, Ticket>();
+  for (const t of tickets) for (const callId of [t.callId, t.linked]) if (callId) ticketOf.set(callId, t);
+  // handed to a person = the call left a ticket, or finish() wrote it as escalated (not Enrich's needs_human opinion)
+  const forwarded = (c: CallRow) => c.touch === "escalated" || ticketOf.has(c.id);
 
   // one ordered list of contacts: notices and visits from touchpoints, AI calls from calls
-  const evs: Ev[] = [], lastNotice = new Map<string, Ev>();
+  const evs: Ev[] = [];
   for (const t of touches) {
     // loa đọc không nằm trong giải pháp (Phong 29/11): lượt loa phát không tính là liên hệ
     if (INTERNAL.has(t.trigger) || t.callId || t.channel === "soundbox") continue;
-    if (t.trigger === "noti_response") { const n = lastNotice.get(t.mid); if (n) { n.outcome = t.outcome; continue; } }
-    const e: Ev = { mid: t.mid, at: t.at, channel: t.channel, trigger: t.trigger === "noti_response" ? "other" : t.trigger, outcome: t.outcome, inc: t.inc };
-    evs.push(e);
-    if (e.channel === "in_app") lastNotice.set(e.mid, e);
+    // the notice row carries its own result (the tap and the follow-up check write it there); a button that only opens a screen keeps "sent" until the check: the tap = opened
+    evs.push({ mid: t.mid, at: t.at, channel: t.channel, trigger: t.trigger, outcome: t.outcome === "sent" && t.response ? "opened" : t.outcome, inc: t.inc });
   }
   const missed = (c: CallRow) => !c.scored && NOT_REACHED.has(c.touch) && c.touch !== null;
-  for (const c of calls) evs.push({ mid: c.mid, at: c.at, channel: "ai_call", trigger: c.trigger, inc: null,
-    outcome: missed(c) ? "no_answer" : c.human ? "escalated" : c.outcome === "resolved" ? "completed" : "partial" });
+  for (const c of calls) evs.push({ mid: c.mid, at: c.at, channel: "ai_call", trigger: c.trigger, inc: c.inc,
+    outcome: missed(c) ? "no_answer" : forwarded(c) ? "escalated" : c.outcome === "resolved" ? "completed" : "partial" });
   evs.sort((a, b) => a.at.localeCompare(b.at));
 
-  // incidents (2 statements). An AI incident call or a follow-up after an incident carries no incident id: give it the merchant's latest incident started before it.
+  // incidents (2 statements). A contact about an incident with no incident id (a follow-up, an old call without touchpoint): give it the merchant's latest incident started before it.
   const incidents = rows<{ id: string; title: string; severity: string; status: string; createdAt: string }>(db,
     "SELECT id, title, severity, status, created_at AS createdAt FROM incidents WHERE status != 'REJECTED' ORDER BY created_at DESC, id");
   const affected = rows<{ iid: string; mid: string }>(db, `SELECT incident_id AS iid, merchant_id AS mid FROM incident_merchants WHERE merchant_id ${IN}`, ids);
@@ -165,10 +177,10 @@ function careCore({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo
   let passive = 0, before = 0;
   for (const s of st.values()) if (s.firstPassive) { passive++; if (!s.firstActive || s.firstPassive < s.firstActive) before++; }
   // bị động: one case per merchant and call topic, the latest call decides; a call handed to a person is done once that person closes the ticket
-  const ticketOf = new Map(tickets.filter(t => t.callId).map(t => [t.callId!, t])), store = new Map(cohort.map(m => [m.id, m.storeName]));
+  const store = new Map(cohort.map(m => [m.id, m.storeName]));
   const outcomeOf = (c: CallRow): CarePassiveOutcome => {
     if (missed(c)) return "missed";
-    if (c.human) { const t = ticketOf.get(c.id); return t?.status === "done" && t.result !== "not_done" ? "human" : "waiting"; }
+    if (forwarded(c)) { const t = ticketOf.get(c.id); return t?.status === "done" && t.result !== "not_done" ? "human" : "waiting"; }
     return c.outcome === "resolved" ? "ai" : "open";
   };
   const inbound = calls.filter(c => c.trigger === "inbound").sort((a, b) => a.at.localeCompare(b.at));
@@ -202,7 +214,7 @@ function careCore({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo
     const nReached = notices.filter(e => !NOT_REACHED.has(e.outcome) && e.outcome !== "sent").length;
     const nDone = notices.filter(e => NOTICE_DONE.has(e.outcome) || (INFO.has(e.trigger) && e.outcome === "opened")).length;
     const nFwd = notices.filter(e => e.outcome === "call_booked").length;
-    const answered = cs.filter(c => !missed(c)), aFwd = answered.filter(c => c.human).length, aDone = answered.filter(c => !c.human && c.outcome === "resolved").length;
+    const answered = cs.filter(c => !missed(c)), aFwd = answered.filter(forwarded).length, aDone = answered.filter(c => !forwarded(c) && c.outcome === "resolved").length;
     channels[mode] = [
       { channel: "notice", handled: notices.length, reached: nReached, resolved: nDone, forwarded: nFwd,
         split: { done: nDone, forwarded: nFwd, open: nReached - nDone - nFwd, missed: notices.length - nReached }, selfDone: notices.filter(e => e.outcome === "self_done").length },

@@ -161,7 +161,7 @@ export interface CareChannelRow {
   /** Chia 100% số kênh nhận: xong ngay ở kênh này, chuyển bước sau, chưa xong, không liên lạc được. done + forwarded + open + missed = handled. */
   split: { done: number; forwarded: number; open: number; missed: number };
   /** Thông báo: merchant tự làm theo hướng dẫn. */ selfDone?: number;
-  /** AI gọi: điểm (người chấm thắng AI), cảm xúc tích cực trên số cuộc đã chấm, độ khớp AI chấm với người chấm. */ rating?: number | null; positive?: number; scored?: number; agreement?: JudgeAgreement;
+  /** AI gọi: điểm (người chấm, rồi AI chấm độc lập, rồi điểm tự chấm trong Enrich), cảm xúc tích cực trên số cuộc đã chấm, độ khớp AI chấm với người chấm. */ rating?: number | null; positive?: number; scored?: number; agreement?: JudgeAgreement;
   /** CS, Sale/FO: ca đã đóng, đóng đúng SLA, số giờ xử lý trung vị. */ closed?: number; onTime?: number; medianHours?: number | null;
 }
 /** Bấm một lý do ở tầng 2: hiệu suất từng sự cố (key inc:<mã>) hoặc từng loại chăm sóc (key tr:<trigger>).
