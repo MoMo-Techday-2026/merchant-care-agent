@@ -421,7 +421,7 @@ button.card.branch:hover,.card.branch.active{border-color:#FFC2DF}
 .login-page{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 16px}
 .login-box{width:100%;max-width:1040px;display:flex;flex-direction:column;align-items:center}
 .login-brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin-bottom:28px}
-.login-brand img{width:60px;height:60px;border-radius:16px;margin-bottom:6px}
+.login-brand img{width:112px;height:112px;object-fit:contain;margin-bottom:6px}
 .login-brand h1{margin:0;font-size:26px}
 .login-brand p{margin:0}
 .login-code{width:100%;max-width:360px}
