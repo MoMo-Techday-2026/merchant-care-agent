@@ -114,6 +114,9 @@ describe("P4-A1 review fixes (I1, M2, M6)", () => {
   it("Tiến 29/11: merchant không nghe rõ → xin lỗi, nhắc lại bước, không làm giúp; 2 lần vẫn không nghe → CS", () => {
     expect(staticSystem("")).toMatch(/# Giọng nói[^#]*Merchant không nghe rõ lời em[^\n]*nhắc lại đúng bước[^\n]*không đề nghị làm giúp[^\n]*2 lần[^\n]*handoff_human CS/);
   });
+  it("Tiến 29/11: chửi tục → không nói lại từ tục, không giảng đạo đức; chửi kèm sự cố vẫn xử lý; xúc phạm em sau 1 lần nhắc → giao người", () => {
+    expect(staticSystem("")).toMatch(/# Giọng nói[^#]*chửi thề, nói tục[^\n]*không bao giờ nói lại từ tục[^\n]*không giảng đạo đức[^\n]*xử lý vấn đề như bình thường[^\n]*nhắc nhẹ MỘT lần[^\n]*handoff_human[^\n]*"merchant dùng ngôn từ xúc phạm"[^\n]*Quấy rối tình dục[^\n]*handoff_human CS/);
+  });
 });
 
 describe("P4-A6 câu xin chờ do hệ thống nói", () => {

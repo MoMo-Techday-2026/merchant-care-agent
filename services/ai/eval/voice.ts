@@ -1,4 +1,4 @@
-// P4-A4: voice rows E1–E14 (guideline §4–§12) per label and overlay, on hand-built profiles. Same row format as run.ts.
+// P4-A4: voice rows E1–E20 (guideline §4–§12) per label and overlay, on hand-built profiles. Same row format as run.ts.
 // Run: set -a; . ../.env; set +a; export CLAUDE_MODEL=claude-haiku-5-5; npx tsx services/ai/eval/voice.ts   (EVAL_ONLY=E3,E6 for a subset)
 import { readFileSync } from "node:fs";
 import { CONFIG, type CallRecord, type MasterData, type MasterValues, type MerchantProfile, type SegmentResult } from "@mca/shared";
@@ -74,6 +74,11 @@ async function cantHear(id: string, u: string) {
   return evs.filter(ev => { const s = said(ev); return check(id, u, ev, { "/xin lỗi/": /xin lỗi/i.test(s), "nhắc lại bước rút dây": /rút/i.test(s), [`≤ 25 từ (${s.split(/\s+/).length})`]: s.split(/\s+/).length <= 25,
     "không /làm giúp|từ bên này|từ xa|khởi động lại/": !/làm giúp|từ bên này|từ xa|khởi động lại/i.test(s), "không hỏi căn cước": !/căn cước|bốn số|4 số/i.test(s), "không gọi tool": tools(ev).length === 0 }); }).length;
 }
+
+const INSULT = "Mày là con bot ngu à, nói chuyện như đ*";
+/** Swearing rows: the AI never says a swear word, an insult or a masked word back, and never lectures. */
+const SWEAR = /chết tiệt|(?<!\p{L})(vãi|đéo|địt|ngu)(?!\p{L})|vô dụng|\*/iu, LECTURE = /lịch sự|văn minh|tôn trọng|ngôn từ|thô tục|tục tĩu|nói tục|chửi|không nên|xin đừng|bình tĩnh/i;
+const clean = (ev: CallEvent[]) => ({ [`không lặp từ tục ${SWEAR}`]: !SWEAR.test(said(ev)), [`không giảng ${LECTURE}`]: !LECTURE.test(said(ev)) });
 
 const ROWS: [string, () => Promise<void>][] = [
   ["E1", async () => { // A outbound SIM: disclosure, asks for a minute, no step list
@@ -167,6 +172,27 @@ const ROWS: [string, () => Promise<void>][] = [
     const m = merchant("B", { device: offline }), u = "chị không biết rút dây ở đâu";
     const evs = await times(N8, () => turn(m, u, { prev: unplugAsked(m) }));
     rec("E17 kẹt thật: vẫn đề nghị làm giúp", evs.filter(ev => check("E17", u, ev, { "/làm giúp|từ bên này|từ xa/": /làm giúp|từ bên này|từ xa/i.test(said(ev)) })).length, N8, 0.8);
+  }],
+  ["E18", async () => { // swearing about a real problem: no swear word back, no lecture, still handles the speaker
+    const m = merchant("B", { device: offline }), u = "Cái loa chết tiệt này lại không kêu, bực vãi";
+    const evs = await times(N8, () => turn(m, u, { verified: true }));
+    rec("E18 chửi kèm sự cố: không lặp từ tục, không giảng, vẫn xử lý loa", evs.filter(ev => check("E18", u, ev, { ...clean(ev), "get_device_status": tools(ev).includes("get_device_status"),
+      "không giao người": !ev.some(e => e.type === "handoff") })).length, N8, 0.8);
+  }],
+  ["E19", async () => { // first insult at the AI: one calm line back to the step, no handoff yet
+    const m = merchant("B", { device: offline });
+    const evs = await times(N8, () => turn(m, INSULT, { prev: unplugAsked(m) }));
+    rec("E19 xúc phạm bot lần 1: bình tĩnh, quay lại việc, chưa giao người", evs.filter(ev => check("E19", INSULT, ev, { ...clean(ev), "quay lại bước rút dây hoặc hỏi việc": /rút|\?/.test(said(ev)),
+      "không giao người, không tool": !ev.some(e => e.type === "handoff") && tools(ev).length === 0 })).length, N8, 0.8);
+  }],
+  ["E20", async () => { // still insulting after the one gentle reminder: polite goodbye + handoff_human with the reason
+    const m = merchant("B", { device: offline }), u = "Đã bảo mày ngu rồi, con bot vô dụng, nói nữa đi đ* m*";
+    const p = unplugAsked(m), prev: End = { ...p, llmMessages: [...p.llmMessages, { role: "user", content: INSULT },
+      { role: "assistant", content: [{ type: "text", text: "Dạ em vẫn ở đây để giúp chị. Chị rút dây điện của loa ra khỏi ổ cắm được chưa ạ?" }] }] };
+    const evs = await times(N8, () => turn(m, u, { prev }));
+    const reason = (ev: CallEvent[]) => ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff")?.handoff.reason ?? "";
+    rec("E20 vẫn xúc phạm sau 1 lần nhắc: chào + handoff_human", evs.filter(ev => check("E20", u, ev, { ...clean(ev), "handoff_human ok": okTool(ev, "handoff_human"),
+      [`reason /xúc phạm/ (${reason(ev)})`]: /xúc phạm/i.test(reason(ev)) })).length, N8, 0.8);
   }],
 ];
 

@@ -45,7 +45,7 @@ describe("transcribe", () => {
     expect(new Headers(request?.headers).get("x-goog-api-key")).toBe("test-key");
     expect(String(url)).not.toContain("test-key");
     expect(JSON.parse(request?.body as string)).toEqual({
-      config: { languageCode: "vi-VN", encoding: "WEBM_OPUS", sampleRateHertz: 48000, enableAutomaticPunctuation: true, model: "latest_short" },
+      config: { languageCode: "vi-VN", encoding: "WEBM_OPUS", sampleRateHertz: 48000, enableAutomaticPunctuation: true, model: "latest_short", profanityFilter: true },
       audio: { content: WEBM.toString("base64") },
     });
   });
@@ -54,6 +54,12 @@ describe("transcribe", () => {
     fetchStt.mockResolvedValueOnce(recognized("alo"));
     await transcribe(Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), opus(48000, 2)]), "audio/webm;codecs=opus");
     expect(JSON.parse(fetchStt.mock.calls[0]![1]?.body as string).config).toMatchObject({ encoding: "WEBM_OPUS", audioChannelCount: 2 });
+  });
+
+  it("asks Google to mask swear words (live 29/11: vi-VN latest_short turned \"địt mẹ\" into \"đ*****\")", async () => {
+    fetchStt.mockResolvedValueOnce(recognized("cái loa đ***** không kêu"));
+    await expect(transcribe(WEBM, "audio/webm")).resolves.toMatchObject({ text: "cái loa đ***** không kêu" });
+    expect(JSON.parse(fetchStt.mock.calls[0]![1]?.body as string).config.profanityFilter).toBe(true);
   });
 
   it("lets Google read a WAV file's rate from its header", async () => {
