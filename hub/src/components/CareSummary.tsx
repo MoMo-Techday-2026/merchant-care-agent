@@ -36,7 +36,7 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
     <div className="score-scale">
       <div className="spread"><span>Khả năng theo mô hình</span>{row.group === 'B' && row.lean && <span className="muted">{row.lean === 'A' ? 'Gần nhóm A hơn' : 'Gần nhóm C hơn'}</span>}</div>
       <div className="scale-bar" role="img" aria-label={`Khả năng: A ${p('A')}%, B ${p('B')}%, C ${p('C')}%`}>
-        {ORDER.map(g => <span key={g} className={row.group === g ? 'on' : ''} style={{ width: `${Math.max(p(g), 1)}%` }}/>)}
+        {ORDER.map(g => <span key={g} className={row.group === g ? 'on' : ''} style={{ flex: `${Math.max(p(g), 1)} 1 0` }}/>)}{/* flex chia theo tỉ lệ: tối thiểu 1 phần mỗi nhóm mà tổng không tràn khung */}
       </div>
       <div className="prob-legend">{ORDER.map(g => <b key={g} className={row.group === g ? 'on' : ''}>Nhóm {g} · {p(g)}%</b>)}</div>
     </div>

@@ -55,7 +55,7 @@ export const merchantColumns: ColumnDef<MerchantRow>[] = [
   { accessorKey:'group', header:'Nhóm', size:7, cell:({row:{original:m}})=><GroupPill m={m} detail={`${label(m.rule)} · ${confidenceText(m.confidence).toLowerCase()}`}/> },
   { accessorKey:'stage', header:'Chặng', size:12, cell:({row})=><span className="ellipsis narrow">{stages[row.original.stage] ?? row.original.stage}</span> },
   { id:'ai', accessorFn:m=>m.updatedAt ?? '', header:'Hoạt động gần nhất', size:21, cell:({row:{original:m}})=>{ const t = plain(m.aiNote?.text) || 'Chưa có hoạt động';
-    return <span className="cell-2l"><span className="ellipsis" title={t}>{t}</span><small className="muted">{m.aiNote ? relative(m.updatedAt) : m.createdAt ? `Tạo ${relative(m.createdAt).toLowerCase()}` : '—'}</small></span>; } },
+    return <span className="cell-2l"><span className="ellipsis" title={t}>{t}</span><small className="muted">{m.aiNote?.at ? relative(m.aiNote.at) : m.createdAt ? `Tạo ${relative(m.createdAt).toLowerCase()}` : '—'}</small></span>; } },
   { id:'touch', header:'Bước tiếp theo', size:15, cell:({row})=><NextStep m={row.original}/> },
   { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày', size:9, cell:({row})=><span className="num-cell">{num(row.original.stats.txn7d)}</span> },
   { id:'attention', header:'Cần chú ý', size:13, cell:({row})=>{ const a = attention(row.original);
