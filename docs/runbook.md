@@ -1,14 +1,4 @@
----
-type: Reference
-title: Merchant Care Agent Runbook
-description: "Chạy Merchant Care Agent tại máy, biến môi trường, thử API, kiểm thử, xử lý lỗi thường gặp, deploy và thứ tự trình diễn."
-resource:
-  - docker-compose.yml
-  - Dockerfile
-  - vercel.json
-  - .env.example
----
-# Merchant Care Agent — Runbook
+# IRIS — Runbook
 
 > Tổng quan hệ thống: [`../ARCHITECTURE.md`](../ARCHITECTURE.md). Hợp đồng API: [`../INTEGRATION.md`](../INTEGRATION.md).
 

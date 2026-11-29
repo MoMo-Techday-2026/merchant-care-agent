@@ -1,4 +1,4 @@
-# Review kiến trúc Conversational AI — Merchant Care Agent (voicebot)
+# Review kiến trúc Conversational AI — IRIS (voicebot)
 
 Phạm vi: đường giọng nói của tab **Gọi trực tiếp** (Hub) và lượt gọi của AI service · Bản code: `e0f964a` (bản đang chạy Production), nhánh `wip/voice`.
 

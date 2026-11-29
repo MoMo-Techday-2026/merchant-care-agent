@@ -1,9 +1,4 @@
----
-type: Reference
-title: IMPROVEMENTS
-description: "Giới hạn kỹ thuật của bản MVP Merchant Care Agent và việc nên làm để đưa vào vận hành. Không phải danh sách lỗi."
----
-# Merchant Care Agent — Improvements & Tech Debt
+# IRIS — Improvements & Tech Debt
 
 > Ghi những việc **nên làm** để đưa MVP vào vận hành, không phải danh sách lỗi. Ánh xạ từng phần sang nền tảng nội bộ: [`../ARCHITECTURE.md`](../ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).
 

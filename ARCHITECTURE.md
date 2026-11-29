@@ -1,18 +1,8 @@
----
-type: Architecture
-title: Merchant Care Agent Architecture
-description: "Tổng quan hệ thống Merchant Care Agent: dịch vụ, luồng dữ liệu, lựa chọn nền tảng, hướng triển khai trên nền tảng nội bộ, ghi chú vận hành."
-resource:
-  - api/index.ts
-  - services/data/src/app.ts
-  - services/ai/src/routes.ts
-  - shared/src/
----
-# Merchant Care Agent — Architecture
+# IRIS — Architecture
 
 ## Overview
 
-Merchant Care Agent là hệ thống **chăm sóc chủ động merchant dùng loa thanh toán**, thuộc miền Merchant (Growth / Care). Hệ thống phân nhóm merchant theo khả năng tự xử lý, lên kế hoạch chăm sóc, thực hiện qua thông báo trong ứng dụng hoặc cuộc gọi AI, và ghi kết quả ngược về hồ sơ.
+IRIS (Merchant Care Agent) là hệ thống **chăm sóc chủ động merchant dùng loa thanh toán**, thuộc miền Merchant (Growth / Care). Hệ thống phân nhóm merchant theo khả năng tự xử lý, lên kế hoạch chăm sóc, thực hiện qua thông báo trong ứng dụng hoặc cuộc gọi AI, và ghi kết quả ngược về hồ sơ.
 
 **Bộ luật trong `shared/`** là phần quyết định chính: luật cứng và điểm 27 tín hiệu cho ra nhóm A / B / C; luật chăm sóc chọn kênh và thời điểm; luật chuyển người chạy trước mô hình. Mô hình ngôn ngữ chỉ làm phần cần hiểu lời nói.
 
