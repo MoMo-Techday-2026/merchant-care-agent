@@ -1,17 +1,4 @@
----
-type: Reference
-title: Merchant Care Agent Rule Engine
-description: "Đi sâu vào bộ luật của Merchant Care Agent: phân nhóm A / B / C, kế hoạch chăm sóc, rào chắn gọi chủ động, luật chuyển người, điều kiện công cụ."
-resource:
-  - shared/src/abc.ts
-  - shared/src/config.ts
-  - shared/src/journey.ts
-  - shared/src/orchestrate.ts
-  - shared/src/escalation.ts
-  - shared/src/handoff.ts
-  - services/ai/src/tools.ts
----
-# Merchant Care Agent — Rule Engine
+# IRIS — Rule Engine
 
 > Tổng quan kiến trúc: [`ARCHITECTURE.md`](ARCHITECTURE.md). Hợp đồng API: [`INTEGRATION.md`](INTEGRATION.md).
 

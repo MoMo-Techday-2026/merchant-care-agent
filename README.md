@@ -1,108 +1,112 @@
----
-type: Reference
-title: Merchant Care Agent
-description: "Trang bắt đầu của Merchant Care Agent, hệ thống AI chăm sóc chủ động merchant dùng loa thanh toán, kèm đường dẫn tới tài liệu theo từng việc."
----
-Merchant Care Agent
-===================
-Chăm sóc chủ động merchant dùng loa thanh toán (Merchant domain · Growth / Care)
+IRIS
+====
+Trợ lý AI chăm sóc chủ động merchant dùng loa thanh toán MoMo (Merchant Care Agent)
 
-Merchant Care Agent phân nhóm merchant theo khả năng tự xử lý (A / B / C), lên kế hoạch chăm sóc theo nhóm, cho AI gọi bằng giọng nói tiếng Việt và thao tác hệ thống ngay trong cuộc gọi, rồi ghi kết quả về hồ sơ. Con người duyệt và nhận ca nhạy cảm trên **Merchant Care Hub**. Bản hiện tại là MVP của MoMo Tech Day 2026 (đề tài trợ Merchant SME 2027), chạy với mô hình thật trên dữ liệu giả lập.
+IRIS giúp MoMo chăm sóc chủ quán trước khi họ phải gọi lên tổng đài. Hệ thống làm bốn việc nối tiếp nhau:
 
-## Start here
+1. IRIS xếp mỗi merchant vào một trong ba nhóm theo khả năng tự xử lý: nhóm A tự làm được, nhóm B làm được khi có người hướng dẫn, nhóm C cần người làm giúp.
+2. Dựa vào nhóm đó, IRIS chọn cách chăm sóc phù hợp: gửi thông báo trong ứng dụng, hoặc gọi điện bằng giọng nói tiếng Việt.
+3. Trong cuộc gọi, IRIS có thể thao tác trực tiếp trên hệ thống thay cho merchant, ví dụ kiểm tra loa hoặc gia hạn SIM, sau khi merchant đã đồng ý.
+4. Sau mỗi lần chăm sóc, IRIS ghi kết quả vào hồ sơ để lần sau chăm sóc đúng hơn.
 
-| Tôi muốn... | Đọc |
-|-------------|-----|
-| **Hiểu bài toán và phạm vi** | [`docs/brief.md`](docs/brief.md) → [`docs/PRD.md`](docs/PRD.md) |
-| **Hiểu hệ thống** | [`ARCHITECTURE.md`](ARCHITECTURE.md) → [`docs/user-flow.md`](docs/user-flow.md) |
-| **Chạy tại máy hoặc deploy** | [`docs/runbook.md`](docs/runbook.md) |
-| **Gọi API hoặc tích hợp** | [`INTEGRATION.md`](INTEGRATION.md) → `shared/src/api.ts` |
-| **Sửa luật phân nhóm, luật chăm sóc, luật chuyển người** | [`RULE_ENGINE.md`](RULE_ENGINE.md) → `shared/src/` → bộ chấm thử `services/ai/eval/` |
-| **Sửa hành vi cuộc gọi AI** | [`ARCHITECTURE.md`](ARCHITECTURE.md#ai-làm-được-gì) → `services/ai/src/agents/` → [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
-| **Biết phần còn thiếu và việc làm tiếp** | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
+Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gian lận, khiếu nại) trên trang quản trị **Merchant Care Hub**.
+
+Đây là bản MVP của đội tại MoMo Tech Day 2026, thuộc đề tài trợ Merchant SME 2027. Bản này chạy với mô hình AI thật, nhưng toàn bộ dữ liệu merchant là dữ liệu giả lập.
+
+## Bắt đầu từ đâu
+
+| Nếu bạn muốn... | Hãy đọc |
+|-----------------|---------|
+| **Hiểu bài toán và phạm vi sản phẩm** | [`docs/brief.md`](docs/brief.md), sau đó [`docs/PRD.md`](docs/PRD.md) |
+| **Hiểu hệ thống được xây như thế nào** | [`ARCHITECTURE.md`](ARCHITECTURE.md), sau đó [`docs/user-flow.md`](docs/user-flow.md) |
+| **Chạy sản phẩm trên máy hoặc triển khai** | [`docs/runbook.md`](docs/runbook.md) |
+| **Gọi API hoặc tích hợp với IRIS** | [`INTEGRATION.md`](INTEGRATION.md), kèm file `shared/src/api.ts` |
+| **Sửa luật phân nhóm, luật chăm sóc hoặc luật chuyển người** | [`RULE_ENGINE.md`](RULE_ENGINE.md), thư mục `shared/src/` và bộ chấm thử `services/ai/eval/` |
+| **Sửa cách AI nói chuyện trong cuộc gọi** | [`ARCHITECTURE.md`](ARCHITECTURE.md#ai-làm-được-gì), thư mục `services/ai/src/agents/` và [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
+| **Biết bản MVP còn thiếu gì và nên làm gì tiếp** | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
 | **Trình diễn sản phẩm** | [`docs/runbook.md`](docs/runbook.md#thứ-tự-trình-diễn) |
 
-## Documentation
+## Danh sách tài liệu
 
-| Tài liệu | Mục đích |
+| Tài liệu | Nội dung |
 |----------|----------|
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Tổng quan hệ thống: dịch vụ, luồng dữ liệu, lựa chọn nền tảng, hướng đưa lên nền tảng nội bộ, ghi chú vận hành |
-| [`INTEGRATION.md`](INTEGRATION.md) | Hợp đồng API cho bên gọi: API dữ liệu `/api/v1`, API AI `/api/ai`, sự kiện SSE của một lượt gọi, mã lỗi, enum |
-| [`RULE_ENGINE.md`](RULE_ENGINE.md) | Đi sâu vào luật: mô hình phân nhóm A / B / C, kế hoạch chăm sóc, rào chắn, luật chuyển người, giá trị mặc định |
-| [`docs/brief.md`](docs/brief.md) | Vấn đề, người dùng, giải pháp, giả định |
-| [`docs/PRD.md`](docs/PRD.md) | Yêu cầu sản phẩm: 9 mục + Phụ lục A–G, user story kèm tiêu chí nghiệm thu |
-| [`docs/user-flow.md`](docs/user-flow.md) | Luồng người dùng, nhánh lỗi, quyết định đã chốt |
-| [`docs/runbook.md`](docs/runbook.md) | Chạy tại máy, biến môi trường, kiểm thử, xử lý lỗi, deploy, thứ tự trình diễn |
-| [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) | Giới hạn kỹ thuật của MVP và việc nên làm để đưa vào vận hành |
-| [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) | Rà soát kiến trúc giọng nói và lộ trình cải tiến |
-| [`.env.example`](.env.example) | Tên và ý nghĩa biến môi trường |
+| [`docs/brief.md`](docs/brief.md) | Vấn đề cần giải quyết, người dùng, giải pháp và các giả định |
+| [`docs/PRD.md`](docs/PRD.md) | Yêu cầu sản phẩm đầy đủ, gồm 9 mục và 7 phụ lục, có tiêu chí nghiệm thu cho từng tính năng |
+| [`docs/user-flow.md`](docs/user-flow.md) | Các bước người dùng đi qua, các trường hợp lỗi và những quyết định đã chốt |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Tổng quan hệ thống: các dịch vụ, dữ liệu đi qua đâu, vì sao chọn công nghệ này, và hướng đưa lên nền tảng nội bộ của MoMo |
+| [`INTEGRATION.md`](INTEGRATION.md) | Danh sách API, định dạng dữ liệu gửi và nhận, các mã lỗi |
+| [`RULE_ENGINE.md`](RULE_ENGINE.md) | Giải thích chi tiết các luật: cách phân nhóm A / B / C, cách chọn kênh chăm sóc, khi nào chuyển cho nhân viên |
+| [`docs/runbook.md`](docs/runbook.md) | Hướng dẫn chạy trên máy, biến môi trường, kiểm thử, xử lý lỗi thường gặp, triển khai và thứ tự trình diễn |
+| [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) | Các giới hạn kỹ thuật của bản MVP và những việc cần làm để đưa vào vận hành thật |
+| [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) | Bản rà soát phần giọng nói và lộ trình cải tiến |
+| [`.env.example`](.env.example) | Tên và ý nghĩa của từng biến môi trường |
 
-## Usage
+## Địa chỉ sử dụng
 
-| Môi trường | Host | Ghi chú |
-|------------|------|---------|
-| Bản dùng thử (MVP) | https://merchant-care-hub.vercel.app | Hub tĩnh + một hàm serverless; dữ liệu giả lập; cần mã truy cập |
-| Tại máy | `http://localhost:8080` (Docker Compose) · `http://localhost:5173` (Vite) | Xem [`docs/runbook.md`](docs/runbook.md) |
-| DEV / PROD nội bộ | Chưa có | Hướng triển khai: [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo) |
+| Môi trường | Địa chỉ | Ghi chú |
+|------------|---------|---------|
+| Bản dùng thử | https://merchant-care-hub.vercel.app | Cần mã truy cập. Dữ liệu trong bản này là dữ liệu giả lập |
+| Chạy trên máy | `http://localhost:8080` khi chạy bằng Docker Compose, hoặc `http://localhost:5173` khi chạy bằng Vite | Xem hướng dẫn ở [`docs/runbook.md`](docs/runbook.md) |
+| Môi trường nội bộ của MoMo | Chưa có | Hướng triển khai được mô tả ở [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo) |
 
-## Account
+## Tài khoản
 
-- **Mã truy cập Hub:** một mã dùng chung, gửi kèm mọi yêu cầu `/api` trong header `x-access-code`; phát riêng, không nằm trong kho mã.
-- **Service account:** chưa có. Bản MVP dùng khoá API của nhà cung cấp mô hình và giọng nói qua biến môi trường; khi triển khai nội bộ sẽ dùng service account theo từng môi trường (xem [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md)).
+- **Mã truy cập:** mọi người dùng chung một mã để vào Merchant Care Hub. Mã này được gửi riêng và không nằm trong kho mã. Sau khi nhập mã, người dùng chọn một trong bốn vai trò: Ops team, CS, Sale / FO hoặc Admin.
+- **Tài khoản dịch vụ:** bản MVP chưa có. Hiện tại hệ thống gọi mô hình AI và dịch vụ giọng nói bằng khoá API của đội, khai báo qua biến môi trường.
 
 ## Tài sản có sẵn
 
-Khai báo theo Thể lệ (Điều 12 khoản 5). Mã nguồn trong kho này được viết mới cho cuộc thi; các tài nguyên có sẵn dùng làm nền tảng gồm:
+Phần này khai báo theo Điều 12 khoản 5 của Thể lệ. Toàn bộ mã nguồn trong kho này được đội viết mới cho cuộc thi. Bảng dưới đây liệt kê những tài nguyên đã có từ trước mà đội dùng làm nền tảng.
 
-| Tài sản có sẵn | Dùng cho | Ghi chú |
-|----------------|----------|---------|
-| Thư viện mã nguồn mở: React, Vite, React Router, TanStack Query / Table, Radix UI, react-hook-form, zustand, recharts, date-fns, lucide-react, sonner, Express, zod, libsql, xlsx, Vitest, supertest, tsx, TypeScript | Giao diện, tầng HTTP, kiểm tra dữ liệu, cơ sở dữ liệu, kiểm thử | Danh sách và phiên bản: các file `package.json` và `package-lock.json` |
-| SDK và dịch vụ bên ngoài: Anthropic SDK + Claude API, Google Cloud Text-to-Speech và Speech-to-Text, Turso (libSQL), Vercel (`@vercel/functions`) | Mô hình ngôn ngữ, đọc và nghe tiếng Việt, cơ sở dữ liệu dùng chung, nơi chạy bản dùng thử | Dùng qua API bằng khoá của đội; không có mã của các dịch vụ này trong kho |
-| Tài liệu kiến thức hỗ trợ loa thanh toán của MoMo (tài liệu nội bộ có sẵn) | Nguồn để sinh kho kiến thức `kb.json` cho cuộc gọi AI khi chạy nội bộ | Không nằm trong kho mã và không có trong bản dùng thử công khai (bản này chạy `KB_MODE=mock` với bộ kịch bản đội tự soạn) |
-| Quy ước kiến trúc và tài liệu của các dự án nội bộ cùng miền Merchant | Tham khảo cách trình bày tài liệu và hướng triển khai nội bộ | Chỉ tham khảo quy ước; không sao chép mã |
+| Tài sản có sẵn | Đội dùng để làm gì | Ghi chú |
+|----------------|--------------------|---------|
+| Các thư viện mã nguồn mở: React, Vite, React Router, TanStack Query / Table, Radix UI, react-hook-form, zustand, recharts, date-fns, lucide-react, sonner, Express, zod, libsql, xlsx, Vitest, supertest, tsx, TypeScript | Xây giao diện, xử lý yêu cầu HTTP, kiểm tra dữ liệu, kết nối cơ sở dữ liệu và kiểm thử | Danh sách đầy đủ và phiên bản nằm trong các file `package.json` và `package-lock.json` |
+| Các dịch vụ bên ngoài: Claude API (qua Anthropic SDK), Google Cloud Text-to-Speech và Speech-to-Text, Turso, Vercel | Mô hình ngôn ngữ, đọc và nghe tiếng Việt, cơ sở dữ liệu dùng chung, nơi chạy bản dùng thử | Đội gọi các dịch vụ này qua API bằng khoá của đội. Kho mã không chứa mã nguồn của các dịch vụ này |
+| Tài liệu hướng dẫn hỗ trợ loa thanh toán của MoMo (tài liệu nội bộ, có từ trước) | Làm nguồn kiến thức để AI trả lời merchant khi chạy trong nội bộ | Tài liệu này không nằm trong kho mã và không có trong bản dùng thử công khai. Bản công khai dùng một bộ câu trả lời mẫu do đội tự soạn |
+| Cách tổ chức tài liệu và quy ước kiến trúc của các dự án nội bộ cùng mảng Merchant | Tham khảo cách trình bày tài liệu và hướng triển khai nội bộ | Đội chỉ tham khảo quy ước, không sao chép mã |
 
-Không dùng lại mã nguồn, mô hình đã huấn luyện hay dữ liệu của sản phẩm nào đang vận hành.
+Đội không dùng lại mã nguồn, mô hình đã huấn luyện hay dữ liệu của bất kỳ sản phẩm nào đang vận hành.
 
 ## Dữ liệu: nguồn, phạm vi và căn cứ sử dụng
 
-Khai báo theo Thể lệ (Điều 12 khoản 4).
+Phần này khai báo theo Điều 12 khoản 4 của Thể lệ.
 
-| Dữ liệu | Nguồn | Phạm vi sử dụng | Căn cứ |
-|---------|-------|-----------------|--------|
-| Hồ sơ merchant, cửa hàng, số điện thoại, 4 số cuối căn cước công dân, giao dịch, trạng thái loa và SIM, ticket (62 merchant) | **Giả lập**: đội tự soạn và sinh bằng mã (`seed/`, `services/data/seed/`) theo cấu trúc trường của dữ liệu vận hành | Dữ liệu mẫu của bản dùng thử và bài kiểm tra | Không phải dữ liệu cá nhân của người thật; không lấy từ hệ thống đang vận hành |
-| Thư viện lời thoại phát lại (63 cuộc gọi), kịch bản chấm thử | **Giả lập**: sinh bằng mô hình ngôn ngữ từ dữ liệu mẫu ở trên, đội rà lại | Bảng cuộc gọi đang diễn ra, bộ chấm thử | Như trên |
-| Kho kiến thức hỗ trợ loa thanh toán | **Dữ liệu doanh nghiệp**: tài liệu nội bộ của MoMo | Chỉ khi chạy nội bộ; không đưa vào kho mã, không đưa lên bản dùng thử công khai | Tài liệu nội bộ, do nhân viên MoMo dùng trong phạm vi cuộc thi nội bộ; không chia sẻ ra ngoài công ty |
-| Bối cảnh và quy mô merchant trong tài liệu | Đề bài của cuộc thi | Phần bối cảnh của brief, PRD | Thông tin do ban tổ chức công bố cho các đội |
-| Lời nói và câu gõ của người dùng thử, lời thoại và ticket phát sinh khi dùng thử | Người dùng thử tự nhập trên Hub | Lưu trong cơ sở dữ liệu của bản dùng thử; âm thanh và câu chữ được gửi tới Google Cloud Speech và Claude API để xử lý | Người dùng thử chủ động nhập; hướng dẫn dùng thử ghi rõ mọi dữ liệu merchant là minh họa và cung cấp sẵn số xác minh giả để thử |
+| Dữ liệu | Nguồn | Dùng ở đâu | Vì sao được phép dùng |
+|---------|-------|------------|-----------------------|
+| Hồ sơ của 62 merchant: cửa hàng, số điện thoại, 4 số cuối căn cước công dân, giao dịch, trạng thái loa và SIM, ticket | **Dữ liệu giả lập.** Đội tự soạn và tạo ra bằng mã (thư mục `seed/` và `services/data/seed/`), dựa theo cấu trúc của dữ liệu vận hành | Làm dữ liệu mẫu cho bản dùng thử và cho các bài kiểm tra | Đây không phải dữ liệu cá nhân của người thật và không lấy từ hệ thống đang vận hành |
+| 63 cuộc gọi mẫu để phát lại, và các kịch bản chấm thử | **Dữ liệu giả lập.** Đội dùng mô hình ngôn ngữ để tạo ra từ dữ liệu mẫu ở trên, sau đó rà lại | Hiển thị ở bảng cuộc gọi đang diễn ra, và dùng trong bộ chấm thử | Lý do giống dòng trên |
+| Tài liệu hướng dẫn hỗ trợ loa thanh toán | **Dữ liệu của doanh nghiệp.** Đây là tài liệu nội bộ của MoMo | Chỉ dùng khi chạy trong nội bộ. Đội không đưa tài liệu này vào kho mã và không đưa lên bản dùng thử công khai | Đây là tài liệu nội bộ, được nhân viên MoMo dùng trong phạm vi cuộc thi nội bộ và không chia sẻ ra ngoài công ty |
+| Thông tin về bối cảnh và quy mô merchant | Đề bài của cuộc thi | Phần bối cảnh trong brief và PRD | Ban tổ chức đã công bố thông tin này cho các đội |
+| Lời nói, câu gõ của người dùng thử, và các cuộc gọi, ticket sinh ra khi dùng thử | Người dùng thử tự nhập trên Merchant Care Hub | Được lưu trong cơ sở dữ liệu của bản dùng thử. Âm thanh và câu chữ được gửi tới Google Cloud Speech và Claude API để xử lý | Người dùng thử chủ động nhập. Tài liệu hướng dẫn dùng thử nói rõ mọi dữ liệu merchant là dữ liệu minh họa và cung cấp sẵn số xác minh giả để thử |
 
-Bản dùng thử **không chứa dữ liệu cá nhân của khách hàng thật**. API công khai che số điện thoại và không trả 4 số cuối căn cước công dân, kể cả với dữ liệu giả lập.
+Bản dùng thử **không chứa dữ liệu cá nhân của khách hàng thật**. Ngoài ra, API luôn che số điện thoại và không trả về 4 số cuối căn cước công dân, kể cả khi đó là dữ liệu giả lập.
 
-## Quick start
+## Chạy nhanh
 
 ```bash
 npm ci
 export ACCESS_CODE=demo INTERNAL_TOKEN="$(openssl rand -hex 24)"
-docker compose --env-file ../.env up --build      # ../.env chứa ANTHROPIC_API_KEY; mở http://localhost:8080, nhập "demo"
-npm test                                          # không cần khoá API
+docker compose --env-file ../.env up --build      # file ../.env chứa ANTHROPIC_API_KEY
+npm test                                          # chạy bài kiểm tra, không cần khoá API
 ```
 
-Chi tiết, chạy từng dịch vụ, biến môi trường và deploy: [`docs/runbook.md`](docs/runbook.md).
+Sau khi chạy lệnh thứ ba, hãy mở `http://localhost:8080` và nhập mã `demo`. Hướng dẫn chi tiết hơn, gồm cách chạy từng dịch vụ, danh sách biến môi trường và cách triển khai, nằm ở [`docs/runbook.md`](docs/runbook.md).
 
-## Git workflow
+## Quy trình làm việc với Git
 
-Kho mã MVP đang theo nhánh ngắn:
+Hiện tại kho mã của bản MVP làm việc theo các nhánh ngắn:
 
-- Tạo nhánh từ `main`, mỗi nhánh một việc; không đẩy thẳng lên `main`.
-- Commit theo `type: mô tả` (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`).
-- Trước khi mở review: `npm test`, `npm run build`; đổi prompt, công cụ hoặc luật cuộc gọi thì chạy thêm `CLAUDE_MODEL=claude-haiku-5-5 npm run eval`.
-- Thay đổi luật phải cập nhật [`RULE_ENGINE.md`](RULE_ENGINE.md); thay đổi hành vi AI phải kèm kịch bản trong `services/ai/eval/`.
-- Không commit `.env`, khoá bí mật, `kb.json` hay dữ liệu cá nhân thật.
+- Mỗi việc được làm trên một nhánh riêng tách từ `main`. Không ai đẩy thẳng lên `main`.
+- Tên commit viết theo dạng `loại: mô tả`, trong đó loại là một trong các từ `feat`, `fix`, `docs`, `chore`, `test`, `refactor`.
+- Trước khi gửi duyệt, hãy chạy `npm test` và `npm run build`. Nếu thay đổi có đụng tới prompt, công cụ của AI hoặc luật của cuộc gọi, hãy chạy thêm `CLAUDE_MODEL=claude-haiku-5-5 npm run eval`.
+- Khi sửa luật, hãy cập nhật [`RULE_ENGINE.md`](RULE_ENGINE.md). Khi sửa cách AI hành xử, hãy thêm hoặc sửa kịch bản trong `services/ai/eval/`.
+- Không đưa lên kho mã các file `.env`, khoá bí mật, file `kb.json` hay dữ liệu cá nhân thật.
 
-Khi chuyển vào monorepo nội bộ (trunk-based, review qua Gerrit), theo quy ước chung của monorepo:
+Khi kho mã được chuyển vào monorepo nội bộ (nơi mọi thay đổi được duyệt qua Gerrit), đội sẽ theo quy ước chung của monorepo:
 
-- **Một commit cho một review.** Không đẩy chồng commit; có nhiều commit thì squash trước khi đẩy.
-- **Amend, không thêm commit mới** khi đang review; giữ nguyên `Change-Id`.
-- **Luôn rebase `origin/master` trước khi đẩy review**; xung đột khi rebase do người đẩy tự xử lý.
+- **Mỗi lần gửi duyệt chỉ có một commit.** Nếu nhánh có nhiều commit thì gộp lại trước khi đẩy.
+- **Khi đang được duyệt, hãy sửa vào chính commit đó** (amend) thay vì thêm commit mới, và giữ nguyên dòng `Change-Id`.
+- **Luôn cập nhật theo `origin/master` trước khi gửi duyệt.** Nếu có xung đột, người gửi tự xử lý.
 
 ```bash
 git fetch origin && git rebase origin/master
@@ -110,21 +114,21 @@ git commit --amend
 git push origin HEAD:refs/for/master
 ```
 
-## Related Codebases
+## Kho mã liên quan
 
-| Codebase | Mục đích |
-|----------|----------|
-| **pasion** (namespace trong monorepo) | Nền tảng miền Merchant (Risk và Growth): hồ sơ merchant, rule engine, mô hình điểm, nhắm mục tiêu loa. Là mẫu về kiến trúc và quy ước mà tài liệu này bám theo; nguồn hồ sơ và điểm merchant khi nối dữ liệu thật. |
-| **M4B** (Merchant for Business) | Hệ thống quản lý merchant: nguồn sự kiện và hồ sơ merchant khi tích hợp. |
+| Kho mã | Liên quan thế nào |
+|--------|-------------------|
+| **pasion** (một namespace trong monorepo nội bộ) | Đây là nền tảng của mảng Merchant, gồm hồ sơ merchant, bộ luật quyết định và các mô hình chấm điểm. Tài liệu của IRIS được trình bày theo quy ước của dự án này. Khi IRIS nối dữ liệu thật, đây là một nguồn hồ sơ và điểm của merchant |
+| **M4B** (Merchant for Business) | Đây là hệ thống quản lý merchant. Khi tích hợp, IRIS sẽ nhận sự kiện và hồ sơ merchant từ hệ thống này |
 
-## Team
+## Đội phát triển
 
 | Vai trò | Phụ trách |
 |---------|-----------|
-| Sản phẩm và nghiệp vụ | Khung giải pháp, mô hình phân nhóm, luật chăm sóc, kịch bản |
-| Giao diện | Thiết kế và giao diện Merchant Care Hub |
-| Dịch vụ và AI | Dịch vụ dữ liệu, dịch vụ AI, giọng nói, bộ chấm thử, deploy |
+| Sản phẩm và nghiệp vụ | Khung giải pháp, cách phân nhóm merchant, luật chăm sóc và kịch bản |
+| Giao diện | Thiết kế và xây giao diện Merchant Care Hub |
+| Dịch vụ và AI | Dịch vụ dữ liệu, dịch vụ AI, giọng nói, bộ chấm thử và triển khai |
 
-## Contact point
+## Liên hệ
 
-Liên hệ đội phát triển Merchant Care Agent (MoMo Tech Day 2026) nếu cần hỗ trợ. Mã nguồn nội bộ, chưa gắn giấy phép mã nguồn mở.
+Nếu cần hỗ trợ, hãy liên hệ đội phát triển IRIS (MoMo Tech Day 2026). Đây là mã nguồn nội bộ và chưa được gắn giấy phép mã nguồn mở.

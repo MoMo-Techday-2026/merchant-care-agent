@@ -1,15 +1,10 @@
----
-type: Reference
-title: Merchant Care Agent PRD
-description: "Yêu cầu sản phẩm của Merchant Care Agent: 9 mục và Phụ lục A–G, user story kèm tiêu chí nghiệm thu và trạng thái."
----
-# PRD — Merchant Care Agent
+# PRD — IRIS
 
 | Mục | Nội dung |
 | --- | --- |
 | **Phiên bản** | **v2.0** — viết lại theo khung 9 mục + Phụ lục A–G, khớp với sản phẩm đang chạy (mô hình phân nhóm 27 tín hiệu, cuộc gọi bằng giọng nói, ticket kèm hồ sơ, chấm chất lượng cuộc gọi) · v1.0 — bản đầu: pipeline bốn bước Hồ sơ → Phân nhóm → Cuộc gọi → Cập nhật hồ sơ, phân nhóm bằng 5 luật |
 | **Trạng thái** | Đủ 9 mục + Phụ lục A–G. Cột **Trạng thái** ở từng bảng phân biệt *Có trong bản này* (đã có mã và chạy được), *Một phần* và *Chưa có*. Các ngưỡng là giá trị khởi đầu, hiệu chỉnh sau khi chạy thử với merchant thật (mục 9) |
-| **Sản phẩm** | Merchant Care Hub (giao diện) + dịch vụ dữ liệu + dịch vụ AI |
+| **Sản phẩm** | IRIS (Merchant Care Agent), gồm trang quản trị Merchant Care Hub, dịch vụ dữ liệu và dịch vụ AI |
 | **Cuộc thi** | MoMo Tech Day 2026 — *Imagine The Future Workspace* · đề tài trợ **Merchant SME 2027** · nhóm vấn đề **Năng suất chăm sóc merchant** và **Merchant Trust** |
 | **Liên quan** | Brief: [`brief.md`](brief.md) · User flow + quyết định Q-01..Q-11: [`user-flow.md`](user-flow.md) · Kiến trúc: [`../ARCHITECTURE.md`](../ARCHITECTURE.md) · Hợp đồng API: [`../INTEGRATION.md`](../INTEGRATION.md) · Luật: [`../RULE_ENGINE.md`](../RULE_ENGINE.md) · Cách chạy, biến môi trường, deploy: [`runbook.md`](runbook.md) · Giới hạn kỹ thuật và việc làm tiếp: [`IMPROVEMENTS.md`](IMPROVEMENTS.md) · Rà soát kiến trúc giọng nói: [`CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
 
@@ -35,7 +30,7 @@ Với merchant dùng loa thanh toán, sự cố là chuyện thường: loa mấ
 
 **Problem statement:** *Merchant dùng loa thanh toán MoMo không rời bỏ vì gặp sự cố, mà rời bỏ khi sự cố không được xử lý. Hỗ trợ hiện phụ thuộc vào việc merchant tự phát hiện và tự liên hệ, và khi được hỗ trợ thì ai cũng nhận một cách hướng dẫn. Vì vậy chăm sóc merchant cần diễn ra chủ động, dù có sự cố hay không, trên toàn bộ hành trình dùng loa, và đúng mức với khả năng tự xử lý của từng merchant.*
 
-**Giải pháp:** một hồ sơ merchant hợp nhất → **phân nhóm tự xử lý A / B / C** → **lên kế hoạch chăm sóc** theo nhóm và chặng hành trình → **thông báo hoặc cuộc gọi AI bằng giọng nói**, AI thao tác hệ thống ngay trong cuộc gọi → **ghi kết quả về hồ sơ và chấm lại nhóm**. Con người duyệt nhóm, duyệt thông báo sự cố và nhận các ca tiền, gian lận, khiếu nại, cần đến quán trên Merchant Care Hub.
+**Giải pháp:** IRIS gom dữ liệu của mỗi merchant vào một hồ sơ chung, rồi dựa vào hồ sơ đó để **xếp merchant vào nhóm A, B hoặc C theo khả năng tự xử lý**. Tiếp theo, IRIS **lên kế hoạch chăm sóc** phù hợp với nhóm và với giai đoạn sử dụng loa của merchant. IRIS thực hiện kế hoạch bằng **thông báo trong ứng dụng hoặc cuộc gọi bằng giọng nói**, và có thể thao tác trên hệ thống ngay trong cuộc gọi. Cuối cùng, IRIS **ghi kết quả vào hồ sơ và chấm lại nhóm**. Trên Merchant Care Hub, nhân viên MoMo duyệt nhóm, duyệt nội dung thông báo sự cố, và nhận các ca liên quan đến tiền, gian lận, khiếu nại hoặc cần có người đến quán.
 
 ### 1.2. Khung tham chiếu: nhóm tự xử lý và hành trình dùng loa
 

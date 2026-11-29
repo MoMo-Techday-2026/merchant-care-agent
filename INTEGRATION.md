@@ -1,22 +1,10 @@
----
-type: Reference
-title: Merchant Care Agent Integration Guide
-description: "Tài liệu cho đội và dịch vụ muốn gọi API của Merchant Care Agent: kết nối, hợp đồng API dữ liệu và API AI, sự kiện của một lượt gọi, mã lỗi, enum."
-resource:
-  - shared/src/api.ts
-  - shared/src/types.ts
-  - services/data/src/routes/public.ts
-  - services/data/src/routes/noti.ts
-  - services/ai/src/routes.ts
-  - services/http/src/guard.ts
----
-# Merchant Care Agent — Integration Guide
+# IRIS — Integration Guide
 
-Tài liệu này dành cho **đội và dịch vụ bên ngoài** muốn gọi API của Merchant Care Agent. Hiện có hai nhóm API cho bên gọi: **data-service** (`/api/v1`) và **ai-service** (`/api/ai`). Bên gọi duy nhất ở bản MVP là Merchant Care Hub.
+Tài liệu này dành cho **đội và dịch vụ bên ngoài** muốn gọi API của IRIS. Hiện có hai nhóm API cho bên gọi: **data-service** (`/api/v1`) và **ai-service** (`/api/ai`). Bên gọi duy nhất ở bản MVP là Merchant Care Hub.
 
 Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/api.ts`; lược đồ kiểm tra body và query nằm ngay trong file route. Khi tài liệu này lệch với mã, mã là chuẩn.
 
-**Liên hệ:** đội phát triển Merchant Care Agent.
+**Liên hệ:** đội phát triển IRIS.
 
 ---
 
@@ -245,11 +233,11 @@ Bản MVP không nối hệ thống nào của MoMo: dữ liệu merchant là fi
 
 | Chiều | Sự kiện | Dùng cho |
 |-------|---------|----------|
-| M4B → Merchant Care | Merchant mới, đổi trạng thái map loa, đổi thông tin cửa hàng | Thay `POST /api/v1/merchants`; kích hoạt các việc `welcome`, `map_reminder` |
-| Hệ thống thiết bị → Merchant Care | Loa mất kết nối, pin, hạn SIM | Thay trạng thái thiết bị tĩnh; kích hoạt `soundbox_offline_while_selling`, `sim_expiring`, `battery_low` |
-| Giao dịch → Merchant Care | Giao dịch của merchant | Trả lời "tiền về chưa"; phát hiện `txn_drop` |
-| Merchant Care → kênh thông báo | Tin trong ứng dụng, câu loa đọc | Thay thông báo giả lập trong Hub |
-| Merchant Care → hệ thống ticket | Ca chuyển người kèm hồ sơ | Thay hàng chờ trong Hub cho CS, Rủi ro, Giữ chân, FO |
+| M4B → IRIS | Merchant mới, đổi trạng thái map loa, đổi thông tin cửa hàng | Thay `POST /api/v1/merchants`; kích hoạt các việc `welcome`, `map_reminder` |
+| Hệ thống thiết bị → IRIS | Loa mất kết nối, pin, hạn SIM | Thay trạng thái thiết bị tĩnh; kích hoạt `soundbox_offline_while_selling`, `sim_expiring`, `battery_low` |
+| Giao dịch → IRIS | Giao dịch của merchant | Trả lời "tiền về chưa"; phát hiện `txn_drop` |
+| IRIS → kênh thông báo | Tin trong ứng dụng, câu loa đọc | Thay thông báo giả lập trong Hub |
+| IRIS → hệ thống ticket | Ca chuyển người kèm hồ sơ | Thay hàng chờ trong Hub cho CS, Rủi ro, Giữ chân, FO |
 
 ### Sync (APIs)
 
@@ -260,4 +248,4 @@ Bản MVP không nối hệ thống nào của MoMo: dữ liệu merchant là fi
 | gRPC | Quản lý thiết bị, SIM | Các công cụ `get_device_status`, `remote_reset_device`, `renew_sim`, `play_test_sound` |
 | gRPC | Đối soát thanh toán | Công cụ `get_recent_transactions` |
 
-Hợp đồng của chính Merchant Care Agent khi đó nên chuyển sang **proto-first** (các kiểu trong `shared/src/api.ts` là điểm xuất phát), xem [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).
+Hợp đồng của chính IRIS khi đó nên chuyển sang **proto-first** (các kiểu trong `shared/src/api.ts` là điểm xuất phát), xem [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).
