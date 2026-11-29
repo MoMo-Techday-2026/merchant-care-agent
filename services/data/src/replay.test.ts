@@ -117,6 +117,8 @@ describe("F8 live board with replayed calls", () => {
     const done = await view(first!.id);
     expect(done).toMatchObject({ ended: true, closed: false, finished: { enrich: { summary: expect.any(String) } } });
     expect(done.transcript.length).toBeGreaterThan(v0.transcript.length);
+    expect(done.transcript.slice(0, v1.transcript.length)).toEqual(v1.transcript); // same lines, same times (when each was said) live and after the call
+    expect(done.transcript.every((l: { at?: string }) => typeof l.at === "string" && l.at >= done.startedAt)).toBe(true);
     expect(side()).toEqual(before); // no call row, no line, no touchpoint: a replay is not a contact
     expect(profile.list().map(m => [m.id, m.segment?.group, m.sentimentHistory, m.proactiveCalls30d, m.device.soundboxOnline])).toEqual(merchantsBefore);
     const history = (await request(app).get("/api/v1/calls?limit=100").set(H).expect(200)).body.items as { id: string }[];

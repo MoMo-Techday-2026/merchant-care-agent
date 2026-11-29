@@ -8,6 +8,8 @@ import { SEED_QUALITY } from "../../seed/quality.js";
 const LIBRARY = LibrarySchema.parse(JSON.parse(readFileSync(new URL("../../seed/transcripts.json", import.meta.url), "utf8")));
 const LOOKBACK = 3 * 3_600_000; // how long an ended replay stays viewable (Lắng nghe, call drawer)
 const iso = (t: number) => new Date(t).toISOString();
+/** The first `n` lines of a replay, each with the time it is said on the replay's timeline. */
+const timed = (o: Occurrence, n: number) => o.item.lines.slice(0, n).map((l, k) => ({ ...l, at: iso(o.startedAt + o.at[k]!) }));
 
 /** Outbound replays only where a planned call could reach the merchant now: no DNC / holdout / suspected fraud; unless incident, shop open, under the 30-day cap
  * (recovery is not counted) and inside the call window for the call's purpose. Inbound = the merchant calls in. */
@@ -55,13 +57,13 @@ export function replayRepo({ now }: Ctx, profile: ProfileRepo, cfg: () => RuleCo
         if (!e || !i || !group) return undefined;
         const enrich = { issue: i.issue, actionTaken: i.actionTaken, selfResolved: i.selfServiceOutcome === "succeeded", ...(i.selfServiceOutcome ? { selfServiceOutcome: i.selfServiceOutcome } : {}),
           needsHuman: i.needsHuman, summary: i.summary, sentiment: i.sentiment, satisfaction1to5: i.satisfaction1to5, doNotCallRequested: false, ...(SEED_QUALITY[i.id] && { quality: SEED_QUALITY[i.id] }) };
-        return { seq: progress(i, e.at, Infinity).turns, ended: true, closed: false, transcript: i.lines, finished: { enrich, groupBefore: group, groupAfter: group }, enrich, merchantId: i.merchantId,
+        return { seq: progress(i, e.at, Infinity).turns, ended: true, closed: false, transcript: timed(e, i.lines.length), finished: { enrich, groupBefore: group, groupAfter: group }, enrich, merchantId: i.merchantId,
           direction: i.direction, trigger: i.trigger, reason: i.reason, startedAt: iso(e.startedAt), actions: i.tools.map(tool => ({ tool, input: undefined, result: undefined })),
-          lineAt: e.at.map(ms => iso(e.startedAt + ms)), quality: SEED_QUALITY[i.id] ?? null };
+          quality: SEED_QUALITY[i.id] ?? null };
       }
       const p = progress(o.item, o.at, t - o.startedAt);
-      return { seq: p.turns, ended: false, closed: false, transcript: o.item.lines.slice(0, p.shown), merchantId: o.item.merchantId, direction: o.item.direction,
-        trigger: o.item.trigger, reason: o.item.reason, startedAt: iso(o.startedAt), actions: [], lineAt: o.at.slice(0, p.shown).map(ms => iso(o.startedAt + ms)) };
+      return { seq: p.turns, ended: false, closed: false, transcript: timed(o, p.shown), merchantId: o.item.merchantId, direction: o.item.direction,
+        trigger: o.item.trigger, reason: o.item.reason, startedAt: iso(o.startedAt), actions: [] };
     }
   };
 }

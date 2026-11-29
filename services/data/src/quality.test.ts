@@ -55,7 +55,7 @@ describe("chất lượng 29/11", () => {
     expect(saved).toMatchObject({ ...body, at: demoNow().toISOString() });
     const view = (await request(app).get(`/api/v1/calls/${id}`).set(H).expect(200)).body;
     expect(view.quality).toEqual(ai); expect(view.review).toMatchObject(body);
-    expect(view.lineAt).toHaveLength(view.transcript.length); expect(view.lineAt.every((a: string) => typeof a === "string")).toBe(true);
+    expect(view.transcript.every((l: { at?: string }) => typeof l.at === "string")).toBe(true);
     const row = (await request(app).get(`/api/v1/calls?merchantId=M-000001`).set(H).expect(200)).body.items.find((c: { id: string }) => c.id === id);
     expect(row).toMatchObject({ outcome: "unresolved", rating: 1, reviewed: true, insight: ai.insight });
     const after = (await request(app).get("/api/v1/views/dashboard").set(H).expect(200)).body;

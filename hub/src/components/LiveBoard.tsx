@@ -3,11 +3,12 @@ import { Headphones, PhoneIncoming, PhoneOutgoing, Volume2, VolumeX } from 'luci
 import type { LiveCall } from '@mca/shared';
 import { useActiveCalls, useCallView, useMerchant } from '../services/api';
 import { HttpError } from '../services/http';
-import { boardColumns, catchUp, createListenPlayer, listenStatus, type ListenLine } from '../services/listen';
+import { boardColumns, catchUp, createListenPlayer, listenStatus, newestFirst, type ListenLine } from '../services/listen';
 import { createSpeechQueue } from '../services/voice';
 import { duration, now } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Equalizer, ErrorState, Skeleton } from './ui';
 import { ActionCards, EnrichCard } from './ConversationPanel';
+import { Speaker, TranscriptBox } from './Transcript';
 import { scriptChip } from '../lib/callActions';
 
 const STATE: Record<LiveCall['state'], string> = { agent: 'AI đang nói', merchant: 'Merchant đang trả lời', processing: 'Đang xử lý' };
@@ -37,9 +38,8 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
   const gone = useLeaving(items);
   if (isPending) return <Skeleton/>;
   if (!data) return <ErrorState onRetry={() => void refetch()}/>;
-  // oldest first: a new call joins at the bottom and a finished one fades in place, so "Lắng nghe" never moves under the cursor
-  const cards = [...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]
-    .sort((a, b) => a.call.startedAt.localeCompare(b.call.startedAt) || a.call.id.localeCompare(b.call.id));
+  // newest first, like every call list (Tiến 29/11); a finished call fades out in place
+  const cards = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
   return <div className={listen ? 'grid-main' : undefined}>
     <Card title="Cuộc gọi đang diễn ra" description="Gọi đến và gọi ra giữa AI và merchant, cập nhật liên tục.">
       <div className="card-body">
@@ -72,7 +72,7 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
   const [shown, setShown] = useState<ListenLine[]>([]);
   const [typing, setTyping] = useState(false), [speaking, setSpeaking] = useState(false), [busy, setBusy] = useState(false), [muted, setMuted] = useState(false);
   const mutedRef = useRef(false), speech = useRef<ReturnType<typeof createSpeechQueue>>(), player = useRef<ReturnType<typeof createListenPlayer>>();
-  const seen = useRef(-1), box = useRef<HTMLDivElement>(null);
+  const seen = useRef(-1);
   useEffect(() => {
     const p = createListenPlayer({
       speak: text => { const queue = speech.current ??= createSpeechQueue(setSpeaking); queue.enqueue(text); return queue.drain(); },
@@ -88,24 +88,23 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
     if (seen.current < 0) { seen.current = catchUp(transcript); setShown(transcript.slice(0, seen.current)); }
     if (transcript.length > seen.current) { player.current?.push(transcript.slice(seen.current)); seen.current = transcript.length; }
   }, [transcript]);
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }); }, [shown.length, typing]);
   function toggleMute() {
     const next = !mutedRef.current;
     mutedRef.current = next; setMuted(next);
     if (next) { speech.current?.cancel(); speech.current = undefined; setSpeaking(false); }
   }
   const { text: status, done } = listenStatus({ call: c, notFound: query.error instanceof HttpError && query.error.status === 404, typing, busy, shown: shown.length });
-  return <div className="stack">
+  return <div className="stack listen-panel">
     <Card title={<span className="inline"><Headphones size={18}/>{call.storeName}</span>} description={`${direction(call)} · ${call.reason}`}
       action={<div className="inline"><Button small aria-pressed={muted} onClick={toggleMute}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>}{muted ? 'Bật tiếng' : 'Tắt tiếng'}</Button>
         <Button small onClick={onClose}>Dừng nghe</Button></div>}>
       <div className="card-body stack">
         <div><Badge tone="purple">Kịch bản · {scriptChip({ group: call.group, reason: call.reason, salutation })}</Badge></div>
         <p role="status" key={status} className="inline muted state-fade">{speaking && <Equalizer/>}{status}</p>
-        <div ref={box} className="stack listen-transcript" aria-label="Hội thoại" aria-live="polite">
-          {shown.map((line, i) => <div key={i} className={`context-block bubble-in ${line.role === 'agent' ? 'notice info' : ''}`}><strong>{line.role === 'agent' ? 'Cuộc gọi AI' : 'Merchant'}</strong><p>{line.text}</p></div>)}
+        {(shown.length > 0 || typing) && <TranscriptBox live>
+          {shown.map((line, i) => <div key={i} className={`context-block bubble-in ${line.role === 'agent' ? 'notice info' : ''}`}><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
           {typing && <div className="context-block bubble-in"><strong>Merchant</strong><span className="typing" aria-label="Merchant đang trả lời"><i/><i/><i/></span></div>}
-        </div>
+        </TranscriptBox>}
       </div>
     </Card>
     {c && <ActionCards actions={c.actions}/>}

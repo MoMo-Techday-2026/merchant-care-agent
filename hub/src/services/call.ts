@@ -4,12 +4,13 @@ import { useInvalidate } from './api';
 import { get, HttpError, leave, post, send } from './http';
 import { readSse } from './sse';
 import { toolLine } from '../lib/callActions';
+import { now } from '../lib/format';
 import { callerVerified, finalizeStep, onRejected, settle } from './turn';
 import { bargeInSupported, createSpeechQueue, listenOnce, pausePlayback, releaseMic, soundsUnfinished, sttSupported, voiceFlag, VoiceInputError, type AudioOutput } from './voice';
 
 export type Direction = 'inbound' | 'outbound';
 export const MAX_UTTERANCE_LENGTH = 1000;
-type Line = { role: 'agent' | 'merchant' | 'tool'; text: string };
+type Line = { role: 'agent' | 'merchant' | 'tool'; text: string; at?: string }; // at: when the line was said (live: when it reached this screen)
 type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean; ending?: boolean; quotaExhausted?: boolean; rate?: number; salutation?: string }; // rate: latest server voice event, sent with each TTS request
 type TurnOutcome = 'ok' | 'busy' | 'lost';
 const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
@@ -187,7 +188,7 @@ export function useCall() {
   async function nudge(s: Session, silenceRetries: number) {
     const text=nudgeLine(SILENCE_RETRIES-silenceRetries+1,s.salutation||'anh/chị',lastAgent.current);
     setListening('');
-    setCommitted(current=>[...current,{role:'agent',text}]);
+    setCommitted(current=>[...current,{role:'agent',text,at:now().toISOString()}]);
     const audio=speech(s);
     playback.current=audio;
     audio.enqueue(text);
@@ -318,7 +319,7 @@ export function useCall() {
     const actions: ToolAction[]=[];
     let result: CallFinished | undefined, transfer: Handoff | undefined;
     const add=(line: Line)=>{lines.push(line); if(active.current===s)setPending([...lines]);};
-    if (utterance!==null) add({role:'merchant',text:utterance});
+    if (utterance!==null) add({role:'merchant',text:utterance,at:now().toISOString()});
     setRetry(undefined);
     setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'AI đang trả lời…');
     const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq}).catch(()=>null);
@@ -355,8 +356,9 @@ export function useCall() {
       if (event==='voice' && typeof data.rate==='number') s.rate=data.rate;
       if (event==='say' && typeof data.text==='string') {
         const text=data.text, joined=typeof data.line==='string' ? lines.map(line=>line.role).lastIndexOf('agent') : -1;
+        const at=joined>=0 ? lines[joined]!.at : now().toISOString(); // a joined line keeps the time its opening was said
         if (joined>=0) lines.splice(joined,1); // F8: the opening and the clip that continues it are one line (heard as two)
-        add({role:'agent',text:joined>=0 ? data.line as string : text});
+        add({role:'agent',text:joined>=0 ? data.line as string : text,at});
         audio?.enqueue(text);
       }
       if (event==='tool' && typeof data.name==='string') {

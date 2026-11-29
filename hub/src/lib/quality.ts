@@ -9,9 +9,3 @@ export const sentimentLabel: Record<Sentiment, string> = { positive: 'Tích cự
 export const sentimentTone: Record<Sentiment, string> = { positive: 'green', neutral: 'gray', negative: 'red' };
 export const sentimentColor: Record<Sentiment, string> = { positive: '#2E9E6A', neutral: '#98A2B3', negative: '#E5484D' };
 export const channelLabel: Record<ResolutionRow['channel'], string> = { notice: 'Thông báo', ai_call: 'AI Call Center', telesale: 'CS', field: 'Sale / FO' };
-/** mm:ss from the first line of the call. */
-export const clock = (at: string | null | undefined, start: string | null | undefined) => {
-  if (!at || !start) return '';
-  const s = Math.max(0, Math.round((Date.parse(at) - Date.parse(start)) / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-};

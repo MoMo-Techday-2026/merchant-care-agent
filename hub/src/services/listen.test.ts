@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardColumns, callOver, catchUp, createListenPlayer, listenStatus, readMs, typingMs, type ListenLine } from "./listen.js";
+import { boardColumns, callOver, catchUp, createListenPlayer, listenStatus, newestFirst, readMs, typingMs, type ListenLine } from "./listen.js";
 import { tickWork } from "./api.js";
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -106,5 +106,10 @@ describe("F8 board columns", () => {
     const cols = boardColumns([c("a", "outbound"), c("b", "inbound"), c("c", "outbound", true), c("d", "inbound"), c("e", "outbound")]);
     expect(cols.map(col => [col.direction, col.cards.map(x => x.call.id), col.live])).toEqual([["inbound", ["b", "d"], 2], ["outbound", ["a", "c", "e"], 2]]);
     expect(boardColumns([]).map(col => [col.direction, col.cards.length, col.live])).toEqual([["inbound", 0, 0], ["outbound", 0, 0]]);
+  });
+  it("cuộc gọi mới nhất lên đầu, cùng giờ thì theo mã; thẻ đang mờ đi giữ chỗ theo giờ bắt đầu", () => {
+    const c = (id: string, startedAt: string, leaving = false) => ({ call: { id, startedAt }, leaving });
+    const cards = newestFirst([c("old", "2026-11-29T03:00:00.000Z"), c("b", "2026-11-29T03:05:00.000Z"), c("gone", "2026-11-29T03:02:00.000Z", true), c("a", "2026-11-29T03:05:00.000Z"), c("new", "2026-11-29T03:09:00.000Z")]);
+    expect(cards.map(x => x.call.id)).toEqual(["new", "a", "b", "gone", "old"]);
   });
 });

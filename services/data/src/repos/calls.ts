@@ -45,13 +45,16 @@ const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạ
 
 export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: HandoffsRepo, audit: AuditRepo, cfg: () => RuleConfig) {
   /** The call row and what the ai-service sees of it. */
-  function read(id: string): { c: CRow; call: StoredCall } | undefined {
+  function read(id: string): { c: CRow; lines: CallView["transcript"]; call: StoredCall } | undefined {
     const c = row<CRow>(db, "SELECT * FROM calls WHERE id = ?", id); if (!c) return undefined;
+    // the Hub's view shows when each line was said; the ai-service reads the lines without times
+    const lines = rows<{ role: "agent" | "merchant"; text: string; at: string | null }>(db, "SELECT role, text, at FROM call_lines WHERE call_id = ? ORDER BY idx", id)
+      .map(({ at, ...l }) => (at ? { ...l, at } : l));
     const finished: CallFinished | undefined = c.group_before && c.group_after && c.issue ? { groupBefore: c.group_before, groupAfter: c.group_after,
       enrich: { issue: c.issue, actionTaken: c.action_taken ?? "", selfResolved: !!c.self_resolved, ...(c.self_service_outcome ? { selfServiceOutcome: c.self_service_outcome } : {}), needsHuman: !!c.needs_human, summary: c.summary ?? "", sentiment: c.sentiment ?? "neutral", satisfaction1to5: c.satisfaction, doNotCallRequested: !!c.dnc_requested,
         ...(c.enrich_more ? JSON.parse(c.enrich_more) as Pick<EnrichResult, "deviceConfirmation" | "shopClosed"> : {}), ...(c.quality ? { quality: JSON.parse(c.quality) as CallQuality } : {}) } } : undefined;
-    return { c, call: { merchantId: c.merchant_id, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.started_at, seq: c.seq, ended: !!c.ended, agentState: JSON.parse(c.agent_state),
-      transcript: rows<{ role: "agent" | "merchant"; text: string }>(db, "SELECT role, text FROM call_lines WHERE call_id = ? ORDER BY idx", id),
+    return { c, lines, call: { merchantId: c.merchant_id, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.started_at, seq: c.seq, ended: !!c.ended, agentState: JSON.parse(c.agent_state),
+      transcript: lines.map(({ role, text }) => ({ role, text })),
       actions: rows<{ tool: string; input: string | null; result: string | null }>(db, "SELECT tool, input, result FROM call_actions WHERE call_id = ? ORDER BY idx", id)
         .map(a => ({ tool: a.tool, input: a.input === null ? undefined : JSON.parse(a.input), result: a.result === null ? undefined : JSON.parse(a.result) })),
       purpose: c.purpose ? JSON.parse(c.purpose) as CallPurpose : null, ...(finished ? { finished } : {}) } };
@@ -136,12 +139,11 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
     },
     view(id: string): CallView | undefined {
       const rc = read(id); if (!rc) return undefined;
-      const { c: r, call: c } = rc;
+      const { c: r, lines, call: c } = rc;
       // closeIncomplete writes its note as the summary; an Enrich that has not landed a minute after the last turn is not coming
       const closed = !c.finished && (c.ended ? r.summary !== null || (r.ended_at ?? "") <= new Date(now().getTime() - ENRICH_WAIT_MS).toISOString() : c.startedAt < openSince());
-      const lineAt = rows<{ at: string | null }>(db, "SELECT at FROM call_lines WHERE call_id = ? ORDER BY idx", id).map(l => l.at); // chất lượng 29/11: giờ từng câu thoại
-      return { seq: c.seq, ended: c.ended, closed, transcript: c.transcript, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich,
-        lineAt, quality: r.quality ? JSON.parse(r.quality) as CallQuality : null, review: r.review ? JSON.parse(r.review) as CallReview : null, judge: r.judge ? JSON.parse(r.judge) as CallJudge : null };
+      return { seq: c.seq, ended: c.ended, closed, transcript: lines, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich,
+        quality: r.quality ? JSON.parse(r.quality) as CallQuality : null, review: r.review ? JSON.parse(r.review) as CallReview : null, judge: r.judge ? JSON.parse(r.judge) as CallJudge : null };
     },
     // QC D18: an open call older than the call time limit was cut off (restart, closed tab): it shows as ended, never "Đang gọi" forever
     list: (o: { merchantId?: string; limit?: number }): CallSummary[] => rows<Omit<CallSummary, "ended" | "needsHuman" | "reviewed"> & { ended: number; needsHuman: number; reviewed: number }>(db,

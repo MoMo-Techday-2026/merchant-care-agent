@@ -8,6 +8,7 @@ import { date, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
 import { Badge, Button, Card, Equalizer, Field, Select } from './ui';
+import { Speaker, TranscriptBox } from './Transcript';
 
 export function EnrichCard({ result }: { result: CallFinished }) {
   const { enrich, groupBefore, groupAfter } = result;
@@ -109,10 +110,10 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
             {call.speaking?'Ngắt lời':'Dừng nghe'}
           </Button>}
         </div>
-        <div className="stack" aria-label="Hội thoại" aria-live="polite">
+        {call.lines.length>0&&<TranscriptBox live>
           {call.lines.map((line,i)=>line.role==='tool'?<div key={i}><Badge tone="gray">{line.text}</Badge></div>:
-            <div className={`context-block bubble-in ${line.role==='agent'?'notice info':''}`} key={i}><strong>{line.role==='agent'?'Cuộc gọi AI':'Merchant'}</strong><p>{line.text}</p></div>)}
-        </div>
+            <div className={`context-block bubble-in ${line.role==='agent'?'notice info':''}`} key={i}><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
+        </TranscriptBox>}
         {(handoff||call.handoff)&&<div className="notice warning"><strong>Chuyển {handoff?.team??teams[call.handoff?.to??'']??call.handoff?.to}</strong>
           <p>{handoff?.reason??call.handoff?.reason}{handoff&&' · Hạn '+date(handoff.slaDueAt)}</p></div>}
         {!call.call?.quotaExhausted&&!hasCall&&call.retry===undefined&&!call.busy&&<div><Button variant="primary" disabled={!m||blocked} onClick={()=>void call.start(merchantId,direction,m?.row.salutation)}>Bắt đầu cuộc gọi</Button></div>}

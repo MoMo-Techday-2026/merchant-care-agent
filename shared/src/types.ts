@@ -68,7 +68,7 @@ export interface CallRecord {
   startedAt: string;
   trigger: string;
   reason?: string;                       // human-readable why (trigger holds the TouchTrigger code or "inbound")
-  transcript: { role: "agent" | "merchant"; text: string }[];
+  transcript: { role: "agent" | "merchant"; text: string; at?: string }[]; // at (ISO): when the line was said; on the Hub's call views, absent when the line has no stored time
   actions: ToolAction[];
   enrich?: EnrichResult;
   handedOff?: Handoff;
