@@ -287,7 +287,7 @@ describe("do-not-call log and stale calls", () => {
   });
 });
 
-describe("Tạo sự cố từ file CSV (Phong 29/11)", () => {
+describe("Tạo sự cố từ file CSV", () => {
   const body = (ids: string[], soundboxText = "MoMo đang khắc phục sự cố.") => ({ title: "Danh sách merchant từ file", description: "", severity: "P2", system: "QR_PAYMENT",
     scope: { merchantIds: ids }, etaText: "", approvedMessage: "", soundboxText, inapp: { title: "", body: "" }, by: "Ops A" });
   it("nhận danh sách hơn 20 mã; loa đọc tối đa 120 ký tự như thông báo trong ứng dụng", async () => {

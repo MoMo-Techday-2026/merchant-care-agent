@@ -14,7 +14,7 @@ import IncidentMessageFields, { emptyMessage, messageTooLong } from '../componen
 import { FieldSelect } from '../components/Filters';
 import { Button, Card, ErrorState, Field, IconButton, PageTitle, Skeleton } from '../components/ui';
 
-/** Tạo sự cố (Phong 29/11): một trang trong Hub, 3 bước gọn, bên phải là tóm tắt và nút tạo.
+/** Tạo sự cố: một trang trong Hub, 3 bước gọn, bên phải là tóm tắt và nút tạo.
  * Phạm vi: theo khu vực / thiết bị, hoặc tải file CSV danh sách merchant (thay cho tick từng merchant, trước đây tối đa 20). */
 const SEVERITIES: [IncidentSeverity, string][] = [['P1', 'P1 · Nghiêm trọng'], ['P2', 'P2 · Cao'], ['P3', 'P3 · Trung bình'], ['P4', 'P4 · Thấp']];
 const STARTS: [string, string][] = [['0', 'Vừa xảy ra'], ['15', '15 phút trước'], ['30', '30 phút trước'], ['60', '1 giờ trước'], ['120', '2 giờ trước'], ['240', '4 giờ trước'], ['480', '8 giờ trước']];
@@ -151,7 +151,7 @@ function CsvDrop({ known, value, onChange }: { known: string[]; value: Csv | nul
   function drop(e: DragEvent) { e.preventDefault(); setDrag(false); void read(e.dataTransfer.files[0]); }
   function sample() {
     const url = URL.createObjectURL(new Blob(['﻿' + sampleCsv(known)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'mau-danh-sach-merchant.csv'; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = url; a.download = 'mau-danh-sach-merchant.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const file = <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={e => void read(e.target.files?.[0])}/>;
   if (value) {

@@ -16,7 +16,7 @@ const at=(values:Record<string,string>,key:string)=>values[key]??NONE;
 const GroupTag=({row}:{row:MasterRow})=><><Badge value={row.group}>{groupText(row)}</Badge>{row.confidence&&<Badge tone={confidenceTone(row.confidence.level)}>{confidenceText(row.confidence)}</Badge>}</>;
 
 export default function MasterData(){
- // Bộ lọc, trang và tab nằm trên URL (Phong 29/11): mở trang khác rồi quay lại vẫn giữ nguyên
+ // Bộ lọc, trang và tab nằm trên URL: mở trang khác rồi quay lại vẫn giữ nguyên
  const [params,setParams]=useSearchParams(),tab=params.get('tab')==='catalog'?'catalog':'master';
  const [q]=useUrlState('q'),[source]=useUrlState('nguon'),[groupUrl]=useUrlState('nhom'),[pageUrl,setPageUrl]=useUrlState('trang','1');
  const [input,setInput]=useState(q),group=(['A','B','C'].includes(groupUrl)?groupUrl:'') as Group|'',page=Math.max(1,Number(pageUrl)||1);

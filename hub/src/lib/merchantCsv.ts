@@ -1,4 +1,4 @@
-/** Danh sách merchant của sự cố (Phong 29/11): người tạo tải file CSV thay vì tick từng merchant.
+/** Danh sách merchant của sự cố: người tạo tải file CSV thay vì tick từng merchant.
  * File: một cột mã merchant (MID). Có dòng tiêu đề thì lấy cột tên "merchant_id" / "mid" / "mã merchant"; không có thì lấy cột đầu.
  * Dấu phân cách "," ";" hoặc tab; bỏ dòng trống, ngoặc kép, BOM; mã trùng chỉ tính một lần. */
 export const MAX_CSV_ROWS = 5000;

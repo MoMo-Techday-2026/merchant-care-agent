@@ -13,7 +13,7 @@ const valid = (w: NotiWave) => w.text.trim().length >= 5 && w.text.length <= LIM
   && w.yes.trim().length >= 2 && w.yes.length <= LIMIT.button && w.no.trim().length >= 2 && w.no.length <= LIMIT.button && (w.waitMinutes === null || (w.waitMinutes >= 1 && w.waitMinutes <= 10_080));
 
 /** Cấu hình chung › Tin nhắn chăm sóc: Admin turns each wave on/off, sets its wait before the check and its texts; saved in the data service (settings 'noti').
- * Phong 29/11: mỗi đợt hiện như thông báo merchant thấy (nội dung, câu hỏi, 2 nút); bấm "Sửa nội dung" mới mở ô nhập, lưu ở thanh dính đáy. */
+ * Mỗi đợt hiện như thông báo merchant thấy (nội dung, câu hỏi, 2 nút); bấm "Sửa nội dung" mới mở ô nhập, lưu ở thanh dính đáy. */
 export default function NotiSettings() {
   const { data, isPending, refetch } = useNotiConfig();
   if (isPending) return <div className="section-gap"><Skeleton/></div>;

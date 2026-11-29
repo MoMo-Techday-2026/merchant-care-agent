@@ -1,6 +1,6 @@
 import { Button } from './ui';
 
-/** Thanh lưu dính đáy màn hình (Phong 29/11): chỉ hiện khi đã đổi gì đó, ghi lý do và lưu ngay — không phải cuộn xuống cuối trang dài. */
+/** Thanh lưu dính đáy màn hình: chỉ hiện khi đã đổi gì đó, ghi lý do và lưu ngay — không phải cuộn xuống cuối trang dài. */
 export default function SaveBar({ count, reason, onReason, onReset, pending, disabled, error, label = 'Lưu cấu hình' }: {
   count: number; reason: string; onReason: (v: string) => void; onReset: () => void; pending: boolean; disabled?: boolean; error?: string; label?: string;
 }) {
