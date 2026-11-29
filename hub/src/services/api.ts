@@ -88,7 +88,7 @@ export const useIncidentCatalog=()=>useQuery({queryKey:['incident-catalog'],quer
 export const useIncident=(id:string)=>useQuery({queryKey:['incident',id],queryFn:()=>get<IncidentView>('/api/v1/incidents/'+encodeURIComponent(id)),enabled:!!id,...poll(LIST_POLL_MS)});
 export async function draftIncident(incident:{title:string;description:string;etaText:string},affectedCount:number):Promise<IncidentMessage>{
   const draft=await send<{callScript:string;speakerText:string;inAppTitle:string;inAppBody:string}>('POST','/api/ai/incidents/draft',{incident,affectedCount});
-  return {approvedMessage:draft.callScript,soundboxText:draft.speakerText,inapp:{title:draft.inAppTitle,body:draft.inAppBody}};
+  return {approvedMessage:draft.callScript??'',soundboxText:draft.speakerText??'',inapp:{title:draft.inAppTitle??'',body:draft.inAppBody??''}};
 }
 
 // Scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).

@@ -49,7 +49,7 @@ describe("Thông báo: nhật ký + thống kê từ seed", () => {
 
   it("mẫu sự cố đủ 5 hệ thống, vừa giới hạn của form duyệt; mỗi đợt có câu hỏi + 2 nút", () => {
     expect(INCIDENT_TEMPLATES.map(t => t.system)).toEqual(["SOUNDBOX_NOTIFY", "QR_PAYMENT", "TELCO_SIM", "APP", "FIRMWARE"]);
-    for (const t of INCIDENT_TEMPLATES) { expect(t.title.length).toBeLessThanOrEqual(30); expect(t.body.length).toBeLessThanOrEqual(120); expect(t.speaker.length).toBeLessThanOrEqual(220); }
+    for (const t of INCIDENT_TEMPLATES) { expect(t.title.length).toBeLessThanOrEqual(30); expect(t.body.length).toBeLessThanOrEqual(120); expect(t.speaker.length).toBeLessThanOrEqual(120); }
     for (const w of WAVES) { expect(w.ask.length).toBeLessThanOrEqual(120); expect(w.yes.length).toBeLessThanOrEqual(24); expect(w.no.length).toBeLessThanOrEqual(24); }
   });
 });

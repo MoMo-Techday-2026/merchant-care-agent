@@ -41,9 +41,10 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
     };
   }
   function resolve(scope:IncidentScope,merchants=catalog().merchants) {
+    const ids=scope.merchantIds?.length?new Set(scope.merchantIds):null; // danh sách CSV tới 5.000 mã
     return merchants.filter(m=>
       (!scope.provinces?.length || scope.provinces.includes(m.province)) &&
-      (!scope.merchantIds?.length || scope.merchantIds.includes(m.id)) &&
+      (!ids || ids.has(m.id)) &&
       (!scope.models?.length || m.models.some(model=>scope.models!.includes(model))) &&
       (!scope.providers?.length || m.providers.some(provider=>scope.providers!.includes(provider)))
     ).map(m=>m.id);
@@ -102,7 +103,8 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
           return get(previous.id)!;
         }
         const ids=resolve(scope);
-        if (!ids.length || scope.merchantIds?.some(id=>!ids.includes(id))) throw new HttpErr(400,"bad_scope");
+        const found=new Set(ids);
+        if (!ids.length || scope.merchantIds?.some(id=>!found.has(id))) throw new HttpErr(400,"bad_scope");
         const id="INC-"+randomUUID(),at=now().toISOString();
         run(db,`INSERT INTO incidents(id,title,description,severity,system,status,scope,eta_text,approved_message,soundbox_text,
           inapp_title,inapp_body,created_by,created_at,updated_at,idempotency_key,request_body,started_at) VALUES(?,?,?,?,?,'PENDING_APPROVAL',?,?,?,?,?,?,?,?,?,?,?,?)`,

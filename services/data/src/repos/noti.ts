@@ -47,18 +47,18 @@ const OTHER: Record<string, { kind: string; title: string }> = {
 export const NOTI_KINDS = ["Kích hoạt", "Chăm sóc định kỳ", "Thiết bị", "Sự cố", "Trong cuộc gọi"];
 const kindOf = (trigger: string) => WAVE.get(trigger) ?? OTHER[trigger] ?? { kind: "Chăm sóc định kỳ", title: "Tin chăm sóc" };
 
-/** Ready texts per incident system (title ≤ 30, body ≤ 120, speaker ≤ 220, as the approve form allows); the PIC still approves before anything is sent. */
+/** Ready texts per incident system (title ≤ 30, body ≤ 120, speaker ≤ 120: loa đọc một câu ngắn như thông báo in-app); the Tạo sự cố form fills them in, the PIC still approves before anything is sent. */
 export const INCIDENT_TEMPLATES: IncidentNotiTemplate[] = [
   { system: "SOUNDBOX_NOTIFY", systemLabel: "Loa báo tiền", title: "Loa báo tiền đang chậm", body: "Loa có thể báo tiền chậm do sự cố hệ thống. Tiền vẫn vào ví đủ, anh/chị xem giao dịch trong ứng dụng MoMo.",
-    speaker: "MoMo xin thông báo: loa đang báo tiền chậm do sự cố hệ thống. Tiền khách chuyển vẫn vào ví đầy đủ. MoMo sẽ báo khi khắc phục xong.", yes: "Gọi cho tôi", no: "Đã hiểu" },
+    speaker: "MoMo thông báo: loa đang báo tiền chậm do sự cố. Tiền khách chuyển vẫn vào ví đầy đủ.", yes: "Gọi cho tôi", no: "Đã hiểu" },
   { system: "QR_PAYMENT", systemLabel: "Thanh toán QR", title: "Thanh toán QR đang chậm", body: "Một số giao dịch quét mã QR đang xử lý chậm. Giao dịch không mất, sẽ vào ví khi hệ thống ổn định.",
-    speaker: "MoMo xin thông báo: thanh toán quét mã đang chậm. Giao dịch của khách không bị mất và sẽ vào ví khi hệ thống ổn định.", yes: "Gọi cho tôi", no: "Đã hiểu" },
+    speaker: "MoMo thông báo: thanh toán quét mã đang chậm. Giao dịch không mất, tiền sẽ vào ví khi ổn định.", yes: "Gọi cho tôi", no: "Đã hiểu" },
   { system: "TELCO_SIM", systemLabel: "Nhà mạng / gói mạng loa", title: "Mạng của loa đang gián đoạn", body: "Nhà mạng đang gián đoạn nên loa có thể mất kết nối. Tiền vẫn vào ví, anh/chị xem giao dịch trong ứng dụng.",
-    speaker: "MoMo xin thông báo: nhà mạng đang gián đoạn nên loa có thể không báo tiền. Tiền vẫn vào ví, anh/chị kiểm tra trong ứng dụng MoMo.", yes: "Gọi cho tôi", no: "Đã hiểu" },
+    speaker: "MoMo thông báo: nhà mạng đang gián đoạn nên loa có thể không báo tiền. Tiền vẫn vào ví.", yes: "Gọi cho tôi", no: "Đã hiểu" },
   { system: "APP", systemLabel: "Ứng dụng MoMo", title: "Ứng dụng đang gián đoạn", body: "Một số chức năng của ứng dụng MoMo đang chậm. Tiền khách chuyển vẫn vào ví; MoMo sẽ báo khi ổn định lại.",
-    speaker: "MoMo xin thông báo: ứng dụng đang chậm ở một số chức năng. Tiền khách chuyển vẫn vào ví. MoMo sẽ báo lại khi ổn định.", yes: "Gọi cho tôi", no: "Đã hiểu" },
+    speaker: "MoMo thông báo: ứng dụng đang chậm ở một số chức năng. Tiền khách chuyển vẫn vào ví.", yes: "Gọi cho tôi", no: "Đã hiểu" },
   { system: "FIRMWARE", systemLabel: "Phần mềm loa", title: "Loa đang được cập nhật", body: "Loa đang được cập nhật phần mềm từ xa và có thể khởi động lại trong vài phút. Anh/chị không cần thao tác.",
-    speaker: "MoMo xin thông báo: loa đang được cập nhật phần mềm và có thể khởi động lại trong vài phút. Anh/chị không cần thao tác gì.", yes: "Gọi cho tôi", no: "Đã hiểu" },
+    speaker: "MoMo thông báo: loa đang cập nhật phần mềm, có thể khởi động lại vài phút. Không cần thao tác.", yes: "Gọi cho tôi", no: "Đã hiểu" },
 ];
 
 const IN = "IN (SELECT value FROM json_each(?))";

@@ -63,7 +63,7 @@
 
 ## Incident Console và dữ liệu dùng chung
 
-- Thêm `/incident-console` với giao diện độc lập, giữ logo MoMo Business, font, nền trung tính, thẻ trắng và màu ngữ nghĩa. Không tạo project/tên miền mới; đường dẫn này và `/incidents` cùng dùng API D1 của Site hiện tại.
+- Thêm `/incident-console` với giao diện độc lập, giữ logo MoMo Business, font, nền trung tính, thẻ trắng và màu ngữ nghĩa. Không tạo project/tên miền mới; đường dẫn này và `/incidents` cùng dùng API D1 của Site hiện tại. Về sau trang này gộp vào Hub thành `/incidents/new` (Tạo sự cố, cần đăng nhập Hub); đường `/incident-console` cũ chuyển hướng về đó.
 - Chuyển hosting từ static sang Worker ESM; `scripts/build-worker.mjs` nhúng toàn bộ tài nguyên SPA vào Worker, phục vụ cả deep link và `/api/*`. Binding logic `DB`, Drizzle schema/migration chỉ tạo bảng/index; seed idempotent ở backend không ghi đè nội dung đã lưu.
 - Máy chủ tính giao của tỉnh, model, nhà mạng và ID merchant; kiểm tra ID không tồn tại, chọn rỗng và bộ lọc mâu thuẫn. Client gửi ID và máy chủ tự xác định `affectedMerchantIds`, không nhận danh sách ảnh hưởng do client tính sẵn.
 - Incident từ Console là Adhoc, chờ PIC duyệt; không phát sinh cuộc gọi hoặc thông báo thật. Trang chính hiển thị đúng danh sách merchant trong chi tiết, nguồn tạo, người ghi nhận và mốc giờ Việt Nam.

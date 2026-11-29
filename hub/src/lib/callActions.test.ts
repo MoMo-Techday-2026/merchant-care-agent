@@ -32,7 +32,7 @@ describe('thẻ "Bot đã làm"', () => {
 describe('nhãn dữ liệu mẫu', () => {
   it('bỏ "Dữ liệu giả lập" ở topbar và Incident Console; giữ ghi chú biểu đồ với "bộ case mẫu"', () => {
     const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
-    for (const f of ['../App.tsx', '../pages/IncidentConsole.tsx']) expect(src(f), f).not.toContain('Dữ liệu giả lập');
+    for (const f of ['../App.tsx', '../pages/IncidentCreate.tsx']) expect(src(f), f).not.toContain('Dữ liệu giả lập');
     const charts = src('../components/charts.tsx');
     expect(charts).toContain('bộ case mẫu'); expect(charts).not.toContain('bộ case demo');
   });

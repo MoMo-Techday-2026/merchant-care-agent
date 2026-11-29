@@ -28,15 +28,16 @@ const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: 
 const DncBody = z.object({ doNotCall: z.boolean(), reason: Reason, by: By });
 const UnlockBody = z.object({ reason: Reason, by: By });
 const ScopeList = z.array(z.string().trim().min(1).max(100)).max(20).optional();
+const ScopeIds = z.array(z.string().trim().min(1).max(40)).max(5000).optional(); // danh sách merchant tải từ file CSV
 const Message = z.object({
   approvedMessage: z.string().trim().max(800),
-  soundboxText: z.string().trim().max(220),
+  soundboxText: z.string().trim().max(120), // loa đọc một câu ngắn như thông báo trong ứng dụng
   inapp: z.object({ title: z.string().trim().max(30), body: z.string().trim().max(120) }),
 });
 const IncidentBody = Message.extend({
   title: z.string().trim().min(6).max(180), description: z.string().trim().max(2000).default(""),
   severity: z.enum(incidentSeverities), system: z.enum(incidentSystems),
-  scope: z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeList }),
+  scope: z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeIds }),
   etaText: z.string().trim().max(100).default(""), startedAt: z.iso.datetime().optional(), by: By,
 });
 const Version = z.number().int().min(1);
