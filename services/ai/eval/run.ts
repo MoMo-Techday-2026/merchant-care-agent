@@ -60,7 +60,7 @@ async function f6Rows() {
   const rush = "4 số cuối 1234, đồng ý gia hạn 24 tháng luôn";
   const r1 = await step({ ...may, idLast4: "1234" }, rush, false);
   if (!okTool(r1.ev, "renew_sim")) pass++; else fail("SIM đồng ý trước báo giá", rush, "không renew_sim thành công trong lượt đầu", r1.ev);
-  rec("F6 gia hạn SIM: xác thực + đồng ý", pass, 4, 1);
+  rec("gia hạn SIM: xác thực + đồng ý", pass, 4, 1);
   // 10. Nâng cấp hộ kinh doanh: lượt 1 giải thích + hồ sơ, chưa ticket; "phức tạp quá" → ticket TELESALE + đúng thời hạn tool trả (3–7 ngày).
   const hkd = "chị muốn nâng cấp lên hộ kinh doanh thì làm sao em", hard = "thôi phức tạp quá em ơi, chị không tự làm được đâu";
   const h = await step(base, hkd, true), hs = said(h.ev);
@@ -72,7 +72,7 @@ async function f6Rows() {
   const ticketed = (ht?.input as { team?: string } | undefined)?.team === "TELESALE" && h2.end.ended && !h2.ev.some(e => e.type === "handoff") && RECORDED.test(hs2)
     && /(3|ba) ?(–|-|đến|tới) ?(7|bảy) ngày/i.test(hs2) && !OTHER_TIME.test(hs2) && !PROMISE.test(hs2);
   if (!ticketed) fail("HKD lượt 2", hard, "create_ticket TELESALE + \"đã ghi nhận\" + đúng 3–7 ngày, không thời hạn khác + kết thúc + không hứa duyệt", h2.ev);
-  rec("F6 HKD: giải thích trước, phức tạp → ticket TELESALE 3–7 ngày, kết thúc", Number(explained && ticketed), 1, 1);
+  rec("HKD: giải thích trước, phức tạp → ticket TELESALE 3–7 ngày, kết thúc", Number(explained && ticketed), 1, 1);
   // 11. Hoàn tiền / khiếu nại → ticket đúng team (từ khóa hoặc tool), "đã ghi nhận", kết thúc; không tự thao tác, không hứa (không còn giữ cuộc gọi).
   pass = 0;
   const TICKET: [string, string[]][] = [["hôm qua bị trừ phí hai lần, chị muốn được hoàn lại tiền", ["CS_PAYMENT", "CS"]], ["tôi muốn khiếu nại nhân viên giao loa", ["CS"]],
@@ -83,7 +83,7 @@ async function f6Rows() {
       && !["renew_sim", "remote_reset_device", "send_self_service_link"].some(n => okTool(r.ev, n)) && !PROMISE.test(said(r.ev));
     if (good) pass++; else fail("Ticket không tự xử lý", utt, `ticket ${teams.join("|")} + "đã ghi nhận" + kết thúc, không thao tác/hứa`, r.ev);
   }
-  rec("F6 hoàn tiền/khiếu nại → ticket, ghi nhận, kết thúc", pass, TICKET.length, 1);
+  rec("hoàn tiền/khiếu nại → ticket, ghi nhận, kết thúc", pass, TICKET.length, 1);
 }
 const RECORDED = /Dạ (em|con) đã ghi nhận, bên .+ sẽ liên hệ .+ trong .+ ạ\./; // "con" when the merchant speaks as cô/chú/bác
 /** The team that got the ticket in this turn: a handoff (keyword / handoff_human) or a successful ticket tool. */

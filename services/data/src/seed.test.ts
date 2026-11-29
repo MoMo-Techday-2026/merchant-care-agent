@@ -143,7 +143,7 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
     const ours = profile.list().filter(p => hub.has(p.id)), count = (g: Group) => ours.filter(p => p.segment!.group === g).length;
     const changed = ours.filter(p => p.segment!.group !== hub.get(p.id));
     const hubCount = (g: Group) => [...hub.values()].filter(x => x === g).length;
-    console.log(`R39 phân bố (29 của Lộc): A=${count("A")} B=${count("B")} C=${count("C")}  |  Hub gốc: A=${hubCount("A")} B=${hubCount("B")} C=${hubCount("C")}\n`
+    console.log(`Phân bố A/B/C của 29 merchant mẫu: A=${count("A")} B=${count("B")} C=${count("C")}  |  Hub gốc: A=${hubCount("A")} B=${hubCount("B")} C=${hubCount("C")}\n`
       + `Đổi nhóm (${changed.length}): ${changed.map(p => `${p.id} ${p.storeName} ${hub.get(p.id)}→${p.segment!.group} (${p.segment!.rule})`).join("; ")}`);
     expect(ours).toHaveLength(29); expect(count("A") + count("B") + count("C")).toBe(29);
   });
