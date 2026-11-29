@@ -1,4 +1,4 @@
-// F8 replayed traffic: a pure function of (wall clock, transcript library, REPLAY_ACTIVE) says which library calls are on the line now and how far
+// Replayed traffic: a pure function of (wall clock, transcript library, REPLAY_ACTIVE) says which library calls are on the line now and how far
 // each has got. Every server instance computes the same board: no background process, no cross-instance state, no LLM.
 import { createHash } from "node:crypto";
 import { z } from "zod";

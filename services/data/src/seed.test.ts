@@ -93,7 +93,7 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     expect([...ps.map(p => p.ownerName), ...users.map(u => u.name)].filter(n => /^mai$/i.test(n.split(" ").at(-1)!))).toEqual([]); // the assistant is "Mai"
     const rows = db.raw.prepare("SELECT id, province, district, address FROM merchants").all() as { id: string; province: string; district: string; address: string }[];
     expect(rows.filter(r => r.province !== "TP.HCM" && /Quận 7|Q\.7/.test(r.district + r.address)).map(r => r.id)).toEqual([]);
-    // 29/11 fields the source does not fill yet stay blank (the doc's v13 results assume it): "Số tháng làm Merchant", "Hình thức nhận doanh thu"
+    // new fields the source does not fill yet stay blank (the v13 results assume it): "Số tháng làm Merchant", "Hình thức nhận doanh thu"
     const PENDING = ["monthsAsMerchant", "revenueMethod"], items = db.repos.master.page({ page: 1, size: 500 }).items;
     expect(items.every(r => PENDING.every(k => r.values[k as keyof typeof r.values]!.replace(/CH-[\w-]+: /g, "").split(" · ").every(v => v === "Chưa có dữ liệu")))).toBe(true);
     const cells = items.flatMap(r => Object.entries(r.values).filter(([k]) => !PENDING.includes(k)).map(([, v]) => v));

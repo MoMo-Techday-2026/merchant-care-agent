@@ -2,11 +2,11 @@ import {LayoutDashboard,Store,Database,Workflow,Bot,Activity,Headphones,MapPin,S
 import {Lightbulb} from 'lucide-react';
 import {can,type Module} from './permissions';
 import type {Role} from '../types/domain';
-// Sidebar order = array order within each group (Tiến 28/11: "Dữ liệu merchant" lives under Cấu hình).
+// Sidebar order = array order within each group ("Dữ liệu merchant" lives under Cấu hình).
 export const navGroups=['Tổng quan','Kênh tiếp cận','Cấu hình'];
 export const navs:{module:Module;path:string;title:string;Icon:React.ElementType;group:string}[]=[
  {module:'dashboard',path:'/dashboard',title:'Thống kê',Icon:LayoutDashboard,group:'Tổng quan'},
- {module:'insights',path:'/insights',title:'Insight khách hàng',Icon:Lightbulb,group:'Tổng quan'}, // chất lượng 29/11
+ {module:'insights',path:'/insights',title:'Insight khách hàng',Icon:Lightbulb,group:'Tổng quan'},
  {module:'merchants',path:'/merchants',title:'Merchant',Icon:Store,group:'Tổng quan'},
  {module:'orchestrator',path:'/orchestrator',title:'Điều phối chăm sóc',Icon:Workflow,group:'Tổng quan'},
  {module:'comms',path:'/noti',title:'Thông báo',Icon:Bell,group:'Kênh tiếp cận'}, // escalation order: Thông báo → AI Call Center → CS → Sale/FO

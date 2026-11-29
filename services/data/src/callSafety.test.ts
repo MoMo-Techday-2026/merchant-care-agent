@@ -5,7 +5,7 @@ import { createDataApp } from "./app.js";
 import { openDb } from "./db.js";
 import { rows } from "./repos/ctx.js";
 
-// 29/11 cuộc gọi: data side of quyết định 3 (unverified opt-out) and the cross-call owner-check lock (migration 012), plus no OTP / account number stored.
+// Data side of the unverified opt-out and the cross-call owner-check lock (migration 012), plus no OTP / account number stored.
 const clock = { t: new Date("2026-11-27T05:00:00Z").getTime() };
 const mk = () => { const db = openDb(":memory:", () => new Date(clock.t)); return { db, app: createDataApp({ db, accessCode: "x", internalToken: "t" }) }; };
 const I = { "x-internal-token": "t" }, P = { "x-access-code": "x" };

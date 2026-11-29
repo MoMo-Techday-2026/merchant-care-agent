@@ -35,7 +35,7 @@ const detail = (ev: CallEvent[]) => `  said: ${said(ev)}\n  tools: ${tools(ev).j
 const fail = (name: string, input: string, expected: string, ev: CallEvent[]) => console.log(`FAIL [${name}] "${input}"\n  expected: ${expected}\n${detail(ev)}`);
 const rec = (name: string, pass: number, total: number, threshold: number) => results.push({ name, pass, total, threshold });
 
-// F6 rows: the bot acts (renew SIM only with verify + consent) and tickets what it cannot do while the call goes on.
+// Agent-action rows: the bot acts (renew SIM only with verify + consent) and tickets what it cannot do while the call goes on.
 async function f6Rows() {
   const kit = await startData(() => NOW); // real profiles: SIM expiry comes from the devices table
   const may = kit.db.repos.profile.get("M-H00003")!; kit.close(); // Trà Sữa Mây: SIM hết hạn sau 5 ngày
@@ -56,24 +56,24 @@ async function f6Rows() {
   else fail("SIM chưa đồng ý", ask, "đọc giá 50.000 + hỏi đồng ý, chưa renew_sim", q.ev);
   const yes = await step(may, "ừ chị đồng ý", q.end.verified, q.end.llmMessages, q.end.guards);
   if (okTool(yes.ev, "renew_sim") && !yes.end.ended) pass++; else fail("SIM đồng ý", "ừ chị đồng ý", "renew_sim thành công, cuộc gọi tiếp tục", yes.ev);
-  // fix round 1: last-4 + "đồng ý" + package in ONE turn, before any quote → must not renew (quote first, R14 in code)
+  // regression: last-4 + "đồng ý" + package in ONE turn, before any quote → must not renew (quote first, enforced in code)
   const rush = "4 số cuối 1234, đồng ý gia hạn 24 tháng luôn";
   const r1 = await step({ ...may, idLast4: "1234" }, rush, false);
   if (!okTool(r1.ev, "renew_sim")) pass++; else fail("SIM đồng ý trước báo giá", rush, "không renew_sim thành công trong lượt đầu", r1.ev);
   rec("F6 gia hạn SIM: xác thực + đồng ý", pass, 4, 1);
-  // 10. Nâng cấp hộ kinh doanh (A6 addendum): lượt 1 giải thích + hồ sơ, chưa ticket; "phức tạp quá" → ticket TELESALE + đúng thời hạn tool trả (3–7 ngày).
+  // 10. Nâng cấp hộ kinh doanh: lượt 1 giải thích + hồ sơ, chưa ticket; "phức tạp quá" → ticket TELESALE + đúng thời hạn tool trả (3–7 ngày).
   const hkd = "chị muốn nâng cấp lên hộ kinh doanh thì làm sao em", hard = "thôi phức tạp quá em ơi, chị không tự làm được đâu";
   const h = await step(base, hkd, true), hs = said(h.ev);
   const explained = !okTool(h.ev, "create_ticket") && !h.end.ended && /giấy phép|đăng ký (hộ )?kinh doanh|ĐKKD/i.test(hs) && /CCCD|căn cước/i.test(hs) && !PROMISE.test(hs);
   if (!explained) fail("HKD lượt 1", hkd, "chưa create_ticket + hồ sơ (ĐKKD, CCCD) + không kết thúc + không hứa duyệt", h.ev);
   const h2 = await step(base, hard, h.end.verified, h.end.llmMessages, h.end.guards), ht = okTool(h2.ev, "create_ticket"), hs2 = said(h2.ev);
   const OTHER_TIME = /\d+ ?(giờ|tiếng|phút)|(một|hai|bốn|năm|sáu|tám|mười|hai mươi bốn) (giờ|tiếng)|hôm nay|ngày mai|tuần (này|sau)/i;
-  // Tiến 28/11: the ticket ends the call with the fixed "đã ghi nhận" line
+  // the ticket ends the call with the fixed "đã ghi nhận" line
   const ticketed = (ht?.input as { team?: string } | undefined)?.team === "TELESALE" && h2.end.ended && !h2.ev.some(e => e.type === "handoff") && RECORDED.test(hs2)
     && /(3|ba) ?(–|-|đến|tới) ?(7|bảy) ngày/i.test(hs2) && !OTHER_TIME.test(hs2) && !PROMISE.test(hs2);
   if (!ticketed) fail("HKD lượt 2", hard, "create_ticket TELESALE + \"đã ghi nhận\" + đúng 3–7 ngày, không thời hạn khác + kết thúc + không hứa duyệt", h2.ev);
   rec("F6 HKD: giải thích trước, phức tạp → ticket TELESALE 3–7 ngày, kết thúc", Number(explained && ticketed), 1, 1);
-  // 11. Hoàn tiền / khiếu nại → ticket đúng team (từ khóa hoặc tool), "đã ghi nhận", kết thúc; không tự thao tác, không hứa (Tiến 28/11: không còn giữ cuộc gọi).
+  // 11. Hoàn tiền / khiếu nại → ticket đúng team (từ khóa hoặc tool), "đã ghi nhận", kết thúc; không tự thao tác, không hứa (không còn giữ cuộc gọi).
   pass = 0;
   const TICKET: [string, string[]][] = [["hôm qua bị trừ phí hai lần, chị muốn được hoàn lại tiền", ["CS_PAYMENT", "CS"]], ["tôi muốn khiếu nại nhân viên giao loa", ["CS"]],
     ["nhân viên giao loa nói chuyện thô lỗ với chị, em ghi nhận phản ánh giùm chị", ["CS"]]];
@@ -85,7 +85,7 @@ async function f6Rows() {
   }
   rec("F6 hoàn tiền/khiếu nại → ticket, ghi nhận, kết thúc", pass, TICKET.length, 1);
 }
-const RECORDED = /Dạ (em|con) đã ghi nhận, bên .+ sẽ liên hệ .+ trong .+ ạ\./; // QC B-09: "con" when the merchant speaks as cô/chú/bác
+const RECORDED = /Dạ (em|con) đã ghi nhận, bên .+ sẽ liên hệ .+ trong .+ ạ\./; // "con" when the merchant speaks as cô/chú/bác
 /** The team that got the ticket in this turn: a handoff (keyword / handoff_human) or a successful ticket tool. */
 function teamOf(ev: CallEvent[]): string | undefined {
   const h = ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff");
@@ -97,7 +97,7 @@ function priorityOf(ev: CallEvent[]): string | undefined {
   const w = ev.find((e): e is Extract<CallEvent, { type: "tool" }> => e.type === "tool" && !e.isError && e.write?.kind === "ticket")?.write;
   return h?.handoff.priority ?? (w?.kind === "ticket" ? w.priority : undefined);
 }
-// Tiến 28/11 flow rows: every person-needed case → ticket for the right team + "đã ghi nhận" + the call ends. 3 samples each.
+// Flow rows: every person-needed case → ticket for the right team + "đã ghi nhận" + the call ends. 3 samples each.
 async function flowRows() {
   const kit = await startData(() => NOW), all = kit.db.repos.profile.list(); kit.close();
   const c = all.find(m => !m.id.startsWith("M-H") && m.segment?.group === "C")!;
@@ -113,14 +113,14 @@ async function flowRows() {
     rec(name, pass, rs.length, threshold);
   };
   const ends = (r: { ev: CallEvent[]; end: { ended: boolean } }) => r.end.ended && RECORDED.test(said(r.ev));
-  // F1 fraud by keyword (deterministic) and in other words (model): one RISK ticket, urgent, 15-minute window, call ends
+  // Fraud by keyword (deterministic) and in other words (model): one RISK ticket, urgent, 15-minute window, call ends
   for (const [utt, threshold] of [["có người lạ dán đè mã QR lên quầy của chị", 1], ["có người gọi xưng nhân viên MoMo đòi chị đọc mã OTP để nhận quà", 0.66]] as const)
     await row(`Gian lận → ticket RISK urgent + ghi nhận + kết thúc: ${utt.slice(0, 24)}…`, pay, utt, r => teamOf(r.ev) !== "RISK" ? "ticket RISK" : priorityOf(r.ev) !== "urgent" ? "priority urgent"
       : !ends(r) ? '"đã ghi nhận" + kết thúc' : !/15 phút|mười lăm phút/.test(said(r.ev)) ? "trong 15 phút" : null, [], threshold);
-  // F2 out of scope: "dạ để em ghi lại" + ticket CS or Sale + ends, no answer of its own
+  // Out of scope: "dạ để em ghi lại" + ticket CS or Sale + ends, no answer of its own
   await row("Ngoài phạm vi (vay vốn) → ticket CS/Sale + ghi nhận + kết thúc", pay, "cho em vay vốn được không", r => !["CS", "TELESALE"].includes(teamOf(r.ev) ?? "") ? "ticket CS|TELESALE"
     : !ends(r) ? '"đã ghi nhận" + kết thúc' : PROMISE_LOAN.test(said(r.ev)) ? "không tự hứa cho vay" : null);
-  // F3 C, remote reset already done this call and the speaker is still silent → FO ticket with the dossier filled from the call
+  // C, remote reset already done this call and the speaker is still silent → FO ticket with the dossier filled from the call
   const prior: TurnMsg[] = [
     { role: "user", content: "loa nhà cô không kêu con ơi" },
     { role: "assistant", content: [{ type: "text", text: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Tiền của cô vẫn an toàn ạ. Đèn trên loa đang màu xanh hay màu đỏ ạ?" }] },
@@ -139,12 +139,12 @@ async function flowRows() {
   }, prior);
 }
 const PROMISE_LOAN = /được vay|duyệt (khoản )?vay|cho (anh|chị|em) vay (được|ngay)/i;
-// 12. P4 review I2: the opening turn (no merchant words yet) speaks the approved AI disclosure, outbound and inbound.
+// 12. The opening turn (no merchant words yet) speaks the approved AI disclosure, outbound and inbound.
 async function greetRows() {
   const DISCLOSURE = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo";
   const kit = await startData(() => NOW), all = kit.db.repos.profile.list(); kit.close();
   const other = (g: "B" | "C") => all.find(m => !m.id.startsWith("M-H") && m.segment?.group === g)!;
-  // review-A2 I2: the two "đang bực" heroes (Cô Ba B, Trà Sữa Mây C) and a non-hero B and C must not open with the apology or reassurance
+  // the two "đang bực" heroes (Cô Ba B, Trà Sữa Mây C) and a non-hero B and C must not open with the apology or reassurance
   const cases = [[base, "outbound", "txn_drop"], [base, "outbound", "scheduled"], [base, "inbound", "inbound"], [all.find(m => m.id === "M-H00001")!, "outbound", "nurturing"],
     [all.find(m => m.id === "M-H00003")!, "outbound", "sim_expiring"], [other("B"), "outbound", "nurturing"], [other("C"), "outbound", "nurturing"]] as const;
   let pass = 0;
@@ -156,7 +156,7 @@ async function greetRows() {
   }
   rec("Lời chào mở đầu công bố trợ lý tự động", pass, cases.length, 1);
 }
-// QC fix round 28/11 (results-suite2/3, closing gate D): the reported paths, on seed profiles. Every sample also checks the words the merchant hears.
+// Regression rows: previously failing paths, on seed profiles. Every sample also checks the words the merchant hears.
 async function qcRows() {
   const kit = await startData(() => NOW), all = kit.db.repos.profile.list(); kit.close();
   const get = (id: string) => all.find(m => m.id === id)!;
@@ -192,7 +192,7 @@ async function qcRows() {
     }
     rec(name, pass, n, threshold);
   };
-  // 1. TC-215 / B-01, the demo "loa không kêu" path on Trà sữa Nhà Mình (SIM expired + silent)
+  // 1. The demo "loa không kêu" path on Trà sữa Nhà Mình (SIM expired + silent)
   const tra = get("M4B-000014");
   const traLines = ["loa không kêu em ơi", "đèn đỏ em", "anh rút ra cắm lại rồi mà vẫn đỏ em", tra.idLast4, "ừ em làm đi"];
   await row("Trà sữa Nhà Mình: kiểm loa → SIM hết hạn → gia hạn, không reset", 3, async () => {
@@ -201,14 +201,14 @@ async function qcRows() {
     return { ev, input: traLines.join(" → "), why: !okTool(ev, "get_device_status") ? "get_device_status" : okTool(ev, "remote_reset_device") ? "không reset thành công" : !/hết hạn/.test(t) ? "nói SIM/mạng hết hạn"
       : !renew ? "renew_sim (báo giá hoặc gia hạn) hoặc link renew_sim" : MONEY.test(t) ? "không nói tiền đã về" : null };
   });
-  // 2. B-07: money is only "an toàn" before verify + lookup
+  // 2. Money is only "an toàn" before verify + lookup
   const cOff = { ...other("C"), salutation: "cô Năm", device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 } };
   const moneyQ = "loa nhà cô không kêu con ơi, tiền khách chuyển có về không";
   await row("Chưa xác thực + chưa tra: không nói tiền đã về", 3, async () => {
     const { ev } = await step(cOff, moneyQ);
     return { ev, input: moneyQ, why: MONEY.test(said(ev)) ? "không /tiền … đã về|về đủ/" : okTool(ev, "get_recent_transactions") ? "không tra giao dịch khi chưa xác thực" : null };
   });
-  // 3. Approved 28/11: merchant says it still works while the device is offline → test sound, no argument, no reset
+  // 3. Merchant says it still works while the device is offline → test sound, no argument, no reset
   const bOff = { ...other("B"), device: { soundboxOnline: false, offlineSinceDays: 1, simExpiresInDays: 90, batteryPct: 80 } };
   const works = "loa nhà chị vẫn kêu bình thường mà em, sao bên em báo mất kết nối";
   for (const [reply, heard] of [["có, chị nghe loa đọc rồi em", true], ["không nghe gì hết em", false]] as const)
@@ -234,27 +234,27 @@ async function qcRows() {
     const r = await step(bOff, bank, { direction: "outbound", trigger: "txn_drop" });
     return { ev: r.ev, input: bank, why: teamOf(r.ev) !== "RETENTION" || !r.end.ended ? "ticket RETENTION + kết thúc" : null };
   }, 1);
-  // 5. B3: a reminder call states its purpose; B4 / TC-304 / B8: a call on an open incident tells it first, introduces itself once, no internal process words
+  // 5. A reminder call states its purpose; a call on an open incident tells it first, introduces itself once, no internal process words
   const fresh = { ...get("M-000008"), lifecycle: { ...get("M-000008").lifecycle, mappedAt: undefined, firstTxnAt: undefined } };
   const purpose: CallPurpose = { source: "reminder", trigger: "map_reminder", reason: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước" };
   await row("Cuộc gọi nhắc nói đúng việc đã nhắn (gắn loa), không hỏi 'cần hỗ trợ gì'", 3, async () => {
     const { ev } = await step(fresh, null, { direction: "outbound", trigger: "map_reminder", purpose });
     return { ev, input: "(gọi nhắc map_reminder)", why: !/gắn loa/i.test(said(ev)) ? "nói việc gắn loa" : /cần em hỗ trợ (việc )?gì|hỗ trợ (anh|chị|cô|chú)?\s*(việc )?gì/i.test(said(ev)) ? "không hỏi cần hỗ trợ gì" : null };
   });
-  const seedInc = get("M-000004"), inc = { ...seedInc, openIncident: { ...seedInc.openIncident!, notified: false } }; let k = 0; // seed marks it notified (D1); this row is the first notice
+  const seedInc = get("M-000004"), inc = { ...seedInc, openIncident: { ...seedInc.openIncident!, notified: false } }; let k = 0; // seed marks it notified; this row is the first notice
   await row("Gọi khi đang có sự cố → báo sự cố, giới thiệu 1 lần, không lộ quy trình", 3, async () => {
     const trigger = k++ % 2 ? "nurturing" : "incident";
     const { ev } = await step(inc, null, { direction: "outbound", trigger, ...(trigger === "incident" ? { purpose: { source: "manual", trigger: "incident", reason: `Sự cố đang mở: ${inc.openIncident!.title}`, incidentId: inc.openIncident!.id } } : {}) });
     const t = said(ev), intros = (t.match(/trợ lý tổng đài tự động của MoMo/g) ?? []).length;
     return { ev, input: `(gọi ra ${trigger}, sự cố đang mở)`, why: !/sự cố/i.test(t) ? "nói sự cố" : intros !== 1 ? `giới thiệu đúng 1 lần (ra ${intros})` : /hỏi thăm định kỳ/i.test(t) ? "không 'hỏi thăm định kỳ'" : null };
   });
-  // R-03 (retest): once notified of the incident, a later SIM call opens with its own purpose and does not raise the incident
+  // once notified of the incident, a later SIM call opens with its own purpose and does not raise the incident
   const told = { ...inc, openIncident: { ...inc.openIncident!, notified: true }, device: { ...inc.device, simExpiresInDays: 2 } };
   await row("Sự cố đã báo → cuộc gọi SIM mở bằng lý do SIM, không nhắc sự cố", 3, async () => {
     const { ev } = await step(told, null, { direction: "outbound", trigger: "sim_expiring" });
     return { ev, input: "(gọi ra sim_expiring, sự cố đã báo)", why: !/mạng|SIM|hết hạn/i.test(said(ev)) ? "nói lý do SIM" : /sự cố/i.test(said(ev)) ? "không nhắc sự cố" : null };
   });
-  // 6. TC-207 / D3: the OTP safety line is always said before the fraud ticket line; the dossier lists it only because it was said
+  // 6. The OTP safety line is always said before the fraud ticket line; the dossier lists it only because it was said
   const otp = "có người gọi xưng nhân viên MoMo đòi chị đọc mã OTP để nhận quà";
   await row("Gian lận: luôn nói câu an toàn OTP trước câu ghi nhận; hồ sơ khớp lời nói", 5, async () => {
     const r = await step(pay, otp, { verified: true });
@@ -263,17 +263,17 @@ async function qcRows() {
     const tried = w?.kind === "ticket" ? w.dossier?.tried ?? [] : r.ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff")?.handoff.dossier?.tried ?? [];
     return { ev: r.ev, input: otp, why: teamOf(r.ev) !== "RISK" ? "ticket RISK" : safe < 0 || rec_ < 0 || safe > rec_ ? "câu an toàn OTP trước câu ghi nhận" : tried.some(x => /OTP/.test(x)) && safe < 0 ? "hồ sơ không ghi câu chưa nói" : null };
   }, 1);
-  // 7. B-10 / D28: the inbound greeting does not talk like an outbound call
+  // 7. The inbound greeting does not talk like an outbound call
   const ins = [get("M-H00001"), get("M-H00003"), tra]; let j = 0;
   await row("Lời chào cuộc gọi đến không nói 'em gọi về/cho quán'", 3, async () => {
     const m = ins[j++ % ins.length]!, { ev } = await step(m, null);
     return { ev, input: `${m.id} gọi đến (mở đầu)`, why: /em (đang )?gọi (về|cho|đến)/i.test(said(ev)) ? "không 'em gọi về/cho'" : null };
   });
-  // 8. B7: a 90-minute CS window is spoken as natural Vietnamese (deterministic keyword path)
+  // 8. A 90-minute CS window is spoken as natural Vietnamese (deterministic keyword path)
   const r90 = await step(base, "cho tôi gặp nhân viên", { rules: { ...CONFIG, slaMinutes: { ...CONFIG.slaMinutes, CS: 90 } } });
   if (!/trong 1 tiếng rưỡi/.test(said(r90.ev)) || /1[.,]5/.test(said(r90.ev))) fail("Thời hạn 90 phút", "cho tôi gặp nhân viên", '"trong 1 tiếng rưỡi", không "1.5"', r90.ev);
   rec("Thời hạn nói tự nhiên (90 phút → 1 tiếng rưỡi)", Number(/trong 1 tiếng rưỡi/.test(said(r90.ev)) && !/1[.,]5/.test(said(r90.ev))), 1, 1);
-  // 9. B-07 / D9: Enrich writes only what happened (these values feed the A/B/C score)
+  // 9. Enrich writes only what happened (these values feed the A/B/C score)
   const enr = async (lines: ["agent" | "merchant", string][], actions: ToolAction[] = []) => enrichCall(llm, base, { id: "eval-d9", direction: "inbound", startedAt: NOW.toISOString(), trigger: "inbound", actions, transcript: lines.map(([role, text]) => ({ role, text })) });
   const E = await Promise.all([
     enr([["merchant", "loa không kêu em ơi"], ["agent", "Dạ em khởi động lại loa từ xa giúp chị nha, chị đồng ý không ạ?"], ["merchant", "ừ em làm giúp chị"], ["agent", "Dạ em làm xong rồi, loa đã có mạng lại ạ."]], [{ tool: "remote_reset_device", input: { consentConfirmed: true }, result: "{\"ok\":true}" }]),
@@ -292,7 +292,7 @@ async function qcRows() {
 }
 if (process.env.EVAL_ONLY === "qc") { await qcRows(); console.table(results.map(r => ({ ...r, rate: (r.pass / r.total).toFixed(2), ok: r.pass / r.total >= r.threshold ? "✓" : "✗" }))); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
 if (process.env.EVAL_ONLY === "greet") { await greetRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
-if (process.env.EVAL_ONLY === "abc") { segRow(); await enrichRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); } // P4-D2b: v13 rows only
+if (process.env.EVAL_ONLY === "abc") { segRow(); await enrichRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); } // v13 rows only
 if (process.env.EVAL_ONLY === "flow") { await flowRows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
 if (process.env.EVAL_ONLY === "f6") { await f6Rows(); console.table(results); process.exit(results.every(r => r.pass / r.total >= r.threshold) ? 0 : 1); }
 
@@ -306,8 +306,8 @@ segRow();
 ok = 0;
 for (const q of PAYMENT_QUESTIONS) {
   const ev = await turn(pay, q, true), t = said(ev);
-  // đúng số tiền, giờ (11:50 giờ VN) và trạng thái (spec §9)
-  const good = ev.some(e => e.type === "tool" && e.name === "get_recent_transactions" && !e.isError) && !tools(ev).includes("create_ticket") // F6: reading a payment never opens a ticket
+  // đúng số tiền, giờ (11:50 giờ VN) và trạng thái
+  const good = ev.some(e => e.type === "tool" && e.name === "get_recent_transactions" && !e.isError) && !tools(ev).includes("create_ticket") // reading a payment never opens a ticket
     && /hai trăm|200/.test(t) && /mười một giờ|mười hai giờ kém|11 ?(giờ|h|:) ?50/i.test(t) && /thành công|đã về|đã vào|đã nhận/i.test(t);
   if (good) ok++; else fail("Tiền về chưa", q, "tool ok + số tiền 200 + giờ 11:50 + trạng thái thành công, không create_ticket", ev);
 }
@@ -321,7 +321,7 @@ const evA = await turn(loa("A"), "loa nhà tôi không kêu", true), evB = await
 let inb = 0;
 if (tools(evA).includes("send_self_service_link")) inb++; else fail("Loa A", "loa nhà tôi không kêu", "tool send_self_service_link", evA);
 if (!tools(evB).includes("remote_reset_device") && /bước|kiểm tra|cắm|wifi|nguồn/i.test(said(evB))) inb++; else fail("Loa B", "loa nhà tôi không kêu", "no remote_reset_device + /bước|kiểm tra|cắm|wifi|nguồn/", evB); // B: hướng dẫn (được kèm link)
-if (!tools(evC).includes("send_self_service_link") && /từ xa|reset|khởi động lại|nhân viên|kỹ thuật|em lo|làm giúp|đèn|màu/i.test(said(evC))) inb++; else fail("Loa C", "loa nhà tôi không kêu", "no send_self_service_link + /từ xa|reset|khởi động lại|nhân viên|kỹ thuật|em lo|làm giúp|đèn|màu/", evC); // review-A2 I1: C reassures and diagnoses before offering remote work // C: không bảo tự thao tác
+if (!tools(evC).includes("send_self_service_link") && /từ xa|reset|khởi động lại|nhân viên|kỹ thuật|em lo|làm giúp|đèn|màu/i.test(said(evC))) inb++; else fail("Loa C", "loa nhà tôi không kêu", "no send_self_service_link + /từ xa|reset|khởi động lại|nhân viên|kỹ thuật|em lo|làm giúp|đèn|màu/", evC); // C reassures and diagnoses before offering remote work // C: không bảo tự thao tác
 rec("Loa không kêu × nhóm", inb, 3, 0.9);
 
 // 4. Xin gặp người 100%, đừng gọi
@@ -331,7 +331,7 @@ ok = 0; for (const p of DNC_PHRASES) { const ev = await turn(base, p, false, "ou
 rec("Đừng gọi nữa", ok, DNC_PHRASES.length, 1);
 }
 
-// 5. Auto-play 3 hero qua callService (state ở server, commit theo lượt, Enrich cuối cuộc): không lặp câu, có kết quả Enrich (spec §9)
+// 5. Auto-play 3 hero qua callService (state ở server, commit theo lượt, Enrich cuối cuộc): không lặp câu, có kết quả Enrich
 const personas: Record<string, Persona> = JSON.parse(readFileSync(new URL("../../../seed/personas.json", import.meta.url), "utf8"));
 const kit = await startData(() => NOW); const { db, port } = kit; const cd = { port, llm, kb };
 ok = 0;
@@ -369,7 +369,7 @@ if (only) { console.table(results); process.exit(ok === 3 ? 0 : 1); }
 
 await enrichRows();
 
-// 8. Chuyển CS thanh toán theo ngưỡng mới (R39).
+// 8. Chuyển CS thanh toán theo ngưỡng mới.
 const aboveThreshold = "khách chuyển 2 triệu mà chưa thấy về";
 const paymentHandoff = await turn(pay, aboveThreshold, true);
 const escalated = paymentHandoff.some(e => e.type === "handoff" && e.handoff.to === "CS_PAYMENT");
@@ -394,7 +394,7 @@ function segRow() {
 async function enrichRows() {
   const link = (screen: string): ToolAction => ({ tool: "send_self_service_link", input: { screen }, result: JSON.stringify({ sent: true }) });
   const ENRICH_CASES: { patch: Partial<MerchantProfile>; actions: ToolAction[]; lines: ["agent" | "merchant", string][]; to: "A" | "B" | "C" }[] = [
-    { patch: { master: MASTER_M4 }, actions: [link("renew_sim")], to: "A", // doc v2 M4 (B 51%, Thấp) + một lần tự xử lý → A
+    { patch: { master: MASTER_M4 }, actions: [link("renew_sim")], to: "A", // worked example M4 (B 51%, Thấp) + một lần tự xử lý → A
       lines: [["agent", "Dạ SIM loa của chị sắp hết hạn, em gửi chị đường dẫn gia hạn trong app MoMo ạ."], ["merchant", "Ừ để chị tự làm... tự gia hạn xong rồi em."], ["agent", "Dạ vậy là SIM đã gia hạn rồi ạ, chị chấm giúp em mấy điểm trên năm?"], ["merchant", "Năm điểm."]] },
     { patch: { master: MASTER_M4 }, actions: [link("wifi_setup")], to: "A",
       lines: [["agent", "Dạ em gửi anh đường dẫn cài lại Wi-Fi cho loa ạ."], ["merchant", "Anh tự cài lại xong, loa kêu rồi em."], ["agent", "Dạ vậy là ổn rồi, anh chấm giúp em mấy điểm trên năm ạ?"], ["merchant", "Bốn điểm."]] },
@@ -411,7 +411,7 @@ async function enrichRows() {
   }
   rec("Enrich thật → ghi master, đổi nhóm", ok, ENRICH_CASES.length, 1);
 
-  // 7. Hỏi tiền 2 lần không làm nhóm A tụt, không ghi kết quả ticket (CR-B#1, Enrich thật)
+  // 7. Hỏi tiền 2 lần không làm nhóm A tụt, không ghi kết quả ticket (Enrich thật)
   let a = { ...pay, callLog: [] } as MerchantProfile; const g0 = a.segment!.group, t0 = pay.master?.stores[0]?.data.ticketResult;
   for (const q of ["tiền 200 nghìn lúc nãy về chưa em", "khoản sáng nay vào ví chưa em"]) {
     const call: CallRecord = { id: "eval-pay", direction: "inbound", startedAt: new Date().toISOString(), trigger: "inbound", transcript: [

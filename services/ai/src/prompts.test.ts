@@ -107,7 +107,7 @@ describe("P4-A1 review fixes (I1, M2, M6)", () => {
   it("M2: lastCalls chỉ mang loại việc + việc đã làm, không mang summary của Enrich", () => {
     const enrich = { issue: "soundbox" as const, actionTaken: "reset loa từ xa", selfResolved: false, needsHuman: false, summary: "Nhóm B, giao dịch giảm 40%", sentiment: "neutral" as const, satisfaction1to5: null, doNotCallRequested: false };
     const d = dynamicSystem(makeMerchant({ callLog: [{ id: "c1", direction: "outbound", startedAt: "2026-11-27T03:00:00Z", trigger: "txn_drop", transcript: [], actions: [], enrich }] }), "inbound", "inbound");
-    expect(d).toContain('"issue":"soundbox"'); expect(d).not.toMatch(/Nhóm B|giảm|summary|reset loa từ xa/); // review-A2 M4: enums only, no Enrich free text
+    expect(d).toContain('"issue":"soundbox"'); expect(d).not.toMatch(/Nhóm B|giảm|summary|reset loa từ xa/); // enums only, no Enrich free text
   });
   it("M6: 'mỗi lượt tối đa 2 câu' chỉ nói một lần", () => {
     expect(staticSystem("").match(/mỗi lượt tối đa 2 câu/gi)).toHaveLength(1);
@@ -134,7 +134,7 @@ describe("P4-A6 HKD: giải thích trước, ticket TELESALE khi merchant thấy
   it("mọi mức: giải thích các bước trước, chỉ tạo ticket TELESALE khi merchant thấy phức tạp/nhờ làm giúp", () => {
     expect(s).toMatch(/- Nâng cấp hộ kinh doanh \(mọi mức\): CHƯA tạo ticket[^\n]*giải thích các bước theo knowledge base[^\n]*Chỉ khi merchant nói phức tạp quá[^\n]*TELESALE/);
     expect(s).not.toMatch(/Nâng cấp hộ kinh doanh[^\n]*tạo ticket rồi đọc ngay/);
-    expect(s).toMatch(/Nâng cấp hộ kinh doanh[^\n]*kể cả A, đọc ngay từng loại hồ sơ/); // A2 f6 finding: A dropped the document list
+    expect(s).toMatch(/Nâng cấp hộ kinh doanh[^\n]*kể cả A, đọc ngay từng loại hồ sơ/); // A dropped the document list
     expect(s).not.toMatch(/Merchant đã nêu yêu cầu thì tạo ngay[^.]*hộ kinh doanh/);
   });
   it("chỉ nói thời hạn tool trả về; thời hạn 3–7 ngày không nằm trong prompt", () => {
@@ -157,7 +157,7 @@ describe("review-A2 fix round (I1, I2, I4, I5, M1, M2, M5)", () => {
     expect(c).toMatch(/việc làm được từ xa thì đề nghị làm giúp từ xa sau khi hỏi đóng và đọc lại/);
     const peak = line("- giờ cao điểm:");
     expect(peak).toMatch(/30 giây hoặc hẹn giờ cụ thể/); expect(peak).not.toMatch(/từ xa/); expect(peak).toMatch(/mức A vẫn 1 câu đường tắt \+ đường dẫn/);
-    expect(line("- doanh thu cao:")).toMatch(/làm thay từ xa/); // §8 keeps this one
+    expect(line("- doanh thu cao:")).toMatch(/làm thay từ xa/); // the high-revenue line keeps remote work
   });
   it("I2: câu công bố AI thắng mọi luật 'câu đầu' khác", () => {
     expect(s.split("\n").filter(l => /câu đầu/i.test(l))).toEqual([expect.stringMatching(/^- Câu đầu tiên của MỌI cuộc gọi/)]);

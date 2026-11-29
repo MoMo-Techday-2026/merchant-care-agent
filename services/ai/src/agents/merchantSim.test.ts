@@ -11,7 +11,7 @@ describe("F7 inboundIssue: lý do merchant gọi lên lấy từ dữ liệu c�
   it("F6: không có vấn đề nào trong dữ liệu → xoay vòng câu hỏi, hộ kinh doanh chỉ 1/4 (hàng TELESALE không ngập ticket)", () => {
     const facts = Array.from({ length: 8 }, (_, seed) => inboundIssue(makeMerchant(), NOW, seed));
     expect(new Set(facts.map(i => i.kind))).toEqual(new Set(["hkd", "info"]));
-    expect(facts.filter(i => i.kind === "hkd")).toHaveLength(1); expect(new Set(facts.map(i => i.goal)).size).toBe(8); // peer review 28b: HKD 1 in 8
+    expect(facts.filter(i => i.kind === "hkd")).toHaveLength(1); expect(new Set(facts.map(i => i.goal)).size).toBe(8); // HKD 1 in 8
   });
   it("loa offline → hỏi loa, kèm số ngày", () => {
     const i = inboundIssue(makeMerchant({ device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 90, batteryPct: 80 } }), NOW, 0);
@@ -44,7 +44,7 @@ describe("F7 inboundIssue: lý do merchant gọi lên lấy từ dữ liệu c�
     await merchantReply(llm, { style: "s", facts: [], goal: "g" }, { ...call, direction: "outbound" });
     expect(systems[0]).toMatch(/^Bạn đóng vai chủ cửa hàng Việt Nam đang gọi lên tổng đài MoMo\./);
     expect(systems[1]).toMatch(/^Bạn đóng vai chủ cửa hàng Việt Nam đang nghe điện thoại từ MoMo\./);
-    expect(systems[0]).not.toContain("trừ ví"); // F6 fix 2: declining paid actions is a background-traffic persona fact, not a global rule
+    expect(systems[0]).not.toContain("trừ ví"); // declining paid actions is a background-traffic persona fact, not a global rule
   });
   it("F6 fix 2: nền tự chối việc mất tiền; mọi mẫu lý do gọi lên (cả vòng xoay) không chạm luật chuyển người / ticket RISK", () => {
     expect(backgroundPersona({ style: "s", facts: ["a"], goal: "g" })).toEqual({ style: "s", facts: ["a", DECLINE_PAID], goal: "g" });

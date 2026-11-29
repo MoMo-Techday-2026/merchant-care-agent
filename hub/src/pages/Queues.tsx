@@ -10,7 +10,7 @@ import Handoffs, { canEditHandoff, resultLabel } from '../components/Handoffs';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { PillSelect } from './Merchants';
 
-/** CS và Sale/FO (Phong 29/11): cùng quy tắc với các trang khác — lọc ngày tạo ca, 4 ô số bấm để lọc, thanh tìm/lọc tách khỏi sắp xếp,
+/** CS và Sale/FO: cùng quy tắc với các trang khác — lọc ngày tạo ca, 4 ô số bấm để lọc, thanh tìm/lọc tách khỏi sắp xếp,
  * bảng gọn 2 dòng mỗi ô; bấm một ca mở ngăn chi tiết (hồ sơ AI, insight, nhận / đóng ca).
  * CS = mọi đội ở văn phòng (CS, CS chung, CS thanh toán, Rủi ro, Giữ chân…), Sale/FO = đội đến tận điểm bán — cùng cách chia với Thống kê và Điều phối. */
 type View = 'open' | 'waiting' | 'late' | 'done';

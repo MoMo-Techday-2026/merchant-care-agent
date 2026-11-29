@@ -19,7 +19,7 @@ export const talksSimDays = (i: ReplayItem) => i.trigger === "sim_expiring" || i
 
 export function replayAllowed(o: Occurrence, p: MerchantProfile, at: Date, rules: RuleConfig): boolean {
   const { direction, trigger } = o.item;
-  // feedback 29/11: the call must not contradict Merchant 360, so a SIM-days script plays only for a merchant whose SIM really expires within the anomaly window
+  // the call must not contradict Merchant 360, so a SIM-days script plays only for a merchant whose SIM really expires within the anomaly window
   if (talksSimDays(o.item) && p.device.simExpiresInDays > rules.anomaly.simExpiringDays) return false;
   if (direction === "inbound") return true;
   if (outboundExclusion(p)) return false;
@@ -28,7 +28,7 @@ export function replayAllowed(o: Occurrence, p: MerchantProfile, at: Date, rules
     && (trigger === "recovery" || proactiveCalls30d(p, at) < rules.maxProactiveCalls30d);
 }
 
-/** F8: replayed calls on the live board, shown like real ones. Never written to a merchant's history: a replay is not a contact, so it neither shows in Merchant 360 / Nhật ký nor
+/** Replayed calls on the live board, shown like real ones. Never written to a merchant's history: a replay is not a contact, so it neither shows in Merchant 360 / Nhật ký nor
  * counts toward (or bypasses) the 30-day cap; an ended one stays viewable from the schedule for LOOKBACK. */
 export function replayRepo({ now }: Ctx, profile: ProfileRepo, cfg: () => RuleConfig, library: ReplayItem[] = LIBRARY) {
   let memo: { n: number; ls: ReturnType<typeof lanes> } | undefined;

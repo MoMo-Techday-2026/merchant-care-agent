@@ -55,7 +55,7 @@ const MasterQuery = z.object({ q: z.string().max(100).optional(), source: z.enum
 const Lookup = z.object({ q: z.string().max(40).default("") });
 const Calls = z.object({ merchantId: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
 const ScheduleBody = z.object({ merchantIds: z.array(z.string().trim().min(1).max(40)).min(1).max(20), dueAt: z.iso.datetime({ offset: true }).optional(), reason: Reason.optional(), by: By });
-// D7 registration form: Vietnamese messages per field so the form can show them next to the input
+// Registration form: Vietnamese messages per field so the form can show them next to the input
 const text = (label: string, min: number, max: number) => z.string({ error: `Vui lòng nhập ${label}` }).trim().min(min, `Vui lòng nhập ${label}`).max(max, `${label[0]!.toUpperCase()}${label.slice(1)} tối đa ${max} ký tự`);
 const pick = <T extends readonly [string, ...string[]]>(values: T, label: string) => z.enum(values, { error: `Vui lòng chọn ${label}` });
 const NewMerchantBody = z.object({
@@ -68,7 +68,7 @@ const NewMerchantBody = z.object({
 }).refine(b => !b.serial === !b.model, { message: "Cần nhập cả serial và dòng loa", path: ["serial"] })
   .refine(b => (ADDRESS_OPTIONS[b.province] as readonly string[]).includes(b.district), { message: "Vui lòng chọn quận / huyện trong danh sách", path: ["district"] });
 const Score = z.number().int().min(1).max(5);
-// chất lượng 29/11: người chấm lại. Đánh giá độc lập 29/11: cùng tiêu chí với AI chấm (task/tools/talk/safety); body cũ handling/communication vẫn nhận, hai cặp ánh xạ sang nhau
+// người chấm lại, cùng tiêu chí với AI chấm (task/tools/talk/safety); body cũ handling/communication vẫn nhận, hai cặp ánh xạ sang nhau
 const ReviewBody = z.object({ by: By, outcome: z.enum(CALL_OUTCOMES), handling: Score.optional(), communication: Score.optional(), rating: Score, note: z.string().trim().max(300).default(""),
   task: Score.optional(), tools: Score.optional(), talk: Score.optional(), safety: Score.optional() })
   .refine(b => (b.handling ?? b.task) !== undefined && (b.communication ?? b.talk) !== undefined, { message: "Cần điểm xử lý và cách nói chuyện" })
@@ -102,7 +102,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     orchestrations.expireStale(); // the Hub polls this list while a registration is pending
     res.json({ items: merchants.rows({ review: !!q.data.review, group: q.data.group, q: q.data.q }), serverNow: db.now().toISOString() });
   });
-  r.post("/merchants", (req, res) => { // D7: M4B registration; label on read. Flow v2: the orchestrator agent runs right away, the create never waits for it or fails on it.
+  r.post("/merchants", (req, res) => { // M4B registration; label on read. Flow v2: the orchestrator agent runs right away, the create never waits for it or fails on it.
     const b = NewMerchantBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_request", fields: Object.fromEntries(b.error.issues.map(i => [String(i.path[0] ?? "body"), i.message]).reverse()) });
     let id: string;
@@ -120,19 +120,19 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/merchants/:id", (req, res) => { const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
   r.get("/merchants/:id/timeline", (req, res) => { const t = views.timeline(req.params.id); return t ? res.json(t) : notFound(res); });
 
-  r.patch("/merchants/:id/group", (req, res) => { // FR-04: override needs a reason; the reason is kept as a learning label
+  r.patch("/merchants/:id/group", (req, res) => { // override needs a reason; the reason is kept as a learning label
     const b = GroupBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
     if (!merchants.exists(req.params.id)) return notFound(res);
     merchants.setGroup(req.params.id, b.data.group, b.data.reason, b.data.by);
     res.json(merchants.detail(req.params.id));
   });
-  r.patch("/merchants/:id/dnc", (req, res) => { // FR-19: Ops remove / restore with a reason
+  r.patch("/merchants/:id/dnc", (req, res) => { // Ops remove / restore with a reason
     const b = DncBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
     if (!merchants.exists(req.params.id)) return notFound(res);
     merchants.setDnc(req.params.id, b.data.doNotCall, b.data.reason, b.data.by);
     res.json(merchants.detail(req.params.id));
   });
-  r.patch("/merchants/:id/verify-lock", (req, res) => { // Tiến 29/11: Ops/Admin lift the owner-check lock early, with a reason
+  r.patch("/merchants/:id/verify-lock", (req, res) => { // Ops/Admin lift the owner-check lock early, with a reason
     const b = UnlockBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
     if (!["OPS_TEAM", "ADMIN"].includes(roleOf(b.data.by) ?? "")) return res.status(403).json({ error: "forbidden", message: "Chỉ Ops hoặc Admin được mở khoá xác minh" });
     if (!merchants.exists(req.params.id)) return notFound(res);
@@ -143,12 +143,12 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
 
   r.get("/calls", (req, res) => { const q = Calls.safeParse(req.query); if (!q.success) return bad(res); res.json({ items: calls.list(q.data) }); });
   r.get("/notifications", (req, res) => { const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) }).safeParse(req.query); return q.success ? res.json({ items: merchants.notifications(q.data.limit).map(n => ({ ...n, resolution: noticeOutcome(n.outcome, n.trigger === "incident") ?? null })) }) : bad(res); });
-  r.get("/calls/active", (_q, res) => { // F7/F8 live board (real + replayed calls), before /calls/:id
+  r.get("/calls/active", (_q, res) => { // live board (real + replayed calls), before /calls/:id
     const real = calls.active(), items = [...real, ...replay.live(new Set(real.map(c => c.merchantId)))].sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id));
     const s = last4(items.map(c => c.merchantId));
     res.json({ items: items.map(c => (c.lastLine ? { ...c, lastLine: { ...c.lastLine, text: redact(c.lastLine.text, s.get(c.merchantId)) } } : c)), serverNow: db.now().toISOString() });
   });
-  r.get("/calls/:id", (req, res) => { const v = calls.view(req.params.id) ?? replay.view(req.params.id); return v ? res.json(publicCall(v, last4([v.merchantId]).get(v.merchantId))) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream (CR-A#2)
+  r.get("/calls/:id", (req, res) => { const v = calls.view(req.params.id) ?? replay.view(req.params.id); return v ? res.json(publicCall(v, last4([v.merchantId]).get(v.merchantId))) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream
 
   r.get("/handoffs", (req, res) => { const q = Handoffs.safeParse(req.query); return q.success ? res.json({ items: handoffs.list(q.data.status === "open", q.data.team) }) : bad(res); });
   r.post("/handoffs/:id/take", (req, res) => {
@@ -163,7 +163,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.post("/handoffs/:id/done", (req, res) => {
     const b = DoneBody.safeParse(req.body); if (!b.success) return bad(res);
     const t = handoffs.get(Number(req.params.id)); if (!t) return notFound(res);
-    // O7: a claimed ticket is closed by whoever claimed it, or an Admin
+    // a claimed ticket is closed by whoever claimed it, or an Admin
     if (t.takenBy && t.takenBy !== b.data.by && roleOf(b.data.by) !== "ADMIN") return res.status(403).json({ error: "not_claimer", message: "Chỉ người đã nhận ca (hoặc Admin) được đóng ca này" });
     const h = handoffs.done(Number(req.params.id), b.data.by, b.data.note, b.data.result);
     if (h === undefined) return notFound(res);
@@ -186,7 +186,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/views/insights", (_q, res) => { res.json(quality.insights()); });
   r.get("/views/merchant-insights", (req, res) => { const q = InsightQuery.safeParse(req.query); return q.success ? res.json(views.merchantInsights(q.data)) : bad(res); });
   r.get("/views/merchant-insights/list", (req, res) => { const q = InsightList.safeParse(req.query); return q.success ? res.json(views.merchantInsightsList(q.data)) : bad(res); });
-  r.post("/calls/:id/review", (req, res) => { // chất lượng 29/11: only Ops/Admin may score; fail closed for unknown reviewers
+  r.post("/calls/:id/review", (req, res) => { // only Ops/Admin may score; fail closed for unknown reviewers
     const b = ReviewBody.safeParse(req.body); if (!b.success) return bad(res);
     if (!["OPS_TEAM", "ADMIN"].includes(roleOf(b.data.by) ?? "")) return res.status(403).json({ error: "forbidden", message: "Vai trò này chỉ xem, không chấm điểm" });
     try { res.json(quality.review(req.params.id, b.data)); } catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, message: e.detail }); throw e; }
@@ -212,16 +212,16 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     const b=StatusBody.safeParse(req.body);
     return b.success?write(res,()=>incidents.status(req.params.id,b.data.status,b.data.expectedVersion,b.data.by)):bad(res);
   });
-  // FR-20/US-09: no dueAt = "Gọi ngay" (due now, runs on the Hub's next tick)
+  // no dueAt = "Gọi ngay" (due now, runs on the Hub's next tick)
   r.get("/schedules", (_q, res) => {
     schedules.recoverExpired();
     schedules.followUp(); // flow v2 A loop: the Hub polls this read, so a not-done notification becomes a due call here
-    merchants.mismatchTickets(); // QC 28/11: speaker still offline 3 days after the merchant said it works → technical ticket
+    merchants.mismatchTickets(); // speaker still offline 3 days after the merchant said it works → technical ticket
     res.json({ items: schedules.list(), due: schedules.dueCount(), traffic: schedules.trafficDue(), serverNow: db.now().toISOString(), callWindowOff: callWindowOff() });
   });
   r.post("/schedules", (req, res) => {
     const b = ScheduleBody.safeParse(req.body); if (!b.success) return bad(res);
-    // QC B4: "Gọi ngay" on a do-not-call / risk-hold merchant is refused up front, not queued and then skipped
+    // "Gọi ngay" on a do-not-call / risk-hold merchant is refused up front, not queued and then skipped
     const blocked = b.data.dueAt ? [] : rows<{ id: string }>(db.raw, "SELECT DISTINCT merchant_id AS id FROM merchant_flags WHERE flag IN ('do_not_call','suspected_fraud') AND merchant_id IN (SELECT value FROM json_each(?))", JSON.stringify(b.data.merchantIds)).map(r => r.id);
     if (blocked.length) return res.status(409).json({ error: "do_not_call", message: "Merchant đang trong danh sách không gọi, không thể gọi", ids: blocked });
     try { res.json({ items: schedules.create(b.data.merchantIds, new Date(b.data.dueAt ?? db.now()).toISOString(), b.data.reason ?? DEFAULT_SCHEDULE_REASON, b.data.by) }); }
@@ -236,7 +236,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     return write(res, () => schedules.cancel(Number(req.params.id), b.data.by));
   });
 
-  // Reset wipes every viewer's state (R32): needs ADMIN_CODE on top of the shared access code; off when ADMIN_CODE is unset. 403, not 401: 401 makes the Hub re-ask for the access code.
+  // Reset wipes every viewer's state: needs ADMIN_CODE on top of the shared access code; off when ADMIN_CODE is unset. 403, not 401: 401 makes the Hub re-ask for the access code.
   r.post("/reset", (req, res) => {
     if (!adminCode) return res.status(403).json({ error: "reset_disabled" });
     const given = Buffer.from(req.header("x-admin-code") ?? ""), want = Buffer.from(adminCode);

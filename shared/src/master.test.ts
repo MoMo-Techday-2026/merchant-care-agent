@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MASTER_FIELDS, MASTER_GROUPS } from "./master.js";
 
-// The data team's 29/11 column list, verbatim (78 columns: the 77 catalog fields + "Thời điểm tạo" = MasterData.createdAt).
+// The data team's column list, verbatim (78 columns: the 77 catalog fields + "Thời điểm tạo" = MasterData.createdAt).
 const LIST_29_11 = `MID
 Nhóm 1 · Mã cửa hàng
 Nhóm 1 · Serial loa

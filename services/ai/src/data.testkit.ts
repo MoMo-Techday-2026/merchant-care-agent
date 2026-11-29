@@ -1,4 +1,4 @@
-// Test/eval only (skipped by the T5 arch test): runs the real data app in process and talks to it through httpPort.
+// Test/eval only (skipped by the architecture test): runs the real data app in process and talks to it through httpPort.
 import { createDataApp } from "../../data/src/app.js";
 import { openDb, type Db } from "../../data/src/db.js";
 import { httpPort, type DataPort } from "./dataPort.js";

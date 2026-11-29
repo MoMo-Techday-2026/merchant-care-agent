@@ -9,7 +9,7 @@ import { date, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
 
-/** Thống kê (Phong 29/11): bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
+/** Thống kê: bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
  * Mọi số do GET /views/care tính từ cơ sở dữ liệu; không tính nhóm đối chứng. */
 const DAY = 86_400_000;
 const vnDay = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);

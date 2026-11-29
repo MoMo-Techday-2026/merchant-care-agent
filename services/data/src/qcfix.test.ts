@@ -4,7 +4,6 @@ import { createDataApp } from "./app.js";
 import { openDb } from "./db.js";
 import { planTouch } from "@mca/shared";
 
-// QC fix round 28/11 (qcfix-contract.md)
 const NOW = new Date("2026-11-27T05:00:00Z");
 const mk = (now = () => NOW) => { const db = openDb(":memory:", now); return { db, app: createDataApp({ db, accessCode: "x", internalToken: "t" }) }; };
 const I = { "x-internal-token": "t" }, P = { "x-access-code": "x" };
@@ -173,7 +172,7 @@ describe("QC fix: incident in-app (B1/B2)", () => {
     const got = db.raw.prepare("SELECT merchant_id AS m, summary, proactive FROM touchpoints WHERE incident_id = ? AND channel = 'in_app' ORDER BY merchant_id").all(inc.id);
     expect(got).toEqual(ids.sort().map(m => ({ m, summary: "Báo số dư chậm: Tiền vẫn về ví an toàn", proactive: 0 })));
     expect(incidents.get(inc.id)!.progress.inappSent).toBe(3);
-    expect(planTouch(db.repos.profile.get("M-000002")!, new Date(t), db.repos.settings.get())).toEqual({ touch: null, skipped: "incident_notified" }); // D1: never twice for one incident
+    expect(planTouch(db.repos.profile.get("M-000002")!, new Date(t), db.repos.settings.get())).toEqual({ touch: null, skipped: "incident_notified" }); // never twice for one incident
   });
 });
 
@@ -240,7 +239,7 @@ describe("QC fix: incident approval + registration CCCD", () => {
     const { id } = (await request(app).post("/api/v1/merchants").set(P).send({ ...form, cccdLast4: "2468" }).expect(201)).body;
     expect(db.repos.profile.get(id)!.idLast4).toBe("2468");
     expect(JSON.stringify((await request(app).get(`/api/v1/merchants/${id}`).set(P).expect(200)).body)).not.toContain("2468");
-    // D12: the same speaker serial cannot be registered to a second store
+    // the same speaker serial cannot be registered to a second store
     await request(app).post("/api/v1/merchants").set(P).send({ ...form, phone: "0911222444", serial: "QC1-000001", model: "MT" }).expect(201);
     expect((await request(app).post("/api/v1/merchants").set(P).send({ ...form, phone: "0911222555", serial: "qc1-000001", model: "MT" }).expect(400)).body)
       .toEqual({ error: "bad_request", fields: { serial: "Serial loa này đã gắn với một cửa hàng khác" } });

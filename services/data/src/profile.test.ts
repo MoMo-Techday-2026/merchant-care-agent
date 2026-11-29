@@ -38,7 +38,7 @@ describe("profileOf", () => {
     const db = mk();
     db.exec(`INSERT INTO devices(id, merchant_id, serial, model, connection, online, offline_since, battery_pct, sim_expires_at) VALUES
       ('d1','m1','s1','MD711','SIM',1,NULL,80,'${ago(-30)}'),('d2','m1','s2','Y6G','SIM',0,'${ago(2.5)}',25,'${ago(-5)}')`);
-    expect(p(db).device).toEqual({ soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 5, batteryPct: 25, simExpiresAt: ago(-5) }); // F6: renew_sim extends the earliest
+    expect(p(db).device).toEqual({ soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 5, batteryPct: 25, simExpiresAt: ago(-5) }); // renew_sim extends the earliest
   });
   it("override → segment.group = override (độ tin cậy Cao 100)", () => {
     const db = mk(); expect(p(db).segment!.group).toBe("B");

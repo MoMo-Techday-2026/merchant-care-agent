@@ -4,7 +4,7 @@ import { rows, type Ctx } from "./ctx.js";
 import type { MerchantsRepo } from "./merchants.js";
 import { EFFECTIVE } from "./quality.js";
 
-/** Trang Thống kê (Phong 29/11): chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại (bộ lọc chọn merchant, không chọn ngày hoạt động).
+/** Trang Thống kê: chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại (bộ lọc chọn merchant, không chọn ngày hoạt động).
  * Chủ động = MoMo liên hệ trước: mọi trigger trừ `inbound` (lượt báo sự cố lưu proactive = 0 nên không dùng cột proactive). Bị động = `inbound`.
  * Kết quả thông báo đọc từ chính dòng thông báo (`noti_response` chỉ là dòng hành trình, bỏ qua). Cuộc gọi AI đọc từ bảng calls (lượt có call_id bỏ qua để không đếm hai lần). */
 const REASON: Record<string, CareReason> = {
@@ -109,7 +109,7 @@ function careCore({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo
   // one ordered list of contacts: notices and visits from touchpoints, AI calls from calls
   const evs: Ev[] = [];
   for (const t of touches) {
-    // loa đọc không nằm trong giải pháp (Phong 29/11): lượt loa phát không tính là liên hệ
+    // loa đọc không nằm trong giải pháp: lượt loa phát không tính là liên hệ
     if (INTERNAL.has(t.trigger) || t.callId || t.channel === "soundbox") continue;
     // the notice row carries its own result (the tap and the follow-up check write it there); a button that only opens a screen keeps "sent" until the check: the tap = opened
     evs.push({ mid: t.mid, at: t.at, channel: t.channel, trigger: t.trigger, outcome: t.outcome === "sent" && t.response ? "opened" : t.outcome, inc: t.inc });

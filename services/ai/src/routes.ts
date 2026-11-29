@@ -23,7 +23,7 @@ const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const DEFAULT_PERSONA: Persona = { style: "Chủ cửa hàng bình thường, trả lời ngắn.", facts: [], goal: "Được hỗ trợ nhanh." };
 const SCHEDULE_RUN_MS = 240_000; // leave time for cleanup within the 300 s function
 const ENRICH_RESERVE_MS = 30_000; // pacing never eats into the last 30 s of a run: Enrich still fits
-/** F7: background and scheduled runs speak at listening speed unless SIM_PACE=off (tests). */
+/** Background and scheduled runs speak at listening speed unless SIM_PACE=off (tests). */
 const paceUntil = () => process.env.SIM_PACE === "off" ? 0 : Date.now() + SCHEDULE_RUN_MS - ENRICH_RESERVE_MS;
 const AUTO_CAP_NOTE = "Hết hạn mức gọi tự động hôm nay";
 /** Routes that spend Claude or Google per request (call start + turns, call end/Enrich, unattended runs, voice out, voice in, one-shot AI text): the guard's per-IP cost window. */
@@ -33,10 +33,10 @@ const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", 
 export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string, signal?: AbortSignal, rate?: number) => Promise<Buffer | null>; port?: DataPort; dailyCap?: number; scheduleCap?: number; ttsDailyChars?: number;
   stt?: typeof transcribe; sttDailySeconds?: number; internal?: Router; judgeLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void } = {}) {
   const base = deps.llm ?? createLlm();
-  const simBase = deps.simLlm ?? deps.llm ?? createLlm(undefined, process.env.SIM_MODEL || "claude-haiku-5-5"); // F7: the merchant side runs on SIM_MODEL, the agent keeps CLAUDE_MODEL
+  const simBase = deps.simLlm ?? deps.llm ?? createLlm(undefined, process.env.SIM_MODEL || "claude-haiku-5-5"); // the merchant side runs on SIM_MODEL, the agent keeps CLAUDE_MODEL
   const port = deps.port ?? httpPort(process.env.DATA_URL ?? "http://127.0.0.1:8081", process.env.INTERNAL_TOKEN ?? "");
   // budgets live in the data DB when the port offers it: one count for every instance, kept across cold starts (else per-instance memory)
-  // review 29/11: fail-open — a network/DB error on the counter is logged and the turn goes on; only an explicit "over the cap" (ok: false) refuses
+  // fail-open — a network/DB error on the counter is logged and the turn goes on; only an explicit "over the cap" (ok: false) refuses
   const openOnError = <T>(kind: string, p: Promise<T>, fallback: T) => p.catch((e: unknown) => { console.error("budget_unavailable", kind, e instanceof Error ? e.message : e); return fallback; });
   const budget = (kind: "live" | "auto" | "tts" | "stt", cap: number): Budget => port.spend ? {
     left: async () => openOnError(kind, port.spend!(kind, 0, cap).then(r => r.left), cap),
@@ -45,7 +45,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   } : dailyBudget(cap);
   const live = budget("live", deps.dailyCap ?? Infinity), autoBudget = budget("auto", deps.scheduleCap ?? Infinity);
   const { llm, check: checkBudget } = limitLlm(base, live);
-  // Owner 28/11: unattended calls (schedules + background traffic) run the agent on Haiku; only live calls a person starts use CLAUDE_MODEL (Opus).
+  // Unattended calls (schedules + background traffic) run the agent on Haiku; only live calls a person starts use CLAUDE_MODEL (Opus).
   const autoBase = deps.llm ?? createLlm(undefined, process.env.AUTO_MODEL || "claude-haiku-5-5");
   const auto = limitLlm(autoBase, autoBudget); // scheduled runs and background traffic never spend the judges' live budget
   const simAuto = limitLlm(simBase, autoBudget).llm;
@@ -53,17 +53,17 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   const sttBudget = budget("stt", deps.sttDailySeconds ?? Infinity);
   const useMockKb = process.env.KB_MODE === "mock" && !deps.kbPath;
   const loaded = deps.kb ?? (useMockKb ? mockKb : readJson<KbEntry[]>(deps.kbPath ?? "./kb/kb.json", []));
-  if (!deps.kb && loaded.length === 0) throw new Error("kb.json missing: run npm run kb"); // R9: a silent empty KB would make the agent answer without grounding
-  const kb = deps.kb ?? [...loaded, ...actionKb]; // F6: SIM renewal + HKD upgrade grounding
-  // đánh giá độc lập 29/11: the judge runs on JUDGE_MODEL (stronger than the auto agent) and draws on the auto budget
+  if (!deps.kb && loaded.length === 0) throw new Error("kb.json missing: run npm run kb"); // a silent empty KB would make the agent answer without grounding
+  const kb = deps.kb ?? [...loaded, ...actionKb]; // SIM renewal + HKD upgrade grounding
+  // the independent judge runs on JUDGE_MODEL (stronger than the auto agent) and draws on the auto budget
   // an injected test llm gets no judge unless one is passed: the scripted fakes never see the extra call
   const judgeBase = deps.judgeLlm ?? (deps.llm ? undefined : createLlm(undefined, process.env.JUDGE_MODEL || "claude-sonnet-5-5"));
   const judgeLlm = judgeBase && limitLlm(judgeBase, autoBudget).llm;
-  const cd = { port, llm, kb, enrichLlm: auto.llm, judgeLlm, waitUntil: deps.waitUntil }; // chất lượng 29/11: Enrich + chấm điểm on AUTO_MODEL, auto budget
+  const cd = { port, llm, kb, enrichLlm: auto.llm, judgeLlm, waitUntil: deps.waitUntil }; // Enrich + chấm điểm on AUTO_MODEL, auto budget
   const personas = readJson<Record<string, Persona>>("../../../seed/personas.json", {});
   if (Object.keys(personas).length === 0) throw new Error("seed/personas.json missing"); // same as the KB check: no silent default personas
   const tts = deps.tts ?? synthesize;
-  // F8: the AI disclosure opening every call is synthesized at instance start, once per speaking rate (~150 chars, outside the daily TTS count)
+  // the AI disclosure opening every call is synthesized at instance start, once per speaking rate (~150 chars, outside the daily TTS count)
   if (!deps.tts) for (const rate of TTS_RATES) warmTts(OPENING, rate);
   const stt = deps.stt ?? transcribe;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
@@ -98,10 +98,10 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     try { res.json(await withLock(req.params.id, () => finishCall(cd, req.params.id))); } catch (e) { fail(res, e); }
   });
   const personaFor = (m: { id: string; idLast4: string }): Persona => {
-    const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // CR-A#1: "constructor"/"__proto__" must not reach Object.prototype
+    const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // "constructor"/"__proto__" must not reach Object.prototype
     return { ...base, facts: [...base.facts, `Số CCCD 4 cuối của bạn: ${m.idLast4}`] };
   };
-  /** F7 background traffic, when the data-service says it is time (SIM_TRAFFIC / SIM_MAX_ACTIVE / SIM_INTERVAL_SEC). Budget exhausted → nothing starts. */
+  /** Background traffic, when the data-service says it is time (SIM_TRAFFIC / SIM_MAX_ACTIVE / SIM_INTERVAL_SEC). Budget exhausted → nothing starts. */
   async function traffic() {
     const t = await port.claimTraffic(await auto.exhausted()); if (!t) return null;
     try {
@@ -116,7 +116,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
       return { ...t, status: "failed" };
     }
   }
-  // FR-20: the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service), else one traffic step.
+  // the Hub ticks this while open; at most one due schedule per tick (claimed atomically by the data-service), else one traffic step.
   r.post("/schedules/run-due", async (_req, res) => {
     try {
       const s = await port.claimSchedule((await auto.exhausted()) ? AUTO_CAP_NOTE : undefined); if (!s) return res.json({ ran: await traffic() });
@@ -160,7 +160,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     if (!b.success) return bad(res);
     try { res.json(await draftIncident(llm, b.data.incident, b.data.affectedCount)); } catch (e) { fail(res, e); }
   });
-  r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the per-minute limit (R26)
+  r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the per-minute limit
     const t = z.object({ text: z.string().min(1).max(600), rate: z.number().min(0.8).max(1.1).optional() }).safeParse(req.body); if (!t.success) return bad(res);
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // barge-in or hang-up: stop the Google request

@@ -45,7 +45,7 @@ export function Sla({due}:{due:string}){const [tick,set]=useState(0);useEffect((
 export function Progress({value,max=100,color,label:lbl}:{value:number;max?:number;color?:string;label?:string}){return <div className="progress-block">{lbl&&<div className="spread tiny"><span>{lbl}</span><strong>{num(value)} / {num(max)}</strong></div>}<div className="progress"><i style={{width:`${Math.min(100,max?value/max*100:0)}%`,background:color}}/></div></div>;}
 export function ExportButton({rows,name='merchant-care'}:{rows:Record<string,unknown>[];name?:string}){return <Button small onClick={()=>{if(!rows.length)return;const cols=Object.keys(rows[0]);const csv='\ufeff'+[cols,...rows.map(r=>cols.map(k=>String(r[k]??'')))].map(a=>a.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download=name+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast.success('Đã xuất CSV');}}>Xuất CSV</Button>;}
 export {Search,Check,CheckCircle2};
-/** F7: audio bars while the AI voice plays (CSS only; still under prefers-reduced-motion). */
+/** Audio bars while the AI voice plays (CSS only; still under prefers-reduced-motion). */
 export function Equalizer(){return <span className="eq" aria-hidden="true"><i/><i/><i/><i/></span>;}
 
 export function CodeLabel({code}:{code:string|undefined}){return <span title={code}>{label(code)}</span>;}

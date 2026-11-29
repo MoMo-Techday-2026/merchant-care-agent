@@ -5,7 +5,7 @@ const FALLBACK_VOICE = "vi-VN-Wavenet-A";
 const TTS_TIMEOUT_MS = 8_000;
 const CACHE_MAX = 64; // short MP3 sentences: a few MB per warm instance; a cold start empties it
 
-/** F8: audio by (voice, rate, text), most recently used last; a fixed line (the AI disclosure, the wait lines) is synthesized once per warm instance. FAST_OPENING=off turns it off. */
+/** Audio by (voice, rate, text), most recently used last; a fixed line (the AI disclosure, the wait lines) is synthesized once per warm instance. FAST_OPENING=off turns it off. */
 export const ttsCache = new Map<string, Promise<Buffer | null>>();
 const cacheOn = () => process.env.FAST_OPENING !== "off";
 const keyOf = (text: string, rate: number) => `${process.env.TTS_VOICE?.trim() || DEFAULT_VOICE}|${rate}|${text}`;
@@ -26,7 +26,7 @@ export async function synthesize(text: string, client?: AbortSignal, rate = 1.05
   return audio;
 }
 
-/** F8: starts a fixed line's synthesis before the browser asks for it; the browser's request then joins it. Shared, so no client signal (only the timeout). */
+/** Starts a fixed line's synthesis before the browser asks for it; the browser's request then joins it. Shared, so no client signal (only the timeout). */
 export function warmTts(text: string, rate = 1.05): void {
   if (!ready() || !cacheOn() || ttsCache.has(keyOf(text, rate))) return;
   const key = keyOf(text, rate), audio = google(text, undefined, rate);
@@ -45,7 +45,7 @@ async function google(text: string, client: AbortSignal | undefined, rate: numbe
       headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       signal,
       body: JSON.stringify({
-        input: { text: spokenText(text) }, // quyết định 2: abbreviations are read as words
+        input: { text: spokenText(text) }, // abbreviations are read as words
         voice: { languageCode: "vi-VN", name },
         audioConfig: { audioEncoding: "MP3", speakingRate: rate },
       }),

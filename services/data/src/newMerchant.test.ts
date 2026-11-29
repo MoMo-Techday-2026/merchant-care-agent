@@ -6,7 +6,7 @@ import { registerPublic } from "./routes/public.js";
 import { openDb } from "./db.js";
 import { HERO_IDS } from "../seed/heroes.js";
 
-// D7: a merchant registered through the form is labelled, planned, touched in-app / called on the Hub tick and re-scored, with no manual step. 12:00 VN.
+// A merchant registered through the form is labelled, planned, touched in-app / called on the Hub tick and re-scored, with no manual step. 12:00 VN.
 const START = demoNow().getTime(), DAY = 86_400_000, TICK = 121_000; // > SIM_INTERVAL_SEC (120 s)
 const mk = () => {
   const clock = { t: START };
@@ -57,7 +57,7 @@ describe("D7 new-merchant autopilot", () => {
     expect(touches(db, id)).toHaveLength(1);
 
     clock.t = START + 3 * DAY;
-    expect((await request(app).get(`/api/v1/merchants/${id}`).set(H)).body.decision.touch).toMatchObject({ trigger: "map_reminder", channel: "in_app" }); // B leaning A → in-app first (D6)
+    expect((await request(app).get(`/api/v1/merchants/${id}`).set(H)).body.decision.touch).toMatchObject({ trigger: "map_reminder", channel: "in_app" }); // B leaning A → in-app first
     schedules.claimTraffic(true); clock.t += TICK; schedules.claimTraffic(true);
     expect(touches(db, id).map(t => t.trigger)).toEqual(["welcome", "map_reminder"]);
     expect((await request(app).get("/api/v1/merchants").set(H)).body.items.find((r: { id: string }) => r.id === id).lastTouchAt).toBe(new Date(START + 3 * DAY).toISOString());
@@ -126,7 +126,7 @@ describe("D7 new-merchant autopilot", () => {
     expect((await post({ ...SELF, phone: "123" }).expect(400)).body.fields.phone).toBe("Số điện thoại gồm 10 chữ số, bắt đầu bằng 0");
     expect((await post({ ...SELF, model: undefined }).expect(400)).body.fields.serial).toBeDefined(); // serial and model together
     await post({ ...SELF, industry: "Khác" }).expect(400);
-    // feedback 29/11: province and district come from the standard list, never free text
+    // province and district come from the standard list, never free text
     expect((await post({ ...SELF, province: "TP HCM" }).expect(400)).body.fields).toEqual({ province: "Vui lòng chọn tỉnh / thành" });
     expect((await post({ ...SELF, district: "Q.7" }).expect(400)).body.fields).toEqual({ district: "Vui lòng chọn quận / huyện trong danh sách" });
     expect((await post({ ...SELF, province: "Hà Nội", district: "Quận 7" }).expect(400)).body.fields.district).toBeDefined();
@@ -138,6 +138,6 @@ describe("D7 new-merchant autopilot", () => {
     const heroTouches = () => db.raw.prepare(`SELECT count(*) AS n FROM touchpoints WHERE channel = 'in_app' AND merchant_id IN (${[...HERO_IDS].map(() => "?").join(",")})`).get(...HERO_IDS) as { n: number };
     const before = heroTouches().n;
     for (let k = 0; k < 40; k++) { clock.t += TICK + k * 3 * 3600_000; db.repos.schedules.claimTraffic(true); }
-    expect(heroTouches().n).toBeGreaterThan(before); // QC 28/11: demo merchants get their in-app guidance (Cà phê Trạm Sáng, video 2:40); only background calls skip them
+    expect(heroTouches().n).toBeGreaterThan(before); // demo merchants get their in-app guidance (Cà phê Trạm Sáng); only background calls skip them
   });
 });

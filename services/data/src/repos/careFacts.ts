@@ -1,7 +1,7 @@
 import { vnTime, type DeviceConfirmationValue, type EnrichResult, type ShopClosed } from "@mca/shared";
 
 const DAY = 86_400_000;
-/** qcfix-contract.md §3: the ready-to-show line next to the speaker status. */
+/** The ready-to-show line next to the speaker status. */
 export function confirmationSource(value: DeviceConfirmationValue, at: string): string {
   const t = vnTime(at), d = t.slice(6);
   return { still_works: `Merchant xác nhận ${d}: loa vẫn báo tiền`, not_working: `Merchant xác nhận ${d}: loa không kêu`, unsure: `Merchant chưa rõ loa có kêu không (${d})`,

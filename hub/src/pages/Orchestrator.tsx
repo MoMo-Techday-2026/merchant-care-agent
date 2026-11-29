@@ -24,7 +24,7 @@ const isNew = (m: MerchantRow) => !!m.onboardedAt && now().getTime() - Date.pars
 const inStatus = (m: MerchantRow, s: string) => s === 'plan' ? !!m.touch : s === 'review' ? m.needsReview : s === 'agent' ? m.orchestration?.status === 'done'
   : s === 'rule' ? m.orchestration?.status === 'fallback' : s === 'pending' ? m.orchestration?.status === 'pending' : true;
 
-/** Điều phối chăm sóc (Phong 29/11): thang 4 bước, bước nào cũng bấm để lọc bảng, thanh tìm/lọc tách khỏi sắp xếp, bảng ít cột, ít màu; duyệt nhóm cùng luồng với trang Merchant. */
+/** Điều phối chăm sóc: thang 4 bước, bước nào cũng bấm để lọc bảng, thanh tìm/lọc tách khỏi sắp xếp, bảng ít cột, ít màu; duyệt nhóm cùng luồng với trang Merchant. */
 export default function Orchestrator() {
   const [params, setParams] = useSearchParams();
   const legacy = params.get('tab'); // old links: ?tab=review, ?tab=new / ?new=1 (→ nhận loa 7 ngày)

@@ -62,7 +62,7 @@ describe("portal", () => {
   });
   it("FR-19: gỡ / khôi phục kèm lý do; /dnc liệt kê cả đã gỡ; planTouch đổi theo", async () => {
     const { app, db } = mk();
-    const id = "M-000012"; // Lộc's seed DNC merchant
+    const id = "M-000012"; // the base seed's DNC merchant
     const off = (await request(app).patch(`/api/v1/merchants/${id}/dnc`).set(H).send({ doNotCall: false, reason: "Merchant gọi lại xin nhận tin", ...who }).expect(200)).body;
     expect(off.merchant.flags.doNotCall).toBe(false); expect(off.decision.skipped).not.toBe("do_not_call");
     const list = (await request(app).get("/api/v1/dnc").set(H)).body.items;
@@ -87,7 +87,7 @@ describe("portal", () => {
     await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "TRẦN BẢO VY" }).expect(409, { error: "already_taken" });
     expect((await request(app).get("/api/v1/handoffs?status=open").set(H)).body.items.some((x: { id: number }) => x.id === h.id)).toBe(false);
     await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: ops.by }).expect(400);
-    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "TRẦN BẢO VY", note: "Tôi đóng thay", result: "merchant_guided" }).expect(403); // O7: not the claimer
+    await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ by: "TRẦN BẢO VY", note: "Tôi đóng thay", result: "merchant_guided" }).expect(403); // not the claimer
     expect((await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...ops, note: "Đã gọi lại chị", result: "merchant_guided" }).expect(200)).body).toMatchObject({ takenBy: "ĐINH QUỐC BẢO", doneAt: expect.any(String) });
     expect((await request(app).get("/api/v1/handoffs?status=all").set(H)).body.items.find((x: { id: number }) => x.id === h.id)).toMatchObject({ storeName: "Tạp Hóa Minh Anh" });
     await request(app).post("/api/v1/handoffs/9999/done").set(H).send({ ...who, note: "không có", result: "not_done" }).expect(404);
@@ -102,7 +102,7 @@ describe("portal", () => {
     const risk = (await get()).find((h: { merchantId: string }) => h.merchantId === "M-000003"); expect(risk).toMatchObject({ to: "RISK", overdue: true, priority: "normal" });
     expect(risk.notifications.at(-1)).toMatchObject({ recipients: ["Rủi ro", "Trưởng nhóm Rủi ro"], message: "Quá SLA chưa có người nhận, đã tự báo:" });
     expect((await get()).find((h: { id: number }) => h.id === risk.id).notifications.length).toBe(risk.notifications.length);
-    expect((await request(app).get("/api/v1/handoffs").set(H)).body.items).toHaveLength(10); // 4 Lộc + 6 open seed tickets (seed/tickets.ts)
+    expect((await request(app).get("/api/v1/handoffs").set(H)).body.items).toHaveLength(10); // 4 from loc29.json + 6 open seed tickets (seed/tickets.ts)
   });
   it("calls: danh sách theo merchant (mới nhất trước, limit) + chi tiết cuộc gọi seed", async () => {
     const { app } = mk();

@@ -25,7 +25,7 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
   const p = (g: 'A' | 'B' | 'C') => Math.round(segment.probs[g] * 100);
   const plan = plain(decision.touch?.reason) || (row.openTeams.length ? `Đang chờ ${row.openTeams.map(t => t.team).join(', ')} xử lý · hạn ${dueText(row.openTeams[0]!.dueAt)}` : decision.skipped ? label(decision.skipped) : 'Chưa có kế hoạch');
   const due = nextNurtureAt && Date.parse(nextNurtureAt) <= now().getTime();
-  // model v2 (29/11): độ tin cậy = xác suất của nhãn; "Nên hỏi thêm" chỉ hiện khi độ tin cậy chưa Cao
+  // model v2: độ tin cậy = xác suất của nhãn; "Nên hỏi thêm" chỉ hiện khi độ tin cậy chưa Cao
   return <Card title="Phân nhóm & kế hoạch chăm sóc"><div className="card-body stack care-summary">
     <div className="group-head">
       <span className="group-tile">{row.group}</span>

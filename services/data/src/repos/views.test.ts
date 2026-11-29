@@ -18,13 +18,13 @@ describe("views.dashboard", () => {
   it("handoff quá SLA khi now vượt sla_due_at", () => {
     let t = demoNow(); const db = openDb(":memory:", () => t);
     const before = db.repos.views.dashboard().handoffs;
-    expect(before.open).toBe(10); // 4 Lộc + 6 open seed tickets
+    expect(before.open).toBe(10); // 4 from loc29.json + 6 open seed tickets
     const h = db.repos.handoffs.add({ merchantId: "M-H00001", to: "CS_PAYMENT", reason: "tiền treo", summary: "2 triệu" });
     expect(db.repos.views.dashboard().handoffs).toEqual({ open: 11, overdue: before.overdue });
     t = new Date(Date.parse(h.slaDueAt) + 60_000);
     const after = db.repos.views.dashboard().handoffs;
     expect(after.open).toBe(11); expect(after.overdue).toBeGreaterThan(before.overdue);
-    expect(after.overdue).toBe(db.repos.handoffs.list(false).filter(x => x.overdue).length); // QC O7: claimed tickets run late too
+    expect(after.overdue).toBe(db.repos.handoffs.list(false).filter(x => x.overdue).length); // claimed tickets run late too
   });
   it("statement budget: < 50 statements per dashboard (each is a round trip on a shared remote DB)", () => {
     const db = openDb(":memory:", demoNow), raw = db.raw as unknown as { prepare: (s: string) => Record<string, (...a: unknown[]) => unknown> }, prepare = raw.prepare.bind(raw);

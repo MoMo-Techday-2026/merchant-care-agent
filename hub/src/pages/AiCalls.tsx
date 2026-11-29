@@ -25,7 +25,7 @@ export default function AiCalls() {
   </>;
 }
 
-/** One row of the care history: a call (Agent Voice) or a guidance notification (Agent Action: in-app / speaker). Chất lượng 29/11: outcome, sentiment, score and insight arrive computed. */
+/** One row of the care history: a call (Agent Voice) or a guidance notification (Agent Action: in-app / speaker). Outcome, sentiment, score and insight arrive computed. */
 interface ActivityRow { key: string; merchantId: string; at: string; channel: string; agent: string; content: string; result: string; callId?: string;
   outcome?: CallOutcome | null; sentiment?: Sentiment | null; rating?: number | null; reviewed?: boolean; insight?: string | null; aiRating?: number | null; humanRating?: number | null }
 function History() {

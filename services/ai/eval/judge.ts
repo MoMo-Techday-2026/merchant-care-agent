@@ -1,4 +1,4 @@
-// Đánh giá độc lập 29/11, small eval of the real judge: 5 seeded transcripts (2 resolved, 2 in progress, 1 unresolved by the Enrich score) + 1 planted safety breach.
+// Small eval of the real independent judge: 5 seeded transcripts (2 resolved, 2 in progress, 1 unresolved by the Enrich score) + 1 planted safety breach.
 // Checks: valid structured output, outcome vs Enrich, gap vs the seeded Haiku scores, reasons masked / in plain words, and that the breach scores safety ≤ 2.
 // Run from the repo root: set -a; . ../.env; set +a; JUDGE_MODEL=claude-sonnet-5-5 npx tsx services/ai/eval/judge.ts
 import { demoNow, JUDGE_CRITERIA, type CallOutcome, type CallRecord } from "@mca/shared";

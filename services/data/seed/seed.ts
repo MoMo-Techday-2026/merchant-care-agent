@@ -9,7 +9,7 @@ import { SEED_QUALITY } from "./quality.js";
 import { seedCallHistoryExtra } from "./callHistoryExtra.js";
 import { seedJudge } from "./judge.js";
 
-/** Seed timestamps are minutes from the seed anchor (Lộc's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on the demo clock. */
+/** Seed timestamps are minutes from the seed anchor (loc29.json's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on the demo clock. */
 export interface Off { offsetMin: number }
 export interface SeedCall { id: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: Off; durationSec: number; summary: string;
   sentiment: "positive" | "neutral" | "negative" | null; satisfaction: number | null; needsHuman: boolean; lines: { role: "agent" | "merchant"; text: string; sec: number }[] }
@@ -74,7 +74,7 @@ function settle(m: SeedMerchant): SeedMerchant {
 }
 
 // What the orchestrator wrote when these merchants were onboarded (orchestrations.finish), for the "Điều phối merchant mới" tab: the two form sign-ups (yesterday, notify)
-// and two of Lộc's new shops at speaker delivery (call; their welcome notice and guidance call are already in their history).
+// and two of the loc29.json new shops at speaker delivery (call; their welcome notice and guidance call are already in their history).
 const WELCOME_TEXT = "Chào mừng anh/chị dùng loa MoMo: hướng dẫn gắn loa vào cửa hàng", SOUNDBOX_WELCOME = "Loa đọc lời chào và nhắc mở app MoMo để làm theo hướng dẫn";
 const NEW_WELCOME = (speaker: boolean): SeedMerchant["touchpoints"] => [{ at: day(1), channel: "in_app", trigger: "welcome", proactive: true, outcome: "sent", summary: WELCOME_TEXT },
   ...(speaker ? [{ at: day(1), channel: "soundbox" as const, trigger: "welcome", proactive: true, outcome: "sent", summary: SOUNDBOX_WELCOME }] : [])];
@@ -109,9 +109,9 @@ const SEED_SCHEDULES: [string, number, string][] = [
   ["M-H00002", -15, "Hỏi thăm trải nghiệm loa và ví sau 3 tháng"], ["M-000001", -5, "Ops hẹn gọi lại theo yêu cầu của Sale"],
   ["M-000004", 180, "Nhắc gia hạn SIM loa"], ["M-000006", 1440, "Hỏi thăm khách hàng giá trị cao"]];
 const RECEIPT = 35_000, HOUR = 3600_000;
-/** Owner 29/11: an unfinished sample ticket's deadline is at least this long after the reset (reset 08:00 → nothing past SLA before 12:00, so a 10:00 recording is not full of "Quá SLA"). */
+/** An unfinished sample ticket's deadline is at least this long after the reset (reset 08:00 → nothing past SLA before 12:00, so a 10:00 recording is not full of "Quá SLA"). */
 export const SEED_SLA_HOLD_MIN = 240;
-/** Caller wraps in a tx. Inserts users → merchants (heroes + Lộc's 29 + the 30 v13 rows) → children, offsets re-based on `now`. */
+/** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows) → children, offsets re-based on `now`. */
 export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): number {
   const data = loc29(), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
     connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...m4b30().map(fromM4b)];
@@ -162,7 +162,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
     }
     for (const c of m.calls) {
       const start = iso(c.startedAt), end = new Date(new Date(start).getTime() + c.durationSec * 1000).toISOString();
-      const q = SEED_QUALITY[c.id]; // chất lượng 29/11: scores from the seed file, never the LLM
+      const q = SEED_QUALITY[c.id]; // call quality scores from the seed file, never the LLM
       insCall(c.id, m.id, c.direction, c.trigger, c.reason, start, end, c.lines.length, c.needsHuman ? 1 : 0, c.summary, c.sentiment, c.satisfaction, end, q ? JSON.stringify(q) : null);
       c.lines.forEach((l, i) => insLine(c.id, i, l.role, l.text, new Date(new Date(start).getTime() + l.sec * 1000).toISOString()));
     }
@@ -192,7 +192,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
     insT(t.merchantId, t.to, t.reason, t.summary, at(0), held(at(minutes), !!t.done), sla.escalateTo, t.taken ? at(t.taken.after) : null, t.taken?.by ?? null, t.done ? at(t.done.after) : null, t.done ? t.taken!.by : null,
       t.done?.note ?? null, t.done?.result ?? null, t.done ? "done" : t.taken ? "taken" : "open", t.priority ?? "normal", JSON.stringify(dossier));
   }
-  // FR-20 demo: two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before the live demo.
+  // Demo: two past-due schedules auto-run when the Hub first opens, two wait. Not on heroes 1/3: a run would spend their call cap / fix the device before the live demo.
   const insS = run("INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at) VALUES(?,?,?, 'Ops', ?, ?)");
   for (const [id, min, reason] of SEED_SCHEDULES) insS(id, iso({ offsetMin: min }), reason, iso({ offsetMin: -60 }), iso({ offsetMin: -60 }));
   const insO = run("INSERT INTO orchestrations(merchant_id, status, route, headline, note, steps, created_at, finished_at) VALUES(?, 'done', ?,?,?,?,?,?)");
@@ -212,7 +212,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
     if (q.rows.length) q.ids = insertMany(db, q.head, q.tuple, q.rows);
   }
   seedNoti(db, now); // Kênh tiếp cận › Thông báo: 14 days of notices with taps (seed/noti.ts)
-  seedCallHistoryExtra(db, now, cfg); // chất lượng 29/11: varied call history (calls + their tickets only, no profile input)
-  seedJudge(db); // đánh giá độc lập 29/11: AI chấm độc lập + người chấm lại từ judge.json (không gọi LLM)
+  seedCallHistoryExtra(db, now, cfg); // varied call history (calls + their tickets only, no profile input)
+  seedJudge(db); // AI chấm độc lập + người chấm lại từ judge.json (không gọi LLM)
   return merchants.length;
 }

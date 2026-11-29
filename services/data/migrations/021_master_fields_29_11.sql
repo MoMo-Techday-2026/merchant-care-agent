@@ -1,4 +1,4 @@
--- Bộ trường 29/11 (shared/src/master.ts): stored merchants.master_data moves from the v13 keys to the new field set, the same rules as seed/convert-v13.ts.
+-- Bộ trường mới (shared/src/master.ts): stored merchants.master_data moves from the v13 keys to the new field set, the same rules as seed/convert-v13.ts.
 --   profile:        walletYears (năm) → monthsOnMoMo (tháng, × 12 rounded); ekycMethod, registeredBy, segment dropped.
 --   stores[i].data: annualRevenue (đồng / năm) → monthlyRevenue (đồng / tháng, ÷ 12 rounded); phoneHotspot, speakerResponse, saleNoteStatus dropped.
 -- A number (or a numeric string) is converted; any other text ("Ví mới mở", "Chưa có giao dịch") moves to the new key unchanged; an existing new key is never overwritten.

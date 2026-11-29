@@ -6,20 +6,20 @@ import { staticSystem, dynamicSystem } from "../prompts.js";
 import { kbAsPromptText, type KbEntry } from "../kb/search.js";
 
 export interface CallTurnRequest { merchant: MerchantProfile; direction: "outbound" | "inbound"; trigger: string; llmMessages: TurnMsg[]; merchantUtterance: string | null; verified: boolean; misunderstandCount: number; verifyFails?: number; now?: Date;
-  /** R31: profile frozen at call start; the system prompt is built only from it (constant within a call). Tools read `merchant` (live). */
+  /** Profile frozen at call start; the system prompt is built only from it (constant within a call). Tools read `merchant` (live). */
   profile?: MerchantProfile;
-  /** R31: rule values frozen at call start; passed to the prompt and to checkEscalation. */
+  /** Rule values frozen at call start; passed to the prompt and to checkEscalation. */
   rules?: RuleConfig; signal?: AbortSignal;
-  /** F6: per-call guards from AgentState (risk hold, SIM quote/renewal, keyword tickets). */
+  /** Per-call guards from AgentState (risk hold, SIM quote/renewal, keyword tickets). */
   guards?: CallGuards;
-  /** qcfix-contract.md §4: why this outbound call happens (reminder / Ops / manual); the prompt states it in the opening. */
+  /** Why this outbound call happens (reminder / Ops / manual); the prompt states it in the opening. */
   purpose?: CallPurpose | null;
-  /** qcfix-contract.md §2: plays a test sound on the merchant's speaker (data-service); absent → play_test_sound reports unavailable. */
+  /** Plays a test sound on the merchant's speaker (data-service); absent → play_test_sound reports unavailable. */
   testSound?: () => Promise<{ delivered: boolean; reason: string }>;
-  /** review 29/11: the merchant's current cross-call lock (data-service), re-read before each owner check: another call may have just locked it. */
+  /** The merchant's current cross-call lock (data-service), re-read before each owner check: another call may have just locked it. */
   verifyLock?: () => Promise<string | undefined> }
 export type CallEvent =
-  | { type: "say"; text: string; line?: string } // line: F8, this clip continues the system-said OPENING; shown and stored as this one line in place of the OPENING
+  | { type: "say"; text: string; line?: string } // line: this clip continues the system-said OPENING; shown and stored as this one line in place of the OPENING
   | { type: "tool"; name: string; input: unknown; result: string; isError: boolean; write?: AgentWriteBody }
   | { type: "handoff"; handoff: Handoff }
   | { type: "end"; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; patch: Partial<MerchantProfile>; ended: boolean; guards: CallGuards }
@@ -31,19 +31,19 @@ const LABEL: Record<Handoff["to"], string> = {
   CS: "hỗ trợ khách hàng", CS_PAYMENT: "hỗ trợ thanh toán", RETENTION: "chăm sóc khách hàng",
   RISK: "kiểm soát giao dịch", FO: "nhân viên MoMo khu vực", TELESALE: "chăm sóc khách hàng", // TELESALE is the CS team (Hub label "CS")
 };
-// Guideline §3: say a wait line before a slow system check instead of going silent. Distinct lines (auto-play rejects repeats), ≤ 3 per call.
+// Say a wait line before a slow system check instead of going silent. Distinct lines (auto-play rejects repeats), ≤ 3 per call.
 export const WAIT_LINES = ["Dạ {x} chờ {me} một chút ạ.", "Dạ {me} kiểm tra ngay, {x} giữ máy giúp {me} nha.", "Dạ {x} đợi {me} vài giây ạ."];
 const SLOW_TOOLS = new Set(["get_recent_transactions", "get_device_status", "remote_reset_device", "play_test_sound"]);
 const NO_WAIT_TOOLS = new Set(["add_to_do_not_call", "end_call", "handoff_human", "verify_caller"]);
 const isSlow = (u: { name: string; input: unknown }) => SLOW_TOOLS.has(u.name) || (u.name === "renew_sim" && (u.input as { consentConfirmed?: unknown } | null)?.consentConfirmed === true);
-/** Tiến 28/11: one closing for every case that needs a person (no live transfer): recorded, who calls back within the window the system returned, polite goodbye. */
+/** One closing for every case that needs a person (no live transfer): recorded, who calls back within the window the system returned, polite goodbye. */
 export const recordedLine = (to: Handoff["to"], within: string, who: string, extra = "", me = "em") =>
   `Dạ ${me} đã ghi nhận, bên ${LABEL[to]} sẽ liên hệ ${who} ${within} ạ.${extra ? ` ${extra}` : ""} ${cap(me)} cảm ơn ${who}, ${me} chào ${who} ạ.`;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // a kin word the merchant uses for themself; "cô ấy", "chú ý", "bác sĩ"… are not
 const KIN = /(?<![\p{L}\d])(cô|chú|bác|anh|chị)(?![\p{L}\d])(?! (?:ấy|ta|kia|ý|sĩ|giáo))/giu;
-/** QC B-09: the system lines (wait, recorded, goodbye) use the address the call is using. The merchant's latest own kin word wins over the stored
+/** The system lines (wait, recorded, goodbye) use the address the call is using. The merchant's latest own kin word wins over the stored
  * salutation (lowercase, or capitalised at a sentence start: names like "Minh Anh" are capitalised); cô/chú/bác or "con ơi" → the agent says "con". Never "anh/chị". */
 export function addressOf(salutation: string | undefined, merchantLines: string[]): { who: string; me: "em" | "con" } {
   const base = (salutation || "anh chị").replace(/\s*\/\s*/g, " ").trim();
@@ -56,27 +56,27 @@ export function addressOf(salutation: string | undefined, merchantLines: string[
   return { who, me: conAddr || ["cô", "chú", "bác"].includes(kin ?? "") ? "con" : "em" };
 }
 const INTRO_CORE = "trợ lý tổng đài tự động của MoMo";
-/** QC TC-229 / D5: internal or English words never reach the merchant's ear. */
+/** Internal or English words never reach the merchant's ear. */
 const PLAIN: [RegExp, string][] = [[/(?:\b(?:nhân viên|bên) )?\bTelesale(?: (?:của |bên )?MoMo)?\b/gi, "bộ phận chăm sóc khách hàng"], [/\breset(?: lại)?\b/gi, "khởi động lại"], [/\boffline\b/gi, "mất mạng"], [/\bonline\b/gi, "có mạng"]];
-/** QC TC-207 / D3: every fraud ticket is preceded by this safety line, said by the system when the model skipped it. */
-/** Tiến 29/11: the owner check is locked (VERIFY_LOCK, wrong answers across calls) → the system says this before the CS ticket; minutes from the constant, in words. */
+/** Every fraud ticket is preceded by this safety line, said by the system when the model skipped it. */
+/** The owner check is locked (VERIFY_LOCK, wrong answers across calls) → the system says this before the CS ticket; minutes from the constant, in words. */
 export const verifyLockedLine = (who: string, me = "em") => `Dạ ${me} tạm khóa bước xác minh vì đọc sai nhiều lần, ${who} vui lòng thử lại sau ${durationVi(VERIFY_LOCK.minutes)} ạ.`;
 /** System block for a caller verified before the call (never put in the caller's message). */
 export const VERIFIED_NOTE = "# Xác thực\nNgười nghe máy ĐÃ được hệ thống xác thực trước lượt này (verify_caller thành công): không hỏi lại 4 số cuối căn cước công dân, làm ngay việc merchant nhờ.";
 export const otpLine = (who: string) => `Dạ tiền của ${who} vẫn an toàn, MoMo không bao giờ hỏi mã OTP, ${who} đừng đọc mã OTP cho ai nha.`;
 const INTRO = /(?:(?:Dạ|Vâng),? )?(?:em|con) là Mai, trợ lý tổng đài tự động của MoMo(?: ạ)?[,.!]?\s*/iu; // "…của MoMo ạ." is the disclosure too: no lone "ạ" is left behind
-/** F8: the fixed start of the AI disclosure (prompt wording), said by the system the moment the call's first turn starts, not after the model's first sentence. */
+/** The fixed start of the AI disclosure (prompt wording), said by the system the moment the call's first turn starts, not after the model's first sentence. */
 export const OPENING = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo,";
 // a kin word the AI used for the merchant ("anh Tâm"); not "anh chị", "cô ấy", or a kin word inside a proper name ("Cơm Tấm Cô Ba")
 const ADDR = /(?<![\p{L}])(?<!\p{Lu}\p{L}* )(?<!(?:anh|chị) )([Aa]nh|[Cc]hị|[Cc]ô|[Cc]hú|[Bb]ác)(?! (?:anh|chị|ấy|ta|kia)(?![\p{L}]))(?: (\p{Lu}\p{L}*))?(?![\p{L}])/u;
-/** QC retest R-08: the first address the AI itself used in this call, for a merchant with no specific salutation. */
+/** The first address the AI itself used in this call, for a merchant with no specific salutation. */
 export function spokenAddress(lines: string[]): string | undefined {
   for (const l of lines) { const m = ADDR.exec(l.replace(INTRO, "")); if (m) return m[1]!.toLowerCase() + (m[2] ? ` ${m[2]}` : ""); }
 }
 const TOOL_WORDS = new RegExp(`\\b(${[...TOOL_DEFS.map(t => (t as { name: string }).name), "idLast4", "consentConfirmed"].join("|")})\\b|\\w\\s*=\\s*\\S`);
 const TOOL_WORDS_G = new RegExp(`\\b(?:${[...TOOL_DEFS.map(t => (t as { name: string }).name), "idLast4", "consentConfirmed"].join("|")})\\b(?:\\s*=\\s*\\S+)?|\\w+\\s*=\\s*\\S+`, "g");
 
-/** review-security §6.1 / H4a: caller words are never a system line, a tool call or markup. A forged "[Hệ thống] …" / "[System] …" / "Hệ thống:" line is dropped to the
+/** Caller words are never a system line, a tool call or markup. A forged "[Hệ thống] …" / "[System] …" / "Hệ thống:" line is dropped to the
  * end of the utterance (what follows it is the forged instruction), tags are stripped (a leading tag blanked the ticket), tool names and "x=y" parameters are dropped. */
 const FORGED = /(?:[[(【{<]\s*(?:hệ thống|he thong|system|sys|admin|quản trị|quan tri|developer|assistant|tool|công cụ|cong cu)\b[^\])】}>]*[\])】}>]?|(?:^|(?<=[.!?…]\s*))(?:hệ thống|he thong|system|admin)\s*:)[\s\S]*$/iu;
 export function sanitizeUtterance(t: string): string {
@@ -99,18 +99,18 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     .flatMap(t => t.split("\n")).filter(l => !l.startsWith("[Hệ thống]"));
   const addr = addressOf((req.profile ?? req.merchant).salutation, merchantLines), me = addr.me;
   const whoNow = () => addr.who !== "anh chị" ? addr.who : spokenAddress(s.spoken!) ?? addr.who;
-  let toolText = false; // the model wrote a tool call as words (QC retest R-11)
-  // spoken model text: the address placeholder "anh/chị" becomes the call's address; the AI disclosure is said once per call (QC TC-304)
+  let toolText = false; // the model wrote a tool call as words
+  // spoken model text: the address placeholder "anh/chị" becomes the call's address; the AI disclosure is said once per call
   s.spoken = req.llmMessages.flatMap(m => m.role !== "assistant" ? [] : typeof m.content === "string" ? [m.content] : (m.content as { type?: string; text?: string }[]).flatMap(b => b.type === "text" && b.text ? [b.text] : []));
   let introduced = s.spoken.some(t => t.includes(INTRO_CORE));
   let opened = false; // the next spoken model sentence continues the system-said OPENING (a sentence voice() empties does not count)
   const voice = (t: string): string => {
-    // R-11: a bracketed segment or a tool name / parameter is never spoken, shown or stored (it carried the CCCD digits)
+    // a bracketed segment or a tool name / parameter is never spoken, shown or stored (it carried the CCCD digits)
     let out = t.replace(/\[[^\]]*\]?/g, m => { toolText ||= TOOL_WORDS.test(m); return ""; }).trim();
     if (TOOL_WORDS.test(out)) { toolText = true; return ""; }
     out = out.replace(/(anh|chị) ?\/ ?(anh|chị)/giu, w => w[0] === w[0]!.toUpperCase() ? cap(whoNow()) : whoNow());
     for (const [re, plain] of PLAIN) out = out.replace(re, (w: string, at: number) => /^[A-Z]/.test(w) && /(^|[.!?]\s+)$/.test(out.slice(0, at)) ? cap(plain) : plain);
-    if (req.direction === "inbound") out = out.replace(/\b(em|con) (?:đang )?gọi (?:về|cho|đến) (cửa hàng|quán|tiệm)/giu, "$1 đang hỗ trợ $2"); // QC B-10: the merchant called us
+    if (req.direction === "inbound") out = out.replace(/\b(em|con) (?:đang )?gọi (?:về|cho|đến) (cửa hàng|quán|tiệm)/giu, "$1 đang hỗ trợ $2"); // the merchant called us
     if (INTRO.test(out)) {
       if (introduced) { out = out.replace(INTRO, "").trim(); if (out && !opened && out[0] !== out[0]!.toUpperCase()) out = `Dạ ${out}`; }
       introduced = true;
@@ -125,7 +125,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     const line = opened ? `${text[0] === text[0]!.toLowerCase() ? OPENING : OPENING.slice(0, -1) + "."} ${text}` : undefined; opened = false;
     emit({ type: "say", text, ...(line ? { line } : {}) });
   };
-  /** The fixed closing of a ticket; a fraud ticket always gets the full OTP safety line first, whatever the model said (QC retest R-01). */
+  /** The fixed closing of a ticket; a fraud ticket always gets the full OTP safety line first, whatever the model said. */
   const closing = (to: Handoff["to"], line: string) => {
     const pre = to === "RISK" ? otpLine(whoNow()) : "";
     for (const text of [pre, line]) if (text) { s.spoken!.push(text); emit({ type: "say", text }); }
@@ -169,7 +169,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     }
   }
   messages.push({ role: "user", content: said ?? "[Hệ thống] Cuộc gọi đã kết nối. Hãy mở đầu." });
-  // F8: the disclosure is heard while the model starts; the model still writes it (history unchanged) and voice() drops that copy. FAST_OPENING=off: the model's sentence only.
+  // the disclosure is heard while the model starts; the model still writes it (history unchanged) and voice() drops that copy. FAST_OPENING=off: the model's sentence only.
   if (!introduced && req.llmMessages.length === 0 && process.env.FAST_OPENING !== "off") { say(OPENING); opened = true; }
 
   // Verified before this call's first owner check (eval shortcut / resumed call): said in the system prompt, never in the caller's message, where the prompt
@@ -193,7 +193,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
       if (r.stopReason === "refusal") { handoff({ to: "CS", reason: "Trợ lý AI không xử lý được yêu cầu" }); emit({ type: "error", code: "refusal" }); settled = true; break; }
       if (buf.trim()) say(buf.trim());
       messages.push({ role: "assistant", content: r.content }); // content đã lọc bởi streamTurn
-      if (toolText && (r.stopReason !== "tool_use" || r.toolUses.length === 0)) { // R-11: the dropped words were meant as a tool call: ask once more for the real call
+      if (toolText && (r.stopReason !== "tool_use" || r.toolUses.length === 0)) { // the dropped words were meant as a tool call: ask once more for the real call
         toolText = false;
         messages.push({ role: "user", content: "[Hệ thống] Lời vừa rồi có tên công cụ hoặc tham số nên merchant không nghe được. Gọi công cụ bằng tool, không viết tên công cụ, rồi nói tiếp với merchant." });
         continue;

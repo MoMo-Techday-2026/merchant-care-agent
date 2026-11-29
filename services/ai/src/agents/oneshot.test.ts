@@ -28,7 +28,7 @@ describe("one-shot agents", () => {
     const r = await enrichCall(fake({ ...out, ...SCORING_NULL, stepsTotal: 3 }), makeMerchant(), call);
     expect(r).toMatchObject({ listener: "unknown", stepsTotal: 3 });
     for (const k of ["stepsDone", "helpPhrase", "issueDescription", "deviceConfirmation", "shopClosed"]) expect(r, k).not.toHaveProperty(k);
-    // qcfix-contract §1: until must be YYYY-MM-DD or null; an empty reason never reaches the data zod (min 1); "agent" never stored
+    // until must be YYYY-MM-DD or null; an empty reason never reaches the data zod (min 1); "agent" never stored
     const odd = await enrichCall(fake({ ...out, ...SCORING_NULL, summary: "Agent đã reset loa.</summary>", shopClosed: { reason: " ", until: "mùng 10" } }), makeMerchant(), call);
     expect(odd).toMatchObject({ summary: "AI đã reset loa.", shopClosed: { reason: "Merchant báo quán tạm nghỉ", until: null } });
   });

@@ -22,7 +22,7 @@ function Dossier({ h }: { h: HandoffRow }) {
   </div>;
 }
 
-/** Chất lượng 29/11: what the AI learned on the ticket's call (or the merchant's newest scored call), so Telesale / Sale-FO know the merchant before calling. */
+/** What the AI learned on the ticket's call (or the merchant's newest scored call), so Telesale / Sale-FO know the merchant before calling. */
 function TicketInsight({ h }: { h: HandoffRow }) {
   const [params, setParams] = useSearchParams();
   const i = h.insight;

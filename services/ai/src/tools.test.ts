@@ -135,7 +135,7 @@ describe("runTool", () => {
     const s = sess();
     const r = runTool(s, "create_ticket", { team: "TELESALE", category: "hkd_upgrade", summary: "Muốn nâng cấp hộ kinh doanh", requiredDocs: "giấy phép ĐKKD, CCCD chủ hộ, mã số thuế" }, kb);
     expect(r.isError).toBe(false); expect(s.ended).toBe(true); expect(s.handoff).toBeUndefined();
-    expect(JSON.parse(r.content)).toMatchObject({ created: true, team: "TELESALE", contactWithin: "trong 3–7 ngày", nextStep: expect.stringContaining("đến quán"), callEnds: true }); // P4-A6: the HKD window comes from the tool (CG32)
+    expect(JSON.parse(r.content)).toMatchObject({ created: true, team: "TELESALE", contactWithin: "trong 3–7 ngày", nextStep: expect.stringContaining("đến quán"), callEnds: true }); // the HKD window comes from the tool
     expect(s.recorded).toEqual({ to: "TELESALE", within: "trong 3–7 ngày", extra: "Bộ phận chăm sóc khách hàng liên hệ rồi hẹn nhân viên MoMo đến quán hỗ trợ làm hồ sơ." });
     expect(HKD_CONTACT_WINDOW).toBe("trong 3–7 ngày");
     expect(JSON.parse(runTool(sess(), "create_ticket", { team: "TELESALE", category: "out_of_scope", summary: "Hỏi gói bán hàng" }, kb).content)).toMatchObject({ contactWithin: "trong 4 giờ" });
@@ -155,7 +155,7 @@ describe("runTool", () => {
   });
   it("Tiến 28/11 hồ sơ: tool đã chạy trong cuộc gọi + agent nêu; giới hạn hợp đồng (≤ 10 × 200, không rỗng)", () => {
     const s = sess(); s.tried = ["Kiểm tra trạng thái loa", "Reset loa từ xa"];
-    const w = runTool(s, "schedule_fo", { reason: "Loa không lên nguồn", preferredTime: "sáng mai", tried: ["Reset loa từ xa", "Hướng dẫn rút điện cắm lại", "  ", "kiểm tra trạng thái loa."], whyFailed: "Reset xong loa vẫn tắt" }, kb).write as { dossier: unknown }; // QC D29: wording variants dedupe
+    const w = runTool(s, "schedule_fo", { reason: "Loa không lên nguồn", preferredTime: "sáng mai", tried: ["Reset loa từ xa", "Hướng dẫn rút điện cắm lại", "  ", "kiểm tra trạng thái loa."], whyFailed: "Reset xong loa vẫn tắt" }, kb).write as { dossier: unknown }; // wording variants dedupe
     expect(w.dossier).toEqual({ issue: "Loa không lên nguồn", tried: ["Reset loa từ xa", "Hướng dẫn rút điện cắm lại", "Kiểm tra trạng thái loa"], whyFailed: "Reset xong loa vẫn tắt", nextStep: "Đến quán xử lý, khung giờ sáng mai" });
     expect(s.ended).toBe(true); expect(s.recorded).toMatchObject({ to: "FO", within: "trong 48 giờ" });
   });

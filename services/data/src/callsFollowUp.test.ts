@@ -4,8 +4,8 @@ import { openDb } from "./db.js";
 import { SPEAKER_DOWN_REASON, UNRESOLVED_REASON, type TurnInput } from "./repos/calls.js";
 import { FOLLOW_UP_ACTOR } from "./repos/schedules.js";
 
-// Review 28/11 afternoon: C1 (no second ticket when the call linked to an open one), I1 (upgrade to urgent → urgent deadline),
-// I3 (no unattended reminder call for seeded merchants), I5 (a fix by the bot / FO is not the merchant's self-serve).
+// Covers: no second ticket when the call linked to an open one, upgrade to urgent → urgent deadline,
+// no unattended reminder call for seeded merchants, a fix by the bot / FO is not the merchant's self-serve.
 const MIN = 60_000;
 const mk = () => {
   const clock = { t: demoNow().getTime() };

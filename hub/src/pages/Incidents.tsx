@@ -49,7 +49,7 @@ export default function Incidents() {
   </>;
 }
 
-/** Feedback 29/11: before approving, the người phụ trách sees who is in scope and how each merchant will be told. */
+/** Before approving, the người phụ trách sees who is in scope and how each merchant will be told. */
 const ScopeChips=({scope:s}:{scope:IncidentView['scope']})=>{
   const chips=[...(s.provinces??[]).map(v=>'Tỉnh / thành: '+v),...(s.models??[]).map(v=>'Model loa: '+v),...(s.providers??[]).map(v=>'Nhà mạng: '+v),...(s.merchantIds?.length?[`${s.merchantIds.length} merchant chỉ định`]:[])];
   return <div className="inline wrap">{chips.length?chips.map(c=><Badge key={c}>{c}</Badge>):<span className="muted">Toàn bộ merchant</span>}</div>;
@@ -61,7 +61,7 @@ function useScope(incident: IncidentView | undefined) {
     rows: new Map(merchants.data?.items.map(r=>[r.id,r])), error: catalog.isError||merchants.isError,
     retry: ()=>{void catalog.refetch();void merchants.refetch();} };
 }
-/** Màn sự cố (Phong 29/11): số liệu một hàng, danh sách merchant thu gọn — bấm mới xổ ra, không trải cả trang. */
+/** Màn sự cố: số liệu một hàng, danh sách merchant thu gọn — bấm mới xổ ra, không trải cả trang. */
 function ScopeCard({ incident, s }: { incident: IncidentView; s: ReturnType<typeof useScope> }) {
   const [open,setOpen]=useState(false),p=s.p,SHOW=30;
   return <Card title="Phạm vi ảnh hưởng" description="Merchant nhận thông báo ngay khi sự cố được duyệt."><div className="card-body stack">

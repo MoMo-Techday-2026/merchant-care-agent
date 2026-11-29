@@ -10,7 +10,7 @@ export type IncidentDraft = z.infer<typeof IncidentDraftSchema>;
 
 // Real limits, applied by truncation in draftIncident.
 export const IncidentDraftLimits = z.object({
-  speakerText: z.string().max(220), // spec: ≤ 40 từ (clipWords enforces words)
+  speakerText: z.string().max(220), // ≤ 40 từ (clipWords enforces words)
   inAppTitle: z.string().max(30),
   inAppBody: z.string().max(120),
   callScript: z.string().max(800),

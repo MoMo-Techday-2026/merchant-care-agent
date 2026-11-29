@@ -38,7 +38,7 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
   const gone = useLeaving(items);
   if (isPending) return <Skeleton/>;
   if (!data) return <ErrorState onRetry={() => void refetch()}/>;
-  // newest first, like every call list (Tiến 29/11); a finished call fades out in place
+  // newest first, like every call list; a finished call fades out in place
   const cards = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
   return <div className={listen ? 'grid-main' : undefined}>
     <Card title="Cuộc gọi đang diễn ra" description="Gọi đến và gọi ra giữa AI và merchant, cập nhật liên tục.">

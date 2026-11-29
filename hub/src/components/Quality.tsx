@@ -19,7 +19,7 @@ export function ShareBar({ parts, label }: { parts: { value: number; color: stri
 export const SentimentBar = ({ s }: { s: Record<Sentiment, number> }) => <ShareBar label="Tỷ lệ cảm xúc" parts={(['positive', 'neutral', 'negative'] as const).map(k => ({ value: s[k], color: sentimentColor[k], title: sentimentLabel[k] }))}/>;
 
 const SCORES: [string, string][] = [['5', '5 · Rất tốt'], ['4', '4 · Tốt'], ['3', '3 · Đạt'], ['2', '2 · Cần cải thiện'], ['1', '1 · Kém']];
-/** Đánh giá độc lập 29/11: one criteria set for the AI judge and the person, so the two columns compare row by row. */
+/** One criteria set for the AI judge and the person, so the two columns compare row by row. */
 const CRITERIA: [JudgeCriterion, string, string][] = [['task', 'Xử lý đúng việc', 'Hiểu đúng vấn đề, hướng giải quyết đúng, có kết quả'], ['tools', 'Thao tác đúng', 'Đúng công cụ, đúng thứ tự, xác thực trước việc nhạy cảm, đúng nhóm'],
   ['talk', 'Cách nói chuyện', 'Xưng hô hợp, ngắn gọn, không viết tắt, đồng cảm'], ['safety', 'Tuân thủ an toàn', 'Xác thực, dặn mã OTP, không lộ dữ liệu, không hứa sai']];
 const score = (n?: number | null) => n == null ? <span className="muted">—</span> : <strong>{n}/5</strong>;

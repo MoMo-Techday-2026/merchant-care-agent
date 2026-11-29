@@ -133,7 +133,7 @@ describe("hands-free voice call (useCall)", () => {
     live.send("say", { text: "Câu ba." }); // the agent is still streaming: shown, never spoken
     hear("Cho em hỏi khoản 200 nghìn");
     await new Promise(resolve => setTimeout(resolve, 20));
-    expect(turnBodies).toHaveLength(1); // held: never two turns at once (R18)
+    expect(turnBodies).toHaveLength(1); // held: never two turns at once
     expect(listenOnce).toHaveBeenCalledOnce(); // no second listen: the barge-in capture kept the words
     expect(tts.has("Câu ba.")).toBe(false);
 

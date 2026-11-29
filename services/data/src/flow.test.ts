@@ -68,7 +68,7 @@ describe("flow v2: A notification loop", () => {
     db.raw.prepare("INSERT INTO touchpoints(merchant_id, at, channel, \"trigger\", proactive, outcome, follow_up) VALUES('M4B-000009', ?, 'in_app', 'sim_expiring', 1, 'sent', 1)").run(at().toISOString());
     advance(CONFIG.inAppFollowupMinutes + 1);
     db.repos.schedules.followUp();
-    expect(["self_done", "not_done_no_call"]).toContain(tp(db, "M4B-000009").outcome); // QC 28/11: the video's A-group scene; a seeded merchant never gets the reminder call
+    expect(["self_done", "not_done_no_call"]).toContain(tp(db, "M4B-000009").outcome); // the demo's A-group scene; a seeded merchant never gets the reminder call
   });
 });
 

@@ -10,24 +10,24 @@ export const EnrichSchema = z.object({
   actionTaken: z.string(), selfResolved: z.boolean(), selfServiceOutcome: z.enum(["not_attempted", "succeeded", "failed"]), needsHuman: z.boolean(), summary: z.string(),
   sentiment: z.enum(["positive", "neutral", "negative"]), satisfaction1to5: z.number().int().min(1).max(5).nullable(),
   doNotCallRequested: z.boolean(),
-  // P4 §13 scoring signals (D2b writes them back); null = not observed in this call
+  // scoring signals (written back to master data); null = not observed in this call
   listener: z.enum(["owner", "family", "staff", "unknown"]),
   stepsDone: z.number().int().min(0).max(20).nullable(), stepsTotal: z.number().int().min(0).max(20).nullable(),
   helpPhrase: z.enum(["self", "guided", "cannot"]).nullable(),
   issueDescription: z.enum(["specific", "symptom", "vague"]).nullable(),
-  // qcfix-contract.md §1: what the merchant said about the speaker; shop temporarily closed (reason + reopen date YYYY-MM-DD)
+  // what the merchant said about the speaker; shop temporarily closed (reason + reopen date YYYY-MM-DD)
   deviceConfirmation: z.enum(DEVICE_CONFIRMATIONS).nullable(),
   shopClosed: z.object({ reason: z.string(), until: z.string().nullable() }).nullable(),
-  // chất lượng 29/11: QA của cuộc gọi, chấm cùng lượt (không thêm lượt LLM)
+  // QA của cuộc gọi, chấm cùng lượt (không thêm lượt LLM)
   quality: z.object({ outcome: z.enum(CALL_OUTCOMES), handling: z.number().int().min(1).max(5), communication: z.number().int().min(1).max(5), rating: z.number().int().min(1).max(5),
     sentimentStart: z.enum(["positive", "neutral", "negative"]), topic: z.enum(CALL_TOPICS), insight: z.string() }),
-  // voice guideline v2 §9: answers to the asked signals (applyEnrich writes them into master data → the label re-scores) and the mid-call voice shift; null = none
+  // answers to the asked signals (applyEnrich writes them into master data → the label re-scores) and the mid-call voice shift; null = none
   answers: z.object({ mapping: z.enum(SIGNAL_ANSWERS.mapping).nullable(), operator: z.enum(SIGNAL_ANSWERS.operator).nullable(), wifiSelf: z.enum(SIGNAL_ANSWERS.wifiSelf).nullable(),
     simRenewal: z.enum(SIGNAL_ANSWERS.simRenewal).nullable(), moneySelf: z.array(z.enum(SIGNAL_ANSWERS.moneySelf)).max(3).nullable(), hkdLink: z.enum(SIGNAL_ANSWERS.hkdLink).nullable() }).nullable(),
   voiceShift: z.object({ to: z.enum([...VOICE_LEVELS, "làm thay"]), reason: z.string() }).nullable(),
 });
 
-/** Peer review F02: the owner check as the call's tools saw it, computed in code (the model only read raw tool lines and invented "từ chối xác minh"). */
+/** The owner check as the call's tools saw it, computed in code (the model only read raw tool lines and invented "từ chối xác minh"). */
 export function verificationState(call: Pick<CallRecord, "actions">): string {
   const tries = call.actions.filter(a => a.tool === "verify_caller").map(a => /"verified":\s*true/.test(typeof a.result === "string" ? a.result : JSON.stringify(a.result ?? null)));
   return !tries.length ? "chưa thực hiện (merchant chưa đọc số nào)" : tries.includes(true) ? "đã xác minh" : `đọc sai ${tries.length} lần`;
@@ -80,13 +80,13 @@ export async function enrichCall(llm: Llm, m: MerchantProfile, call: CallRecord,
     user: `Cửa hàng: ${m.storeName}\nGiọng xuất phát: ${voice.voiceLevel} · độ tin cậy ${voice.confidence}\nNgày gọi: ${vnTime(call.startedAt)} (giờ Việt Nam, năm ${call.startedAt.slice(0, 4)})\nLý do gọi: ${call.reason ?? call.trigger}\nXác minh chủ quán: ${verificationState(call)}\n\nTranscript:\n${transcript}\n\nHành động tool:\n${actions || "(không có)"}`,
   });
   const seen = Object.fromEntries(Object.entries({ stepsDone, stepsTotal, helpPhrase, issueDescription, deviceConfirmation }).filter(([, v]) => v !== null));
-  // QC B8 / B-04: stored text never says "agent" or carries model markup; contract §1: reason non-empty, until a real date or null
+  // stored text never says "agent" or carries model markup; reason non-empty, until a real date or null
   const closed = shopClosed && { reason: clip(shopClosed.reason, 200) || "Merchant báo quán tạm nghỉ", until: /^\d{4}-\d{2}-\d{2}$/.test(shopClosed.until ?? "") ? shopClosed.until : null };
-  // QC retest: a fraud call (RISK ticket) is never filed as an HKD or speaker issue. shortcut: "complaint" until the issue enum gets a fraud value (needs a DB CHECK migration)
+  // a fraud call (RISK ticket) is never filed as an HKD or speaker issue. shortcut: "complaint" until the issue enum gets a fraud value (needs a DB CHECK migration)
   const fraud = call.handedOff?.to === "RISK" || call.actions.some(a => a.tool === "create_ticket" && (a.input as { team?: string } | null)?.team === "RISK");
   const insight = clip(noInventedRefusal(plainInsight(quality.insight)), 200) || clip(noInventedRefusal(e.summary), 200) || "Chưa có ghi nhận";
   const heard = Object.fromEntries(Object.entries(answers ?? {}).filter(([, v]) => v !== null)) as SignalAnswers;
-  // §9 "Đổi giọng trong cuộc gọi": only a real change from the starting voice (C already means the AI does it, so "làm thay" from C is no shift)
+  // "Đổi giọng trong cuộc gọi": only a real change from the starting voice (C already means the AI does it, so "làm thay" from C is no shift)
   const shift: VoiceShift | undefined = voiceShift && voiceShift.to !== voice.voiceLevel && !(voice.voiceLevel === "C" && voiceShift.to === "làm thay")
     ? { from: voice.voiceLevel, to: voiceShift.to, reason: clip(plainInsight(voiceShift.reason), 200) || "Không rõ tín hiệu" } : undefined;
   return { ...e, ...(fraud ? { issue: "complaint" as const } : {}), ...seen, ...(closed ? { shopClosed: closed } : {}), ...(Object.keys(heard).length ? { answers: heard } : {}),

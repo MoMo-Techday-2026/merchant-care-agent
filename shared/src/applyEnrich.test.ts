@@ -127,13 +127,13 @@ describe("writeBack: câu trả lời cho tín hiệu đã hỏi (voice guidelin
   });
   it("trả lời K3 / H12 / K2 → nhãn được chấm lại ngay sau cuộc gọi", () => {
     const after = (master: MasterData, answers: EnrichResult["answers"]) => applyEnrich(makeMerchant({ master }), { ...call, trigger: "nurturing" }, e({ issue: "none", answers }), NOW).segment!;
-    // doc M4 → M5: "đã tự map loa trong ngày" (K3 +2) moves B 51% Thấp to A 81% Trung bình
+    // M4 → M5: "đã tự map loa trong ngày" (K3 +2) moves B 51% Thấp to A 81% Trung bình
     expect(segment(makeMerchant({ master: MASTER_M4 }))).toMatchObject({ group: "B", confidence: { level: "Thấp" }, askNext: [{ code: "K3" }, { code: "H12" }] });
     expect(after(MASTER_M4, { mapping: "self_same_day" })).toMatchObject({ group: "A", confidence: { level: "Trung bình", pct: 81 } });
     // "Sale gắn giúm" + "người nhà cầm máy" pull the same profile towards C
     const toC = after(MASTER_M4, { mapping: "sale", operator: "family" });
     expect(toC.M).toBeLessThan(0); expect(toC.probs.C).toBeGreaterThan(toC.probs.A);
-    // K2 on doc M2-like B (SIM renewed late, 0) → told "tự gia hạn trước hạn" (+2): M rises
+    // K2 on an M2-like B (SIM renewed late, 0) → told "tự gia hạn trước hạn" (+2): M rises
     const b = segment(makeMerchant({ master: MASTER_B })), b2 = after(MASTER_B, { simRenewal: "self_before" });
     expect(b2.M).toBeGreaterThan(b.M); expect(b2.probs.A).toBeGreaterThan(b.probs.A);
   });

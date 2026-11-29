@@ -7,7 +7,7 @@ import { makeMerchant } from "../../../../shared/src/testing.js";
 import { openTurn, runTurn } from "../callService.js";
 import { startData } from "../data.testkit.js";
 
-// 29/11 cuộc gọi: safety rules that run in code, before or around the model (review-security §6.1–6.4, H4a).
+// Safety rules that run in code, before or around the model.
 function fakeLlm(turns: { text: string; result: TurnResult }[], seen: unknown[][] = []): Llm {
   let i = 0;
   return {

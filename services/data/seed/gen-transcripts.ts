@@ -1,4 +1,4 @@
-// F8, one-time and offline: writes transcripts.json, the call library the live board replays. The JSON is committed seed data; replays never call an LLM.
+// One-time and offline: writes transcripts.json, the call library the live board replays. The JSON is committed seed data; replays never call an LLM.
 // Run from the repo root: set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npx tsx services/data/seed/gen-transcripts.ts [limit]
 import { writeFileSync } from "node:fs";
 import { z } from "zod";
@@ -10,7 +10,7 @@ import { INBOUND_REASON } from "../src/repos/calls.js";
 import { LibrarySchema, REPLAY_TOOLS, ReplayItemSchema, type ReplayItem } from "../src/replay.js";
 import { HERO_IDS } from "./heroes.js";
 
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-haiku-5-5"; // R30
+const MODEL = process.env.CLAUDE_MODEL ?? "claude-haiku-5-5";
 const OUT = new URL("./transcripts.json", import.meta.url), DAY = 86_400_000;
 type Scenario = { merchant: MerchantProfile; direction: "inbound" | "outbound"; trigger: string; reason: string; topic: string };
 

@@ -14,12 +14,12 @@ export interface MerchantRow {
   openIncidentId: string | null; openHandoffs: number; orchestration: OrchestrationView | null; aiNote: AiNote | null;
   /** Teams holding an unfinished ticket for this merchant, earliest deadline first (team = business name, dueAt = that team's nearest SLA). */
   openTeams: { team: string; dueAt: string }[];
-  deviceConfirmation: DeviceConfirmation | null; shopClosed: ShopClosed | null; // qcfix-contract.md §3
+  deviceConfirmation: DeviceConfirmation | null; shopClosed: ShopClosed | null;
   onboardedAt?: string | null; // Điều phối: when the merchant bought / registered the speaker ("Mới onboard trước")
-  /** Danh sách Merchant (Phong 29/11): lúc tạo hồ sơ và lần cập nhật gần nhất (lượt chăm sóc, việc AI làm, hoặc lúc tạo) để sắp xếp. */
+  /** Danh sách Merchant: lúc tạo hồ sơ và lần cập nhật gần nhất (lượt chăm sóc, việc AI làm, hoặc lúc tạo) để sắp xếp. */
   createdAt?: string | null; updatedAt?: string | null;
 }
-/** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the flow-v2 box (Agent Voice, Agent Action, Agent Insight, AI 2 · Điều phối, Giao Sale/FO). `at` empty = nothing done yet. */
+/** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the agent's name in the care flow (Agent Voice, Agent Action, Agent Insight, AI 2 · Điều phối, Giao Sale/FO). `at` empty = nothing done yet. */
 export interface AiNote { agent: string; text: string; at: string }
 /** A guidance notification in the activity history (in-app or speaker), next to calls. */
 export interface NotificationView { id: number; merchantId: string; storeName: string; at: string; channel: "in_app" | "soundbox"; trigger: string; summary: string | null; outcome: string | null; resolution?: CallOutcome | null }
@@ -28,13 +28,13 @@ export interface OrchestrationView { status: "pending" | "done" | "fallback"; he
 export interface DeviceView { id: string; serial: string; model: string; connection: "SIM" | "WIFI"; online: boolean; offlineSince: string | null; batteryPct: number | null; simProvider: string | null; simExpiresAt: string | null; firmware: string | null; lastHeartbeatAt: string | null }
 export interface TouchpointView { id: number; at: string; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; countsTowardCap: boolean; outcome: string | null; sentiment: Sentiment | null; summary: string | null; callId: string | null; incidentId: string | null }
 export interface CallSummary { id: string; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; endedAt: string | null; ended: boolean; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; needsHuman: boolean; source: "live" | "seed";
-  outcome?: CallOutcome | null; rating?: number | null; insight?: string | null; reviewed?: boolean // chất lượng 29/11: điểm người chấm thắng điểm AI
-  aiRating?: number | null; humanRating?: number | null } // đánh giá độc lập 29/11: điểm tổng AI (chấm độc lập, không có thì Enrich) và người chấm
-/** F7 live board: a call still open. `state` approximates what a listener hears now (the newest agent lines are read out, then the merchant answers, then the agent works). */
+  outcome?: CallOutcome | null; rating?: number | null; insight?: string | null; reviewed?: boolean // điểm người chấm thắng điểm AI
+  aiRating?: number | null; humanRating?: number | null } // điểm tổng AI (chấm độc lập, không có thì Enrich) và người chấm
+/** Live board: a call still open. `state` approximates what a listener hears now (the newest agent lines are read out, then the merchant answers, then the agent works). */
 export interface LiveCall { id: string; merchantId: string; storeName: string; group: Group | null; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   turns: number; lastLine: { role: "agent" | "merchant"; text: string } | null; state: "agent" | "merchant" | "processing" }
 export type ScheduleStatus = "pending" | "running" | "done" | "failed" | "skipped" | "cancelled";
-/** FR-20/US-09: an Ops-scheduled outbound call, auto-run as a simulated call when due. `note` = why skipped/failed. */
+/** An Ops-scheduled outbound call, auto-run as a simulated call when due. `note` = why skipped/failed. */
 export interface ScheduleRow { id: number; merchantId: string; storeName: string; dueAt: string; reason: string; status: ScheduleStatus; note: string | null; callId: string | null; createdBy: string; createdAt: string; updatedAt: string }
 export type IncidentSeverity = "P1" | "P2" | "P3" | "P4";
 export type IncidentSystem = "SOUNDBOX_NOTIFY" | "QR_PAYMENT" | "TELCO_SIM" | "APP" | "FIRMWARE";
@@ -60,14 +60,14 @@ export interface IncidentView extends IncidentMessage {
 /** Public API: the profile has no CCCD digits (verify_caller's secret) and masked phones. */
 export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: MerchantRow; segment: SegmentResult; decision: TouchDecision; nextNurtureAt: string | null;
   devices: DeviceView[]; txnDaily: { date: string; count: number; amount: number }[]; touchpoints: TouchpointView[]; calls: CallSummary[]; handoffs: HandoffRow[]; incidents: IncidentView[]; audit: AuditRow[];
-  /** Owner-check lock (Tiến 29/11): present only while locked; `fails` = the wrong 4-digit answers that set it. */
+  /** Owner-check lock: present only while locked; `fails` = the wrong 4-digit answers that set it. */
   verifyLock: { until: string; fails: number } | null }
 
 export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
 export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked";
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
-export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null; by: string | null; unverified?: boolean } // by: who set it (QC D14; null = before the system kept a log); unverified: quyết định 3, an unverified inbound caller asked
+export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null; by: string | null; unverified?: boolean } // by: who set it (null = before the system kept a log); unverified: an unverified inbound caller asked
 /** Flow v2: the result Sale/FO/Telesale picks when closing a ticket on the portal; written back to master data (K1 ticketResult, K5 FO visits) by Agent Insight. */
 export const HANDOFF_RESULTS = ["fixed_on_site", "done_for_merchant", "merchant_guided", "not_done"] as const;
 export type HandoffResult = typeof HANDOFF_RESULTS[number];
@@ -75,7 +75,7 @@ export const HANDOFF_RESULT_LABEL: Record<HandoffResult, string> = { fixed_on_si
 export interface HandoffRow { id: number; merchantId: string; storeName: string; group: Group | null; callId: string | null; to: HandoffTeam; team: string; reason: string; summary: string;
   createdAt: string; slaDueAt: string; escalateTo: string; overdue: boolean; escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null;
   notifications: { at: string; recipients: string[]; message: string }[]; priority: HandoffPriority; dossier: Dossier | null; doneResult: HandoffResult | null; doneNote: string | null;
-  insight?: TicketInsight | null; // chất lượng 29/11: insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)
+  insight?: TicketInsight | null; // insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)
   forwardedToFo?: "created" | "already_open" } // only on the close response of a CS ca "Chưa xong": a new Sale/FO ca, or one was already open
 export interface TicketInsight { callId: string; at: string; text: string; outcome: CallOutcome; sentiment: Sentiment | null; rating: number; own: boolean } // own: the call that opened / joined this ticket
 export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group }
@@ -94,7 +94,7 @@ export interface QualityStats { scored: number; reviewed: number; rating: number
 export interface InsightsView { quality: QualityStats; topics: { topic: CallTopic; calls: number; negative: number; unresolved: number }[];
   sentimentDaily: ({ date: string } & Record<Sentiment, number>)[];
   watch: { merchantId: string; storeName: string; callId: string; at: string; reasons: string[]; insight: string }[];
-  watchTotal: number; // review 29/11: every watched merchant; `watch` lists the first 8
+  watchTotal: number; // every watched merchant; `watch` lists the first 8
   recent: { merchantId: string; storeName: string; callId: string; at: string; insight: string; topic: CallTopic; outcome: CallOutcome; sentiment: Sentiment | null; rating: number }[] }
 export interface User { id: string; name: string; email: string; role: "OPS_TEAM" | "TELESALE" | "FIELD_SALE" | "ADMIN"; team: string | null; region: string | null; active: boolean }
 export interface SettingsView { rules: RuleConfig; updatedAt: string | null; updatedBy: string | null }
@@ -108,13 +108,13 @@ export interface MasterRow {
 export interface MasterPage { items: MasterRow[]; total: number; page: number; size: number }
 export interface MasterCatalogView { groups: readonly MasterGroup[]; fields: readonly MasterField[] }
 
-/** D7: M4B registration form choices (coworker OnboardingInput); the data service's zod body and the form's selects share these. */
+/** M4B registration form choices (OnboardingInput); the data service's zod body and the form's selects share these. */
 export const NEW_MERCHANT_OPTIONS = {
   industry: ["Ăn uống", "Tạp hóa", "Bán lẻ", "Nhà thuốc", "Dịch vụ"], businessType: ["Hộ kinh doanh", "Doanh nghiệp"],
   addressType: ["Địa chỉ cố định", "Địa chỉ không cố định"], operator: ["Chủ cửa hàng", "Nhân viên", "Người nhà"],
   purchaseChannel: ["Tự mua in-app", "Qua Sale", "Đại lý", "Chưa mua loa"], model: ["MT", "WL", "Y6W", "Y6G"],
 } as const;
-/** Feedback 29/11: the registration form picks province and district from this list, never free text ("Quận 7" vs "Q.7"), so incident scope by province matches.
+/** The registration form picks province and district from this list, never free text ("Quận 7" vs "Q.7"), so incident scope by province matches.
  * The data service stores "TP. Hồ Chí Minh" as "TP.HCM", like the seed. */
 export const ADDRESS_OPTIONS = {
   "TP. Hồ Chí Minh": ["Quận 1", "Quận 3", "Quận 5", "Quận 7", "Quận 10", "Quận Bình Thạnh", "Quận Gò Vấp", "Quận Phú Nhuận", "Quận Tân Bình", "TP. Thủ Đức"],
@@ -133,7 +133,7 @@ export interface NewMerchantBody {
   storeName: string; industry: Opt<"industry">; businessType: Opt<"businessType">; ownerName: string; phone: string;
   province: string; district: string; ward: string; street: string; houseNumber: string; addressType: Opt<"addressType">; operator: Opt<"operator">;
   purchaseChannel: Opt<"purchaseChannel">; serial?: string; model?: Opt<"model">; acceptedTerms: true; by?: string;
-  cccdLast4?: string; // QC C2: 4 digits; what verify_caller asks for on this merchant's calls (absent → random). Stored only, never returned
+  cccdLast4?: string; // 4 digits; what verify_caller asks for on this merchant's calls (absent → random). Stored only, never returned
 
 }
 
@@ -151,7 +151,7 @@ export interface IncidentNotiTemplate { system: string; systemLabel: string; tit
 export interface NotiConfigView { waves: NotiWave[]; incidents: IncidentNotiTemplate[]; defaultWaitMinutes: number; updatedAt: string | null; updatedBy: string | null }
 export interface NotiWaveInput { trigger: string; enabled: boolean; waitMinutes: number | null; text: string; ask: string; yes: string; no: string }
 
-/** Trang Thống kê (Phong 29/11): chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại. Không tính nhóm đối chứng.
+/** Trang Thống kê: chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại. Không tính nhóm đối chứng.
  * Chủ động = MoMo liên hệ trước (mọi trigger trừ `inbound`); bị động = merchant tự liên hệ (`inbound`). */
 export type CareMode = "all" | "active" | "passive";
 export type CareReason = "incident" | "device" | "txn" | "onboarding" | "nurturing" | "other";
@@ -201,7 +201,7 @@ export interface CareView {
   channels: Record<CareMode, CareChannelRow[]>;
 }
 
-/** Trang Insight khách hàng (Phong 29/11): tiếng nói của merchant trong kỳ, đếm theo merchant, so với kỳ trước.
+/** Trang Insight khách hàng: tiếng nói của merchant trong kỳ, đếm theo merchant, so với kỳ trước.
  * today = từ 0 giờ hôm nay (giờ Việt Nam) đến hiện tại, so với cùng khoảng giờ hôm qua; 7/30 = cửa sổ trượt, so với cửa sổ liền trước.
  * Chạy được ở quy mô lớn: trang chỉ có số tổng và danh sách vấn đề; danh sách merchant lấy theo trang khi bấm vào. before = null khi kỳ trước chưa có dữ liệu. */
 export type InsightPeriod = "today" | "7" | "30";
@@ -221,7 +221,7 @@ export interface MerchantInsightsView {
 export interface MerchantInsightRow { merchantId: string; storeName: string; province: string; group: Group; at: string; outcome: CallOutcome | null; sentiment: Sentiment | null; insight: string | null; callId: string | null }
 export interface MerchantInsightsList { items: MerchantInsightRow[]; total: number; page: number; size: number }
 
-/** Tab Hành trình (Phong 29/11): các lần chăm sóc của một merchant, mỗi lần một khối (một sự cố, một lý do chủ động, một lần merchant gọi vào),
+/** Tab Hành trình: các lần chăm sóc của một merchant, mỗi lần một khối (một sự cố, một lý do chủ động, một lần merchant gọi vào),
  * bên trong là các bước theo thời gian: ai làm gì, kết quả ra sao. Không tính lượt loa phát. */
 export type TimelineTone = "green" | "orange" | "blue" | "gray";
 export interface TimelineStep { at: string; actor: string; text: string; result: string | null; tone: TimelineTone; callId: string | null }

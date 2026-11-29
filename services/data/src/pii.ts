@@ -22,7 +22,7 @@ function groupDigits(ws: string[]): string {
 }
 
 const DW = "(?:không|một|mốt|hai|ba|bốn|tư|năm|lăm|sáu|bảy|bẩy|tám|chín)";
-// review-security §6.3: an OTP (4–8 digits, numerals or words, right after the word OTP / mã xác nhận) and a bank account number (8+ digits or 6+ digit words after "tài khoản" / STK, or any 12+ digit run)
+// an OTP (4–8 digits, numerals or words, right after the word OTP / mã xác nhận) and a bank account number (8+ digits or 6+ digit words after "tài khoản" / STK, or any 12+ digit run)
 const OTP = new RegExp(`(otp|mã (?:xác nhận|xác thực|kích hoạt))([^.?!\\n]{0,25}?)((?:\\d[ -]?){3,7}\\d(?![\\d.,]?\\d)|(?:${DW}[\\s,]+){3,7}${DW}(?![\\p{L}]))`, "giu");
 const ACCOUNT = new RegExp(`(tài khoản|\\bstk\\b|số tk\\b)([^.?!\\n]{0,40}?)((?<![\\d.,])\\d(?:[ -]?\\d){7,}(?![\\d.,]\\d)|(?:${DW}[\\s,]+){5,}${DW}(?![\\p{L}]))`, "giu");
 const maskAccount = (n: string) => `••••${n.replace(/\D/g, "").slice(-3)}`;
@@ -33,7 +33,7 @@ export function maskSecrets(text: string): string {
     .replace(/(?<![\d.,])\d{12,}(?![\d.,]?\d)/g, maskAccount);
 }
 
-/** review 29/11: maskSecrets on every string inside an AI tool's input (a ticket summary or dossier can repeat an OTP / account number). */
+/** maskSecrets on every string inside an AI tool's input (a ticket summary or dossier can repeat an OTP / account number). */
 export const maskSecretsDeep = (v: unknown): unknown => typeof v === "string" ? maskSecrets(v) : Array.isArray(v) ? v.map(maskSecretsDeep)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskSecretsDeep(x)])) : v;
 
@@ -54,7 +54,7 @@ export function redact(text: string, last4: string | undefined): string {
 
 const MARKUP = /<\/?[a-z][\w:-]*(?=[\s>/]|$)/i; // a leaked tool-call fragment ("…</summary> <parameter name=…")
 const NAMES: [RegExp, string][] = [[/\bAgent Voice\b/g, "Cuộc gọi AI"], [/\bAgent Action\b/g, "AI thao tác hệ thống"], [/\bAgent Insight\b/g, "Cập nhật hồ sơ"], [/\b[Aa]gent\b/g, "AI"]];
-/** QC 28/11: stored summaries/dossiers are plain text: model markup cut, digit runs the merchant read out for CCCD checks masked (wrong tries too), "Agent …" → business names, then `redact`. */
+/** Stored summaries/dossiers are plain text: model markup cut, digit runs the merchant read out for CCCD checks masked (wrong tries too), "Agent …" → business names, then `redact`. */
 export function clean(text: string, last4: string | undefined): string {
   const at = text.search(MARKUP);
   if (at >= 0) text = text.slice(0, at).trim() || text.replace(/<[^>]*>?/g, " ").trim();
@@ -72,7 +72,7 @@ export function publicCall(v: CallView, last4: string | undefined): CallView {
     ...(v.enrich && { enrich: redactEnrich(v.enrich, last4) }), ...(v.finished && { finished: { ...v.finished, enrich: redactEnrich(v.finished.enrich, last4) } }) };
 }
 
-/** QC B2 search: a full phone in any spacing ("0900 000 801", "+84 900000801") → its digits from 0; anything shorter than 9 digits is not a phone query. Matching happens on the server, results stay masked. */
+/** Search: a full phone in any spacing ("0900 000 801", "+84 900000801") → its digits from 0; anything shorter than 9 digits is not a phone query. Matching happens on the server, results stay masked. */
 export function phoneQuery(q: string): ((phone: string) => boolean) | undefined {
   const d = q.replace(/\D/g, "").replace(/^84(?=\d{9}$)/, "0");
   return d.length >= 9 && /^[\d\s.+()-]+$/.test(q.trim()) ? phone => phone.replace(/\D/g, "").endsWith(d) : undefined;

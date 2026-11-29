@@ -1,6 +1,6 @@
-// One-time, offline: turns the team's v13 master CSV (read as data only) into m4b30.json, the 30 merchants the A/B/C golden test scores, in the 29/11 field set.
+// One-time, offline: turns the team's v13 master CSV (read as data only) into m4b30.json, the 30 merchants the A/B/C golden test scores, in the current field set.
 // Run from the repo root: npx tsx services/data/seed/convert-v13.ts ../merchant-master-data-30-v13.csv [out.json]
-// Note: m4b30.json was hand-filled after the first conversion (sample feedback 29/11: blanks under 1%, addresses), so a fresh run differs from it in those cells.
+// Note: m4b30.json was hand-filled after the first conversion (blanks under 1%, addresses), so a fresh run differs from it in those cells.
 import { readFileSync, writeFileSync } from "node:fs";
 import { z } from "zod";
 import { MASTER_FIELDS, type MasterData, type MasterField, type MasterKey, type MasterValue, type MasterValues } from "@mca/shared";
@@ -8,7 +8,7 @@ import { MASTER_FIELDS, type MasterData, type MasterField, type MasterKey, type 
 const OUT = new URL("./m4b30.json", import.meta.url);
 type Field = MasterField & { key: MasterKey };
 const field = (key: MasterKey) => MASTER_FIELDS.find(f => f.key === key)!;
-/** v13 headers that changed in the 29/11 field set (doc "Bộ trường mới so với file v13"; same rules as migration 021): renamed with a unit change, relabelled, or dropped (null). */
+/** v13 headers that changed in the new field set (same rules as migration 021): renamed with a unit change, relabelled, or dropped (null). */
 const V13: Record<string, { f: Field; scale?: (n: number) => number } | null> = {
   "Nhóm 2 · Số năm dùng ví (năm)": { f: field("monthsOnMoMo"), scale: n => Math.round(n * 12) },
   "Nhóm 6 · Doanh thu quy năm (đồng / năm)": { f: field("monthlyRevenue"), scale: n => Math.round(n / 12) },

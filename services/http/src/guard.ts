@@ -13,7 +13,7 @@ export function guard(o: { accessCode: string; perMinute: number; dailyCap: numb
   return (req, res, next) => {
     if (req.header("x-access-code") !== o.accessCode) return res.status(401).json({ error: "access_code" });
     const now = Date.now(); const ip = req.ip ?? "unknown";
-    const limited = req.path !== "/tts" && req.method !== "GET"; // per-minute: not /tts (R26: one request per spoken sentence), not GET (portal polling, P9)
+    const limited = req.path !== "/tts" && req.method !== "GET"; // per-minute: not /tts (one request per spoken sentence), not GET (portal polling)
     const llm = !!o.llm && req.method === "POST" && o.llm.test(req.path);     // daily cap = Claude spend only
     if (limited && over(minute, ip, now, o.perMinute)) return res.status(429).json({ error: "rate_limit" });
     // routes that spend money (call start and turns, voice out, voice in, one-shot AI text) share their own per-IP window, /tts included

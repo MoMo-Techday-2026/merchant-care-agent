@@ -85,7 +85,7 @@ describe("chất lượng 29/11", () => {
     expect(ins.sentimentDaily).toHaveLength(14); expect(ins.sentimentDaily.some(d => d.positive + d.neutral + d.negative > 0)).toBe(true);
     expect(ins.recent.length).toBe(10); expect(ins.watch.length).toBeGreaterThan(0);
     for (const w of ins.watch) expect(w.reasons.length).toBeGreaterThan(0);
-    expect(ins.watch.length).toBeLessThanOrEqual(8); expect(ins.watchTotal).toBeGreaterThanOrEqual(ins.watch.length); // review 29/11: the card counts all, the table lists 8
+    expect(ins.watch.length).toBeLessThanOrEqual(8); expect(ins.watchTotal).toBeGreaterThanOrEqual(ins.watch.length); // the card counts all, the table lists 8
     expect(ins.watchTotal, "seed: more watched merchants than the table shows").toBeGreaterThan(8);
     c.n = 0; const hs = (await request(app).get("/api/v1/handoffs?status=all&team=TELESALE").set(H).expect(200)).body.items; expect(c.n).toBeLessThan(50);
     expect(hs.some((h: { insight: unknown }) => h.insight)).toBe(true);

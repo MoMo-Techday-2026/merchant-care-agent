@@ -3,8 +3,8 @@ import { noticeFirst, outboundExclusion } from "./journey.js";
 import { segment } from "./segment.js";
 import type { MerchantProfile, SegmentResult } from "./types.js";
 
-/** Flow v2 "AI 2 · Center Agent" (voice guideline v2 §1): A → guidance notification (also a new form sign-up with little data leaning A); B and C → Agent Voice call
- * (Tiến 28/11: the bot helps C first; a Sale/FO task with a dossier comes only from the call's own escalation when the bot cannot solve it). */
+/** Flow v2 "AI 2 · Center Agent": A → guidance notification (also a new form sign-up with little data leaning A); B and C → Agent Voice call
+ * (the bot helps C first; a Sale/FO task with a dossier comes only from the call's own escalation when the bot cannot solve it). */
 export type OrchestrationRoute = "notify" | "call";
 export const CARE_LABEL = { A: "Tự xử lý được", B: "Tự xử lý được nếu được hỗ trợ", C: "Không tự xử lý được" } as const;
 

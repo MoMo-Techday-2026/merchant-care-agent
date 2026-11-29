@@ -1,5 +1,5 @@
 import type { CallOutcome, CallTopic, ResolutionRow, Sentiment } from '@mca/shared';
-// Chất lượng 29/11: wording for the quality scores (the values arrive computed from the data service).
+// Wording for the quality scores (the values arrive computed from the data service).
 export const outcomeLabel: Record<CallOutcome, string> = { resolved: 'Đã giải quyết', in_progress: 'Đang xử lý', unresolved: 'Chưa giải quyết' };
 export const outcomeTone: Record<CallOutcome, string> = { resolved: 'green', in_progress: 'blue', unresolved: 'orange' };
 export const outcomes = Object.keys(outcomeLabel) as CallOutcome[];

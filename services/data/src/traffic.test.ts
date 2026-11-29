@@ -6,7 +6,7 @@ import { registerPublic } from "./routes/public.js";
 import { openDb } from "./db.js";
 import { HERO_IDS } from "../seed/heroes.js";
 
-// F7: live board (GET /calls/active) + background traffic claim. 12:00 VN: inside the call window.
+// Live board (GET /calls/active) + background traffic claim. 12:00 VN: inside the call window.
 const START = demoNow().getTime();
 const mk = () => {
   const clock = { t: START };

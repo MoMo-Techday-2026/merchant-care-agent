@@ -18,7 +18,7 @@ import GroupReview, { ReviewBanner } from '../components/GroupReview';
 import { backTo, RETURNING } from '../lib/backTo';
 import { useState } from 'react';
 
-/** Danh sách Merchant (Phong 29/11): mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
+/** Danh sách Merchant: mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
 function MerchantCell({ m }: { m: MerchantRow }) {
   const area = [m.district, m.province].filter(Boolean).join(', ');
   return <Link title={`${m.storeName} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
@@ -115,7 +115,7 @@ export default function Merchants() {
 
 /** Chấm màu cho tình trạng: đỏ = sắp mất merchant, cam = đang có vấn đề, xám = ghi chú. */
 const flagDot = (f: string) => f === 'CHURN_INTENT' ? 'red' : /COMPLAINT|INCIDENT|REPEATED|SUSPENDED/.test(f) ? 'orange' : 'gray';
-/** Tab Hành trình (Phong 29/11): trên là các mốc của merchant, dưới là từng lần chăm sóc (mới nhất trước), bên trong đọc từ trên xuống theo thời gian. */
+/** Tab Hành trình: trên là các mốc của merchant, dưới là từng lần chăm sóc (mới nhất trước), bên trong đọc từ trên xuống theo thời gian. */
 const STATUS_TEXT: Record<TimelineCase['status'], [string, string]> = { done: ['Xong', 'green'], open: ['Chưa xong', 'orange'], watch: ['Đang theo dõi', 'blue'] };
 /** "11:10 29/11/2026" → "29/11 11:10". */
 const shortTime = (d: string) => { const [t = '', day = ''] = date(d).split(' '); return `${day.slice(0, 5)} ${t}`; };

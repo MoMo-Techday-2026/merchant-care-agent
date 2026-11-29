@@ -11,7 +11,7 @@ import type { Llm, TurnMsg } from "./llm.js";
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
   async parse(p) { return p.schema.parse({ issue: "none", actionTaken: "hỏi thăm", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "ổn", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null, listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, answers: null, voiceShift: null,
-    quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "Merchant ổn, không cần hỗ trợ thêm." } }); }, // P4-A6 scoring fields; chất lượng 29/11
+    quality: { outcome: "resolved", handling: 5, communication: 5, rating: 5, sentimentStart: "neutral", topic: "check_in", insight: "Merchant ổn, không cần hỗ trợ thêm." } }); }, // scoring fields + call quality
   async text() { return "Dạ ổn em"; },
 };
 import { startData } from "./data.testkit.js";
@@ -58,7 +58,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const { app, db } = await mk(llm);
     const callIds = [uuid(), uuid(), uuid()];
     const responses = await Promise.all(callIds.map(callId => turn(app, { callId })));
-    expect(responses.map(r => r.status).sort()).toEqual([200, 409, 409]); // QC R-04: one live call per merchant, the other tabs are refused (merchant_busy)
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409, 409]); // one live call per merchant, the other tabs are refused (merchant_busy)
     expect(db.repos.profile.get("M-H00001")!.proactiveCalls30d).toBe(1);
     const successfulId = callIds[responses.findIndex(r => r.status === 200)];
     await turn(app, { callId: successfulId, seq: 1, utterance: "alo" }).expect(200);
@@ -245,7 +245,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
   });
   it("gọi ra từ portal luôn chạy: đã đủ trần 30 ngày (không còn kế hoạch AI gọi) → hỏi thăm định kỳ, không tính trần", async () => {
     const { app, db } = await mk(llm);
-    for (let i = 0; i < 2; i++) { await turn(app, { callId: uuid() }).expect(200); db.raw.exec("UPDATE calls SET ended = 1 WHERE merchant_id = 'M-H00001'"); } // the two planned calls fill the cap (each ends first: QC R-04)
+    for (let i = 0; i < 2; i++) { await turn(app, { callId: uuid() }).expect(200); db.raw.exec("UPDATE calls SET ended = 1 WHERE merchant_id = 'M-H00001'"); } // the two planned calls fill the cap (each ends first: one live call per merchant)
     const callId = uuid();
     await turn(app, { callId }).expect(200);
     expect(db.repos.calls.get(callId)).toMatchObject({ direction: "outbound", trigger: "nurturing", reason: "Hỏi thăm định kỳ", seq: 1 });

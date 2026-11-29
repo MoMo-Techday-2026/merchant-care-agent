@@ -20,13 +20,13 @@ export async function orchestrate(llm: Llm, ctx: AgentContext, signal?: AbortSig
   const m = ctx.profile, now = new Date(ctx.now), seg = segment(m, now, ctx.rules), route = routeFor(m, seg);
   const run: Record<string, () => unknown> = { phan_loai: () => ({ ...scoreFor(m, now, ctx.rules), signals: signals(seg), hasSpeaker: !!m.lifecycle.deliveredAt }), dieu_phoi: () => ({ route, action: routeText(route, m, seg, ctx.rules) }) };
   const called = new Set<string>();
-  // QC TC-127 / D32: no id or area in the input, so none can reach the note
+  // no id or area in the input, so none can reach the note
   const messages: TurnMsg[] = [{ role: "user", content: JSON.stringify({ registeredAt: m.lifecycle.purchasedAt, hasSpeaker: !!m.lifecycle.deliveredAt }) }];
   for (let i = 0; i < MAX_ROUNDS; i++) {
     const r = await llm.streamTurn({ system: [{ type: "text", text: SYSTEM }], tools: TOOLS, messages, effort: "low", signal }, () => {});
     if (!r.toolUses.length) {
       const flat = textOf(r.content).replace(/\*+|^#+\s*|^\s*[-•]\s+/gm, "").replace(/\s*\n+\s*/g, " ").replace(/\s*\([^)]*\b(M4B|M)-[A-Z0-9-]+[^)]*\)|\b(M4B|M)-[A-Z0-9]{5,}\b/g, "").trim();
-      const note = flat.match(/.+?[.!?…]+(?=\s|$)/g)?.slice(0, 2).join("").trim() || flat; // at most 2 sentences (TC-127)
+      const note = flat.match(/.+?[.!?…]+(?=\s|$)/g)?.slice(0, 2).join("").trim() || flat; // at most 2 sentences
       if (!called.has("phan_loai") || !called.has("dieu_phoi")) throw new OrchestratorError("skipped_tools");
       // the engine is the only labeller: a note naming another group or lean, or the v1 words (B+ / B− / tạm tính), is not shown
       const named = [...note.matchAll(/nhóm\s+([ABC])([+\-−])?(?:\s+nghiêng\s+([AC]))?(?![\p{L}\d])/giu)];
@@ -43,7 +43,7 @@ export async function orchestrate(llm: Llm, ctx: AgentContext, signal?: AbortSig
   throw new OrchestratorError("too_many_rounds");
 }
 
-/** The engine's reasons (model v2: already plain lines with the merchant's own value) tagged plus / minus for the top signals, so the note reads the signal right (TC-127). */
+/** The engine's reasons (model v2: already plain lines with the merchant's own value) tagged plus / minus for the top signals, so the note reads the signal right. */
 function signals(seg: SegmentResult): string[] {
   return seg.reasons.map(r => { const t = seg.top.find(x => x.text === r); return t ? `${r} (${t.s >= 0 ? "điểm cộng" : "điểm trừ"})` : r; });
 }

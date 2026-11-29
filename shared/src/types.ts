@@ -14,7 +14,7 @@ export interface MerchantProfile {
   storeName: string;
   ownerName: string;
   phone: string;
-  idLast4: string;                      // 4 số cuối CCCD giả lập, dùng cho verify_caller (G8)
+  idLast4: string;                      // 4 số cuối CCCD giả lập, dùng cho verify_caller
   district: string;
   purchaseChannel: "in_app" | "sale" | "marketplace";
   appOpenDays30: number;
@@ -22,9 +22,9 @@ export interface MerchantProfile {
   device: { soundboxOnline: boolean; offlineSinceDays: number; simExpiresInDays: number; batteryPct: number; simExpiresAt?: string }; // simExpiresAt: earliest SIM expiry (renew_sim extends it)
   lifecycle: { purchasedAt: string; deliveredAt?: string; mappedAt?: string; firstTxnAt?: string; churnedAt?: string };
   transactions: Transaction[];
-  openIncident?: { id: string; title: string; approvedMessage: string; etaText: string; inapp?: { title: string; body: string }; notified?: boolean }; // inapp: the PIC-approved in-app notice (QC B2); notified: the merchant already got this incident's notice (QC D1)
+  openIncident?: { id: string; title: string; approvedMessage: string; etaText: string; inapp?: { title: string; body: string }; notified?: boolean }; // inapp: the PIC-approved in-app notice; notified: the merchant already got this incident's notice
   lastIncidentClosedAt?: string;
-  lastRecoveryAt?: string;              // newest post-incident (recovery) touch; pauses nurturing (Mc-flow GĐ4)
+  lastRecoveryAt?: string;              // newest post-incident (recovery) touch; pauses nurturing
   lastProactiveTouchAt?: string;
   proactiveCalls30d?: number;
   lastNegativeAt?: string;
@@ -34,16 +34,16 @@ export interface MerchantProfile {
   sentimentHistory: Sentiment;
   flags: { doNotCall: boolean; holdout: boolean; suspectedFraud: boolean };
   ownerBirthYear?: number;
-  groupOverride?: { group: Group; reason: string; at: string }; // FR-04: Care-lead decision, wins over rules until cleared
+  groupOverride?: { group: Group; reason: string; at: string }; // Care-lead decision, wins over rules until cleared
   segment?: SegmentResult;
   callLog: CallRecord[];
-  master?: MasterData;                     // P4: v13 master data (team 28/11); absent = none yet
-  deviceConfirmation?: DeviceConfirmation; // QC 28/11: the latest thing the merchant (or a test sound) confirmed about the speaker
+  master?: MasterData;                     // v13 master data; absent = none yet
+  deviceConfirmation?: DeviceConfirmation; // the latest thing the merchant (or a test sound) confirmed about the speaker
   shopClosed?: ShopClosed;                 // present only while the pause runs
-  verifyLockedUntil?: string;              // 29/11: 3 wrong owner-check answers across calls lock the check until then (present only while locked)
+  verifyLockedUntil?: string;              // 3 wrong owner-check answers across calls lock the check until then (present only while locked)
 }
 
-/** QC 28/11 (qcfix-contract.md §1–3): what the merchant said about the speaker in a call, or the test-sound result. */
+/** What the merchant said about the speaker in a call, or the test-sound result. */
 export const DEVICE_CONFIRMATIONS = ["still_works", "not_working", "unsure", "test_sound_heard", "test_sound_not_heard"] as const;
 export type DeviceConfirmationValue = (typeof DEVICE_CONFIRMATIONS)[number];
 /** `source`: ready-to-show line; `mismatch`: merchant-only "still works" while the device is offline (same offline episode). */
@@ -52,7 +52,7 @@ export const DEVICE_MISMATCH_LABEL = "Lệch dữ liệu – cần kiểm tra k�
 /** `until`: ISO instant the pause ends (reopen day 00:00 VN). */
 export interface ShopClosed { reason: string; until: string }
 
-/** A merchant's self-handling label (model v2: shared/src/abc.ts, doc "Nhãn A/B/C" 29/11). The one contract the Hub, the data service and the AI agents read.
+/** A merchant's self-handling label (model v2: shared/src/abc.ts, doc "Nhãn A/B/C"). The one contract the Hub, the data service and the AI agents read.
  * Every merchant has a label; little data only lowers the confidence (no "tạm tính", no "chưa phân nhóm", no B+ / B−).
  * - `group`: the label (A tự xử lý được · B tự xử lý được nếu được hỗ trợ · C không tự xử lý được). A Care-lead override wins.
  * - `rule`: what decided the model label: "C1" | "C2" | "C3" hard rule, "SCORE" highest group score, "CAP30" an A held at B by a C event in the last 30 days.
@@ -90,10 +90,10 @@ export interface CallRecord {
   actions: ToolAction[];
   enrich?: EnrichResult;
   handedOff?: Handoff;
-  background?: boolean;                  // F7 traffic (agentState.guards.noCharge): logged, never counted as a merchant contact (K4/C3)
+  background?: boolean;                  // background traffic (agentState.guards.noCharge): logged, never counted as a merchant contact (K4/C3)
 }
 
-/** F6: a data write asked for by a successful agent tool; the data-service applies it with the turn's commit (R18/R34). */
+/** A data write asked for by a successful agent tool; the data-service applies it with the turn's commit. */
 export type AgentWriteBody =
   | { kind: "sim_renewal"; months: number; price: number } // the new expiry is computed in the commit tx
   | { kind: "inapp_link"; screen: string }
@@ -117,18 +117,18 @@ export interface EnrichResult {
   sentiment: Sentiment;
   satisfaction1to5: number | null;
   doNotCallRequested: boolean;
-  // P4 §13 scoring write-back (filled by A6, read by D2b)
+  // scoring write-back (filled by Enrich, written to master data by applyEnrich)
   listener?: "owner" | "family" | "staff" | "unknown";
   stepsDone?: number; stepsTotal?: number;
   helpPhrase?: "self" | "guided" | "cannot";
   issueDescription?: "specific" | "symptom" | "vague";
-  deviceConfirmation?: DeviceConfirmationValue | null;          // QC 28/11: null/absent = not discussed
+  deviceConfirmation?: DeviceConfirmationValue | null;          // null/absent = not discussed
   shopClosed?: { reason: string; until: string | null } | null; // until = reopen date "YYYY-MM-DD" (VN) or null = unknown
-  quality?: CallQuality;                                         // chất lượng 29/11: AI chấm cùng lượt Enrich
-  answers?: SignalAnswers;                                       // voice guideline v2 §5/§9: answers to the "Nên hỏi thêm" questions
+  quality?: CallQuality;                                         // AI chấm chất lượng cùng lượt Enrich
+  answers?: SignalAnswers;                                       // answers to the "Nên hỏi thêm" questions
 }
 
-/** Voice guideline v2 §5: the answer values per asked signal (K3 map result, H12 operator, H1 self Wi-Fi setup, K2 SIM renewal, H5 self money operations, H9 HKD link). */
+/** The answer values per asked signal (K3 map result, H12 operator, H1 self Wi-Fi setup, K2 SIM renewal, H5 self money operations, H9 HKD link). */
 export const SIGNAL_ANSWERS = {
   mapping: ["self_same_day", "self", "guided", "sale", "fo"], operator: ["owner", "family", "staff"], wifiSelf: ["yes", "sometimes", "no"],
   simRenewal: ["self_before", "self_after", "helped"], moneySelf: ["withdraw", "dynamic_qr", "auto_withdraw"], hkdLink: ["self", "guided", "helped"],
@@ -138,13 +138,13 @@ type Answer<K extends keyof typeof SIGNAL_ANSWERS> = (typeof SIGNAL_ANSWERS)[K][
  * `moneySelf`: the money operations the merchant does alone (empty = none). */
 export interface SignalAnswers { mapping?: Answer<"mapping">; operator?: Answer<"operator">; wifiSelf?: Answer<"wifiSelf">; simRenewal?: Answer<"simRenewal">; moneySelf?: Answer<"moneySelf">[]; hkdLink?: Answer<"hkdLink"> }
 
-/** qcfix-contract.md §4: why an outbound call happens, for the opening line (call.trigger is "scheduled" for reminder/Ops calls). null on inbound calls. */
+/** Why an outbound call happens, for the opening line (call.trigger is "scheduled" for reminder/Ops calls). null on inbound calls. */
 export interface CallPurpose { source: "plan" | "reminder" | "ops" | "manual"; trigger: TouchTrigger; reason: string; incidentId?: string }
 
 export const TOUCH_TRIGGERS = ["incident", "recovery", "soundbox_offline_while_selling", "sim_expiring", "battery_low", "txn_drop",
-  "welcome", "map_reminder", "first_txn_check", "nurturing", "first_txn_followup", "win_back"] as const; // win_back: peer review 2.4, a churned merchant gets a retention call, not a check-in
+  "welcome", "map_reminder", "first_txn_check", "nurturing", "first_txn_followup", "win_back"] as const; // win_back: a churned merchant gets a retention call, not a check-in
 export type TouchTrigger = (typeof TOUCH_TRIGGERS)[number];
-/** F7: random background traffic = a no-charge call (agentState.guards.noCharge) that does NOT execute a planned care touch.
+/** Random background traffic = a no-charge call (agentState.guards.noCharge) that does NOT execute a planned care touch.
  * The traffic queue starts outbound calls only for planTouch → ai_call and stores that plan trigger on the call, so an outbound call with a journey trigger is a planned touch:
  * it measures (write-back, K4/C3) like any call. Only the simulated inbound traffic stays unmeasured. */
 export const randomTraffic = (noCharge: unknown, c: { direction: string; trigger: string }) =>

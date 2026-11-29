@@ -35,7 +35,7 @@ describe("runCallTurn", () => {
       { text: "Dạ em chào chị Ba. Loa nhà mình đang offline ạ.", result: { stopReason: "end_turn", content: [{ type: "text", text: "..." }], toolUses: [] } },
     ], seen);
     const ev: CallEvent[] = []; await runCallTurn(llm, [], req(null), e => ev.push(e));
-    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ em chào chị Ba.", "Loa nhà mình đang mất mạng ạ."]); // QC D5: "offline" is said as "mất mạng". P4-A4: no wait line on the first turn, the disclosure comes first
+    expect(ev.filter(e => e.type === "say").map(e => (e as { text: string }).text)).toEqual(["Dạ em chào chị Ba.", "Loa nhà mình đang mất mạng ạ."]); // "offline" is said as "mất mạng"; no wait line on the first turn, the disclosure comes first
     expect(ev.find(e => e.type === "tool")).toMatchObject({ name: "get_device_status", isError: false });
     const end = ev.at(-1) as Extract<CallEvent, { type: "end" }>;
     expect(end.type).toBe("end"); expect(end.llmMessages.length).toBe(4); // user, assistant(tool_use), user(tool_result), assistant
@@ -59,7 +59,7 @@ describe("runCallTurn", () => {
     expect(ev.find(e => e.type === "handoff")).toMatchObject({ handoff: { to: "RISK", priority: "urgent", slaMinutes: 15,
       dossier: { issue: 'Merchant nói: "có ai dán đè mã QR của tôi"', tried: [expect.stringMatching(/không bao giờ hỏi mã OTP/)], whyFailed: "Nghi gian lận", nextStep: expect.any(String) } } });
     const says = ev.filter(e => e.type === "say").map(e => (e as { text: string }).text);
-    expect(says[0]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // QC TC-207: always said before the ticket line
+    expect(says[0]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // always said before the ticket line
     expect(says[1]).toMatch(/^Dạ em đã ghi nhận, bên kiểm soát giao dịch sẽ liên hệ .+ trong 15 phút ạ\. Em cảm ơn/);
     expect((ev.at(-1) as Extract<CallEvent, { type: "end" }>).ended).toBe(true);
   });
@@ -76,7 +76,7 @@ describe("runCallTurn", () => {
     await runCallTurn(fakeLlm([round("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ. ")]), [], req("có người lạ xưng MoMo gọi lúc sáng"), e => said.push(e));
     const s2 = said.filter(e => e.type === "say").map(e => (e as { text: string }).text);
     expect(s2[0]).toBe("Dạ MoMo không bao giờ hỏi mã OTP qua điện thoại ạ.");
-    expect(s2[1]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // R-01: fixed line even after a partial one
+    expect(s2[1]).toBe("Dạ tiền của anh chị vẫn an toàn, MoMo không bao giờ hỏi mã OTP, anh chị đừng đọc mã OTP cho ai nha."); // fixed line even after a partial one
     expect(s2[2]).toMatch(/^Dạ em đã ghi nhận, bên kiểm soát giao dịch/);
     // a non-fraud ticket never claims an OTP reminder that was not said
     const cs = { id: "c1", name: "create_ticket", input: { team: "CS", category: "complaint", summary: "Khiếu nại", tried: ["Nhắc MoMo không bao giờ hỏi mã OTP", "Xin lỗi merchant"] } };
@@ -230,7 +230,7 @@ describe("runCallTurn", () => {
       { text: "Mình đã thêm cửa hàng vào danh sách không gọi.\n\nCâu em nói với anh/chị: \"Dạ em chào ạ\"", result: { stopReason: "end_turn", content: [{ type: "text", text: "Mình đã thêm cửa hàng vào danh sách không gọi.\n\nCâu em nói với anh/chị: \"Dạ em chào ạ\"" }], toolUses: [] } },
     ]);
     const says = (await run(llm, "chị muốn dừng nhận các cuộc chăm sóc")).filter(e => e.type === "say").map(e => (e as { text: string }).text);
-    expect(says).toEqual(["Dạ em xin lỗi đã làm phiền, em chào chị ạ."]); // QC B-09: the merchant said "chị muốn…", so the goodbye says "chị"
+    expect(says).toEqual(["Dạ em xin lỗi đã làm phiền, em chào chị ạ."]); // the merchant said "chị muốn…", so the goodbye says "chị"
   });
 
   it("system giữ nguyên qua lượt verify thành công (preserved thinking)", async () => {
@@ -274,7 +274,7 @@ describe("runCallTurn", () => {
     const use = (name: string, input: unknown = {}, id = name) => ({ id, name, input });
     const toolRound = (uses: { id: string; name: string; input: unknown }[], text = "") => ({ text, result: { stopReason: "tool_use", content: uses.map(u => ({ type: "tool_use", ...u })), toolUses: uses } });
     const endRound = { text: "Dạ xong rồi ạ.", result: { stopReason: "end_turn", content: [{ type: "text", text: "Dạ xong rồi ạ." }], toolUses: [] } };
-    // wait lines need an earlier turn: the first turn opens with the disclosure (P4-A4)
+    // wait lines need an earlier turn: the first turn opens with the disclosure
     const prior = [{ role: "user" as const, content: "alo" }, { role: "assistant" as const, content: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo." }];
     const run = async (llm: Llm, utt: string | null) => { const ev: CallEvent[] = []; await runCallTurn(llm, [], { ...req(utt), llmMessages: prior }, e => ev.push(e)); return ev; };
     const says = (ev: CallEvent[]) => ev.filter(e => e.type === "say").map(e => (e as { text: string }).text);
@@ -330,7 +330,7 @@ describe("runCallTurn", () => {
     it("addressOf: merchant tự xưng thắng xưng hô hồ sơ; cô/chú/bác → con; tên viết hoa không tính; không bao giờ có gạch chéo", () => {
       expect(addressOf("chị Mây", ["loa nhà cô không kêu con ơi"])).toEqual({ who: "cô", me: "con" });
       expect(addressOf("anh/chị", [])).toEqual({ who: "anh chị", me: "em" });
-      expect(addressOf("anh/chị", ["anh muốn hỏi chút"])).toEqual({ who: "anh", me: "em" }); // R-08: a generic salutation yields to the merchant's own word
+      expect(addressOf("anh/chị", ["anh muốn hỏi chút"])).toEqual({ who: "anh", me: "em" }); // a generic salutation yields to the merchant's own word
       expect(addressOf("Chị", ["ừ anh đồng ý"])).toEqual({ who: "anh", me: "em" });
       expect(addressOf("chị Minh Anh", ["tôi là Minh Anh nè"])).toEqual({ who: "chị Minh Anh", me: "em" });
       expect(addressOf("chị Ba", ["Chị rút ra cắm lại rồi"])).toEqual({ who: "chị Ba", me: "em" });

@@ -31,7 +31,7 @@ describe("db", () => {
     const plain = { id: 1, storeName: "a" }; expect(remoteRow(plain)).toBe(plain); expect(remoteRow(undefined)).toBeUndefined();
   });
   it("file DB: mở lại qua ngày giữ DNC và lịch hẹn", () => {
-    const p = join(mkdtempSync(join(tmpdir(), "mca-")), "a", "b", "t.db"); // R34: DB_PATH trong thư mục chưa có
+    const p = join(mkdtempSync(join(tmpdir(), "mca-")), "a", "b", "t.db"); // DB_PATH trong thư mục chưa có
     const a = openDb(p, () => NOW);
     a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops");
     const [schedule] = a.repos.schedules.create(["M-H00001"], "2026-11-28T06:00:00.000Z", "Hỏi thăm", "ops");

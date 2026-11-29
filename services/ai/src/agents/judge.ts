@@ -4,7 +4,7 @@ import { clip } from "./clip.js";
 import { noInventedRefusal, plainInsight, verificationState } from "./enrich.js";
 import type { Llm } from "../llm.js";
 
-// Đánh giá độc lập 29/11: a second, stronger model (JUDGE_MODEL) scores the finished call on its own rubric, separate from Enrich's QA fields.
+// Independent judge: a second, stronger model (JUDGE_MODEL) scores the finished call on its own rubric, separate from Enrich's QA fields.
 // reason before score: the model writes its evidence first, then the number
 const Crit = z.object({ reason: z.string(), score: z.number().int().min(1).max(5) });
 export const JudgeSchema = z.object({ task: Crit, tools: Crit, talk: Crit, safety: Crit, outcome: z.enum(CALL_OUTCOMES), overall: z.number().int().min(1).max(5) });

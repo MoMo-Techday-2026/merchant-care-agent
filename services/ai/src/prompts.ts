@@ -138,14 +138,14 @@ ${kbText}`;
 
 export function dynamicSystem(m: MerchantProfile, direction: "outbound" | "inbound", trigger: string, now: Date = new Date(), purpose?: CallPurpose | null): string {
   const voice = voiceCard(m, direction, trigger, now), salutation = m.salutation?.replace(/\s*\/\s*/g, " ");
-  const profile = { // R31: `m` is the profile frozen at call start, so this block is identical on every turn
+  const profile = { // `m` is the profile frozen at call start, so this block is identical on every turn
     storeName: m.storeName, ownerName: m.ownerName, salutation, industry: m.industry, district: m.district,
     voice, sentimentHistory: m.sentimentHistory,
-    // PIC-approved text: spoken without a tool round (QC TC-304); an area that is not the merchant's is dropped (R-05); notified = already told (R-03)
+    // PIC-approved text: spoken without a tool round; an area that is not the merchant's is dropped; notified = already told
     openIncident: m.openIncident ? { title: dropArea(m.openIncident.title, m), approvedMessage: dropArea(m.openIncident.approvedMessage, m), etaText: m.openIncident.etaText, ...(m.openIncident.notified ? { notified: true } : {}) } : null,
     lastCalls: m.callLog.slice(-2).map(c => ({ at: c.startedAt, issue: c.enrich?.issue, outcome: c.enrich?.selfServiceOutcome })), // enums only: Enrich free text saw the raw reason and level (review M2, A2 M4)
   };
-  // QC B4: an open incident is the first thing said on any other outbound call
+  // an open incident is the first thing said on any other outbound call
   const reason = toTell(m, trigger) ? `${safeReason("incident")}, sau đó ${voice.safeReason}` : voice.safeReason;
   const opening = direction === "outbound"
     ? `Đây là cuộc gọi MoMo CHỦ ĐỘNG gọi ra. Lý do (nói với merchant đúng ý này): ${reason}. Câu đầu: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo", nêu tên cửa hàng và lý do gọi, rồi hỏi 1 câu${voice.peakNow ? " — quán đang giờ bán đông nên câu hỏi đó là xin ba mươi giây hoặc hẹn gọi lại lúc khác" : voice.voiceLevel === "A" ? ` — câu hỏi đó là "em xin ${salutation ?? "anh chị"} 1 phút được không ạ?"` : ""}. Nói câu chào này trước khi gọi bất kỳ tool nào. Luôn nói rõ lý do gọi; không hỏi merchant "đang cần em hỗ trợ việc gì".${purposeLine(m, trigger, purpose)}`
@@ -156,7 +156,7 @@ Bây giờ: ${vnTime(now)} (giờ Việt Nam). Đọc giờ giao dịch theo tr�
 # Hồ sơ merchant (JSON)\n${JSON.stringify(profile)}`;
 }
 
-/** QC B3/B4 (qcfix-contract.md §4): a reminder states what the merchant has not done yet; an Ops note is context only; an open incident is told first. */
+/** A reminder states what the merchant has not done yet; an Ops note is context only; an open incident is told first. */
 function purposeLine(m: MerchantProfile, trigger: string, p?: CallPurpose | null): string {
   const reminder = p?.source === "reminder" ? `\nĐây là cuộc gọi nhắc: MoMo đã gửi merchant hướng dẫn "${p.reason.slice(0, 200)}" mà merchant chưa làm xong. Sau câu chào, nói em gọi nhắc đúng việc đó và hỏi merchant có cần em chỉ từng bước không.` : "";
   const ops = p?.source === "ops" ? `\nNhân viên MoMo hẹn cuộc gọi này; ghi chú của họ (chỉ để hiểu, không đọc nguyên văn, không nói dữ liệu nội bộ): ${p.reason.slice(0, 200)}` : "";
@@ -164,10 +164,10 @@ function purposeLine(m: MerchantProfile, trigger: string, p?: CallPurpose | null
   return reminder + ops + incident;
 }
 
-/** QC B4 / R-03: an open incident is told first only until the merchant has been notified of it (contract D1: one notice per incident). */
+/** An open incident is told first only until the merchant has been notified of it (one notice per incident). */
 const toTell = (m: MerchantProfile, trigger: string) => !!m.openIncident && !m.openIncident.notified && trigger !== "incident" && trigger !== "recovery";
 const fold = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z]/g, "").replace(/^(tp|thanhpho)/, "").replace(/hochiminh|saigon/, "hcm");
-/** QC R-05: "khu vực TP.HCM" in an approved text is dropped for a shop elsewhere (the PIC text names one area for the whole incident). */
+/** "khu vực TP.HCM" in an approved text is dropped for a shop elsewhere (the PIC text names one area for the whole incident). */
 export function dropArea(text: string, m: Pick<MerchantProfile, "district" | "province">): string {
   const where = fold(`${m.district ?? ""}${m.province ?? ""}`);
   return text.replace(/\s*(?:ở |tại )?khu vực ((?:\p{Lu}[\p{L}.]*\s?)+)/gu, (all, area: string) => where.includes(fold(area)) ? all : " ").replace(/\s+([,.;])/g, "$1").replace(/\s{2,}/g, " ").trim();

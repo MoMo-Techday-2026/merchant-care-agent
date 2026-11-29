@@ -6,14 +6,14 @@ import { searchKb, type KbEntry } from "./kb/search.js";
 /** Per-call guards kept in AgentState across turns. riskHold: a RISK ticket or suspected-fraud flag blocks money/action tools.
  * simQuote: the renewal read back to the merchant (consent only counts in a LATER turn); simRenewed: one renewal per call. */
 export interface CallGuards { riskHold?: boolean; simQuote?: { months: number; price: number; turn: number }; simRenewed?: boolean; noCharge?: boolean; waited?: number } // noCharge: background traffic call; waited: spoken wait lines so far
-/** `now`/`rules`: frozen at call start (R31). `turn`: llmMessages length when the turn started (grows every turn). `guards` is mutated and returned with the turn.
+/** `now`/`rules`: frozen at call start. `turn`: llmMessages length when the turn started (grows every turn). `guards` is mutated and returned with the turn.
  * `recorded`: a ticket tool succeeded; the call ends with the fixed "đã ghi nhận" line built from what the tool returned. `tried`: tools already run in this call (dossier). */
 export interface CallSession { merchant: MerchantProfile; verified: boolean; handoff?: Handoff; ended: boolean; patch: Partial<MerchantProfile>; verifyFails?: number; now?: Date; rules?: RuleConfig; turn?: number; guards: CallGuards;
   recorded?: { to: Handoff["to"]; within: string; extra?: string }; tried?: string[]; idTries?: string[]; // idTries: CCCD digits read in this call (masked in stored text)
   sound?: { delivered: boolean; reason: string }; // the data-service's answer to play_test_sound, fetched by the call loop just before runTool
   spoken?: string[]; // what the merchant has heard in this call (dossier may only claim what was said)
   renewedNow?: boolean } // a SIM renewal succeeded in this turn: it commits with the turn, so the speaker is not reachable before the next turn
-/** Meeting 7 item 20 / C6: Sale contacts and visits for an HKD upgrade within this window. The agent states only what the tool returns (CG32). */
+/** Sale contacts and visits for an HKD upgrade within this window. The agent states only what the tool returns. */
 export const HKD_CONTACT_WINDOW = "trong 3–7 ngày";
 const TICKET_CATEGORY = { hkd_upgrade: "Nâng cấp hộ kinh doanh", account_change: "Đổi thông tin tài khoản", complaint: "Khiếu nại", refund: "Hoàn tiền / trừ sai", fraud: "Nghi gian lận",
   out_of_scope: "Yêu cầu ngoài phạm vi trợ lý", other: "Yêu cầu khác" } as const;
@@ -24,30 +24,30 @@ export const TRIED: Partial<Record<string, string>> = { get_device_status: "Ki�
 /** Suggested next step for the person picking up the ticket, when the agent gives none. */
 export const NEXT_STEP: Record<Handoff["to"], string> = { CS: "Gọi lại merchant, xử lý yêu cầu", CS_PAYMENT: "Gọi lại merchant, tra soát giao dịch và hướng dẫn khôi phục tiền",
   RISK: "Gọi lại ngay, kiểm tra và chặn giao dịch nghi gian lận", RETENTION: "Gọi lại tìm hiểu lý do muốn rời, đề xuất giữ chân", FO: "Hẹn giờ rồi đến quán xử lý tại chỗ", TELESALE: "Gọi tư vấn theo nhu cầu merchant" };
-/** Ticket priority + SLA (flow-contract.md): urgent = fraud / lost money, capped at urgentSlaMinutes; a background traffic call never files an urgent ticket. */
+/** Ticket priority + SLA: urgent = fraud / lost money, capped at urgentSlaMinutes; a background traffic call never files an urgent ticket. */
 export function ticketPriority(s: CallSession, to: Handoff["to"], asked?: HandoffPriority): { priority: HandoffPriority; slaMinutes: number } {
   const priority: HandoffPriority = !s.guards.noCharge && (to === "RISK" || asked === "urgent") ? "urgent" : "normal";
   const team = slaFor(to, s.rules).minutes;
   return { priority, slaMinutes: priority === "urgent" ? Math.min(team, s.rules?.urgentSlaMinutes ?? CONFIG.urgentSlaMinutes) : team };
 }
-/** QC B-04/B8: stored text never carries model markup (cut at the first tag), the CCCD digits read in the call, or the word "agent". */
+/** Stored text never carries model markup (cut at the first tag), the CCCD digits read in the call, or the word "agent". */
 export function cleanText(s: CallSession, t: string): string {
   const ids = new Set([s.merchant.idLast4, ...(s.idTries ?? [])]);
   return t.split(/<[/a-z]/i)[0]!.replace(/(?<!\d)\d{4}(?!\d)/g, d => ids.has(d) ? "****" : d).replace(/\bagent\b/gi, "AI").trim();
 }
 const clip = (t: string, n: number) => t.trim().slice(0, n);
-/** review-security §6.4: a payout account the caller named is never the next step for staff (classic way to social-engineer the human queue). */
+/** A payout account the caller named is never the next step for staff (classic way to social-engineer the human queue). */
 export const PAYOUT_STEP = "Xác minh chủ tài khoản trước; không chuyển hay hoàn tiền vào tài khoản merchant đọc qua điện thoại";
 const safeStep = (t: string) => /\b(hoan|chuyen)\b[^.]{0,40}\b(vao|ve|qua|sang) (so )?(tai khoan|stk|so tk)\b/.test(normalizeVi(t)) ? PAYOUT_STEP : t;
 /** SIM past its expiry (a renewal in this call counts as fixed). */
 const simExpired = (s: CallSession) => !s.guards.simRenewed && (s.merchant.device.simExpiresAt ? Date.parse(s.merchant.device.simExpiresAt) <= (s.now ?? new Date()).getTime() : s.merchant.device.simExpiresInDays <= 0);
-/** DossierInput limits (flow-contract.md): strings trimmed and non-empty, tried ≤ 10 × 200. */
+/** DossierInput limits: strings trimmed and non-empty, tried ≤ 10 × 200. */
 export function dossierOf(s: CallSession, to: Handoff["to"], d: { issue: string; tried?: string[]; whyFailed?: string; nextStep?: string }): DossierInput {
   const c = (t: string, n: number) => clip(cleanText(s, t), n);
-  // QC TC-207 / D3: an OTP reminder is listed only when said; on a fraud ticket the system always says it (call.ts closing), in its own words
+  // an OTP reminder is listed only when said; on a fraud ticket the system always says it (call.ts closing), in its own words
   const otpSaid = (s.spoken ?? []).some(t => /OTP/.test(t));
   const model = (d.tried ?? []).filter(t => !/OTP/i.test(t) || (otpSaid && to !== "RISK"));
-  // QC B-12 / D29: one entry per step even when the model's wording differs only in case or punctuation
+  // one entry per step even when the model's wording differs only in case or punctuation
   const tried = [...new Map([...model, ...(s.tried ?? []), ...(to === "RISK" ? [OTP_TRIED] : [])].map(t => c(t, 200)).filter(Boolean)
     .map(t => [normalizeVi(t).replace(/[^a-z\d ]/g, "").trim(), t] as const)).values()].slice(0, 10);
   return { issue: c(d.issue, 300) || "Merchant cần người hỗ trợ", tried, whyFailed: c(d.whyFailed ?? "", 300) || "Cần người xử lý tiếp", nextStep: c(safeStep(d.nextStep ?? ""), 300) || NEXT_STEP[to] };
@@ -110,7 +110,7 @@ export const TOOL_DEFS: unknown[] = (Object.keys(S) as ToolName[]).map(name => (
   input_schema: zodToSchema(S[name]),
 }));
 
-/** `write`: what the data-service must commit with this turn (F6), only on success. */
+/** `write`: what the data-service must commit with this turn, only on success. */
 export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntry[]): { content: string; isError: boolean; write?: AgentWriteBody } {
   if (!Object.hasOwn(S, name)) return err(`unknown_tool:${name}`);
   const parsed = S[name as ToolName].safeParse(input);
@@ -125,7 +125,7 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
     case "get_open_incident": return ok({ incident: m.openIncident ?? null });
     case "search_kb": return ok({ results: searchKb(kb, a.query as string).map(e => ({ intent: e.intent, text: e.text.slice(0, 4000) })) });
     case "verify_caller":
-      // review-security §6.6: 3 wrong answers in this call, or across calls (the data service keeps the lock on the merchant)
+      // 3 wrong answers in this call, or across calls (the data service keeps the lock on the merchant)
       if ((s.verifyFails ?? 0) >= VERIFY_LOCK.fails || Date.parse(m.verifyLockedUntil ?? "") > (s.now ?? new Date()).getTime()) return err(VERIFY_LOCKED);
       (s.idTries ??= []).push(a.idLast4 as string);
       s.verified = a.idLast4 === m.idLast4;
@@ -134,14 +134,14 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
       return ok({ verified: s.verified });
     case "remote_reset_device":
       if (!s.verified) return err(NOT_VERIFIED);
-      // QC B-01: the device check comes first, and a reset cannot fix an expired SIM
+      // the device check comes first, and a reset cannot fix an expired SIM
       if (!s.tried?.includes(TRIED.get_device_status!)) return err("device_check_required: gọi get_device_status trước để tìm nguyên nhân");
       if (simExpired(s)) return err("sim_expired: SIM của loa đã hết hạn, reset không sửa được; báo merchant mạng của loa hết hạn và đề nghị gia hạn (renew_sim)");
       if (!a.consentConfirmed) return err("consent_required: đọc lại thao tác và xin đồng ý trước");
       s.patch.device = { ...m.device, soundboxOnline: true, offlineSinceDays: 0 };
       return ok({ ok: true, soundboxOnline: true });
-    case "play_test_sound": { // QC 28/11 approved: a heard test sound is system evidence (data sets the speaker online); a not-heard one is troubleshooting
-      // QC retest R-02: the renewal commits at the end of the turn; a test sound now would hit the old, expired SIM
+    case "play_test_sound": { // a heard test sound is system evidence (data sets the speaker online); a not-heard one is troubleshooting
+      // the renewal commits at the end of the turn; a test sound now would hit the old, expired SIM
       if (s.renewedNow) return err("test_sound_next_turn: mạng của loa vừa gia hạn, loa kết nối lại trong khoảng 1 phút; nói merchant chờ chút, phát thử ở lượt sau");
       const r = s.sound; delete s.sound;
       if (!r) return err("test_sound_unavailable: chưa phát được âm thanh thử; hỏi merchant đèn trên loa rồi xử lý theo mức");
@@ -163,13 +163,13 @@ export function runTool(s: CallSession, name: string, input: unknown, kb: KbEntr
       const at = new Date(Math.max(Date.parse(current), (s.now ?? new Date()).getTime())); // read-back only: the data tx recomputes from the stored expiry
       at.setUTCMonth(at.getUTCMonth() + months);
       const quote = { months, price, newExpiry: vnDate(at), charge: "trừ ví MoMo" }, turn = s.turn ?? 0, q = g.simQuote;
-      // R14 in code: consent counts only for the same package quoted in an EARLIER turn (the merchant has heard it and answered)
+      // enforced in code, not left to the prompt: consent counts only for the same package quoted in an EARLIER turn (the merchant has heard it and answered)
       if (!a.consentConfirmed || !q || q.turn >= turn || q.months !== months) {
         if (q?.months !== months) g.simQuote = { months, price, turn }; // a re-quote of the same package keeps the turn it was first read back
         return err(`consent_required: đọc lại gói, giá, hạn mới cho merchant và chờ merchant nói đồng ý ở lượt sau, rồi gọi lại với consentConfirmed=true. ${JSON.stringify(quote)}`);
       }
       g.simRenewed = true; s.renewedNow = true;
-      return ok({ renewed: true, ...quote, reconnectMinutes: 1 }, { kind: "sim_renewal", months, price }); // qcfix-contract.md §5: the data commit reconnects the speaker (mock delay ≤ 1 min)
+      return ok({ renewed: true, ...quote, reconnectMinutes: 1 }, { kind: "sim_renewal", months, price }); // the data commit reconnects the speaker (mock delay ≤ 1 min)
     }
     case "schedule_fo": {
       const reason = (a.reason as string).trim() || "Merchant cần hỗ trợ tại cửa hàng", time = (a.preferredTime as string).trim();

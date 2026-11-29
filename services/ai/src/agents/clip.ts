@@ -10,7 +10,7 @@ export function clip(s: string, max: number): string {
   return cut.replace(/[\s,;:\-–—(]+$/, "");
 }
 
-// Same, budgeted in words (spec: speakerText ≤ 40 từ), then also clipped to max chars.
+// Same, budgeted in words (speakerText ≤ 40 từ), then also clipped to max chars.
 export function clipWords(s: string, words: number, max: number): string {
   const w = s.trim().split(/\s+/);
   return clip(w.length > words ? clip(w.slice(0, words).join(" "), max) : s, max);

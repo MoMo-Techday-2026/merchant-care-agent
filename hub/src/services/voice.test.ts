@@ -252,7 +252,7 @@ describe("self-echo check: what the mic heard over the AI vs what the AI is sayi
   });
 
   it("barge-in fix 29/11: the snippet starts with the AI (pre-roll), and Vietnamese words differ by tone — the real interruptions Tiến made are not echo", () => {
-    // transcripts Google STT returned for the AI's voice + a merchant over it (mixed-audio test, 29/11)
+    // transcripts Google STT returned for the AI's voice + a merchant over it (mixed-audio test)
     expect(isEcho("Thấy giao dịch lúc Khoan đã.", "Dạ em kiểm tra thì thấy giao dịch lúc mười giờ của chị đã thành công.")).toBe(false);
     expect(isEcho("Hàng đang chậm nên dở quá.", "Dạ do hệ thống ngân hàng đang chậm nên thông báo qua loa bị trễ, chị đợi giúp em nha.")).toBe(false);
     // the old rule dropped tones: "đợi"≈"đổi", "dở"≈"do", "quá"≈"qua" made these 60 %+ "the AI's own words"
@@ -307,7 +307,7 @@ describe("server speech-to-text capture", () => {
     expect(getUserMedia).toHaveBeenCalledOnce(); // same stream for the whole call
     expect(getUserMedia).toHaveBeenCalledWith({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); // mono: Google STT reads one channel
 
-    const quick = expect(listenOnce(new AbortController().signal, undefined, undefined, 3000)).rejects.toMatchObject({ code: "silence" }); // review 29/11: the hold's extra listen
+    const quick = expect(listenOnce(new AbortController().signal, undefined, undefined, 3000)).rejects.toMatchObject({ code: "silence" }); // the hold's extra listen
     await vi.advanceTimersByTimeAsync(3100);
     await quick;
 
