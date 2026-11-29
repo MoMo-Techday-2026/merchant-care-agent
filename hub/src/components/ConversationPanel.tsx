@@ -7,7 +7,7 @@ import { bargeInSupported, sttSupported, type AudioOutput } from '../services/vo
 import { date, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
-import { Badge, Button, Card, Equalizer, Field, Select } from './ui';
+import { Badge, Button, Card, Equalizer, Field, Modal, Select } from './ui';
 import { Speaker, TranscriptBox } from './Transcript';
 
 export function EnrichCard({ result }: { result: CallFinished }) {
@@ -35,6 +35,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const [lookupBusy,setLookupBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
+  const [guide,setGuide]=useState(true); // opens each time this tab is chosen, so a first-time tester knows what to do
   const call=useCall();
   useEffect(()=>{call.changeVoice(true);},[]); // calls on this page are always voice; typing only when the mic or speech recognition is unavailable
   const m=useMerchant(call.call?.merchantId??merchantId).data;
@@ -72,18 +73,20 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
   return <div className="section-gap stack">
-    <div className="notice info stack" role="note">
-      <strong>Thử cuộc gọi với trợ lý AI</strong>
-      <p>Trên màn hình này, bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo bằng giọng nói. Cuộc gọi chạy trên trình duyệt, không gọi vào điện thoại thật, và toàn bộ dữ liệu merchant là dữ liệu minh họa.</p>
-      <ol className="call-guide">
-        <li>Chọn <b>Merchant gọi đến</b> rồi tìm merchant, ví dụ nhập <b>802</b> để chọn Tạp Hóa Minh Anh. Hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant trong danh sách.</li>
-        <li>Bấm <b>Bắt đầu cuộc gọi</b> và cho phép trình duyệt dùng micro. Nên dùng Chrome và đeo tai nghe để AI không nghe lại tiếng của chính nó.</li>
-        <li>Khi thấy <b>Đang nghe</b>, hãy nói như một chủ quán, ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>. Bạn có thể nói chen khi AI đang nói.</li>
-        <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
-      </ol>
-      <p className="muted tiny">Sau cuộc gọi, lời thoại, các thao tác AI đã làm và điểm đánh giá chất lượng nằm ở tab Lịch sử cuộc gọi.</p>
-    </div>
-    <Card title="Cuộc gọi AI">
+    <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi với trợ lý AI">
+      <div className="stack">
+        <p className="muted">Trên màn hình này, bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo bằng giọng nói. Cuộc gọi chạy trên trình duyệt, không gọi vào điện thoại thật, và toàn bộ dữ liệu merchant là dữ liệu minh họa.</p>
+        <ol className="call-guide">
+          <li>Chọn <b>Merchant gọi đến</b> rồi tìm merchant, ví dụ nhập <b>802</b> để chọn Tạp Hóa Minh Anh. Hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant trong danh sách.</li>
+          <li>Bấm <b>Bắt đầu cuộc gọi</b> và cho phép trình duyệt dùng micro. Nên dùng Chrome và đeo tai nghe để AI không nghe lại tiếng của chính nó.</li>
+          <li>Khi thấy <b>Đang nghe</b>, hãy nói như một chủ quán, ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>. Bạn có thể nói chen khi AI đang nói.</li>
+          <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
+        </ol>
+        <p className="muted tiny">Sau cuộc gọi, lời thoại, các thao tác AI đã làm và điểm đánh giá chất lượng nằm ở tab Lịch sử cuộc gọi.</p>
+        <div className="spread"><span/><Button variant="primary" onClick={()=>setGuide(false)}>Đã hiểu, bắt đầu thử</Button></div>
+      </div>
+    </Modal>
+    <Card title="Cuộc gọi AI" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
       <div className="card-body stack">
         <Field label="Hướng gọi"><Select value={direction} disabled={locked}
           options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
