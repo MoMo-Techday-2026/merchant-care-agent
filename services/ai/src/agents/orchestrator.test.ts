@@ -34,7 +34,7 @@ describe("orchestrator agent (AI 2)", () => {
     expect(results(seen[2]!)).toMatchObject([{ id: "tu-dieu_phoi", route: "call", action: expect.stringContaining("cuộc gọi hướng dẫn") }]);
   });
 
-  it("QC TC-127 / D32: tối đa 2 câu, không mã merchant hay khu vực trong đầu vào lẫn ghi chú; tín hiệu kèm giá trị thật", async () => {
+  it("tối đa 2 câu, không mã merchant hay khu vực trong đầu vào lẫn ghi chú; tín hiệu kèm giá trị thật", async () => {
     const sale = { ...ctx, profile: makeMerchant({ id: "M4B-2EC3C9134B", lifecycle: { purchasedAt: NOW.toISOString(), deliveredAt: NOW.toISOString() },
       master: { source: "Đăng ký từ form" as const, profile: {}, stores: [{ code: "X", data: { purchaseChannel: "Qua Sale" } }] } }) };
     const { llm, seen } = scripted([["phan_loai", "dieu_phoi"], "Merchant Tiệm QC (M4B-2EC3C9134B, Q.1, TP.HCM) nhóm B nghiêng C vì mua loa qua Sale. Lượt đầu: AI gọi hướng dẫn. Gọi trong khung 8:00–21:00. Nếu chưa xong chuyển Sale/FO."]);

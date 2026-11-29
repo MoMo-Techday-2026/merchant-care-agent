@@ -81,14 +81,14 @@ Nhóm 11 · Lý do FO đến
 Nhóm 11 · Ghi chú Sale
 Thời điểm tạo`.split("\n");
 
-describe("master data catalog (bộ trường 29/11, 77 trường)", () => {
+describe("master data catalog (bộ trường mới, 77 trường)", () => {
   it("77 unique keys in 11 groups", () => {
     expect(MASTER_FIELDS).toHaveLength(77);
     expect(new Set(MASTER_FIELDS.map(f => f.key)).size).toBe(77);
     expect(MASTER_GROUPS.map(g => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(MASTER_GROUPS.map(g => MASTER_FIELDS.filter(f => f.group === g.id).length)).toEqual([7, 8, 16, 7, 10, 7, 5, 4, 5, 4, 4]);
   });
-  it("same columns, labels and order as the 29/11 list; a unit in the list is the field's unit", () => {
+  it("same columns, labels and order as the data team's list; a unit in the list is the field's unit", () => {
     const cols = LIST_29_11.slice(1, -1).map(h => /^Nhóm (\d+) · (.+?)(?: \(([^()]+)\))?$/.exec(h)!);
     expect(LIST_29_11[0]).toBe("MID"); expect(LIST_29_11.at(-1)).toBe("Thời điểm tạo");
     expect(MASTER_FIELDS[0]!.key).toBe("mid");

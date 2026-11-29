@@ -20,7 +20,7 @@ function harness(muted = false) {
 }
 const m = (text: string): ListenLine => ({ role: "merchant", text }), a = (text: string): ListenLine => ({ role: "agent", text });
 
-describe("F7 listen pacing", () => {
+describe("listen pacing", () => {
   it("merchant typing delay: 35 ms/ký tự, kẹp trong 0,8–3 s", () => {
     expect(typingMs("dạ")).toBe(800);
     expect(typingMs("x".repeat(40))).toBe(1400);
@@ -67,7 +67,7 @@ describe("F7 listen pacing", () => {
   });
 });
 
-describe("F7 listen status (không kẹt khi cuộc gọi kết thúc không có Enrich)", () => {
+describe("listen status (không kẹt khi cuộc gọi kết thúc không có Enrich)", () => {
   const base = { notFound: false, typing: false, busy: false };
   const call = (o: object) => ({ ended: false, closed: false, transcript: [1, 2, 3], ...o });
   it("đóng dở (closed, không finished) → kết thúc sau khi phát hết, ngừng poll", () => {
@@ -91,7 +91,7 @@ describe("F7 listen status (không kẹt khi cuộc gọi kết thúc không có
   });
 });
 
-describe("F7 ticker", () => {
+describe("listen ticker", () => {
   it("lịch đến hạn luôn tính; cuộc gọi nền chỉ khi tab đang hiển thị", () => {
     expect(tickWork({ due: 0, traffic: true }, true)).toBe(1);
     expect(tickWork({ due: 0, traffic: true }, false)).toBe(0);
@@ -100,7 +100,7 @@ describe("F7 ticker", () => {
   });
 });
 
-describe("F8 board columns", () => {
+describe("live board columns", () => {
   it("Cuộc gọi đến | Cuộc gọi ra giữ thứ tự server; bộ đếm chỉ tính cuộc còn trên máy", () => {
     const c = (id: string, direction: "inbound" | "outbound", leaving = false) => ({ call: { id, direction }, leaving });
     const cols = boardColumns([c("a", "outbound"), c("b", "inbound"), c("c", "outbound", true), c("d", "inbound"), c("e", "outbound")]);

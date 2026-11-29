@@ -1,7 +1,7 @@
 export const CONFIG = {
   historyDays: 180,
   callWindow: { startHour: 8, endHour: 21, careEndHour: 17 },  // Nghị định 91/2020: incident/device calls until endHour; check-ins, feature suggestions until careEndHour
-  maxProactiveCalls30d: 2,                                     // at most 2 proactive calls in 30 days (the Hub's earlier 4 was dropped)
+  maxProactiveCalls30d: 2,                                     // at most 2 proactive calls per merchant in 30 days
   cadenceDays: { positive: 60, neutral: 30, negative: 7 }, negativeRetryDays: 14,
   sentiment: { windowDays: 180, latest: 3 },
   amountHandoffThreshold: 1_000_000,
@@ -12,7 +12,7 @@ export const CONFIG = {
   recoveryWindowHours: { min: 24, max: 72 },
   anomaly: { simExpiringDays: 7, txnDropPct: 40, batteryLowPct: 20 },
   slaMinutes: { CS_PAYMENT: 30, RISK: 15, CS: 120, RETENTION: 1440, FO: 2880, TELESALE: 240, INCIDENT_P1: 15 },
-  urgentSlaMinutes: 15,                                        // Tiến 28/11: fraud / lost money → urgent ticket, top of the queue
+  urgentSlaMinutes: 15,                                        // fraud / lost money → urgent ticket, top of the queue
 };
 export type RuleConfig = typeof CONFIG;
 /** Wrong owner-check answers counted per merchant across calls; this many in a row lock the check for `minutes`. Not a rule: kept out of RuleConfig/settings. */

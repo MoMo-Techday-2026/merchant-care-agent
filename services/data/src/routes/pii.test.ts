@@ -102,7 +102,7 @@ describe("PII at the public API", () => {
   });
 });
 
-describe("redact: closing-gate C1 gaps", () => {
+describe("redact: remaining gaps", () => {
   it("CCCD read as Vietnamese number words (values, 'lẻ'); phones read as words; +84 / 84 / hyphen / dot phones; 8-digit seed phones", () => {
     expect(redact("Dạ mười, bảy mươi tư ạ", "1074")).toBe("Dạ •••• ạ");
     expect(redact("Số cuối là một nghìn không trăm bảy mươi tư nha", "1074")).toBe("Số cuối là •••• nha");
@@ -119,7 +119,7 @@ describe("redact: closing-gate C1 gaps", () => {
   });
 });
 
-describe("29/11 cuộc gọi: che mã OTP và số tài khoản (review-security §6.3)", () => {
+describe("che mã OTP và số tài khoản", () => {
   it("OTP đọc bằng số hoặc bằng chữ, số tài khoản sau 'tài khoản' / STK, dãy 12+ số", () => {
     expect(maskSecrets("Mã OTP chị vừa nhận là 482913. Hoàn giúp chị vào tài khoản Vietcombank 0071000123456 nha"))
       .toBe("Mã OTP chị vừa nhận là ••••••. Hoàn giúp chị vào tài khoản Vietcombank ••••456 nha");

@@ -18,7 +18,7 @@ const counted = (db: ReturnType<typeof openDb>) => {
   return c;
 };
 
-describe("chất lượng 29/11", () => {
+describe("chất lượng cuộc gọi", () => {
   it("seed quality.json: every library call and every connected seeded call is scored; values in range (reset never calls the LLM)", () => {
     const lib = LibrarySchema.parse(library);
     for (const i of lib) expect(SEED_QUALITY[i.id], i.id).toBeDefined();
@@ -112,7 +112,7 @@ describe("chất lượng 29/11", () => {
   });
 });
 
-describe("đánh giá độc lập 29/11: AI chấm độc lập + người chấm lại cùng tiêu chí", () => {
+describe("đánh giá độc lập: AI chấm độc lập + người chấm lại cùng tiêu chí", () => {
   const crit = (score: number, reason = "Có bằng chứng trong cuộc gọi") => ({ score, reason });
   const judge = { outcome: "resolved", overall: 4, scores: { task: crit(5), tools: crit(4), talk: crit(4), safety: crit(3, "Chủ quán đọc 4 số cuối LAST4 nhưng AI không dặn giữ mã") }, model: "claude-sonnet-5-5" };
 

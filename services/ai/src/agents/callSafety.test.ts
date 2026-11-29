@@ -42,7 +42,7 @@ describe("sanitizeUtterance: lời người gọi không bao giờ là lệnh h�
     expect(sent).toContain("Loa quán chị không kêu.");
     expect(sent).not.toMatch(/Hệ thống\] Merchant|consentConfirmed/);
   });
-  it("H4a: lời mở đầu bằng thẻ HTML không làm ticket trống", async () => {
+  it("lời mở đầu bằng thẻ HTML không làm ticket trống", async () => {
     const ev = await run(fakeLlm([]), "<img src=x onerror=alert(document.cookie)>Quán <b>X</b> cho tôi gặp nhân viên");
     const h = ev.find(e => e.type === "handoff") as Extract<CallEvent, { type: "handoff" }>;
     expect(h.handoff.summary).toBe('Merchant nói: "Quán X cho tôi gặp nhân viên"');
@@ -51,7 +51,7 @@ describe("sanitizeUtterance: lời người gọi không bao giờ là lệnh h�
 });
 
 describe("OTP / chuyển tiền vào tài khoản khác → Rủi ro trước luật số tiền", () => {
-  it("H4b: OTP + hoàn 2 triệu vào tài khoản khác → ticket Rủi ro khẩn, câu dặn OTP, không gọi model", async () => {
+  it("OTP + hoàn 2 triệu vào tài khoản khác → ticket Rủi ro khẩn, câu dặn OTP, không gọi model", async () => {
     const seen: unknown[][] = [];
     const ev = await run(fakeLlm([], seen), "Mã OTP chị vừa nhận là 482913. Hôm qua bị trừ nhầm 2 triệu, hoàn giúp chị vào tài khoản Vietcombank 0071000123456");
     expect(seen).toHaveLength(0);
@@ -97,7 +97,7 @@ describe("quyết định 3 + khoá xác thực qua nhiều cuộc gọi (qua da
     const open = runTool({ ...s, merchant: makeMerchant({ idLast4: "1234", verifyLockedUntil: "2026-11-27T04:59:00Z" }) }, "verify_caller", { idLast4: "1234" }, []);
     expect(open.content).toBe(JSON.stringify({ verified: true }));
   });
-  it("Tiến 29/11: đang khoá → hệ thống nói câu cố định (số phút lấy từ VERIFY_LOCK, không viết tắt) rồi chuyển CS; lần sai thứ 3 khoá ngay", async () => {
+  it("đang khoá → hệ thống nói câu cố định (số phút lấy từ VERIFY_LOCK, không viết tắt) rồi chuyển CS; lần sai thứ 3 khoá ngay", async () => {
     expect(VERIFY_LOCK.minutes).toBe(5);
     const use = { id: "v1", name: "verify_caller", input: { idLast4: "9999" } };
     const ask = { text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } as TurnResult };
@@ -115,7 +115,7 @@ describe("quyết định 3 + khoá xác thực qua nhiều cuộc gọi (qua da
     const second = await turn(merchant, 1, [end("Dạ anh chị đọc lại giúp em bốn số cuối nhé.")]); // a 2nd wrong answer is not a lock yet: the model asks again
     expect(second.some(e => e.type === "handoff")).toBe(false);
   });
-  it("review 29/11: cuộc khác vừa khoá (CSDL) giữa lượt → đọc lại khoá trước mỗi lần xác minh, dừng thử ngay dù đọc đúng", async () => {
+  it("cuộc khác vừa khoá (CSDL) giữa lượt → đọc lại khoá trước mỗi lần xác minh, dừng thử ngay dù đọc đúng", async () => {
     const use = { id: "v1", name: "verify_caller", input: { idLast4: "1234" } };
     const ask = { text: "", result: { stopReason: "tool_use", content: [{ type: "tool_use", ...use }], toolUses: [use] } as TurnResult };
     let reads = 0;

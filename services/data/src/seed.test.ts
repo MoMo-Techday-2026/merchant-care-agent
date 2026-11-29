@@ -8,7 +8,7 @@ import { HERO_IDS, SIM_STORY } from "../seed/heroes.js";
 const NOW = new Date("2026-11-27T05:00:00Z");
 const db = openDb(":memory:", () => NOW), { profile, merchants } = db.repos;
 
-describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
+describe("seed: 29 base + 3 heroes + v13 30", () => {
   it("62 merchant, hero trước; FK đủ; ledger không có giao dịch tương lai; ai cũng có master data", () => {
     const ps = profile.list();
     expect(ps).toHaveLength(62); expect(ps.slice(0, 3).map(p => p.id)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
@@ -138,7 +138,7 @@ describe("seed: Lộc's 29 + 3 heroes + v13 30", () => {
     expect(db.repos.audit.list("settings")).toHaveLength(1); expect(db.repos.audit.list("merchant")).toHaveLength(0);
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 2 }, "ops", "trả về mặc định");
   });
-  it("phân bố A/B/C của 29 merchant Lộc theo R39 (báo cáo cho Lộc)", () => {
+  it("phân bố A/B/C của 29 merchant mẫu so với nhóm gốc trên Hub", () => {
     const hub = new Map(loc29().merchants.map(m => [m.id, m.hubGroup as Group]));
     const ours = profile.list().filter(p => hub.has(p.id)), count = (g: Group) => ours.filter(p => p.segment!.group === g).length;
     const changed = ours.filter(p => p.segment!.group !== hub.get(p.id));

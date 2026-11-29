@@ -79,7 +79,7 @@ describe("profileOf", () => {
   });
 });
 
-it("FR-14 dùng số lần gọi đã đếm từ touchpoint, kể cả khi không có call_id", () => {
+it("trần cuộc gọi dùng số lần gọi đã đếm từ touchpoint, kể cả khi không có call_id", () => {
   const db=openDb(":memory:",()=>NOW);
   try {
     const id="M-H00001";
@@ -93,7 +93,7 @@ it("FR-14 dùng số lần gọi đã đếm từ touchpoint, kể cả khi khô
   } finally { db.close(); }
 });
 
-it("D6: settings lưu và đọc lại firstTxnFollowupDays / recoveryPauseDays; ngoài khoảng → lỗi", () => {
+it("settings lưu và đọc lại firstTxnFollowupDays / recoveryPauseDays; ngoài khoảng → lỗi", () => {
   const db = openDb(":memory:", () => NOW), { settings } = db.repos;
   try {
     const cur = settings.get();

@@ -14,12 +14,12 @@ describe("app", () => {
     await request(app).post("/api/ping").set("x-access-code", "demo123").expect(200);
     await request(app).post("/api/ping").set("x-access-code", "demo123").expect(429);
   });
-  it("/tts không tiêu per-minute (R26)", async () => {
+  it("/tts không tiêu per-minute", async () => {
     const app = mk({ perMinute: 1 });
     for (let i = 0; i < 4; i++) await request(app).post("/api/tts").set("x-access-code", "demo123").expect(200);
     await request(app).post("/api/ping").set("x-access-code", "demo123").expect(200);
   });
-  it("daily cap chỉ tính route LLM; /tts và route portal không tính (R9, R26)", async () => {
+  it("daily cap chỉ tính route LLM; /tts và route portal không tính", async () => {
     const app = mk({ dailyCap: 1, perMinute: 100 });
     for (let i = 0; i < 3; i++) await request(app).post("/api/tts").set("x-access-code", "demo123").expect(200);
     for (let i = 0; i < 3; i++) await request(app).post("/api/ping").set("x-access-code", "demo123").expect(200);
@@ -40,7 +40,7 @@ describe("app", () => {
     expect(r.headers).toMatchObject({ "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer" });
     expect((await request(mk()).post("/api/ping")).headers["x-powered-by"]).toBeUndefined();
   });
-  it("GET không tính per-minute (P9) nhưng vẫn cần mã (guard phủ route mới)", async () => {
+  it("GET không tính per-minute nhưng vẫn cần mã (guard phủ route mới)", async () => {
     const app = mk({ perMinute: 1 });
     for (let i = 0; i < 4; i++) await request(app).get("/api/merchants").set("x-access-code", "demo123").expect(200);
     await request(app).get("/api/merchants").expect(401);

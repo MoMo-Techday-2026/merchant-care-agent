@@ -38,7 +38,7 @@ async function plannedCall(db: ReturnType<typeof openDb>, clock: { t: number }, 
 }
 afterEach(() => { vi.unstubAllEnvs(); });
 
-describe("D7 new-merchant autopilot", () => {
+describe("new-merchant autopilot", () => {
   it("tự đăng ký + mua in-app: B nghiêng A, độ tin cậy Thấp → tin chào mừng in-app trên tick (một lần) → sau 3 ngày nhắc gắn loa in-app (một lần)", async () => {
     vi.stubEnv("SIM_TRAFFIC", "on");
     const { clock, db, app } = mk(), { schedules } = db.repos;

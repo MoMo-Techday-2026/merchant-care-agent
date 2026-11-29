@@ -112,7 +112,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(audios).toHaveLength(1); // the queued sentences never play
   });
 
-  it("voice barge-in while the turn still streams: audio stops, queue and TTS dropped, the same capture keeps the words, sent after the turn (R18)", async () => {
+  it("voice barge-in while the turn still streams: audio stops, queue and TTS dropped, the same capture keeps the words, sent after the turn", async () => {
     let bargeIn!: () => void, hear!: (text: string) => void;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(resolve => { bargeIn = () => { overAi!.onCheck(true); overAi!.onBargeIn(); }; hear = resolve; }));
     ttsReply = (text, signal) => text === "Câu một." ? mp3() : hang(text, signal);
@@ -197,7 +197,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(turnBodies[1]).toMatchObject({ utterance: "chị không nghe rõ", seq: 1 });
   });
 
-  it("review 29/11 (hold): a trailing-off utterance gets one more listen with a 3 s no-speech bar; both parts are one turn", async () => {
+  it("hold: a trailing-off utterance gets one more listen with a 3 s no-speech bar; both parts are one turn", async () => {
     turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
     render().changeBargeIn(false);
     await voiceCall();
@@ -209,7 +209,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(vi.mocked(listenOnce).mock.calls[1]![0]).toBe(vi.mocked(listenOnce).mock.calls[0]![0]); // same capture: Dừng nghe still stops it
   });
 
-  it("review 29/11 (hold): nobody speaks in the extra listen → the words heard go as they are; a finished sentence never waits", async () => {
+  it("hold: nobody speaks in the extra listen → the words heard go as they are; a finished sentence never waits", async () => {
     turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
     render().changeBargeIn(false);
     await voiceCall();
@@ -219,7 +219,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(turnBodies[1]).toMatchObject({ utterance: "chị muốn hỏi là" });
   });
 
-  it("review 29/11 (hold): off in this browser with localStorage mca.voice.hold = 0", async () => {
+  it("hold: off in this browser with localStorage mca.voice.hold = 0", async () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.hold" ? "0" : null, setItem: () => {} });
     turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]), sse(["end", { seq: 2, ended: false }]));
     render().changeBargeIn(false);
@@ -231,7 +231,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(vi.mocked(listenOnce).mock.calls.some(call => call[3] === 3000)).toBe(false); // no extra listen
   });
 
-  it("barge-in fix 29/11 (pause): Loa ngoài, while STT checks a possible talk-over the AI is paused; echo → it plays on where it stopped, barge-in → stopped and reset", async () => {
+  it("pause: Loa ngoài, while STT checks a possible talk-over the AI is paused; echo → it plays on where it stopped, barge-in → stopped and reset", async () => {
     let watch!: OverAi;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(() => { watch = overAi!; }));
     turns.push(sse(["say", { text: "Câu một." }], ["say", { text: "Câu hai." }], ["end", { seq: 1, ended: false }]));
@@ -253,7 +253,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(render()).toMatchObject({ speaking: false });
   });
 
-  it("barge-in fix 29/11 (pause): the AI never stays paused — listening stopped, the STT failing or a late check after the listen ended let it play on", async () => {
+  it("pause: the AI never stays paused — listening stopped, the STT failing or a late check after the listen ended let it play on", async () => {
     let watch!: OverAi, fail!: (error: unknown) => void;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise((_ok, reject) => { watch = overAi!; fail = reject; }));
     turns.push(sse(["say", { text: "Câu một." }], ["end", { seq: 1, ended: false }]));
@@ -275,7 +275,7 @@ describe("hands-free voice call (useCall)", () => {
     await vi.waitFor(() => expect(first.play).toHaveBeenCalledTimes(4));
   });
 
-  it("barge-in fix 29/11 (pause): off in this browser with localStorage mca.voice.pause = 0 — the AI talks on during the check", async () => {
+  it("pause: off in this browser with localStorage mca.voice.pause = 0 — the AI talks on during the check", async () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => key === "mca.voice.pause" ? "0" : null, setItem: () => {} });
     let watch!: OverAi;
     vi.mocked(listenOnce).mockImplementationOnce((_signal, _recognizing, overAi) => new Promise(() => { watch = overAi!; }));
@@ -297,7 +297,7 @@ describe("hands-free voice call (useCall)", () => {
     expect(releaseMic).toHaveBeenCalled();
   });
 
-  it("P4-A2: the server's voice rate rides on every TTS request of the call", async () => {
+  it("the server's voice rate rides on every TTS request of the call", async () => {
     turns.push(sse(["voice", { type: "voice", rate: 0.85 }], ["say", { text: "Dạ con chào cô." }], ["say", { text: "Phần này con lo." }], ["end", { seq: 1, ended: false }]));
     await voiceCall();
     await vi.waitFor(() => expect(ttsBodies).toHaveLength(2));
@@ -307,7 +307,7 @@ describe("hands-free voice call (useCall)", () => {
   it.each([
     ["em gọi bên Cơm Tấm Cô Ba nha.", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em gọi bên Cơm Tấm Cô Ba nha."],
     ["Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ.", "Dạ em là Mai, trợ lý tổng đài tự động của MoMo. Em gọi hỗ trợ chị gắn loa vào cửa hàng ạ."],
-  ])("F8: the opening and the clip that continues it (%s) show as the server's one line, still spoken as two clips", async (rest, line) => {
+  ])("the opening and the clip that continues it (%s) show as the server's one line, still spoken as two clips", async (rest, line) => {
     const opening = "Dạ em là Mai, trợ lý tổng đài tự động của MoMo,";
     turns.push(sse(["say", { text: opening }], ["tool", { name: "get_device_status", isError: false, result: "{}" }], ["say", { text: rest, line }], ["end", { seq: 1, ended: false }]));
     await voiceCall();

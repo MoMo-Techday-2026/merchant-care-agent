@@ -5,7 +5,7 @@
 ## Trạng thái hiện tại
 
 - React 18, Vite, TypeScript strict, React Router, TanStack Query/Table, Recharts, Zustand và Radix Dialog. Không thêm dependency để dựng bản đồ.
-- Giữ logo MoMo Business được người dùng cung cấp, font và cấu trúc điều hướng đã chốt. Theo yêu cầu v2, thay nền hồng/glass bằng nền `#F5F5F7`, thẻ trắng viền `#E6E6EA`, chữ `#1F1F24`/`#5F6170`. Header cố định sát mép trên, nền trắng đặc. Chữ dữ liệu 14px, metadata 13px.
+- Giữ logo MoMo Business được người dùng cung cấp, font và cấu trúc điều hướng hiện có. Theo yêu cầu v2, thay nền hồng/glass bằng nền `#F5F5F7`, thẻ trắng viền `#E6E6EA`, chữ `#1F1F24`/`#5F6170`. Header cố định sát mép trên, nền trắng đặc. Chữ dữ liệu 14px, metadata 13px.
 - Tổng quan: Thống kê, Merchant, Agent tổng. Kênh tiếp cận: AI Call Center, Telesale, Sale / FO, Soundbox & Noti. Cấu hình: Incidents, Yêu cầu thực thi, Cấu hình chung. Danh mục hành động chỉ ở Cấu hình chung.
 - Thống kê đã bỏ “Hoạt động Agent tổng” và phần mở rộng “Chi tiết theo nhóm chăm sóc và loại incident”. Giữ biểu đồ hiệu quả chăm sóc, Trust, ma trận và incident cần theo dõi.
 - `/analytics` chuyển về `/dashboard`, giữ query/hash và kiểm tra quyền qua module dashboard.
@@ -39,7 +39,7 @@
 - Tab Hành trình gộp in-app, ticket, CS, lỗi, incident và chăm sóc; có bộ lọc nguồn.
 - Dải số liệu nhanh phân biệt số ticket mở lại với số lần mở lại. Profile có card Phân luồng thứ tư và badge kiểu/confidence.
 - Admin thấy đầy đủ số điện thoại, địa chỉ, năm sinh. Ops/Telesale/Sale-FO thấy dạng che, bao gồm panel bản đồ, lịch thăm và ngữ cảnh cuộc gọi. Đây là phân quyền hiển thị trên prototype dữ liệu giả, không phải cơ chế bảo vệ dữ liệu thật ở backend.
-- Không khôi phục role CS/PIC cũ. CS là một nguồn sự kiện hỗ trợ. Vai trò demo độc lập với chức danh thực tế của 5 thành viên; không tạo tài khoản hoặc gửi lời mời.
+- Không khôi phục role CS/PIC cũ. CS là một nguồn sự kiện hỗ trợ. Vai trò demo không gắn với chức danh thật; không tạo tài khoản hoặc gửi lời mời.
 
 ## Giới hạn và cách chạy
 
@@ -61,7 +61,7 @@
 - Journey có bộ lọc nguồn động và tải thêm theo đợt; chỉ lấy sự kiện có timestamp trong90 ngày, bỏ snapshot và các mức tổng hợp giao dịch. Dữ liệu PII vẫn che theo vai trò.
 - Kiểm thử thêm đối soát từng merchant ở30/90 ngày và biên thời gian, ngày kích hoạt, ID duy nhất, giới hạn dữ liệu, liên kết, masking và bất biến của mô hình chăm sóc.
 
-## Incident Console và dữ liệu dùng chung · 26/11/2026
+## Incident Console và dữ liệu dùng chung
 
 - Thêm `/incident-console` với giao diện độc lập, giữ logo MoMo Business, font, nền trung tính, thẻ trắng và màu ngữ nghĩa. Không tạo project/tên miền mới; đường dẫn này và `/incidents` cùng dùng API D1 của Site hiện tại.
 - Chuyển hosting từ static sang Worker ESM; `scripts/build-worker.mjs` nhúng toàn bộ tài nguyên SPA vào Worker, phục vụ cả deep link và `/api/*`. Binding logic `DB`, Drizzle schema/migration chỉ tạo bảng/index; seed idempotent ở backend không ghi đè nội dung đã lưu.

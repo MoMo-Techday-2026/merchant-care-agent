@@ -107,7 +107,7 @@ describe("flow v2: Sale/FO close → write-back", () => {
   });
 });
 
-describe("Tiến 29/11: CS đóng 'Chưa xong' → tự mở ca Sale/FO", () => {
+describe("CS đóng 'Chưa xong' → tự mở ca Sale/FO", () => {
   const openFo = (db: ReturnType<typeof openDb>, id: string) => db.raw.prepare("SELECT id, reason, summary, dossier FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'").all(id) as { id: number; reason: string; summary: string; dossier: string }[];
   const close = async (app: ReturnType<typeof mk>["app"], h: { id: number }, result: string, note = "Gọi 2 lần, chị chưa làm được trên app") => {
     await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send({ by: "LÂM GIA HÂN" }).expect(200);
@@ -138,7 +138,7 @@ describe("Tiến 29/11: CS đóng 'Chưa xong' → tự mở ca Sale/FO", () => 
   });
 });
 
-describe("review I4: chỉ Sale/Telesale và FO đóng ca mới ghi ngược", () => {
+describe("chỉ Sale/Telesale và FO đóng ca mới ghi ngược", () => {
   it("Risk/CS đóng 'Làm thay' → chỉ lưu kết quả, không đổi K1, không chấm lại; FO 'Chưa xong' → không tính lượt FO (K5/C1/C2)", async () => {
     const { db, app } = mk();
     const close = async (id: string, to: "RISK" | "CS" | "FO", result: string) => {

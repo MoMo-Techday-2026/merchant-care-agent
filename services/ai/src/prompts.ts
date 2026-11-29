@@ -143,7 +143,7 @@ export function dynamicSystem(m: MerchantProfile, direction: "outbound" | "inbou
     voice, sentimentHistory: m.sentimentHistory,
     // PIC-approved text: spoken without a tool round; an area that is not the merchant's is dropped; notified = already told
     openIncident: m.openIncident ? { title: dropArea(m.openIncident.title, m), approvedMessage: dropArea(m.openIncident.approvedMessage, m), etaText: m.openIncident.etaText, ...(m.openIncident.notified ? { notified: true } : {}) } : null,
-    lastCalls: m.callLog.slice(-2).map(c => ({ at: c.startedAt, issue: c.enrich?.issue, outcome: c.enrich?.selfServiceOutcome })), // enums only: Enrich free text saw the raw reason and level (review M2, A2 M4)
+    lastCalls: m.callLog.slice(-2).map(c => ({ at: c.startedAt, issue: c.enrich?.issue, outcome: c.enrich?.selfServiceOutcome })), // enums only: Enrich free text saw the raw reason and level
   };
   // an open incident is the first thing said on any other outbound call
   const reason = toTell(m, trigger) ? `${safeReason("incident")}, sau đó ${voice.safeReason}` : voice.safeReason;

@@ -11,7 +11,7 @@ const input = {
 };
 const access = { "x-access-code": "demo" };
 
-it("feedback 29/11: speaker and in-app-opened counts come from the care log; seed timeline steps read as words, never 'status'", () => {
+it("speaker and in-app-opened counts come from the care log; seed timeline steps read as words, never 'status'", () => {
   const db = openDb(":memory:", demoNow);
   try {
     const inc = db.repos.incidents.get("INC-2026-1125-01")!;

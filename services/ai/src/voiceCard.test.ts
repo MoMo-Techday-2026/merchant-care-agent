@@ -15,7 +15,7 @@ const call = (daysAgo: number, issue: NonNullable<CallRecord["enrich"]>["issue"]
 const ask = (...codes: SignalCode[]) => codes.map(code => ({ code, name: code, question: code }));
 const MID = { level: "Trung bình", pct: 72 } as const;
 
-describe("voiceCard: mức giọng theo nhãn, nhịp theo độ tin cậy (guideline v2 §4)", () => {
+describe("voiceCard: mức giọng theo nhãn, nhịp theo độ tin cậy", () => {
   it.each([
     ["A, Cao", seg("A"), "A", 1.05],
     ["B nghiêng A, Cao", seg("B", { lean: "A" }), "B nghiêng A", 0.95],
@@ -28,7 +28,7 @@ describe("voiceCard: mức giọng theo nhãn, nhịp theo độ tin cậy (guid
     const c = card({ segment });
     expect(c.voiceLevel).toBe(level); expect(c.ttsRate).toBe(rate);
   });
-  it("bảng §4: A tốc độ chuẩn, B chậm ~10%, C chậm ~20%, đủ 6 tiêu chí cho mỗi mức", () => {
+  it("bảng mức giọng: A tốc độ chuẩn, B chậm ~10%, C chậm ~20%, đủ 6 tiêu chí cho mỗi mức", () => {
     expect(VOICE_LEVELS).toEqual(["A", "B nghiêng A", "B nghiêng C", "C"]);
     expect(VOICE["B nghiêng A"].rate / VOICE.A.rate).toBeCloseTo(0.9, 1); expect(VOICE.C.rate / VOICE.A.rate).toBeCloseTo(0.8, 1);
     expect(VOICE.A).toMatchObject({ perTurn: "cả đường đi trong 1–2 câu", duration: "dưới 90 giây" });
@@ -55,7 +55,7 @@ describe("voiceCard: mức giọng theo nhãn, nhịp theo độ tin cậy (guid
     const c = card({ segment: seg("A", { ...LOW, E: 5 }) });
     expect(c).toMatchObject({ voiceLevel: "B nghiêng C", labelVoiceLevel: "A", confidence: "Thấp", ttsRate: 0.95 });
   });
-  it("không có dữ liệu: B nghiêng C, Thấp, hỏi K3 và H12 (doc 'Không có dữ liệu nào')", () => {
+  it("không có dữ liệu: B nghiêng C, Thấp, hỏi K3 và H12", () => {
     for (const segment of [undefined, seg("B", { ...LOW, E: 0, lean: "C", askNext: ask("K3", "H12") })]) {
       expect(card({ segment }, "nurturing", AFTERNOON)).toMatchObject({ voiceLevel: "B nghiêng C", confidence: "Thấp", askNext: [ASK_QUESTION.K3, ASK_QUESTION.H12], memory: [] });
     }
@@ -64,7 +64,7 @@ describe("voiceCard: mức giọng theo nhãn, nhịp theo độ tin cậy (guid
     const c = voiceCard(makeMerchant({ segment: seg("C") }), "inbound", "inbound", AFTERNOON);
     expect(c).toMatchObject({ voiceLevel: "C", confidence: "Cao", askNext: [], ttsRate: 0.85 }); expect(c.byIssue).toBeUndefined();
   });
-  it("review-A2 M3: Care lead sửa nhóm thắng 'không có dữ liệu' (độ tin cậy Thấp, E 0)", () => {
+  it("Care lead sửa nhóm thắng 'không có dữ liệu' (độ tin cậy Thấp, E 0)", () => {
     expect(card({ segment: seg("C", { ...LOW, E: 0, confidence: { level: "Cao", pct: 100 } }), groupOverride: { group: "C", reason: "đã gặp tại quán", at: "2026-11-27T00:00:00Z" } }).voiceLevel).toBe("C");
   });
   it("A ít quen công nghệ → 0.95 (lớp chậm nhất thắng); C giữ 0.85", () => {
@@ -87,7 +87,7 @@ describe("voiceCard: mức giọng theo nhãn, nhịp theo độ tin cậy (guid
   });
 });
 
-describe("voiceCard: câu hỏi thêm (§5)", () => {
+describe("voiceCard: câu hỏi thêm", () => {
   const low = (askNext: SegmentResult["askNext"]) => seg("B", { lean: "C", ...LOW, E: 4, askNext });
   it("H10, K6 chỉ nghe / đếm, không bao giờ thành câu hỏi; câu hỏi không nhắc nhãn, tuổi, 'hệ thống thấy'", () => {
     expect(card({ segment: low(ask("H10", "K6")) }, "nurturing", AFTERNOON).askNext).toEqual([]);
@@ -118,7 +118,7 @@ describe("voiceCard: câu hỏi thêm (§5)", () => {
   });
 });
 
-describe("voiceCard: thẻ hồ sơ (§2) và nhãn cửa hàng (§6)", () => {
+describe("voiceCard: thẻ hồ sơ và nhãn cửa hàng", () => {
   const STORE = (group: SegmentResult["group"], o: Partial<SegmentResult["stores"][number]> = {}) =>
     ({ code: "CH-1", group, confidence: { level: "Cao" as const, pct: 90 }, why: "Người thao tác: Nhân viên", ...(group === "B" ? { lean: "C" as const } : {}), ...o });
   it("sự cố loa ở cửa hàng có nhãn riêng dùng nhãn cửa hàng; việc tiền dùng nhãn MID", () => {

@@ -92,7 +92,7 @@ export default function Merchants() {
     ? <Button small variant="primary" onClick={() => startReview(row.original.id)}>Duyệt nhóm</Button> : <span className="muted">Đã duyệt</span> } as ColumnDef<MerchantRow> : c) : merchantColumns;
   return <>
     <PageTitle title="Merchant"/>
-    {/* Tìm và lọc ở thanh công cụ; sắp xếp đặt ngay trên bảng (Phong 29/11) */}
+    {/* Tìm và lọc ở thanh công cụ; sắp xếp đặt ngay trên bảng */}
     <div className="list-toolbar">
       <label className="search-box"><Search size={16}/><input value={q} onChange={e=>filter('q',e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc số điện thoại" aria-label="Tìm merchant"/></label>
       <div className="toolbar-filters">

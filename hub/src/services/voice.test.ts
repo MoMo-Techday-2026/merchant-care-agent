@@ -58,7 +58,7 @@ describe("the sentence queue", () => {
     expect(onPlaying.mock.calls.map(([playing]) => playing)).toEqual([true, true, false]); // no false between sentences
   });
 
-  it("P4-A2: sends the call's speaking rate with each TTS request, omits it when unknown", async () => {
+  it("sends the call's speaking rate with each TTS request, omits it when unknown", async () => {
     vi.stubGlobal("Audio", vi.fn(function () { return { play: async () => {}, pause: vi.fn(), onended: null, onerror: null }; }));
     vi.mocked(post).mockClear().mockImplementation(mp3);
     let rate: number | undefined;
@@ -155,7 +155,7 @@ describe("end of speech (50 ms RMS frames)", () => {
   });
 });
 
-describe("review 29/11: does the utterance trail off (semantic end of turn on the final transcript)", () => {
+describe("does the utterance trail off (semantic end of turn on the final transcript)", () => {
   it("a filler, a 'let me check' or a joining word at the end → listen on", () => {
     for (const t of ["Ờ để chị xem.", "loa nhà chị bị ờ", "để em coi lại đã", "Chờ chút nha", "chị muốn hỏi là", "tiền về thì,", "loa này của", "loa nó ờm", "cái loa nó là…", "Đợi xíu"])
       expect(soundsUnfinished(t), t).toBe(true);
@@ -251,7 +251,7 @@ describe("self-echo check: what the mic heard over the AI vs what the AI is sayi
     expect(isEcho("loa đang mất kết nối", "")).toBe(false); // nothing played yet: never echo
   });
 
-  it("barge-in fix 29/11: the snippet starts with the AI (pre-roll), and Vietnamese words differ by tone — the real interruptions Tiến made are not echo", () => {
+  it("barge-in: the snippet starts with the AI (pre-roll), and Vietnamese words differ by tone — real interruptions are not echo", () => {
     // transcripts Google STT returned for the AI's voice + a merchant over it (mixed-audio test)
     expect(isEcho("Thấy giao dịch lúc Khoan đã.", "Dạ em kiểm tra thì thấy giao dịch lúc mười giờ của chị đã thành công.")).toBe(false);
     expect(isEcho("Hàng đang chậm nên dở quá.", "Dạ do hệ thống ngân hàng đang chậm nên thông báo qua loa bị trễ, chị đợi giúp em nha.")).toBe(false);
@@ -479,7 +479,7 @@ describe("server speech-to-text capture", () => {
     await expect(heard).resolves.toBe("chị không nghe rõ em nói nói lại giúp chị");
   });
 
-  it("barge-in fix 29/11: Loa ngoài, the AI is paused for the check and the merchant talks on → barge-in at once, before STT answers; the transcript is the turn", async () => {
+  it("barge-in: Loa ngoài, the AI is paused for the check and the merchant talks on → barge-in at once, before STT answers; the transcript is the turn", async () => {
     vi.useFakeTimers({ now: Date.now() + 150_000 });
     let level = 0.005;
     const { checks, overAi } = overAiMic(() => level);
@@ -508,7 +508,7 @@ describe("server speech-to-text capture", () => {
     expect(checks()).toEqual(["held", "barge-in"]);
   });
 
-  it("barge-in fix 29/11: Loa ngoài, the AI paused for the check and the mic goes quiet (it was the AI's echo) → no barge-in; STT says echo and the AI plays on", async () => {
+  it("barge-in: Loa ngoài, the AI paused for the check and the mic goes quiet (it was the AI's echo) → no barge-in; STT says echo and the AI plays on", async () => {
     vi.useFakeTimers({ now: Date.now() + 180_000 });
     let level = 0.005;
     const { checks, overAi } = overAiMic(() => level);

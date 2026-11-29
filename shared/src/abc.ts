@@ -135,7 +135,7 @@ const SIGNALS: Record<SignalCode, (r: Read) => Sig> = {
     const has = (ws: string[]) => ws.some(w => s.includes(w));
     return withText(has(["người nhà", "thao tác hộ", "từng bước", "không tự"]) ? -1.5 : has(["tự sử dụng", "tự dùng", "rành"]) ? 1 : s.includes("hướng dẫn") ? 0 : undefined, `Ghi chú Sale: “${v}”`);
   },
-  P7: () => undefined, // shortcut: owner age is OFF until legal approves (doc); enable with the "layer 1–2 weight < 3" condition, max ±0.5
+  P7: () => undefined, // shortcut: owner age is OFF until legal approves; enable with the "layer 1–2 weight < 3" condition, max ±0.5
 };
 
 function hardRules({ t, n }: Read): HardRule[] {

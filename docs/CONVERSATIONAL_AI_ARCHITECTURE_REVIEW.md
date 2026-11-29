@@ -1,6 +1,6 @@
 # Review kiến trúc Conversational AI — Merchant Care Agent (voicebot)
 
-Ngày 29/11/2026 · Phạm vi: đường giọng nói của tab **Gọi trực tiếp** (Hub) và lượt gọi của AI service · Bản code: `e0f964a` (bản đang chạy Production), nhánh `wip/voice`.
+Phạm vi: đường giọng nói của tab **Gọi trực tiếp** (Hub) và lượt gọi của AI service · Bản code: `e0f964a` (bản đang chạy Production), nhánh `wip/voice`.
 
 Quy ước trong tài liệu:
 - **[Đã kiểm]** = verified finding, đọc trực tiếp trong code (có file:line) hoặc test chạy được.
@@ -129,7 +129,7 @@ Mức độ: **Critical** (hỏng demo hoặc sai nghiệp vụ), **High** (ngư
 ### F2 — Barge-in không huỷ lượt server; lời chen phải chờ lượt cũ chạy xong
 - **Severity:** High · [Đã kiểm]
 - **File:line:** `call.ts:129-135` (`onBargeIn` chỉ `stopPlayback`), `:144` (`if (running.current) queuedUtterance.current=text`), `:371-375` (gửi sau khi lượt cũ xong); `routes.ts:71-88` (không có `res.on("close")` cho `/calls/turn`).
-- **Root Cause:** chủ ý (R18: không bao giờ chạy hai lượt cùng lúc, có `withLock`). Lượt chỉ commit khi kết thúc.
+- **Root Cause:** chủ ý (không bao giờ chạy hai lượt cùng lúc, có `withLock`). Lượt chỉ commit khi kết thúc.
 - **UX Impact:** sau khi ngắt lời, người dùng phải chờ phần còn lại của LLM và tool (có thể vài giây, chưa đo) rồi mới tới lượt mình. Cảm giác bot "không nghe".
 - **Recommended Solution:** [Đề xuất] thêm `POST /calls/:id/cancel` (hoặc huỷ fetch SSE) → `AbortSignal` vào `runTurn`. Nếu chưa commit thì bỏ lượt, giữ seq. Lý do an toàn: `runTool` là hàm đồng bộ không I/O, mọi ghi dữ liệu đi qua `patch.writes` trong `commitTurn`. **Hai ngoại lệ cần xử lý riêng:** `play_test_sound` gọi `port.testSound` ngay (`agents/call.ts:201`), và `markDoNotCall` ghi ngay (`callService.ts:60,88`). Hai việc này giữ nguyên (đã xảy ra, không chạy lại). Lượt kế phải biết điều đó bằng cách commit một phần (lines đã phát + actions đã chạy) thay vì bỏ hẳn.
 - **Complexity:** M–L (2–3 ngày, kèm test idempotency).
@@ -149,7 +149,7 @@ Mức độ: **Critical** (hỏng demo hoặc sai nghiệp vụ), **High** (ngư
 - **File:line:** `call.ts:30-32` (`savedOutput()` mặc định `'speaker'`); `voice.ts:175-178` (Loa ngoài: 8 khung = 400 ms, guard 800 ms, `check: true`), `:181` (`CHECK_MS = 1500`), `:348-364` (chờ `transcribe` rồi `isEcho` mới `onBargeIn`).
 - **Root Cause:** không có AEC đủ tin cậy, nên phải dùng STT để phân biệt tiếng vọng với người thật.
 - **UX Impact:** interruption-to-silence ≈ 0,4 s + tối đa 1,5 s + thời gian một lần STT (ước tính từ hằng số; **chưa đo**). Trong lúc đó AI vẫn nói to, nên người dùng có cảm giác bot "lấn lời".
-- **Recommended Solution:** P0 (đã làm, sửa lại 29/11 sau lần thử thật trên Production): **tạm dừng** giọng AI ngay khi bắt đầu kiểm tra (thay cho hạ âm lượng 25 %), phát tiếp đúng chỗ nếu là tiếng vọng; xem mục 9b. Khi quay video: chọn **Tai nghe** (ngắt sau 250 ms, không kiểm tra STT). Kịch bản quay đã ghi điều này. P2: AEC tốt hơn (WebRTC, kênh thoại thật) để bỏ bước kiểm tra STT.
+- **Recommended Solution:** P0 (đã làm, sửa lại sau lần thử thật trên Production): **tạm dừng** giọng AI ngay khi bắt đầu kiểm tra (thay cho hạ âm lượng 25 %), phát tiếp đúng chỗ nếu là tiếng vọng; xem mục 9b. Khi quay video: chọn **Tai nghe** (ngắt sau 250 ms, không kiểm tra STT). Kịch bản quay đã ghi điều này. P2: AEC tốt hơn (WebRTC, kênh thoại thật) để bỏ bước kiểm tra STT.
 - **Complexity:** S (P0).
 - **Acceptance Criteria:** ở Loa ngoài, âm lượng AI giảm trong ≤ 1 khung (50 ms) sau khi bắt đầu kiểm tra (test đơn vị). Tiếng vọng không làm AI dừng (test sẵn có vẫn xanh).
 
@@ -178,7 +178,7 @@ Mức độ: **Critical** (hỏng demo hoặc sai nghiệp vụ), **High** (ngư
 - **Severity:** Medium · [Đã kiểm] cơ chế, chưa đo
 - **File:line:** `agents/call.ts:177-180` (tách câu khi stream, tốt); `voice.ts:74-79`, `:106` (TTS cả câu, MP3, lấy trước câu kế, tốt); `tts.ts:13-27` (REST, không stream audio).
 - **Root Cause:** chuỗi tuần tự gồm 0,8 s im lặng → upload + STT → POST turn → token đầu → hết câu đầu → TTS cả câu → giải mã MP3 → phát. Câu đầu của cuộc gọi là câu công bố AI (khoảng 16 từ, bắt buộc theo luật).
-- **UX Impact:** chưa đo. Kịch bản quay ghi "không cắt khoảng bot đang xử lý dưới 3 giây" (`submission/video-script.md:31`), nghĩa là đội đã thấy khoảng chờ cỡ vài giây. Đây là bằng chứng gián tiếp, không phải số đo.
+- **UX Impact:** chưa đo. Kịch bản quay video ghi "không cắt khoảng bot đang xử lý dưới 3 giây", nghĩa là khoảng chờ cỡ vài giây đã xuất hiện. Đây là bằng chứng gián tiếp, không phải số đo.
 - **Recommended Solution:** P1 đo trước (F9). Sau đó, nếu cần: tách câu đầu tại dấu phẩy khi nó dài trên khoảng 12 từ, cache âm thanh câu công bố cố định (câu này giống nhau mọi cuộc gọi trừ phần xưng hô), và cân nhắc TTS streaming.
 - **Complexity:** S (cache câu cố định) / M.
 
@@ -190,7 +190,7 @@ Mức độ: **Critical** (hỏng demo hoặc sai nghiệp vụ), **High** (ngư
 
 ### F10 — Câu chờ chỉ có khi tool chậm, sau vòng LLM đầu
 - **Severity:** Low · [Đã kiểm] · `agents/call.ts:34-38`, `:194-197`
-- **Nhận xét:** đúng hướng (Guideline §3), tối đa 3 câu mỗi cuộc gọi, không chen vào lượt đầu vì câu công bố phải là câu đầu tiên. Không có backchannel trong lúc người dùng nói. Xem 5.4.
+- **Nhận xét:** đúng hướng, tối đa 3 câu mỗi cuộc gọi, không chen vào lượt đầu vì câu công bố phải là câu đầu tiên. Không có backchannel trong lúc người dùng nói. Xem 5.4.
 
 ### F11 — Micro khởi động lại sau mỗi lượt, không có pre-roll
 - **Severity:** Low · [Giả định]
@@ -345,14 +345,14 @@ sequenceDiagram
 |---|---|---|---|---|---|---|
 | **P0** | 9a Chờ thêm khi câu còn dở (`VITE_VOICE_HOLD`) | — | S | Cao: hết cắt ngang khi do dự | Test đơn vị + kịch bản T2 | **Đã áp dụng** |
 | **P0** | 9b Tạm dừng AI khi nghi chen lời, Loa ngoài (`VITE_VOICE_PAUSE`) | — | S | Trung bình: bot "nhường lời" ngay | Test đơn vị | **Đã áp dụng** |
-| **P0** | Quay video bằng **Tai nghe** | — | 0 | Cao cho video: ngắt sau 250 ms | Đã có trong `video-script.md:12` | Có (thao tác) |
+| **P0** | Quay video bằng **Tai nghe** | — | 0 | Cao cho video: ngắt sau 250 ms | Đã có trong kịch bản quay video | Có (thao tác) |
 | P1 | Đo 6 mốc độ trễ (F9) | — | S (0,5 ngày) | Cao: mở khoá mọi tối ưu | p50/p90 TTFA, EOT, interruption | Không (sau) |
 | P1 | `played` + cắt ngữ cảnh (F1) | contract `TurnBody` | M (1–2 ngày) | Cao: đúng nghiệp vụ | AC ở F1 | Không: đụng commit, rủi ro |
 | P1 | Huỷ lượt an toàn khi barge-in (F2) | F1 | M–L (2–3 ngày) | Cao | AC ở F2 | Không |
 | P1 | Từ lệnh ngắn ngắt được (F5) | — | S | Trung bình | test `isEcho` | Không: cần thử trên loa thật |
 | P1 | Nhắc khi im lặng, nghe trong lúc xử lý (F7) | — | S–M | Trung bình | T3 | Không |
 | P1 | Backchannel "Dạ" dựng sẵn khi nói dài (F6) | cache audio, AEC | M | Trung bình | T1: ≤ 1 "Dạ"/6 s, không lọt vào STT | Không: lọt tiếng vọng vào bản ghi ở Loa ngoài |
-| P2 | STT streaming + partial transcript | function WebSocket trên Vercel (Fluid Compute giữ kết nối WebSocket, [docs](https://vercel.com/docs/functions/websockets)); kết nối đóng khi chạm thời lượng tối đa của function (Hobby 300 s = đúng trần cuộc gọi 5 phút, Pro 800 s) nên cần nối lại; Google STT streaming là gRPC (`stt.ts` đang gọi REST `recognize`), xác thực cần kiểm [Đã kiểm 29/11: Vercel hỗ trợ WebSocket; phần Google chưa kiểm] | L (1 tuần) | Cao: EOT nhanh | EOT p50 giảm (đo bằng P1) | Không |
+| P2 | STT streaming + partial transcript | function WebSocket trên Vercel (Fluid Compute giữ kết nối WebSocket, [docs](https://vercel.com/docs/functions/websockets)); kết nối đóng khi chạm thời lượng tối đa của function (Hobby 300 s = đúng trần cuộc gọi 5 phút, Pro 800 s) nên cần nối lại; Google STT streaming là gRPC (`stt.ts` đang gọi REST `recognize`), xác thực cần kiểm [Đã kiểm: Vercel hỗ trợ WebSocket; phần Google chưa kiểm] | L (1 tuần) | Cao: EOT nhanh | EOT p50 giảm (đo bằng P1) | Không |
 | P2 | Semantic EOT bằng mô hình (Smart Turn v3) | streaming audio | M | Cao | False EOT giảm ở T2 | Không |
 | P2 | TTS streaming, cache câu cố định | — | M | Trung bình | TTFA giảm | Không |
 | P3 | WebRTC/SIP (LiveKit hoặc Pipecat) cho kênh thoại thật | quyết định tổng đài | XL | Production | — | Không |
@@ -372,7 +372,7 @@ sequenceDiagram
 | **False interruption rate** | Số lần AI dừng mà người dùng không định ngắt (tiếng vọng, ho, "dạ") / số câu AI | gắn nhãn tay trên log | chưa đo |
 | **Premature turn-taking** | Số lượt AI trả lời khi người dùng chưa nói xong / số lượt | gắn nhãn tay, kịch bản T2 | chưa đo |
 | **Backchannel appropriateness** | Tỉ lệ "Dạ" đúng lúc (người nói > 6 s, không chen giữa câu) và không bị STT ghi lại | sau P1 | chưa có tính năng |
-| **Task success** | Cuộc gọi đạt mục tiêu (đã có bộ chấm) | `services/ai/eval/*`, chấm chất lượng sau cuộc gọi | voice 14/14 hàng, QC 15/15, chống lừa 18/18 (`submission/phan-hoi-feedback-29-11.md:88`) |
+| **Task success** | Cuộc gọi đạt mục tiêu (đã có bộ chấm) | `services/ai/eval/*`, chấm chất lượng sau cuộc gọi | voice 14/14 hàng, hồi quy 15/15, chống lừa 18/18 |
 | **Naturalness** | Chấm MOS 1–5 cho nhịp và cách nhường lời, ≥ 3 người chấm | nghe ghi âm | chưa đo |
 
 ### Kịch bản thử tiếng Việt
@@ -426,8 +426,8 @@ Cả hai thay đổi chỉ ở Hub (`hub/src/services/voice.ts`, `hub/src/servic
 - **Code:** `soundsUnfinished()` và tham số `noSpeechMs` của `listenOnce`/`vadDecision` (`voice.ts`); `listen()` trong `call.ts` (cùng capture, nên "Dừng nghe" vẫn dừng được).
 - **Rủi ro còn lại:** câu dở thật sự sẽ tới AI chậm hơn tối đa 3 s. Google STT đôi khi bỏ hẳn từ đệm ("ờ"), nên cụm "để chị xem" và từ nối mới là tín hiệu chính. Danh sách từ là heuristic (`shortcut`), nên có thể sót hoặc bắt nhầm vài câu hiếm.
 
-### 9b. Tạm dừng AI khi nghi bị chen lời (Loa ngoài) — cờ `pause` (thay cờ `duck` cũ, sửa 29/11)
-- **Lỗi đã gặp (Tiến thử Production 29/11, Loa ngoài):** chen lời thì AI chỉ hạ giọng rồi nói tiếp. Nguyên nhân: đoạn ghi gửi STT để kiểm bắt đầu bằng 0,3–0,8 s giọng AI (pre-roll), nên chữ STT trả về mở đầu bằng 3–4 từ của AI, có khi mất hẳn lời người; luật cũ (≥ 60 % từ trùng câu AI, bỏ dấu, dưới 2 từ là tiếng vọng) vì vậy coi lời chen là tiếng vọng. Thử 180 đoạn trộn giọng AI + lời chen qua Google STT thật: luật cũ bỏ 90 %.
+### 9b. Tạm dừng AI khi nghi bị chen lời (Loa ngoài) — cờ `pause` (thay cờ `duck` cũ)
+- **Lỗi đã gặp (thử trên Production, Loa ngoài):** chen lời thì AI chỉ hạ giọng rồi nói tiếp. Nguyên nhân: đoạn ghi gửi STT để kiểm bắt đầu bằng 0,3–0,8 s giọng AI (pre-roll), nên chữ STT trả về mở đầu bằng 3–4 từ của AI, có khi mất hẳn lời người; luật cũ (≥ 60 % từ trùng câu AI, bỏ dấu, dưới 2 từ là tiếng vọng) vì vậy coi lời chen là tiếng vọng. Thử 180 đoạn trộn giọng AI + lời chen qua Google STT thật: luật cũ bỏ 90 %.
 - **Làm gì:** lúc bắt đầu kiểm (`onCheck(true)`), giọng AI **dừng ngay** (câu kế tiếp chờ). Không còn tiếng AI trong phòng, nên nếu micro vẫn nghe tiếng to bằng lúc bắt đầu chen (≥ 3 trong 8 khung, sau 250 ms) thì đó là người: ngắt luôn, không chờ STT. Khi AI đang dừng, đoạn kiểm dài tối đa 2,5 s (thay vì 1,5 s) để kịp nghe người nói tiếp sau một nhịp thở. Còn lại thì STT quyết: chỉ đếm từ **không có** trong câu AI, giữ dấu; ≥ 2 từ lạ, hoặc 1 từ lệnh (`alo`, `khoan`, `dừng`, `thôi`, `không`, `sai`, `đợi`, `chờ`, `ê`) là người. Từ đáp (`dạ`, `vâng`, `ừ`) và con số không tính. Là tiếng vọng thì AI phát tiếp đúng chỗ đã dừng. Mỗi lần dừng phát, reset hoặc rời trang đều bỏ trạng thái dừng.
 - **Code:** `pausePlayback()`, `isEcho()`, `onTalk` trong `record()` (`voice.ts`); `onCheck`, `stopPlayback`, cleanup trong `call.ts`.
 - **Rủi ro còn lại:** mỗi lần tiếng vọng bị tưởng là người chen, AI ngừng khoảng 1,5 s rồi nói tiếp (trước đây chỉ nhỏ đi). Chỉ tác dụng với audio từ Google TTS (giọng trình duyệt dự phòng không dừng được, khi đó bỏ qua phép thử "nói tiếp"). Chưa thử trên loa và micro laptop thật: phép thử dùng micro giả có tiếng vọng thật từ chính giọng AI đang phát, không có AEC.

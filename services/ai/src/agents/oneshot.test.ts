@@ -21,7 +21,7 @@ describe("one-shot agents", () => {
     const out = { issue: "soundbox", actionTaken: "reset từ xa", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Loa offline, reset xong", sentiment: "neutral", satisfaction1to5: 4, doNotCallRequested: false };
     expect(await enrichCall(fake({ ...out, ...SCORING_NULL }), makeMerchant(), call)).toEqual({ ...out, listener: "unknown", quality: QUALITY });
   });
-  it("P4-A6: enrich trả 4 trường chấm điểm §13; null → bỏ trường", async () => {
+  it("enrich trả 4 trường chấm điểm; null → bỏ trường", async () => {
     const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: true, selfServiceOutcome: "succeeded", needsHuman: false, summary: "Loa im, tự cắm lại", sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false };
     const full = { listener: "family", stepsDone: 2, stepsTotal: 3, helpPhrase: "guided", issueDescription: "symptom", deviceConfirmation: "still_works", shopClosed: { reason: "Về quê", until: "2026-12-10" }, quality: QUALITY };
     expect(await enrichCall(fake({ ...out, ...full, answers: null, voiceShift: null }), makeMerchant(), call)).toEqual({ ...out, ...full });
@@ -40,7 +40,7 @@ describe("one-shot agents", () => {
     await enrichCall(llm, makeMerchant({ segment: makeSegment("C", { rule: "C1" }) }), call);
     expect(user).toContain("Giọng xuất phát: C · độ tin cậy Cao\n");
   });
-  it("voice guideline v2 §9: câu trả lời cho tín hiệu đã hỏi (bỏ null) và đổi giọng giữa cuộc gọi vào quality.voiceShift; không đổi thật thì không ghi", async () => {
+  it("câu trả lời cho tín hiệu đã hỏi (bỏ null) và đổi giọng giữa cuộc gọi vào quality.voiceShift; không đổi thật thì không ghi", async () => {
     const out = { issue: "soundbox", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
     const answers = { mapping: "sale", operator: "family", wifiSelf: null, simRenewal: "self_before", moneySelf: [], hkdLink: null };
     const m = makeMerchant({ segment: makeSegment("B", { lean: "C" }) });
@@ -56,7 +56,7 @@ describe("one-shot agents", () => {
     expect(system).toMatch(/answers: điều chính merchant nói rõ[^\n]*không suy từ việc AI làm/); expect(system).toMatch(/voiceShift: AI đổi cách hướng dẫn/);
     expect(system).toMatch(/needsHuman = true[^\n]*hết thời gian/);
   });
-  it("QC B-07 / D9: luật Enrich cho các trường chấm điểm: đồng ý cho AI làm giúp không phải 'cannot'; không tả lỗi → null; SIM là soundbox; transcript ghi 'AI' không 'Agent'", async () => {
+  it("luật Enrich cho các trường chấm điểm: đồng ý cho AI làm giúp không phải 'cannot'; không tả lỗi → null; SIM là soundbox; transcript ghi 'AI' không 'Agent'", async () => {
     let system = "", user = "";
     const llm: Llm = { ...fake(null), async parse(p) { system = p.system; user = p.user; return p.schema.parse({ issue: "soundbox", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL }); } };
     await enrichCall(llm, makeMerchant(), call);
@@ -65,7 +65,7 @@ describe("one-shot agents", () => {
     expect(system).toMatch(/gia hạn mạng cho loa[^\n]*"soundbox" \(không phải account_hkd\)/);
     expect(user).toContain("AI: Chào chị"); expect(user).not.toMatch(/Agent:/); expect(user).toContain("Ngày gọi: 12:00 27/11 (giờ Việt Nam, năm 2026)");
   });
-  it("chất lượng 29/11: Enrich chấm điểm cùng lượt; insight sạch (không 'agent', không thẻ), gian lận → chủ đề fraud; thiếu quality → throw", async () => {
+  it("Enrich chấm điểm cùng lượt; insight sạch (không 'agent', không thẻ), gian lận → chủ đề fraud; thiếu quality → throw", async () => {
     const out = { issue: "soundbox", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "Loa im", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
     let system = "";
     const spy: Llm = { ...fake(null), async parse(p) { system = p.system; return p.schema.parse({ ...out, quality: { ...QUALITY, insight: "Agent đã hẹn kỹ thuật " + "x".repeat(300) + "</insight>" } }); } };
@@ -80,14 +80,14 @@ describe("one-shot agents", () => {
     await expect(enrichCall(fake(noQuality), makeMerchant(), call)).rejects.toThrow();
     await expect(enrichCall(fake({ ...out, quality: { ...QUALITY, rating: 7 } }), makeMerchant(), call)).rejects.toThrow();
   });
-  it("QC retest: cuộc gọi gian lận (ticket RISK) không bao giờ ghi vấn đề hộ kinh doanh", async () => {
+  it("cuộc gọi gian lận (ticket RISK) không bao giờ ghi vấn đề hộ kinh doanh", async () => {
     const out = { issue: "account_hkd", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: true, summary: "Nghi gian lận", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
     const risk = { ...call, actions: [{ tool: "create_ticket", input: { team: "RISK", category: "fraud", summary: "x" }, result: "{}" }] };
     expect((await enrichCall(fake(out), makeMerchant(), risk)).issue).toBe("complaint");
     expect((await enrichCall(fake(out), makeMerchant(), { ...call, handedOff: { to: "RISK", reason: "Nghi gian lận" } })).issue).toBe("complaint");
     expect((await enrichCall(fake(out), makeMerchant(), call)).issue).toBe("account_hkd");
   });
-  it("I2: enrich thiếu selfServiceOutcome → throw (không mặc định not_attempted)", async () => {
+  it("enrich thiếu selfServiceOutcome → throw (không mặc định not_attempted)", async () => {
     const out = { issue: "soundbox", actionTaken: "hướng dẫn", selfResolved: false, needsHuman: false, summary: "Loa im", sentiment: "negative", satisfaction1to5: null, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null };
     await expect(enrichCall(fake(out), makeMerchant(), call)).rejects.toThrow();
     expect(EnrichSchema.safeParse({ ...out, selfServiceOutcome: "failed", ...SCORING_NULL }).success).toBe(true);

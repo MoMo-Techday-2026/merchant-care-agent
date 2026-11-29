@@ -18,7 +18,7 @@ const wb = (o: { actions?: ToolAction[]; handedOff?: CallRecord["handedOff"]; en
 const store = (m: MasterData) => m.stores[0]!.data, sig = (m: MasterData) => scoreAbc(m).signals;
 const ago = (days: number, issue: EnrichResult["issue"]): CallRecord => ({ ...call, id: `old${days}${issue}`, startedAt: new Date(NOW.getTime() - days * 86400000).toISOString(), enrich: e({ issue }) });
 
-describe("writeBack: cuộc gọi ghi vào master data (docx K1/K2/K4/K6/H10/H11/H12, §13)", () => {
+describe("writeBack: cuộc gọi ghi vào master data (K1/K2/K4/K6/H10/H11/H12)", () => {
   it("K1 Cần FO (−2): schedule_fo thành công hoặc chuyển FO; lỗi tool không tính", () => {
     expect(store(wb({ actions: [FO, LINK], enrich: { selfServiceOutcome: "succeeded" } })).ticketResult).toBe("Cần FO");
     expect(store(wb({ handedOff: { to: "FO", reason: "r" } })).ticketResult).toBe("Cần FO");
@@ -67,7 +67,7 @@ describe("writeBack: cuộc gọi ghi vào master data (docx K1/K2/K4/K6/H10/H11
     expect(store(wb({ m: { callLog: [ago(8, "soundbox"), ago(1, "account_hkd")] } })).repeatCalls7).toBeUndefined();
     expect(store(wb({ enrich: { issue: "none" }, m: { callLog: [ago(1, "none")] } })).repeatCalls7).toBeUndefined();
   });
-  it("C3 chỉ khi ≥ 3 lần liên hệ CÙNG LỖI trong 7 ngày (docx C3)", () => {
+  it("C3 chỉ khi ≥ 3 lần liên hệ CÙNG LỖI trong 7 ngày", () => {
     const rule = (issue: EnrichResult["issue"], log: CallRecord[]) => applyEnrich(makeMerchant({ master: MASTER_B, callLog: log }), call, e({ issue }), NOW).segment!;
     expect(rule("payment_status", [ago(1, "payment_status"), ago(2, "payment_status")]).rule).not.toBe("C3"); // 3 × "tiền về chưa": not a fault
     expect(rule("soundbox", [ago(1, "soundbox"), ago(2, "soundbox")])).toMatchObject({ group: "C", rule: "C3" }); // same speaker fault 3 times
@@ -107,7 +107,7 @@ describe("writeBack: cuộc gọi ghi vào master data (docx K1/K2/K4/K6/H10/H11
   });
 });
 
-describe("writeBack: câu trả lời cho tín hiệu đã hỏi (voice guideline v2 §5/§9)", () => {
+describe("writeBack: câu trả lời cho tín hiệu đã hỏi", () => {
   it("K3 / H12 / H1 / K2 / H5 / H9: mỗi câu trả lời ghi đúng trường master mà tín hiệu đọc, ra đúng điểm s", () => {
     const a = (answers: EnrichResult["answers"]) => wb({ enrich: { issue: "none", answers } });
     expect((["self_same_day", "self", "guided", "sale", "fo"] as const).map(x => sig(a({ mapping: x })).K3)).toEqual([2, 1, 0, -1, -2]);
@@ -146,7 +146,7 @@ describe("applyEnrich", () => {
     expect(after.master).toEqual({ ...MASTER_A, stores: [{ ...MASTER_A.stores[0]!, data: { ...MASTER_A.stores[0]!.data, callReceiver: "Chủ" } }] });
     expect(after.segment!.probs).toEqual(segment(m).probs); expect(after.segment!.group).toBe("A");
   });
-  it("doc M4 (B 51%, Thấp) + gửi link + tự sửa loa xong (K1 +2) → A 88%, Cao", () => {
+  it("M4 (B 51%, Thấp) + gửi link + tự sửa loa xong (K1 +2) → A 88%, Cao", () => {
     const m = makeMerchant({ master: MASTER_M4 }), after = applyEnrich({ ...m, segment: undefined }, { ...call, actions: [LINK] }, e({ selfServiceOutcome: "succeeded", selfResolved: true }), NOW);
     expect(after.segment).toMatchObject({ group: "A", rule: "SCORE", confidence: { level: "Cao", pct: 88 }, E: 8.5 });
   });
@@ -171,16 +171,16 @@ describe("applyEnrich", () => {
     expect(after.flags.doNotCall).toBe(true); expect(after.sentimentHistory).toBe("negative");
     expect(after.callLog.at(-1)!.enrich).toBeDefined(); expect(after.lastProactiveTouchAt).toBe(call.startedAt);
   });
-  it("measure = false (cuộc gọi nền F7): vẫn lưu lịch sử, không ghi master, không đổi nhóm", () => {
+  it("measure = false (cuộc gọi nền): vẫn lưu lịch sử, không ghi master, không đổi nhóm", () => {
     const m = makeMerchant({ master: MASTER_B }), after = applyEnrich(m, { ...call, actions: [FO] }, e({ selfServiceOutcome: "failed" }), NOW, undefined, false);
     expect(after.master).toBe(MASTER_B); expect(after.segment!.group).toBe("B"); expect(after.callLog.at(-1)!.id).toBe("c1");
   });
-  it("CR-B#3: cuộc gọi sự cố/hồi phục không dời lastProactiveTouchAt", () => {
+  it("cuộc gọi sự cố/hồi phục không dời lastProactiveTouchAt", () => {
     const m = makeMerchant({ lastProactiveTouchAt: "2026-11-01T00:00:00Z" });
     expect(applyEnrich(m, { ...call, trigger: "incident" }, e({}), NOW).lastProactiveTouchAt).toBe("2026-11-01T00:00:00Z");
     expect(applyEnrich(m, { ...call, trigger: "recovery" }, e({}), NOW).lastProactiveTouchAt).toBe("2026-11-01T00:00:00Z");
   });
-  it("override sống qua Enrich (FR-04 + FR-05), master vẫn được ghi", () => {
+  it("override sống qua Enrich, master vẫn được ghi", () => {
     const after = applyEnrich(makeMerchant({ master: MASTER_B, groupOverride: { group: "A", reason: "x", at: "t" } }), { ...call, actions: [FO] }, e({}), NOW);
     expect(after.segment!.group).toBe("A"); expect(store(after.master!).ticketResult).toBe("Cần FO");
   });

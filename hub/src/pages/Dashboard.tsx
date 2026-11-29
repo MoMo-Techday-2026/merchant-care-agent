@@ -228,7 +228,7 @@ function Tier2({ v }: { v: CareView }) {
   const openCall = (callId: string) => { const next = new URLSearchParams(params); next.delete('pdrill'); next.set('callId', callId); setParams(next); };
   const activeRows = [...v.active.reasons].sort((a, b) => b.merchants - a.merchants), passiveRows = [...p.groups].sort((a, b) => b.merchants - a.merchants);
   return <>
-    {/* Tầng 2 (Phong 29/11): hai thẻ cùng khuôn — số chính, một dòng phụ, 3 dòng nhiều merchant nhất, bấm "Xem thêm" để xổ phần còn lại */}
+    {/* Tầng 2: hai thẻ cùng khuôn — số chính, một dòng phụ, 3 dòng nhiều merchant nhất, bấm "Xem thêm" để xổ phần còn lại */}
     <div className="grid2 care-tier">
       <Card title="Chủ động · MoMo liên hệ trước" description="MoMo liên hệ merchant trước khi merchant phải gọi.">
         <div className="card-body branch-body">

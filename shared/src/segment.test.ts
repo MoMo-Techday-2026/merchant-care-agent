@@ -15,7 +15,7 @@ describe("segment = model v2 (shared/src/abc.ts)", () => {
     expect(r).toMatchObject({ group: "B", rule: "SCORE", confidence: { level: "Thấp", pct: 50 }, lean: "C", M: 0, E: 0, stores: [] });
     expect(r.askNext.map(a => a.code)).toEqual(["K3", "H12"]);
   });
-  it("doc M4 → B 51% (A 46%), Thấp, nghiêng A; doc M5 → A 81%, Trung bình", () => {
+  it("M4 → B 51% (A 46%), Thấp, nghiêng A; M5 → A 81%, Trung bình", () => {
     const m4 = segment(makeMerchant({ master: MASTER_M4 }));
     expect([m4.group, m4.confidence, m4.lean, Math.round(m4.probs.A * 100)]).toEqual(["B", { level: "Thấp", pct: 51 }, "A", 46]);
     const m5 = segment(makeMerchant({ master: MASTER_M5 }));
@@ -33,7 +33,7 @@ describe("segment = model v2 (shared/src/abc.ts)", () => {
     const old = segment(makeMerchant({ ownerBirthYear: 1946, appOpenDays30: 0, master: { ...MASTER_B, profile: { ...MASTER_B.profile, ownerAge: 80 } } }));
     expect(old).toEqual(segment(makeMerchant({ master: MASTER_B })));
   });
-  it("FR-04: Care lead sửa nhóm thắng: độ tin cậy Cao 100, không hỏi thêm, xác suất và lý do mô hình vẫn giữ", () => {
+  it("Care lead sửa nhóm thắng: độ tin cậy Cao 100, không hỏi thêm, xác suất và lý do mô hình vẫn giữ", () => {
     const m = makeMerchant({ master: MASTER_M4 }), auto = segment(m);
     const r = segment({ ...m, groupOverride: { group: "A", reason: "Đã gặp trực tiếp, dùng được app", at: "2026-11-27T05:00:00Z" } });
     expect(r).toMatchObject({ group: "A", rule: "SCORE", confidence: { level: "Cao", pct: 100 }, askNext: [], probs: auto.probs });

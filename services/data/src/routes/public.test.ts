@@ -47,7 +47,7 @@ describe("portal", () => {
     const list = (await request(app).get("/api/v1/merchants?q=M4B-000003").set(H)).body.items;
     expect(list[0]).toMatchObject({ openHandoffs: 2, openTeams: [{ team: "CS thanh toán" }, { team: "Sale / FO" }] });
   });
-  it("FR-04: sửa nhóm cần lý do + by; lưu override + audit; rời hàng chờ; null bỏ override", async () => {
+  it("sửa nhóm cần lý do + by; lưu override + audit; rời hàng chờ; null bỏ override", async () => {
     const { app } = mk();
     await request(app).patch("/api/v1/merchants/M-H00001/group").set(H).send({ group: "C", by: "Lan" }).expect(400);
     await request(app).patch("/api/v1/merchants/M-H00001/group").set(H).send({ group: "C", reason: "Chị Ba nhờ cháu làm hộ" }).expect(400);
@@ -60,7 +60,7 @@ describe("portal", () => {
     expect(cleared.merchant.groupOverride).toBeUndefined(); expect(cleared.merchant.segment.group).toBe("B");
     await request(app).patch("/api/v1/merchants/nope/group").set(H).send({ group: "C", reason: "không có", ...who }).expect(404);
   });
-  it("FR-19: gỡ / khôi phục kèm lý do; /dnc liệt kê cả đã gỡ; planTouch đổi theo", async () => {
+  it("không gọi: gỡ / khôi phục kèm lý do; /dnc liệt kê cả đã gỡ; planTouch đổi theo", async () => {
     const { app, db } = mk();
     const id = "M-000012"; // the base seed's DNC merchant
     const off = (await request(app).patch(`/api/v1/merchants/${id}/dnc`).set(H).send({ doNotCall: false, reason: "Merchant gọi lại xin nhận tin", ...who }).expect(200)).body;
@@ -70,12 +70,12 @@ describe("portal", () => {
     expect(db.repos.audit.list("merchant", id)).toHaveLength(1);
     await request(app).patch(`/api/v1/merchants/${id}/dnc`).set(H).send({ doNotCall: true, reason: "x", ...who }).expect(400); // reason < 3 chars
   });
-  it("FR-19: PATCH không đổi trạng thái → không ghi audit", async () => {
+  it("không gọi: PATCH không đổi trạng thái → không ghi audit", async () => {
     const { app, db } = mk();
     await request(app).patch("/api/v1/merchants/M-000012/dnc").set(H).send({ doNotCall: true, reason: "Lại yêu cầu", ...who }).expect(200);
     expect(db.repos.audit.list("merchant", "M-000012")).toHaveLength(0);
   });
-  it("US-08: hàng chờ list + nhận ca (409 lần 2) + done (409 not_taken)", async () => {
+  it("hàng chờ list + nhận ca (409 lần 2) + done (409 not_taken)", async () => {
     const { app, db } = mk();
     const h = db.repos.handoffs.add({ merchantId: "M-H00002", callId: undefined, to: "CS_PAYMENT", reason: "Số tiền vượt ngưỡng", summary: "Chị hỏi khoản 6 triệu" });
     const open = (await request(app).get("/api/v1/handoffs").set(H)).body.items;
@@ -93,7 +93,7 @@ describe("portal", () => {
     await request(app).post("/api/v1/handoffs/9999/done").set(H).send({ ...who, note: "không có", result: "not_done" }).expect(404);
     await request(app).get("/api/v1/handoffs?team=NOPE").set(H).expect(400);
   });
-  it("seed: 4 ca Lộc + hàng đợi flow v2, ca quá SLA tự leo thang khi đọc (GET /handoffs) đúng một lần", async () => {
+  it("seed: 4 ca mẫu + hàng đợi flow v2, ca quá SLA tự leo thang khi đọc (GET /handoffs) đúng một lần", async () => {
     let t = NOW.getTime();
     const db = openDb(":memory:", () => new Date(t)), app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db) });
     const get = async () => (await request(app).get("/api/v1/handoffs?team=RISK").set(H)).body.items;
@@ -143,7 +143,7 @@ describe("portal", () => {
     expect((await get("/calls/live-1")).transcript[1]).toEqual({ role: "agent", text: "Dạ em nghe" }); // no stored time: no time shown
     expect(db.repos.calls.get("live-1")!.transcript).toEqual([{ role: "merchant", text: "alo em" }, { role: "agent", text: "Dạ em nghe" }]);
   });
-  it("settings: GET mặc định R39; PUT cần lý do + hợp lệ, ghi audit; sai miền → 400", async () => {
+  it("settings: GET mặc định; PUT cần lý do + hợp lệ, ghi audit; sai miền → 400", async () => {
     const { app, db } = mk();
     expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2 }, updatedBy: "Hệ thống" });
     const put = (b: object) => request(app).put("/api/v1/settings").set(H).send(b);
@@ -187,7 +187,7 @@ describe("portal", () => {
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
   });
-  it("master-data: catalog 11 nhóm / 77 trường (bộ 29/11); list 62 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
+  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 62 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
     const { app } = mk();
     const cat = (await request(app).get("/api/v1/master-data/catalog").set(H).expect(200)).body;
     expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(77); expect(cat.fields[0].key).toBe("mid");

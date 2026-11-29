@@ -116,7 +116,7 @@ describe("đầu ra: độ tin cậy, nghiêng, lý do, nên hỏi thêm", () =>
 const one = (data: MasterValues, profile: MasterValues = {}): MasterData => ({ source: "Minh họa", profile, stores: [{ code: "CH-1", data }] });
 const sig = (data: MasterValues, profile: MasterValues = {}) => scoreAbc(one(data, profile)).signals;
 
-describe("scoreAbc — tín hiệu từ bộ trường 29/11", () => {
+describe("scoreAbc — tín hiệu từ bộ trường mới", () => {
   it("không có master → B 50% Thấp, không nhãn cửa hàng", () => {
     expect(scoreAbc(undefined)).toMatchObject({ label: "B", rule: "SCORE", confidence: { level: "Thấp", pct: 50 }, M: 0, E: 0, stores: [], signals: {} });
   });

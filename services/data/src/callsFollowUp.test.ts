@@ -25,7 +25,7 @@ const notify = (db: Db, id: string, trigger: string, at: string) => Number(db.ra
 const outcomeOf = (db: Db, id: number) => (db.raw.prepare("SELECT outcome FROM touchpoints WHERE id = ?").get(id) as { outcome: string }).outcome;
 
 describe("calls: tickets linked across calls", () => {
-  it("C1: second call links to the open ticket, Enrich needsHuman → no 'AI chưa xử lý' ticket on top", () => {
+  it("second call links to the open ticket, Enrich needsHuman → no 'AI chưa xử lý' ticket on top", () => {
     const { db } = mk(), m = "M4B-000003", before = handoffs(db, m).length;
     inbound(db, "c1", m, ticketTurn("CS", "Khiếu nại dịch vụ"));
     db.repos.calls.finish("c1", { enrich: needsHuman, enrichFailed: false });
@@ -36,7 +36,7 @@ describe("calls: tickets linked across calls", () => {
     expect(hs.some(h => h.reason === UNRESOLVED_REASON)).toBe(false);
     expect(db.repos.calls.get("c2")!.actions[0]!.result).toContain('"ticketId"');
   });
-  it("I1: an open normal ticket upgraded to urgent by a later call gets the urgent deadline", () => {
+  it("an open normal ticket upgraded to urgent by a later call gets the urgent deadline", () => {
     const { db, clock } = mk(), m = "M4B-000003", rules = db.repos.settings.get();
     inbound(db, "c1", m, ticketTurn("CS_PAYMENT", "Tiền chưa về ví"));
     const [first] = handoffs(db, m).filter(h => h.callId === "c1");
@@ -51,7 +51,7 @@ describe("calls: tickets linked across calls", () => {
   });
 });
 
-describe("calls left open without a ticket (owner 29/11)", () => {
+describe("calls left open without a ticket", () => {
   const base = { actionTaken: "", selfResolved: false, needsHuman: false, summary: "Merchant báo loa không kêu, 50 nghìn chưa về", sentiment: "negative" as const, satisfaction1to5: 2, doNotCallRequested: false };
   const teams = (db: Db, m: string, callId: string) => db.raw.prepare("SELECT to_team AS team, reason, dossier FROM handoffs WHERE merchant_id = ? AND call_id = ? ORDER BY id").all(m, callId)
     .map(r => ({ team: r.team, reason: r.reason, dossier: JSON.parse(String(r.dossier)) })) as { team: string; reason: string; dossier: { issue: string; nextStep: string; whyFailed: string } }[];
@@ -90,7 +90,7 @@ describe("calls left open without a ticket (owner 29/11)", () => {
   });
 });
 
-describe("review 29/11: ticket chỉ khi cuộc gọi thật sự chưa xong (kết quả chất lượng của Enrich)", () => {
+describe("ticket chỉ khi cuộc gọi thật sự chưa xong (kết quả chất lượng của Enrich)", () => {
   // the Enrich shape a real "tiền về chưa" call returns (quality.test.ts): the merchant did not self-serve, the AI looked up and answered
   const paid = { issue: "payment_status" as const, actionTaken: "Tra giao dịch", selfResolved: false, selfServiceOutcome: "not_attempted" as const, needsHuman: false, summary: "Tiền đã về", sentiment: "positive" as const, satisfaction1to5: 5, doNotCallRequested: false,
     quality: { outcome: "resolved" as const, handling: 5, communication: 4, rating: 5, sentimentStart: "neutral" as const, topic: "payment_missing" as const, insight: "Chị hỏi tiền về chưa, AI tra thấy đã về" } };
@@ -118,7 +118,7 @@ describe("review 29/11: ticket chỉ khi cuộc gọi thật sự chưa xong (k�
 
 describe("A loop: who gets a reminder, who gets the credit", () => {
   const wait = (db: Db, clock: { t: number }) => { clock.t += (db.repos.settings.get().inAppFollowupMinutes + 1) * MIN; };
-  it("I3: a seeded merchant that did not act → not_done_no_call, no reminder call; a registered one still gets it", () => {
+  it("a seeded merchant that did not act → not_done_no_call, no reminder call; a registered one still gets it", () => {
     const { db, clock, iso } = mk(), seeded = "M4B-000018", registered = "M4B-000015";
     expect(FOLLOW_UP_TRIGGERS).toContain("first_txn_check");
     db.raw.prepare("UPDATE merchants SET first_txn_at = NULL WHERE id IN (?, ?)").run(seeded, registered); // first_txn_check stays open: no simulated fix exists for it
@@ -129,7 +129,7 @@ describe("A loop: who gets a reminder, who gets the credit", () => {
     expect([outcomeOf(db, a), outcomeOf(db, b)]).toEqual(["not_done_no_call", "not_done"]);
     expect(db.repos.schedules.list().filter(s => s.createdBy === FOLLOW_UP_ACTOR).map(s => s.merchantId)).toEqual([registered]);
   });
-  it("I5: the bot reset the speaker after the notification → done_by_agent, no K8, master untouched; the merchant's own fix still counts", () => {
+  it("the bot reset the speaker after the notification → done_by_agent, no K8, master untouched; the merchant's own fix still counts", () => {
     const { db, clock, iso } = mk(), m = "M4B-000016";
     db.repos.audit.add({ actor: "M4B", entity: "merchant", entityId: m, action: "merchant_created", reason: "test" }); // no simulated follow-through
     db.raw.prepare("UPDATE devices SET online = 0, offline_since = ? WHERE merchant_id = ?").run(iso(), m);

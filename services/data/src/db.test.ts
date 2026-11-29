@@ -10,7 +10,7 @@ const turn = { expectedSeq: 0, merchantId: "M-H00001", direction: "inbound" as c
   actions: [{ tool: "t", input: { x: 1 }, result: undefined }], ended: false, patch: {} };
 
 describe("db", () => {
-  it("seed 62 merchant (3 hero + 29 Lộc + 30 v13) khi rỗng; mở lại: schema_migrations 001–006", () => {
+  it("seed 62 merchant (3 hero + 29 mẫu + 30 v13) khi rỗng; mở lại: schema_migrations 001–006", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
     expect(ids).toHaveLength(62); expect(ids.slice(0, 3)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
@@ -132,7 +132,7 @@ describe("db", () => {
     expect(db.repos.handoffs.list(false).filter(h => h.callId === "c1")).toHaveLength(1);
     expect(calls.list({ merchantId: "M-H00001" })[0]).toMatchObject({ id: "c1", ended: true, needsHuman: false, source: "live" });
   });
-  it("calls.finish: cuộc gọi nền F7 (agentState.guards.noCharge) lưu lịch sử nhưng không ghi master, không đổi nhóm", () => {
+  it("calls.finish: cuộc gọi nền (agentState.guards.noCharge) lưu lịch sử nhưng không ghi master, không đổi nhóm", () => {
     const db = openDb(":memory:", () => NOW), { calls, profile } = db.repos, before = profile.get("M-H00001")!.master;
     const reset = { tool: "remote_reset_device", input: { consentConfirmed: true }, result: JSON.stringify({ ok: true, soundboxOnline: true }) };
     calls.commitTurn("bg", { ...turn, agentState: { guards: { noCharge: true } }, actions: [reset], ended: true });

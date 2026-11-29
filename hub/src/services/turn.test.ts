@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { settle, finalizeStep, onRejected } from "./turn.js";
 describe("settle", () => {
   it("busy thắng cả khi có end (không commit)", () => { expect(settle([["say", {}], ["error", { code: "busy" }], ["end", { seq: 0, ended: false }]])).toEqual({ kind: "busy" }); });
-  it("CR-A#2: stream đóng không có end → lost", () => { expect(settle([["say", {}], ["error", { code: "api" }]])).toEqual({ kind: "lost" }); });
+  it("stream đóng không có end → lost", () => { expect(settle([["say", {}], ["error", { code: "api" }]])).toEqual({ kind: "lost" }); });
   it("end → ok mang seq/ended", () => { expect(settle([["end", { seq: 3, ended: true }]])).toEqual({ kind: "ok", seq: 3, ended: true }); });
 });
-describe("finalizeStep (R36)", () => {
+describe("finalizeStep", () => {
   it("đã finished → done", () => { expect(finalizeStep({ ended: true, finished: {} }, true)).toBe("done"); });
   it("ended chưa finished, chưa gọi end → end", () => { expect(finalizeStep({ ended: true }, false)).toBe("end"); });
   it("đã gọi end một lần → chỉ chờ (không gọi lại)", () => { expect(finalizeStep({ ended: true }, true)).toBe("wait"); });

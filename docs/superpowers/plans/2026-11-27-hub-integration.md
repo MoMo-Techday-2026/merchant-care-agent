@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Lộc's "Merchant Care Hub" becomes the only operator UI, as a presentation-only SPA. All data and rules move behind two services: a **data-service** that owns a designed SQLite schema, a repository layer, the rule engine (our `shared/`, set to the R39 values) and a REST API, and an **ai-service** that runs the Claude agent and reaches data only through the data-service API. A gateway (nginx) serves the Hub build and routes `/api/v1/*` to data and `/api/ai/*` to ai. Dataset = Lộc's 29 merchants + our 3 heroes (R40). Deadline 29/11/2026 23:59.
+**Goal:** the existing "Merchant Care Hub" becomes the only operator UI, as a presentation-only SPA. All data and rules move behind two services: a **data-service** that owns a designed SQLite schema, a repository layer, the rule engine (our `shared/`, set to the Hub checklist values) and a REST API, and an **ai-service** that runs the Claude agent and reaches data only through the data-service API. A gateway (nginx) serves the Hub build and routes `/api/v1/*` to data and `/api/ai/*` to ai. Dataset = the 29 sample merchants + our 3 heroes.
 
-**Budget (honest):** the full R41 scope estimates at **~22 h** (realistically more once review rounds are added). **Full scope, no cuts (Tiến 27/11):** all 8 tasks, every item below stays in. The only reductions are the ones already listed under "Cut line" (6 Hub screens hidden, non-P0 writes read-only, decisions computed instead of stored). The former `[16h-cut]` items (Dashboard coverage, Incident Console page, idempotency keys) are **in scope**.
+**Budget (honest):** the full scope estimates at **~22 h** (realistically more once review rounds are added). **Full scope, no cuts:** all 8 tasks, every item below stays in. The only reductions are the ones already listed under "Cut line" (6 Hub screens hidden, non-P0 writes read-only, decisions computed instead of stored). The former `[16h-cut]` items (Dashboard coverage, Incident Console page, idempotency keys) are **in scope**.
 
 **Architecture:**
 
@@ -23,7 +23,7 @@
              │ ai-service  (services/ai)          │   │ data-service  (services/data)          │
              │ guard: access code, per-min,       │   │ guard: access code, per-min writes     │
              │   daily LLM cap                    │   │ /api/v1/*  public REST (UI)            │
-             │ callService (locks, R18, R31)      │──▶│ /internal/v1/* x-internal-token (ai)   │
+             │ callService (locks, one turn)      │──▶│ /internal/v1/* x-internal-token (ai)   │
              │ agents/ (call, enrich, sim,        │   │ repos/ → SQLite (migrations/*.sql)     │
              │   incidentDraft, segmentExplain)   │   │ rules: @mca/shared (segment, planTouch,│
              │ DataPort = HTTP client to data     │   │   checkEscalation, applyEnrich, SLA)   │
@@ -37,22 +37,22 @@
 - **UI ↔ ai:** only the LLM endpoints (`/api/ai/calls/turn` SSE, `/calls/:id/end`, `/merchant-sim`, `/segment/explain`, `/incidents/draft`, `/tts`). Call resync (`GET /api/v1/calls/:id`) reads the data-service.
 - **ai ↔ data:** `/internal/v1/*` with `x-internal-token`. The ai-service holds no DB handle; call state (`agentState`) is an opaque JSON column owned by the ai-service but stored by the data-service.
 - **Why a gateway and not "UI calls ai directly":** one origin (no CORS, one access-code header), and the hub deployable is config-only nginx, so it adds no app code. Data and ai each keep their own guard, so a direct hit on either service URL is still gated.
-- **Why rules stay in `shared/` (R42):** our engine is tested and has an eval. The Hub's `src/lib/*` is reference only. Its values (`docs/prd-change-checklist.md`) go into `CONFIG`. Only the data-service calls the engine at runtime; the ai-service reads rule values from the agent context. Eval also runs the engine, on the 40-merchant seed.
+- **Why rules stay in `shared/`:** our engine is tested and has an eval. The Hub's `src/lib/*` is reference only. Its values (`docs/prd-change-checklist.md`) go into `CONFIG`. Only the data-service calls the engine at runtime; the ai-service reads rule values from the agent context. Eval also runs the engine, on the 40-merchant seed.
 
 **Tech Stack:** unchanged (Node 24, TS ESM, Express 4, `@anthropic-ai/sdk`, zod, `node:sqlite`, vitest 2 + supertest). The Hub keeps its own React 18 + Vite 6 + react-query + zustand + recharts deps. New in the image only: `nginx:1.27-alpine` for the gateway. **No new deps in `services/*` or `shared/`; the Hub keeps its own (reviewed), plus `"@mca/shared": "*"` for type imports.** The Hub drops `@faker-js/faker`, drizzle and wrangler.
 
-**Inputs:** ledger rulings R1–R42 (`.superpowers/sdd/2026-11-26-…/progress.md`, `.superpowers/sdd/2026-11-27-mock-db-portal/progress.md`); Hub review `.superpowers/sdd/hub-review.md` (M1–M6, S1–S8); Hub values `Archive/hackathon/hackathon/docs/prd-change-checklist.md`; PRD `../Archive/PRD.md` (FR-04, FR-05, FR-14, FR-19, FR-21, FR-22, US-08).
+**Inputs:** the earlier plans and their progress notes; the Hub code review; Hub values `hub/docs/prd-change-checklist.md`; the PRD.
 
 ## Global Constraints
 
 - Everything in the Phase 2 plan's Global Constraints still holds: `node:sqlite` only via `process.getBuiltinModule`; synchronous read-modify-write; re-read after any `await`; zod on every input; reasons 3–300 characters; unknown ids → 404 `{error:"not_found"}`; `--max-instances 1` per service (SQLite file + in-process locks).
-- **R30:** real-API runs while iterating use `CLAUDE_MODEL=claude-haiku-5-5`. Opus (`claude-opus-5-5`, the default) runs only the final acceptance eval (Task 8). The Opus request body stays byte-identical (the existing `llm.test.ts` moves unchanged).
-- **R41 layering, enforced by a test (Task 5):** nothing under `hub/src` imports `@mca/shared` at runtime (type-only imports are allowed), and `hub/src/lib`, `hub/src/mocks` and `hub/src/services` contain no rule code. `services/ai` never imports `node:sqlite` or `services/data/**`.
-- **R42:** do not port Hub logic verbatim (`src/lib/*`, `api.ts` internals, `mocks/*`, `server/incidents.ts`). Read it for intent, then implement on our domain. Hub UI (pages, components, CSS, copy, assets) is authoritative and is edited only where it read logic or mock data.
+- **Model use:** real-API runs while iterating use `CLAUDE_MODEL=claude-haiku-5-5`. Opus (`claude-opus-5-5`, the default) runs only the final acceptance eval (Task 8). The Opus request body stays byte-identical (the existing `llm.test.ts` moves unchanged).
+- **Layering, enforced by a test (Task 5):** nothing under `hub/src` imports `@mca/shared` at runtime (type-only imports are allowed), and `hub/src/lib`, `hub/src/mocks` and `hub/src/services` contain no rule code. `services/ai` never imports `node:sqlite` or `services/data/**`.
+- **No verbatim port:** do not port Hub logic verbatim (`src/lib/*`, `api.ts` internals, `mocks/*`, `server/incidents.ts`). Read it for intent, then implement on our domain. Hub UI (pages, components, CSS, copy, assets) is authoritative and is edited only where it read logic or mock data.
 - **Untrusted source:** Task 1 copies the Hub source and its `package.json` only. Never copy its `node_modules`, lockfile or scripts. `npm install` runs from our root against the public registry. Before the first install, check every Hub dependency name/version in review (all are mainstream packages; review §Not checked).
-- Rulings preserved: **R14** (verify before money/actions; the Hub regex bot is deleted), **R18** (busy turn commits nothing, same `seq` retry), **R20b/R31** (system prompt constant within a call: profile + rule values frozen at call start), **R26** (`/tts` exempt from limits), **R27** (CCCD last-4 visible on Merchant 360), **R32** (one shared DB: Reset/incident affect every viewer; README), **M4** (incident writes behind `x-access-code` + per-minute limit; PIC = named actor, see Risks), **M5** (every hand-written or non-derivable number carries the `minh họa` badge or is hidden; list in §"Fields the Hub needs that our domain lacks").
-- **R7:** amend the single branch commit; each task's "Commit" line is the Key-changes line. Stage this plan file in the first amend.
-- **Clock:** one demo clock, `demoNow()` (today 12:00 VN). Lộc's seed timestamps are stored as offsets from his `ANCHOR` (2026-11-25 14:30 +07) and re-based on `demoNow()` at seed time. This fixes review S7. The Hub's `now()` (T5) adds the skew between the browser clock and `serverNow` from the first `/merchants` response, so "x giờ trước" and SLA countdowns agree with the server's `overdue`. (I1) At runtime the data clock starts at `demoNow()` when the process boots and advances with elapsed time (`demoClock()`), so calling hours hold at any wall time and handoffs can go overdue.
+- Rules kept: verify before money/actions (the Hub regex bot is deleted); a busy turn commits nothing (same `seq` retry); the system prompt stays constant within a call (profile + rule values frozen at call start); `/tts` is exempt from limits; CCCD last-4 stays visible on Merchant 360; one shared DB (Reset/incident affect every viewer; README); incident writes sit behind `x-access-code` + per-minute limit (PIC = named actor, see Risks); every hand-written or non-derivable number carries the `minh họa` badge or is hidden; list in §"Fields the Hub needs that our domain lacks").
+- **Commits:** amend the single branch commit; each task's "Commit" line is the Key-changes line. Stage this plan file in the first amend.
+- **Clock:** one demo clock, `demoNow()` (today 12:00 VN). The sample seed timestamps are stored as offsets from its `ANCHOR` (2026-11-25 14:30 +07) and re-based on `demoNow()` at seed time. This fixes review S7. The Hub's `now()` (T5) adds the skew between the browser clock and `serverNow` from the first `/merchants` response, so "x giờ trước" and SLA countdowns agree with the server's `overdue`. (I1) At runtime the data clock starts at `demoNow()` when the process boots and advances with elapsed time (`demoClock()`), so calling hours hold at any wall time and handoffs can go overdue.
 
 ## Contract changes
 
@@ -61,24 +61,24 @@
 | Deployables | 1 (`server` serves `web/dist` + `/api`) | 3: `hub` (nginx), `data-service`, `ai-service` |
 | Primary UI | `web/` | `hub/`. `web/` is deleted in T5 (its `sse/turn/voice` modules move into `hub/src/services/`); fallback = image tag `p2/final` (no port) |
 | Merchant storage | `merchants.json` blob per row | normalized tables (see Data model); `MerchantProfile` is assembled by `repos/profile.ts` |
-| Rule values | `CONFIG` const: 5.000.000đ, S2 off, ≤2 / ≥10 app days, drop 50 %, window 8–20 | `CONFIG` defaults = R39 (table below); runtime values from the `settings` table, editable in Cấu hình; every engine function takes `cfg: RuleConfig = CONFIG` |
+| Rule values | `CONFIG` const: 5.000.000đ, S2 off, ≤2 / ≥10 app days, drop 50 %, window 8–20 | `CONFIG` defaults = the Hub checklist values (table below); runtime values from the `settings` table, editable in Cấu hình; every engine function takes `cfg: RuleConfig = CONFIG` |
 | `POST /api/call/turn` | data-holding server | `POST /api/ai/calls/turn` (same body, same SSE events) |
 | `GET /api/calls/:id`, `POST /api/calls/:id/end` | server | `GET /api/v1/calls/:id` (data), `POST /api/ai/calls/:id/end` (ai) |
 | `/merchant-sim`, `/segment/explain`, `/incident/draft`, `/tts` | `/api/…` | `/api/ai/merchant-sim`, `/api/ai/segment/explain`, `/api/ai/incidents/draft`, `/api/ai/tts` |
 | Portal REST (`/merchants`, `/dnc`, `/handoffs`, `/incident`, `/reset`) | `/api/…` | `/api/v1/…`, reshaped as view DTOs (§API) |
 | Incidents | broadcast-all `POST/DELETE /api/incident` | scoped incidents with PIC approval + status lifecycle + version (§API) |
-| Handoff queue | `handoffs` (no SLA) | `handoffs` + team, SLA due, escalation (FR-21), notification log |
+| Handoff queue | `handoffs` (no SLA) | `handoffs` + team, SLA due, escalation, notification log |
 | Hero ids | `M-000001..3` | `M-H00001..3` everywhere (live seed, eval seed, `personas.json`) |
 | `TouchTrigger` | 9 codes | + `battery_low` |
 | `MerchantProfile` | — | `+ lastNegativeAt?`, `+ salutation?`, `+ province?`, `+ industry?` |
 | Daily cap | all LLM POSTs on one server | ai-service only; data-service has no LLM |
 
-**R39 values (from Lộc's checklist) → `CONFIG`:**
+**Rule values (from the Hub checklist) → `CONFIG`:**
 
 | Key | Phase 2 | Phase 3 default | Source |
 |---|---|---|---|
 | `amountHandoffThreshold` | 5 000 000 | **1 000 000** | checklist "Khoản tiền vượt 1.000.000đ" |
-| `useAgeRule` / `ageThreshold` | false / 65 | **true** / 65 | R39 (pilot needs legal; demo on) |
+| `useAgeRule` / `ageThreshold` | false / 65 | **true** / 65 | Hub checklist (pilot needs legal; demo on) |
 | `rareAppDays` (S2) | 2 (hard-coded) | **1** | checklist "≤1 ngày mở / 30 ngày" |
 | `frequentAppDays` (S4) | 10 (hard-coded) | **14** | checklist "≥14 ngày / 30 ngày" |
 | `failureThreshold` / `successThreshold` / `foThreshold` / `historyDays` | 2 / 2 / 1 / 180 (hard-coded) | same, now in `CONFIG` | checklist §3 |
@@ -88,7 +88,7 @@
 | `lifecycle` | map 2 d / first txn 3 d | same | same |
 | `anomaly` | SIM ≤7 d, drop ratio 0.5 | SIM ≤7 d, **`txnDropPct: 40`**, **`batteryLowPct: 20`** (new trigger) | checklist §5 |
 | `callWindow` | 08–20 | **08–21** | Hub quiet hours 21:00–08:00 |
-| `maxProactiveCalls30d` | 2 | **2** (Hub has 4: rejected, PRD FR-14) | R39 exception |
+| `maxProactiveCalls30d` | 2 | **2** (Hub has 4; the PRD cap is 2) | exception |
 | `slaMinutes` (new) | — | CS_PAYMENT 30, RISK 15, CS 120, RETENTION 1440, FO 2880, TELESALE 240, incident P1 15 | checklist §10 = PRD PIC table |
 | `lowConfidence` | 0.7 | 0.7 (Hub's 0.55-for-all-B is review S4: not adopted) | ours |
 
@@ -103,15 +103,15 @@ Designed from our domain (`MerchantProfile`, `CallRecord`, `Handoff`, `EnrichRes
 | `users` | `id PK`, `name`, `email`, `role` (OPS_TEAM/TELESALE/FIELD_SALE/ADMIN), `team`, `region`, `active` | seeded from Hub demo users; the role switch stays client-side (N2, labelled) |
 | `merchants` | `id PK`, `store_name`, `owner_name`, `salutation`, `phone`, `phone_masked`, `id_last4`, `industry`, `province`, `district`, `address`, `owner_birth_year`, `purchase_channel` (in_app/sale/marketplace), `app_open_days30`, `purchased_at`, `delivered_at`, `mapped_at`, `first_txn_at`, `churned_at`, `owner_user_id → users`, `created_at` | lifecycle columns replace Hub `milestones`; `stage` is derived (`shared/stage.ts`) |
 | `merchant_flags` | `(merchant_id → merchants, flag) PK`, `set_at`, `reason` | flag ∈ `do_not_call`, `holdout`, `suspected_fraud`, `high_value`, `open_complaint`, `churn_intent` |
-| `group_overrides` | `merchant_id PK → merchants`, `grp`, `reason`, `by`, `at` | FR-04 |
+| `group_overrides` | `merchant_id PK → merchants`, `grp`, `reason`, `by`, `at` | Care-lead override |
 | `care_events` | `id PK`, `merchant_id →`, `at`, `kind` (self_success / guidance_failed / fo_visit), `source_call_id → calls NULL`, `note` | `selfServe.*180` = counts inside `historyDays` |
 | `devices` | `id PK`, `merchant_id →`, `serial`, `model`, `connection` (SIM/WIFI), `online`, `offline_since`, `battery_pct`, `sim_provider`, `sim_expires_at`, `firmware`, `last_heartbeat_at` | `MerchantProfile.device` = worst device: any offline → offline |
-| `transactions` | `id PK`, `merchant_id →`, `at`, `amount`, `status` (success/pending/failed); index `(merchant_id, at)` | Lộc's daily ledger is broken into 35.000đ receipts at seed time; daily charts use `GROUP BY date(at)` |
+| `transactions` | `id PK`, `merchant_id →`, `at`, `amount`, `status` (success/pending/failed); index `(merchant_id, at)` | The sample daily ledger is broken into 35.000đ receipts at seed time; daily charts use `GROUP BY date(at)` |
 | `calls` | `id PK`, `merchant_id →`, `direction`, `trigger`, `reason`, `started_at`, `ended_at`, `seq`, `ended`, `agent_state` (JSON, ai-owned, opaque), `issue`, `action_taken`, `self_resolved`, `needs_human`, `summary`, `sentiment`, `satisfaction`, `dnc_requested`, `group_before`, `group_after`, `finished_at`, `source` (live/seed) | Enrich result as columns |
 | `call_lines` | `(call_id →, idx) PK`, `role` (agent/merchant), `text`, `at` | transcript |
-| `call_actions` | `(call_id →, idx) PK`, `tool`, `input` JSON, `result` JSON | tool calls (R14 evidence) |
+| `call_actions` | `(call_id →, idx) PK`, `tool`, `input` JSON, `result` JSON | tool calls (verification evidence) |
 | `touchpoints` | `id PK`, `merchant_id →`, `at`, `channel` (ai_call/in_app/soundbox/telesale/field), `trigger`, `proactive`, `counts_toward_cap`, `outcome`, `sentiment` (positive/neutral/negative NULL), `summary`, `call_id → calls NULL`, `incident_id → incidents NULL` | cap, cadence, sentiment and coverage all read this; it replaces `callLog` |
-| `handoffs` | `id PK`, `merchant_id →`, `call_id → calls NULL`, `incident_id NULL`, `to_team` (Handoff.to or `INCIDENT_P1`), `reason`, `summary`, `created_at`, `sla_due_at`, `escalate_to`, `taken_at`, `taken_by`, `escalated_at`, `done_at`, `status` (open/taken/done) | FR-21 + US-08; the Telesale/FO queues are filters on `to_team` |
+| `handoffs` | `id PK`, `merchant_id →`, `call_id → calls NULL`, `incident_id NULL`, `to_team` (Handoff.to or `INCIDENT_P1`), `reason`, `summary`, `created_at`, `sla_due_at`, `escalate_to`, `taken_at`, `taken_by`, `escalated_at`, `done_at`, `status` (open/taken/done) | PIC table + handoff queue; the Telesale/FO queues are filters on `to_team` |
 | `handoff_notifications` | `id PK`, `handoff_id →`, `at`, `recipients` JSON, `message` | escalation log (the Hub shows 2 recipients) |
 | `incidents` | `id PK`, `title`, `description`, `severity` (P1–P4), `system`, `status`, `scope` JSON (provinces/models/providers/merchantIds), `eta_text`, `approved_message`, `soundbox_text`, `inapp_title`, `inapp_body`, `created_by`, `created_at`, `updated_at`, `version`, `idempotency_key UNIQUE NULL`, `started_at`, `mitigated_at`, `resolved_at`, `closed_at` | statuses: PENDING_APPROVAL → NOTIFYING → MITIGATED → RESOLVED → FOLLOWING_UP → CLOSED; REJECTED; CHANGES_REQUESTED keeps PENDING_APPROVAL |
 | `incident_merchants` | `(incident_id →, merchant_id →) PK` | resolved from scope at approval |
@@ -133,7 +133,7 @@ Dropped on purpose (named, not built): Hub `decisions` (touches are computed by 
 | playbooks + `statsToday` | AI Call Center → Playbooks tab | **hidden** (tab removed) |
 | incident `progress.notify.called/connected` | Incidents | **computed** from `touchpoints.incident_id` |
 | incident `soundboxPlayed`, `inappOpened`, follow-up `avgSatisfaction` | Incidents | `soundboxPlayed` / `inappOpened`: **minh họa** badge (no device/app telemetry); `avgSatisfaction`: computed from `touchpoints` where present, else "—" |
-| "Churn sau incident: được chăm sóc vs Holdout", trust recovery curve (M5) | Dashboard, Analytics | **hidden** (Analytics page removed); the Dashboard KPI card shows **minh họa** + "kịch bản dựng sẵn" |
+| "Churn sau incident: được chăm sóc vs Holdout", trust recovery curve | Dashboard, Analytics | **hidden** (Analytics page removed); the Dashboard KPI card shows **minh họa** + "kịch bản dựng sẵn" |
 | PRD KPIs: coverage 30 days, A/B/C distribution, open/overdue handoffs, time-to-first-touch after incident | Dashboard | **computed** in `GET /api/v1/views/dashboard` |
 | merchant map / geodata | MerchantMap | **hidden** (component removed) |
 | action requests (AR-*) | ActionRequests page | **hidden** (page removed; G5: the agent never executes paid actions) |
@@ -224,7 +224,7 @@ Data-service reserves the outbound attempt in the same transaction as the mercha
 - Hidden routes and nav (`VITE_FULL_NAV` unset): `/analytics`, `/insights`, `/comms`, `/action-requests`, `/ai-calls/playbooks/:id`, `/dev/components`; the MerchantMap component; the Orchestrator "rules" tab.
 - Read-only in the UI (buttons removed): rule editor, playbook editor, QA marks, bulk care, notes, `viewPhone` (phone shows masked; ADMIN sees full from DTO), users editor, incident templates toggle, `mockTick`, Care-policy proposal review, Telesale result form (replaced by "Đã xong" + note).
 - Orchestrator ("Agent tổng") = review queue (`?review=1`) + planned touches from `MerchantRow.touch`. No stored decisions.
-- **No further cuts (Tiến 27/11):** the Dashboard keeps coverage; the `/incident-console` page stays; idempotency keys stay. Settings stays fully editable.
+- **No further cuts:** the Dashboard keeps coverage; the `/incident-console` page stays; idempotency keys stay. Settings stays fully editable.
 
 ## File map
 
@@ -232,7 +232,7 @@ Data-service reserves the outbound attempt in the same transaction as the mercha
 |---|---|
 | `hub/**` (new, copied) | Hub UI; `src/lib/{care,scoring,journey,handoff,orchestrator,conversation,analytics,prd-metrics,merchant-map,merchant-activity}.ts`, `src/mocks/**`, `src/services/incidents.ts`, `server/`, `tests/`, `db/`, `drizzle/`, `*.test.ts` deleted by T5; `src/services/api.ts` rewritten; `src/services/{sse,turn,voice}.ts` (+ tests) `git mv`d from `web/src` in T5; `src/services/call.ts` (new, T6) |
 | `hub/nginx.conf.template`, `hub/tsconfig.json`, `hub/src/arch.test.ts` (new) | gateway; Hub tsconfig (excludes `*.test.ts`); layering test |
-| `shared/src/{config,segment,journey,escalation,applyEnrich,types,api,index}.ts`, `shared/src/{sentiment,handoff,stage}.ts` (new) | R39 values + `cfg` param; sentiment, SLA, stage |
+| `shared/src/{config,segment,journey,escalation,applyEnrich,types,api,index}.ts`, `shared/src/{sentiment,handoff,stage}.ts` (new) | rule values + `cfg` param; sentiment, SLA, stage |
 | `services/http/` (new pkg `@mca/http`) | `app.ts`, `guard.ts` (moved from `server/src`), `internal.ts` |
 | `services/data/` (new pkg `@mca/data`) | `migrations/001_init.sql`, `src/{db,migrate,index}.ts`, `src/repos/{merchants,profile,calls,handoffs,incidents,settings,audit,views}.ts`, `src/routes/{public,internal}.ts`, `seed/{loc29.json,heroes.ts,seed.ts}`, `seed/export-hub.ts` (run once in T4, deleted in T5) |
 | `services/ai/` (new pkg `@mca/ai`) | moved from `server/src`: `llm.ts`, `prompts.ts`, `tools.ts`, `tts.ts`, `kb/`, `agents/`, `callService.ts`, `routes.ts`, `index.ts`, `eval/`; new `dataPort.ts`, `data.testkit.ts` (in-process data app for tests/eval) |
@@ -262,7 +262,7 @@ rsync -a --exclude node_modules --exclude dist --exclude .wrangler --exclude .gi
   --exclude db --exclude drizzle --exclude drizzle.config.ts --exclude tests --exclude docs/merchant-care-hub-ui-spec.md \
   "$SRC"/ hub/
 ```
-  Keep `hub/docs/prd-change-checklist.md` (it is the R39 value source).
+  Keep `hub/docs/prd-change-checklist.md` (it is the rule value source).
 - [ ] **Step 2: `hub/package.json`:** set `"name": "@mca/hub"`. Scripts become `{"dev": "vite", "build": "tsc -p tsconfig.json && vite build"}`. Remove `drizzle-kit`, `drizzle-orm`, `esbuild`, `wrangler`, `vitest` (root vitest runs hub tests) from devDependencies. Keep `@faker-js/faker` until T5 (T4's export needs it). Add `"@mca/shared": "*"` to `dependencies` (type imports from T5 on).
   **`hub/tsconfig.json`:** set `"exclude": ["src/**/*.test.ts"]` (the rsync drops `tests/`, so `api.test.ts` would fail `tsc` on `../../tests/incident-fixture`; vitest still runs the tests).
 - [ ] **Step 3: `hub/vite.config.ts`:**
@@ -300,11 +300,11 @@ server {
 ```
   Both services set `trust proxy` to 2 hops behind the gateway on Cloud Run (LB + nginx), see T8.
 - [ ] **Step 7: Manual check:** `npm run dev -w hub`. Every page loads with its mock data; the incidents list is empty until T7 (the `.catch` above). `/incident-console` shows no shared incidents (expected until T7).
-- [ ] **Step 8: Commit:** `- Phase3 T1: vendor Lộc's Hub as hub/ workspace (UI only, Cloudflare/D1 dropped), nginx gateway template`
+- [ ] **Step 8: Commit:** `- Phase3 T1: vendor the sample Hub as hub/ workspace (UI only, Cloudflare/D1 dropped), nginx gateway template`
 
 ---
 
-### Task 2: R39 rule values in `shared/` (single engine, `cfg` param) — 2 h
+### Task 2: Hub rule values in `shared/` (single engine, `cfg` param) — 2 h
 
 **Files:**
 - Create: `shared/src/sentiment.ts`, `shared/src/handoff.ts`, `shared/src/stage.ts`, matching `*.test.ts`
@@ -318,10 +318,10 @@ server {
 - [ ] **Step 1: `config.ts`** — replace with:
 ```ts
 export const CONFIG = {
-  useAgeRule: true, ageThreshold: 65, rareAppDays: 1,        // R39: S2 on for the demo (PRD: legal before pilot)
+  useAgeRule: true, ageThreshold: 65, rareAppDays: 1,        // S2 on for the demo (PRD: legal before pilot)
   failureThreshold: 2, foThreshold: 1, successThreshold: 2, frequentAppDays: 14, historyDays: 180,
   callWindow: { startHour: 8, endHour: 21 },
-  maxProactiveCalls30d: 2,                                     // PRD FR-14 (Hub's 4 rejected, R39)
+  maxProactiveCalls30d: 2,                                     // at most 2 proactive calls per merchant in 30 days
   cadenceDays: { positive: 60, neutral: 30, negative: 7 }, negativeRetryDays: 14,
   sentiment: { windowDays: 180, latest: 3 },
   amountHandoffThreshold: 1_000_000,
@@ -352,7 +352,7 @@ export function sentimentFrom(t: { at: string; sentiment: Sentiment | null }[], 
   const value: Sentiment = last.some(x => x.sentiment === "negative") ? "negative" : last.length >= 2 && last.every(x => x.sentiment === "positive") ? "positive" : "neutral";
   return { value, lastNegativeAt: win.find(x => x.sentiment === "negative")?.at };
 }
-// handoff.ts — PRD PIC table (FR-21)
+// handoff.ts — PRD PIC table
 const TEAM: Record<keyof RuleConfig["slaMinutes"], [string, string]> = { CS_PAYMENT: ["CS thanh toán", "Trưởng nhóm CS"], RISK: ["Risk", "Trưởng nhóm Risk"], CS: ["CS", "Trưởng nhóm CS"],
   RETENTION: ["Retention", "Trưởng nhóm Retention"], FO: ["FO khu vực", "Quản lý FO vùng"], TELESALE: ["Telesale", "Trưởng nhóm CS"], INCIDENT_P1: ["Ops trực", "Trưởng ca Ops"] };
 export const slaFor = (to: keyof RuleConfig["slaMinutes"], cfg: RuleConfig = CONFIG) => ({ minutes: cfg.slaMinutes[to], team: TEAM[to][0], escalateTo: TEAM[to][1] });
@@ -363,12 +363,12 @@ export function stageOf(m: MerchantProfile, now: Date): Stage { /* no deliveredA
 ```
   Add `Stage` to `types.ts`. Add optional `lifecycle.deliveredAt?` and `lifecycle.churnedAt?` (`stageOf` reads both).
   In `call.ts`, the `SLA` record → `slaText(slaFor(to).minutes)` (TELESALE becomes "trong 4 giờ" instead of "trong hôm nay": accepted, matches the table).
-- [ ] **Step 4: Prompt uses call-time rules (R31):** `staticSystem(kbText, rules: RuleConfig = CONFIG)` reads `rules.amountHandoffThreshold` / `rules.maxCallMinutes`. `CallTurnRequest` gains `rules?: RuleConfig`, which is passed to `staticSystem` and `checkEscalation`. `CallState` stores `rules` frozen at `openTurn`. In this task `openTurn` sets `rules: CONFIG`; T3 reads them from the agent context.
+- [ ] **Step 4: Prompt uses call-time rules:** `staticSystem(kbText, rules: RuleConfig = CONFIG)` reads `rules.amountHandoffThreshold` / `rules.maxCallMinutes`. `CallTurnRequest` gains `rules?: RuleConfig`, which is passed to `staticSystem` and `checkEscalation`. `CallState` stores `rules` frozen at `openTurn`. In this task `openTurn` sets `rules: CONFIG`; T3 reads them from the agent context.
 - [ ] **Step 5: Hero ids:** `seed/generate.ts` heroes → `M-H00001` (Cơm Tấm Cô Ba), `M-H00002` (Tạp Hóa Minh Anh), `M-H00003` (Trà Sữa Mây). Re-key `seed/personas.json`. `sed -i 's/M-00000\([123]\)\b/M-H0000\1/g'` over `server/src/*.test.ts`, `seed/*.test.ts`, `server/eval/*.ts`. Check each hit by hand: some tests use `M-000002` as "any merchant".
 - [ ] **Step 6: Tests** (append/replace):
 ```ts
-// config.test.ts — R39 values are the defaults
-it("R39 defaults", () => { expect(CONFIG).toMatchObject({ useAgeRule: true, rareAppDays: 1, frequentAppDays: 14, amountHandoffThreshold: 1_000_000,
+// config.test.ts — the Hub rule values are the defaults
+it("default rule values", () => { expect(CONFIG).toMatchObject({ useAgeRule: true, rareAppDays: 1, frequentAppDays: 14, amountHandoffThreshold: 1_000_000,
   maxProactiveCalls30d: 2, callWindow: { startHour: 8, endHour: 21 }, negativeRetryDays: 14, anomaly: { txnDropPct: 40, batteryLowPct: 20 } }); });
 // segment.test.ts
 it("S2: ≥65 tuổi và mở app ≤1 ngày → C", () => expect(segment(makeMerchant({ ownerBirthYear: 1955, appOpenDays30: 1, selfServe: { success180: 1, fail180: 0, foVisits180: 0 } }), NOW).rule).toBe("S2"));
@@ -383,19 +383,19 @@ it("gọi được tới 20:59, 21:00 thì ngoài khung", ...);   // vnHour 20 �
 it("pin ≤20% → battery_low", ...);
 it("giảm 40% → txn_drop; giảm 30% thì không", ...);
 it("tiêu cực: lần đầu sau 7 ngày, đã gọi lại sau tiêu cực → 14 ngày", ...);
-it("trần 2 cuộc/30 ngày vẫn giữ (FR-14)", ...);          // existing cap test, unchanged expectation
+it("trần 2 cuộc/30 ngày vẫn giữ", ...);          // existing cap test, unchanged expectation
 // sentiment.test.ts: [neg, pos, pos] → negative; [pos, pos] → positive; [pos] → neutral; neg 200 days ago ignored
 // handoff.test.ts: slaFor("CS_PAYMENT").minutes === 30; slaText(30) === "trong 30 phút"; slaText(120) === "trong 2 giờ"
 ```
   Replace the old `config.test.ts` assertions (`useAgeRule false`, `5_000_000`). Update every test whose expectation depended on 20:00, ≤2 days, ≥10 days or the 0.5 ratio. List each changed test in the report.
-- [ ] **Step 7: Re-derive eval labels (R39, documented).** `SEGMENT_CASES` labels are human labels. A label changes only when the new written rule says so. Run `npx tsx -e` with a print of each case under the new `CONFIG`, then:
+- [ ] **Step 7: Re-derive eval labels (documented).** `SEGMENT_CASES` labels are human labels. A label changes only when the new written rule says so. Run `npx tsx -e` with a print of each case under the new `CONFIG`, then:
   - "Mua in-app, mở app 11 ngày, tự xử lý 1" → **B** (S4 now needs ≥14; S3 needs 2 successes).
   - Any case whose `neutral` + patch has age ≥65 and `appOpenDays30 ≤ 1`: re-label to C only if the description names the elderly owner. Otherwise add `ownerBirthYear: 1990` to its patch, so the case keeps testing what its description says.
   - Add two cases: "Chủ 70 tuổi, mở app 1 ngày, 1 lần tự xử lý" → C, "Chủ 70 tuổi, mở app 5 ngày, 1 lần tự xử lý" → B.
-  - Add a header comment in `cases.ts`: `// R39 (27/11): labels re-derived for S4 ≥14 days and S2 on (≤1 day); changed: <list>`.
+  - Add a header comment in `cases.ts`: `// labels re-derived for S4 ≥14 days and S2 on (≤1 day); changed: <list>`.
   - Thresholds unchanged.
 - [ ] **Step 8: Run:** `npx vitest run && npx tsc -p server --noEmit && npx tsc -p web --noEmit` → PASS. Then `CLAUDE_MODEL=claude-haiku-5-5 EVAL_ONLY= npm run eval` and paste rows 1 and 2 (row 1 deterministic; row 2 checks the 1M prompt text did not break "tiền về chưa").
-- [ ] **Step 9: Commit:** `- Phase3 T2: R39 rule values in shared CONFIG (1M handoff, S2 ≤1d on, S4 ≥14d, 40% drop, battery, 8–21 window, sentiment 3-latest/180d, 14d negative retry, SLA table), cfg param, hero ids M-H0000x, eval labels re-derived`
+- [ ] **Step 9: Commit:** `- Phase3 T2: Hub rule values in shared CONFIG (1M handoff, S2 ≤1d on, S4 ≥14d, 40% drop, battery, 8–21 window, sentiment 3-latest/180d, 14d negative retry, SLA table), cfg param, hero ids M-H0000x, eval labels re-derived`
 
 ---
 
@@ -435,7 +435,7 @@ export async function startData(now: () => Date): Promise<{ port: DataPort; db: 
 - Consumes: `@mca/shared` (`RuleConfig`, T2).
 
 - [ ] **Step 0: path fixes after the moves (do these in the same step as the `git mv`s).**
-  - `.gitignore`: `server/src/kb/kb.json` → `services/ai/src/kb/kb.json`; `.gcloudignore:2` `!server/src/kb/kb.json` → `!services/ai/src/kb/kb.json`. `git mv` carries the untracked `kb.json` to the new path, where it would no longer be ignored (R10).
+  - `.gitignore`: `server/src/kb/kb.json` → `services/ai/src/kb/kb.json`; `.gcloudignore:2` `!server/src/kb/kb.json` → `!services/ai/src/kb/kb.json`. `git mv` carries the untracked `kb.json` to the new path, where it would no longer be ignored.
   - `kb/build-kb.ts:7` xlsx path: one more `../`; `eval/run.ts:15` kb path likewise.
   - `services/data/src/db.ts` imports `../../../seed/generate.js` (one more `../`).
   - `services/http` gets a `tsconfig.json` (same shape as the other packages) and is included in `npx tsc -p services/http --noEmit`.
@@ -447,9 +447,9 @@ export const internalAuth = (token: string): RequestHandler => (req, res, next) 
   `INTERNAL_TOKEN` is required at boot by both services (throw if missing, like `ACCESS_CODE`). Internal routes skip the access-code guard and the per-minute limit.
 - [ ] **Step 2: callService on the port.** Edit `callService.ts` in place:
   - `CallDeps = { port: DataPort; llm; kb }`.
-  - `openTurn` becomes `async`: a stored call → the same `call_mismatch` / `call_ended` / `stale_seq` checks (from `StoredCall`). New call → `const ctx = await port.context(merchantId, direction)` (null → 404). Outbound → `ctx.plan?.channel === "ai_call"` or 409 `no_call_planned`. Then build the state with `profile: ctx.profile`, `rules: ctx.rules`, `now: ctx.now` (R31: frozen).
-  - `runTurn`: `const live = (await port.context(c.merchantId, c.direction))!.profile` before the turn (tools read live device/flags, as in Phase 2). It passes `rules: c.agentState.rules` into `runCallTurn`. Commit = `port.commitTurn(callId, {...})` built from the same fields the old `next` had, with `patch: { deviceReset: end.patch.device ? true : undefined, doNotCall: end.patch.flags?.doNotCall && !live.flags.doNotCall ? { reason: why } : undefined }`. A busy turn still commits nothing (R18).
-  - `finishCall`: `port.getCall` → if `finished` return it. Else `port.transcript` → Enrich (`enrichFailed` fallback I1 unchanged) → `port.finish(...)`.
+  - `openTurn` becomes `async`: a stored call → the same `call_mismatch` / `call_ended` / `stale_seq` checks (from `StoredCall`). New call → `const ctx = await port.context(merchantId, direction)` (null → 404). Outbound → `ctx.plan?.channel === "ai_call"` or 409 `no_call_planned`. Then build the state with `profile: ctx.profile`, `rules: ctx.rules`, `now: ctx.now` (frozen).
+  - `runTurn`: `const live = (await port.context(c.merchantId, c.direction))!.profile` before the turn (tools read live device/flags, as in Phase 2). It passes `rules: c.agentState.rules` into `runCallTurn`. Commit = `port.commitTurn(callId, {...})` built from the same fields the old `next` had, with `patch: { deviceReset: end.patch.device ? true : undefined, doNotCall: end.patch.flags?.doNotCall && !live.flags.doNotCall ? { reason: why } : undefined }`. A busy turn still commits nothing.
+  - `finishCall`: `port.getCall` → if `finished` return it. Else `port.transcript` → Enrich (`enrichFailed` fallback unchanged) → `port.finish(...)`.
   - `withLock` stays in-process.
 - [ ] **Step 3: `routes.ts` (ai)** personas: `../../../seed/personas.json` (from `services/ai/src`), and **throw at boot if missing** (like the KB check); `eval/run.ts:71` gets the same `../../../seed/personas.json`. Keeps `/calls/turn` (renamed from `/call/turn`), `/calls/:id/end`, `/merchant-sim` (reads `port.transcript` + `port.context`), `/segment/explain` (`port.context(id,"inbound").profile`), `/incidents/draft`, `/tts`. Delete `GET /calls/:id` (moves to data). Delete `registerPortal`/`openDb` from ai.
 - [ ] **Step 4: Data internal routes (`routes/internal.ts`)** over the Phase 2 `Db`:
@@ -459,7 +459,7 @@ export const internalAuth = (token: string): RequestHandler => (req, res, next) 
   - `POST /calls/:id/finish`: the Phase 2 `finishCall` transaction body, unchanged, with `e` from the body.
   - Public `GET /calls/:id` moves here (`CallView`).
 - [ ] **Step 5: Tests.**
-  - Move `routes.test.ts` to ai. The app is built on `const kit = await startData(() => NOW)` (`httpPort` against the real in-process data app), not on an in-memory port. Assertions that read `db.getMerchant(...)`, `db.getCall`, `db.listAudit` read `kit.db` directly; the assertions on `GET /api/calls/:id` and `/api/handoffs` hit the data app at `/api/v1/…`. R18, US-08, I1 and FR-19 keep their meaning. Fix paths `/api/call/turn` → `/api/ai/calls/turn`.
+  - Move `routes.test.ts` to ai. The app is built on `const kit = await startData(() => NOW)` (`httpPort` against the real in-process data app), not on an in-memory port. Assertions that read `db.getMerchant(...)`, `db.getCall`, `db.listAudit` read `kit.db` directly; the assertions on `GET /api/calls/:id` and `/api/handoffs` hit the data app at `/api/v1/…`. The busy-turn, handoff-queue and do-not-call assertions keep their meaning. Fix paths `/api/call/turn` → `/api/ai/calls/turn`.
   - New `services/data/src/internal.test.ts`:
 ```ts
 const app = createDataApp({ db: openDb(":memory:", () => NOW), accessCode: "x", internalToken: "t" });
@@ -479,12 +479,12 @@ it("turn commit: seq + DNC audit trong 1 tx; seq cũ → 409", async () => {
 it("finish idempotent", async () => { /* 2nd POST /finish deep-equals the 1st body; `SELECT count(*) FROM handoffs WHERE call_id = ?` = 1 */ });
 ```
   - New `services/ai/src/dataPort.test.ts`: `startData(...)` (`httpPort` against the data app listening on port 0). One full turn with a stub LLM (reuse the `routes.test.ts` stub) → `GET /api/v1/calls/:id` shows the transcript. This is the contract test for both ports.
-- [ ] **Step 6: Run** `npx vitest run && npx tsc -p services/data --noEmit && npx tsc -p services/ai --noEmit` → PASS. Run Haiku smoke (`services/ai/src/llm.smoke.ts`) once with both services up (`DATA_URL=http://127.0.0.1:8081`). Check `git check-ignore services/ai/src/kb/kb.json` prints the path (R10).
+- [ ] **Step 6: Run** `npx vitest run && npx tsc -p services/data --noEmit && npx tsc -p services/ai --noEmit` → PASS. Run Haiku smoke (`services/ai/src/llm.smoke.ts`) once with both services up (`DATA_URL=http://127.0.0.1:8081`). Check `git check-ignore services/ai/src/kb/kb.json` prints the path.
 - [ ] **Step 7: Commit:** `- Phase3 T3: split server into data-service (REST + internal API) and ai-service (Claude agent via DataPort, no DB access); @mca/http guard/app/internal token`
 
 ---
 
-### Task 4: Designed schema, migrations, repositories, seed (Lộc's 29 + 3 heroes) — 4 h
+### Task 4: Designed schema, migrations, repositories, seed (the 29 sample merchants + 3 heroes) — 4 h
 
 **Files:**
 - Create: `services/data/migrations/001_init.sql`, `services/data/src/migrate.ts`, `services/data/src/repos/{merchants,profile,calls,handoffs,incidents,settings,audit}.ts`, `services/data/seed/{export-hub.ts,loc29.json,heroes.ts,seed.ts}`, tests `services/data/src/{migrate,profile,seed}.test.ts`
@@ -506,7 +506,7 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
   - the override → `groupOverride`;
   - `care_events` inside `cfg.historyDays` → `selfServe` counts;
   - devices → worst device (`soundboxOnline = all online`; `offlineSinceDays = floor((now - min offline_since)/day)`; `simExpiresInDays` = min; `batteryPct` = min);
-  - transactions with `at >= now − 30 d` (not "last 200": Lộc's ledger is 10–29 receipts/day, so 200 rows cover ~7–10 days and `txn_drop`/`AT_RISK` could never trigger);
+  - transactions with `at >= now − 30 d` (not "last 200": the sample ledger is 10–29 receipts/day, so 200 rows cover ~7–10 days and `txn_drop`/`AT_RISK` could never trigger);
   - the active incident affecting the merchant (status NOTIFYING/MITIGATED, via `incident_merchants`) → `openIncident {id, title, approvedMessage, etaText}`;
   - the latest `resolved_at` → `lastIncidentClosedAt`;
   - `touchpoints` → `sentimentFrom(...)` (`sentimentHistory`, `lastNegativeAt`), `lastProactiveTouchAt` (latest proactive), and `callLog` (the last 10 touchpoints with `call_id`, mapped to `CallRecord` with `trigger`, `direction`, `startedAt`, `enrich.summary`);
@@ -524,7 +524,7 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
   - `calls`: `get`, `view`, `commitTurn`, `finish`, `list`. `finish` = assemble profile → `applyEnrich` → diff into rows (§API ai→data).
   - `handoffs`: `add(h)` sets `sla_due_at`/`escalate_to` from `slaFor`. `list(openOnly, team?, now)` first runs `escalateOverdue(now)`: an open row whose `sla_due_at < now` and `escalated_at IS NULL` gets `escalated_at` + a notification `{recipients: [team, escalateTo], message: "<id> quá SLA chưa nhận; tự leo thang."}`, inside `tx`, once. Also `take`, `done`.
   - `incidents`: T7.
-  - `settings`: `get()` = row JSON merged over `CONFIG` (new keys get defaults); `put` validates with the zod schema `RuleConfigSchema` (ints, ranges: `maxProactiveCalls30d` 1–2 theo FR-14, `amountHandoffThreshold` 100k–50M, hours 0–23 with `startHour < endHour`) and writes an audit row with before/after.
+  - `settings`: `get()` = row JSON merged over `CONFIG` (new keys get defaults); `put` validates with the zod schema `RuleConfigSchema` (ints, ranges: `maxProactiveCalls30d` 1–2 theo PRD, `amountHandoffThreshold` 100k–50M, hours 0–23 with `startHour < endHour`) and writes an audit row with before/after.
   - `audit`: `add`, `list(entity?, id?)`.
 - [ ] **Step 5: Seed export (run once, dev only).** `services/data/seed/export-hub.ts` imports `../../../hub/src/mocks/db.ts` and writes `loc29.json` in **our** domain shape. It is a reviewed mapping, not a port of the Hub's rules:
 
@@ -554,17 +554,17 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
 | M-H00002 Tạp Hóa Minh Anh | chị Minh Anh / 09xx xxx 802 | TP.HCM / Bình Thạnh / GROCERY | Y6W WIFI online, battery 90 | 2 proactive positive (20 d, 50 d) | inbound "tiền 200k về chưa" (A) |
 | M-H00003 Trà Sữa Mây | chị Mây / 09xx xxx 803 | TP.HCM / Thủ Đức / FNB | Y6G SIM Mobifone online, SIM 5 d, battery 30 | 1 negative 9 d ago | outbound SIM expiring, group C, elder S1 |
 
-  These avoid Lộc's personas, whose ids are `M-000001..6`, so both sets stay distinct.
+  These avoid the sample personas, whose ids are `M-000001..6`, so both sets stay distinct.
 - [ ] **Step 7: `seed.ts` + `reset`.** `reset()` deletes child tables first (order: children → `merchants`/`users`; `owner_user_id` has no CASCADE), all in `tx`, then and inserts users → merchants (29 + 3) → children. It writes `meta.seedDay`, and also writes `settings.rules` = `CONFIG` if absent. Settings survive reset (Ops edits stay).
   `seed.test.ts`:
   - 32 merchants; `M-H00001` profile `segment.group === "B"` and its `planTouch(...).touch.trigger === "soundbox_offline_while_selling"`;
   - `M-H00002` newest transaction amount 200000;
   - every FK satisfied (`PRAGMA foreign_key_check` empty);
-  - print the A/B/C distribution of Lộc's 29 under R39 in the test log, and paste it into the report → **tell Lộc which of his merchants changed group** (R40).
-- [ ] **Step 8: Rewire routes** (`public.ts`, `internal.ts`) from the Phase 2 `Db` methods to the repos. Re-point the moved Phase 2 portal tests at the new seed ids (`M-H00001` instead of `M-000001`) and the new DTO shapes. The FR-04 / FR-19 / US-08 assertions keep their meaning. Re-point `services/ai/src/routes.test.ts` reads (`kit.db`) at the repos too.
+  - print the A/B/C distribution of the 29 sample merchants under the new config in the test log, and list **which merchants changed group** in the report.
+- [ ] **Step 8: Rewire routes** (`public.ts`, `internal.ts`) from the Phase 2 `Db` methods to the repos. Re-point the moved Phase 2 portal tests at the new seed ids (`M-H00001` instead of `M-000001`) and the new DTO shapes. The group-override, do-not-call and handoff-queue assertions keep their meaning. Re-point `services/ai/src/routes.test.ts` reads (`kit.db`) at the repos too.
   **New public routes owned by this task** (DTOs in `shared/src/api.ts`; each gets one supertest): `GET /merchants/lookup`, `GET /calls?merchantId=&limit`, `GET /handoffs?status=&team=`, `POST /handoffs/:id/done`, `GET /settings`, `PUT /settings`, `GET /users`. (`/views/dashboard` is T5, incident routes T7.)
 - [ ] **Step 9: Run** `npx vitest run && npx tsc -p services/data --noEmit` → PASS.
-- [ ] **Step 10: Commit:** `- Phase3 T4: data-service normalized SQLite schema (SQL migrations, repositories, profile assembler), seed = Lộc's 29 (exported once to our domain) + heroes M-H00001..3`
+- [ ] **Step 10: Commit:** `- Phase3 T4: data-service normalized SQLite schema (SQL migrations, repositories, profile assembler), seed = the 29 sample merchants (exported once to our domain) + heroes M-H00001..3`
 
 ---
 
@@ -580,7 +580,7 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
 - Produces: `GET /api/v1/views/dashboard`; Hub `api.ts` exports now over HTTP: the same mutation names the kept pages call, plus **`useData()`** (same name and return shape `{merchants, handoffs, incidents, users, settings}` as before, now composed from the per-resource queries) so page edits shrink to the ~40 logic call sites in the table below.
 - Consumes: T4 repos; `shared/src/api.ts` DTOs (`import type`).
 
-- [ ] **Step 1: `views.ts` → `DashboardView`** computed from repos: `groups` from `rows()`; `review` count; `coverage30` = merchants not holdout with ≥1 proactive touchpoint (successful outcome) in 30 days / not-holdout count; `handoffs` open/overdue; `incidentsActive`; `touchesPlanned` by channel; `illustrative.churnCaredVsHoldout` = the two constants from Lộc's dashboard, **only** under the `illustrative` key. Test: totals match `rows()`; overdue counts after advancing `now` past an SLA.
+- [ ] **Step 1: `views.ts` → `DashboardView`** computed from repos: `groups` from `rows()`; `review` count; `coverage30` = merchants not holdout with ≥1 proactive touchpoint (successful outcome) in 30 days / not-holdout count; `handoffs` open/overdue; `incidentsActive`; `touchesPlanned` by channel; `illustrative.churnCaredVsHoldout` = the two constants from the sample dashboard, **only** under the `illustrative` key. Test: totals match `rows()`; overdue counts after advancing `now` past an SLA.
 - [ ] **Step 2: `hub/src/services/http.ts`:**
 ```ts
 const code = () => sessionStorage.getItem("mca.code") ?? "";
@@ -633,11 +633,11 @@ export function useInvalidate() { const qc = useQueryClient(); return () => qc.i
 | `m.stage`, `m.stats.txn7d`, `m.flags.includes('DO_NOT_CALL')`, `m.careOverride` | unchanged: the DTO uses the Hub names (`useData().merchants.items` rows) |
 | `d.merchants.find(...)` | `useMerchant(id)` |
 | Trust/Churn Risk cards, legacy segment chip | removed |
-| Settings form: `careRouting`, `outbound`, `paymentEscalationThreshold`, `triggerThresholds`, `guardrails` | one form over `RuleConfig` (field ↔ key mapping in a table at the top of `Settings.tsx`); trust weights / peak hours / actions sections removed; the cap field shows "PRD FR-14: 2 cuộc / 30 ngày"; save requires a reason (≥3 chars) |
+| Settings form: `careRouting`, `outbound`, `paymentEscalationThreshold`, `triggerThresholds`, `guardrails` | one form over `RuleConfig` (field ↔ key mapping in a table at the top of `Settings.tsx`); trust weights / peak hours / actions sections removed; the cap field shows "PRD 2 cuộc / 30 ngày"; save requires a reason (≥3 chars) |
 | `careLabels/careColors/careTypes/careDefinitions/careChannels` constants | `hub/src/lib/careLabels.ts` (copied constants, no functions) |
 
   Remove the cut routes and nav entries (§Cut line). Any remaining button for a cut action is removed, not disabled-with-toast.
-- [ ] **Step 5: `hub/src/arch.test.ts` (R41 enforcement):**
+- [ ] **Step 5: `hub/src/arch.test.ts` (layering enforcement):**
 ```ts
 import { it, expect } from "vitest"; import { readFileSync, readdirSync, statSync } from "node:fs"; import { join } from "node:path";
 const files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(p) ? [p] : []; });
@@ -656,7 +656,7 @@ it("ai-service không chạm DB (test/testkit may import the data app)", () => {
   - DNC toggle;
   - Settings: change the payment threshold → visible after reload in a second tab;
   - Dashboard numbers equal the list counts.
-- [ ] **Step 7: Commit:** `- Phase3 T5: Hub is presentation-only: api.ts thin HTTP client over /api/v1 views, rule/mocks code removed from UI, non-P0 screens hidden, M5 minh họa badges, arch test`
+- [ ] **Step 7: Commit:** `- Phase3 T5: Hub is presentation-only: api.ts thin HTTP client over /api/v1 views, rule/mocks code removed from UI, non-P0 screens hidden, minh họa badges, arch test`
 
 ---
 
@@ -670,11 +670,11 @@ it("ai-service không chạm DB (test/testkit may import the data app)", () => {
 - Consumes: `/api/ai/calls/turn` (SSE), `/api/ai/calls/:id/end`, `/api/ai/merchant-sim`, `/api/ai/tts`, `/api/v1/calls/:id`, `/api/v1/merchants/lookup`.
 - Produces: `useCall()` hook: `{ start(merchantId, direction), say(text), autoplay(), stop(), lines, status, finished }`.
 
-- [ ] **Step 1: `call.ts`.** `settle`, `finalizeStep`, `onRejected`, the SSE reader and `speak()` (8 s timeout, R37) already live in `hub/src/services/{sse,turn,voice}.ts` (moved in T5, tests included). Write `useCall()` with the CallPanel turn loop from the old `web/` panel (read it via `git show p2/final:web/src/…`): busy retry R18, lost → resync from `GET /api/v1/calls/:id`, R36 finalize. Use the new paths; add the `x-access-code` header via `http.ts`'s `code()`.
+- [ ] **Step 1: `call.ts`.** `settle`, `finalizeStep`, `onRejected`, the SSE reader and `speak()` (8 s timeout) already live in `hub/src/services/{sse,turn,voice}.ts` (moved in T5, tests included). Write `useCall()` with the CallPanel turn loop from the old `web/` panel (read it via `git show p2/final:web/src/…`): busy retry, lost → resync from `GET /api/v1/calls/:id`, finalize. Use the new paths; add the `x-access-code` header via `http.ts`'s `code()`.
 - [ ] **Step 2: `ConversationPanel`.** Keep the layout: header snapshot, transcript bubbles, input, transport toggle VOICE/CHAT.
   - Identify (inbound): `lookupMerchant(q)` → pick → `start(id, "inbound")` (first turn `utterance:null`, `seq:0`).
   - Outbound: enabled only when `row.touch?.channel === "ai_call"`. Otherwise show `row.skipped` (409 `no_call_planned` mapped to the same text).
-  - Header snapshot from `useMerchant(id)`: group + rule, device, SIM, 3 latest txns **masked until verified** (amounts hidden; R14/G8: the snapshot is the operator's view, but the agent still verifies), open incident.
+  - Header snapshot from `useMerchant(id)`: group + rule, device, SIM, 3 latest txns **masked until verified** (amounts hidden; the snapshot is the operator's view, but the agent still verifies), open incident.
   - Bubbles: `say` → agent, typed/auto-play → merchant, `tool` → small gray chip (tool name), `handoff` → banner with team + SLA from the next `GET /api/v1/handoffs`.
   - VOICE: `speak()` each `say`. CHAT: text only.
   - Delete the "Kết quả cuộc gọi" form (result, sentiment, checkbox). The end card shows `enriched` (issue, summary, sentiment, satisfaction, group before → after).
@@ -701,7 +701,7 @@ it("ai-service không chạm DB (test/testkit may import the data app)", () => {
 - Produces: the §API incident routes; (`api.ts` incident functions and the `IncidentConsole` import switch were done in T5.) `IncidentView = {id, title, description, severity, system, status, scope, etaText, approvedMessage, soundboxText, inapp, createdBy, createdAt, updatedAt, version, affectedCount, affectedMerchantIds, timeline: {at,label,by}[], progress: {called, connected, inappSent, soundboxPlayed /*minh họa*/, inappOpened /*minh họa*/}}`.
 - Consumes: T4 schema; `/api/ai/incidents/draft` (UI calls it for the AI draft button).
 
-- [ ] **Step 1: Repo rules** (from our domain + PRD FR-22, not from `server/incidents.ts`):
+- [ ] **Step 1: Repo rules** (from our domain + the PRD incident rules, not from `server/incidents.ts`):
   - `create(input, key, by)`: validate (zod: title 6–180 (same as the client `validateIncidentInput`), message ≤800, scope arrays ≤20 items) and insert PENDING_APPROVAL, version 1. Event `created`. The same `Idempotency-Key` with the same body → the same incident; with a different body → 409 `duplicate`.
   - `approve(id, {action, expectedVersion, by, reason, message})`:
     - version mismatch → 409 `version_conflict`;
@@ -728,7 +728,7 @@ it("ai-service không chạm DB (test/testkit may import the data app)", () => {
 - [ ] **Step 4: Run** `npx vitest run && npm run build -w hub`. Manual: create (Ops A) → approve (PIC B) → M-H00001 in scope gets an "incident" touch on Merchants; outbound call → agent reads the approved message; RESOLVED.
 - [ ] **Step 5: Commit:** `- Phase3 T7: scoped incidents with PIC approval, version + idempotency, lifecycle on data-service; Incidents + Incident Console on REST (Worker/D1 removed)`
 
-Full scope (Tiến 27/11): `IncidentConsole.tsx` and idempotency keys are in scope.
+Full scope: `IncidentConsole.tsx` and idempotency keys are in scope.
 
 ---
 
@@ -742,11 +742,11 @@ Full scope (Tiến 27/11): `IncidentConsole.tsx` and idempotency keys are in sco
 **Interfaces:** Consumes `startData` / `httpPort` (T3), `CONFIG`, `generateMerchants` (hero ids `M-H0000x`).
 
 - [ ] **Step 1: Eval.**
-  - Row 5 (auto-play) uses `const kit = await startData(() => NOW)` (real in-process data app, seeded with Lộc's 29 + heroes) and the `callService` API from T3 (`cd = { port: kit.port, llm, kb }`). The assertion "`callLog` grew by 1" reads `kit.db` (`profile.get(id).callLog.length` before/after).
-  - The other rows are unchanged, except the R39 labels (T2) and `rules: CONFIG` in the direct `runCallTurn` calls.
+  - Row 5 (auto-play) uses `const kit = await startData(() => NOW)` (real in-process data app, seeded with the 29 sample merchants + heroes) and the `callService` API from T3 (`cd = { port: kit.port, llm, kb }`). The assertion "`callLog` grew by 1" reads `kit.db` (`profile.get(id).callLog.length` before/after).
+  - The other rows are unchanged, except the re-derived labels (T2) and `rules: CONFIG` in the direct `runCallTurn` calls.
   - Add row 8, "Chuyển CS thanh toán theo ngưỡng 1.000.000đ" (threshold 1): with a verified caller, "khách chuyển 2 triệu mà chưa thấy về" → a `handoff` event to `CS_PAYMENT`.
   - Print `model:` first (existing).
-- [ ] **Step 2: Haiku (R30):** `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npm run eval`. Fix only contract/deterministic bugs.
+- [ ] **Step 2: Haiku:** `set -a; . ../.env; set +a; CLAUDE_MODEL=claude-haiku-5-5 npm run eval`. Fix only contract/deterministic bugs.
 - [ ] **Step 3: `Dockerfile`** — one file, three targets:
 ```dockerfile
 FROM node:24-slim AS build
@@ -786,17 +786,17 @@ services:
   - The 3 services and their env vars: `ACCESS_CODE`, `INTERNAL_TOKEN` (shared secret, ai→data), `DATA_URL`, `AI_URL`, `CLAUDE_MODEL`, `DB_PATH`.
   - Local run (`npm run dev` per workspace or compose).
   - **Cloud Run:**
-    - `gcloud run deploy --source .` always builds the **last** Dockerfile stage (nginx), so build and deploy **per target by image**: `docker build --target data -t $AR/mca-data . && docker push $AR/mca-data && gcloud run deploy mca-data --image $AR/mca-data …` (same for `ai`, `hub`), or a 3-step `cloudbuild.yaml`; deploy is still R4 (documented, not run);
+    - `gcloud run deploy --source .` always builds the **last** Dockerfile stage (nginx), so build and deploy **per target by image**: `docker build --target data -t $AR/mca-data . && docker push $AR/mca-data && gcloud run deploy mca-data --image $AR/mca-data …` (same for `ai`, `hub`), or a 3-step `cloudbuild.yaml`; deploy stays documented, not run;
     - deploy `data` and `ai` with `--max-instances 1 --min-instances 1` (demo window);
     - `ai` gets `DATA_URL=<data https url>`;
     - `hub` gets `AI_URL`/`DATA_URL` = the https URLs;
     - all three `--allow-unauthenticated` (access code + internal token are the gates; IAM-authenticated service-to-service is a named upgrade);
     - `trust proxy` = 2 hops on data/ai (LB + nginx); nginx passes the LB's `X-Forwarded-For` through unchanged (T1) so the per-minute limit keys on the client IP. After deploy, check `req.ip` once with a temporary `/healthz` debug line.
-  - R32 shared-DB note. Rule values table (R39) and where to edit them (Cấu hình).
-  - "Dữ liệu": 29 merchants from Lộc's Hub (exported once) + 3 heroes; the 40-merchant seed is used only by eval's engine rows (eval's call rows use the real seed).
+  - Shared-DB note. Rule values table and where to edit them (Cấu hình).
+  - "Dữ liệu": 29 merchants from the sample Hub (exported once) + 3 heroes; the 40-merchant seed is used only by eval's engine rows (eval's call rows use the real seed).
   - The `minh họa` list (§Fields).
   - Fallback: `web/` = image tag `p2/final`.
-- [ ] **Step 6: Opus acceptance (controller-run gate, R30):** `set -a; . ../.env; set +a; npm run eval` → every row meets its threshold; paste the table.
+- [ ] **Step 6: Opus acceptance:** `set -a; . ../.env; set +a; npm run eval` → every row meets its threshold; paste the table.
 - [ ] **Step 7: Commit:** `- Phase3 T8: eval on DataPort (+1M handoff row), 3-target Dockerfile + compose, Cloud Run 3-service runbook, README architecture/rules/minh họa`
 
 ---
@@ -806,9 +806,9 @@ services:
 Run on the deployed hub URL (or compose), Reset first. Record each as ✅/❌ in the final report.
 
 1. [ ] Open hub → access-code prompt → enter → Thống kê shows A/B/C distribution totalling 32, open handoffs, active incidents. The churn-vs-holdout card has the **minh họa** badge.
-2. [ ] Merchants: 32 rows; filter "Cần duyệt" (review queue). Open **M-H00001 Cơm Tấm Cô Ba**: group B (S5) + reasons, device offline 2 days, next touch "Loa offline … → AI gọi", no Trust/Risk cards, CCCD last-4 visible (R27).
-3. [ ] FR-04: change M-H00001 to C with reason "Chị Ba nhờ cháu làm" → group C, audit row. Clear the override → back to rules.
-4. [ ] Cấu hình: values = R39 (1.000.000đ, S2 on ≤1 day, S4 ≥14, 8–21, cap 2/30 days). Change the threshold to 2.000.000 with a reason → a second browser tab shows it → change back.
+2. [ ] Merchants: 32 rows; filter "Cần duyệt" (review queue). Open **M-H00001 Cơm Tấm Cô Ba**: group B (S5) + reasons, device offline 2 days, next touch "Loa offline … → AI gọi", no Trust/Risk cards, CCCD last-4 visible.
+3. [ ] change M-H00001 to C with reason "Chị Ba nhờ cháu làm" → group C, audit row. Clear the override → back to rules.
+4. [ ] Cấu hình: values = the Hub checklist (1.000.000đ, S2 on ≤1 day, S4 ≥14, 8–21, cap 2/30 days). Change the threshold to 2.000.000 with a reason → a second browser tab shows it → change back.
 5. [ ] AI Call Center → inbound → lookup "802" → **Tạp Hóa Minh Anh** → "tiền 200 nghìn lúc nãy về chưa em" → agent asks for CCCD → correct digits → reads "hai trăm nghìn đồng … giờ". Then "khách chuyển 2 triệu chưa về" → handoff to CS thanh toán, banner "trong 30 phút".
 6. [ ] AI Call Center → Giao ca & SLA: the handoff from step 5 has team, due time and summary → "Nhận ca" → taken (409 if a second tab takes it too).
 7. [ ] Outbound M-H00001 → Auto-play → ≤8 turns, no repeated line → Enrich card (issue, sentiment, satisfaction, group before → after); the history tab shows the call.
@@ -821,15 +821,15 @@ Run on the deployed hub URL (or compose), Reset first. Record each as ✅/❌ in
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Scope exceeds the 12–16 h budget (~22 h estimated) | Not done by 29/11 | Full scope, no cuts (Tiến 27/11); only the Cut-line items are hidden; demo works after T1, and again after T5 (data) and T6 (AI). Order means a stop at any task boundary still demos |
+| Scope exceeds the 12–16 h budget (~22 h estimated) | Not done by the deadline | Full scope, no cuts; only the Cut-line items are hidden; demo works after T1, and again after T5 (data) and T6 (AI). Order means a stop at any task boundary still demos |
 | Hub pages were AI-generated, dense one-line TSX; edits to remove logic break layout | Broken screens | Change data access only; keep JSX/CSS; manual page check after T5; hide (cut) any page that fights back rather than rewrite it |
 | Two network hops per turn (ai → data context + commit) | +20–50 ms/turn on Cloud Run | Negligible vs the LLM; both services `min-instances 1` |
 | `INTERNAL_TOKEN` is a shared secret, not IAM | A leaked token gives full data write | Not proxied by the gateway; rotate per deploy; IAM service-to-service named as an upgrade |
-| PIC identity is a dropdown (no login) | "PIC ≠ creator" is enforceable only against honest users | Access code gates writes (M4); per-minute limit; audit records the actor; the README says demo identity |
-| Seed export runs Lộc's mock module once (faker) | Untrusted code execution at dev time | Read `hub/src/mocks/*` before running; run under `tsx` from our root with our installed deps; output JSON committed and reviewed (size, ids); the mocks are deleted in T5 |
-| Lộc's merchants regroup under our engine (R39/R42) | Lộc's screenshots no longer match | T4 prints the distribution; tell Lộc (R40) |
-| Settings editable at runtime while a call is open | The prompt threshold would change mid-call | R31: rules frozen in `agentState` at call start; new values apply to new calls |
-| SQLite on Cloud Run `/tmp` (memory-backed) + `max-instances 1` per service | State lost on restart; no horizontal scale | Same as Phase 2 (R32); min-instances during the demo window |
+| PIC identity is a dropdown (no login) | "PIC ≠ creator" is enforceable only against honest users | Access code gates writes; per-minute limit; audit records the actor; the README says demo identity |
+| Seed export runs the sample Hub's mock module once (faker) | Untrusted code execution at dev time | Read `hub/src/mocks/*` before running; run under `tsx` from our root with our installed deps; output JSON committed and reviewed (size, ids); the mocks are deleted in T5 |
+| Sample merchants regroup under our engine | Earlier Hub screenshots no longer match | T4 prints the distribution |
+| Settings editable at runtime while a call is open | The prompt threshold would change mid-call | rules frozen in `agentState` at call start; new values apply to new calls |
+| SQLite on Cloud Run `/tmp` (memory-backed) + `max-instances 1` per service | State lost on restart; no horizontal scale | Same as Phase 2; min-instances during the demo window |
 | Hub's Vite 6 / zod 4.6 / TS 5.7 next to our Vite 5 / TS 5.6 in one workspace | Install or hoisting conflicts | npm nests per-workspace versions; if `npm install` fails, pin the Hub to the versions we already use (vite 5) and note it |
 
 **Out of scope (named, not built):** stored decisions and the routing-rule editor, playbooks, action requests, comms templates, Insights/Analytics pages, merchant map, notes, QA marking, real auth/roles, IAM service-to-service, OpenAPI generator, `web/` port to the new API, Trust/Risk scoring.
