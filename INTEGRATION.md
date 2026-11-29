@@ -1,0 +1,263 @@
+---
+type: Reference
+title: Merchant Care Agent Integration Guide
+description: "Tài liệu cho đội và dịch vụ muốn gọi API của Merchant Care Agent: kết nối, hợp đồng API dữ liệu và API AI, sự kiện của một lượt gọi, mã lỗi, enum."
+resource:
+  - shared/src/api.ts
+  - shared/src/types.ts
+  - services/data/src/routes/public.ts
+  - services/data/src/routes/noti.ts
+  - services/ai/src/routes.ts
+  - services/http/src/guard.ts
+---
+# Merchant Care Agent — Integration Guide
+
+Tài liệu này dành cho **đội và dịch vụ bên ngoài** muốn gọi API của Merchant Care Agent. Hiện có hai nhóm API cho bên gọi: **data-service** (`/api/v1`) và **ai-service** (`/api/ai`). Bên gọi duy nhất ở bản MVP là Merchant Care Hub.
+
+Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/api.ts`; lược đồ kiểm tra body và query nằm ngay trong file route. Khi tài liệu này lệch với mã, mã là chuẩn.
+
+**Liên hệ:** đội phát triển Merchant Care Agent.
+
+---
+
+## Connectivity
+
+| Môi trường | Host |
+|------------|------|
+| Bản dùng thử (MVP) | `https://merchant-care-hub.vercel.app` |
+| Tại máy (Docker Compose) | `http://localhost:8080` |
+| Tại máy (từng dịch vụ) | data `http://localhost:8081` · ai `http://localhost:8082` |
+| DEV / PROD nội bộ | Chưa có |
+
+| Dịch vụ | Tiền tố | Giao thức |
+|---------|---------|-----------|
+| data-service | `/api/v1` | REST / JSON |
+| ai-service | `/api/ai` | REST / JSON; lượt gọi trả `text/event-stream` |
+| data-service (nội bộ) | `/internal/v1` | Chỉ ai-service gọi; từ bên ngoài trả 404 |
+
+**Xác thực.** Mọi yêu cầu tới `/api` phải có header `x-access-code`. Thiếu hoặc sai trả `401 {"error":"access_code"}`. Mã truy cập không phải danh tính: các thao tác ghi nhận tên người thực hiện qua trường `by` trong body.
+
+**Giới hạn.** Yêu cầu ghi (không tính `GET` và `/tts`) bị giới hạn theo phút cho mỗi địa chỉ IP (`PER_MINUTE`); các route tốn tiền (lượt gọi, kết thúc cuộc gọi, chạy lịch, đọc, nghe, soạn nội dung) có thêm cửa sổ riêng (`COST_PER_MINUTE`). Vượt trả `429 {"error":"rate_limit"}`. Chạm trần ngày trả `429 {"error":"daily_cap"}`.
+
+**Dữ liệu cá nhân.** Phản hồi của API công khai trả số điện thoại ở dạng che (`09xx xxx 802`) và không bao giờ chứa 4 số cuối căn cước công dân, kể cả trong lời thoại.
+
+---
+
+## data-service (`/api/v1`)
+
+### Merchant
+
+| Method | Đường dẫn | Mục đích | Tham số / body |
+|--------|-----------|----------|----------------|
+| GET | `/merchants` | Danh sách merchant kèm nhóm, lý do, lượt chăm sóc kế tiếp | `group=A\|B\|C`, `q` (tên, mã), `review=1` (chỉ merchant cần duyệt nhóm) |
+| POST | `/merchants` | Đăng ký merchant mới; hệ thống chấm nhóm tạm và điều phối | `NewMerchantBody` |
+| GET | `/merchants/lookup` | Tìm nhanh theo mã, tên hoặc ba số cuối điện thoại | `q` |
+| GET | `/merchants/:id` | Hồ sơ hợp nhất (`Merchant360`): hồ sơ, kết quả phân nhóm, quyết định chăm sóc, thiết bị, lần chạm | — |
+| GET | `/merchants/:id/timeline` | Dòng thời gian chăm sóc | — |
+| PATCH | `/merchants/:id/group` | Sửa nhóm, hoặc đưa về theo luật | `{ group: "A"\|"B"\|"C"\|null, reason, by }` (`null` = về theo luật) |
+| PATCH | `/merchants/:id/dnc` | Đưa vào / gỡ khỏi danh sách không gọi | `{ doNotCall, reason, by }` |
+| PATCH | `/merchants/:id/verify-lock` | Mở khoá xác minh sớm | `{ reason, by }` |
+| GET | `/dnc` | Danh sách không gọi | — |
+| GET | `/master-data` | Bảng dữ liệu merchant theo trang | `q`, `source`, `group`, `page`, `size` (tối đa 50) |
+| GET | `/master-data/catalog` | Danh mục nhóm dữ liệu và trường | — |
+
+### Cuộc gọi, thông báo, lịch gọi
+
+| Method | Đường dẫn | Mục đích | Tham số / body |
+|--------|-----------|----------|----------------|
+| GET | `/calls` | Lịch sử cuộc gọi | `merchantId`, `limit` (1–500) |
+| GET | `/calls/active` | Cuộc gọi đang diễn ra (gồm cuộc gọi phát lại) | — |
+| GET | `/calls/:id` | Một cuộc gọi (`CallView`): `seq`, lời thoại, thao tác, kết quả | — |
+| POST | `/calls/:id/review` | Người chấm lại chất lượng cuộc gọi | `{ by, outcome, rating, handling?, communication?, note }` |
+| GET | `/notifications` | Thông báo đã gửi | `limit` (1–200) |
+| GET | `/noti/log` | Nhật ký thông báo kèm thống kê | `days` (1–30, mặc định 14) |
+| GET / PUT | `/noti/config` | Đọc / sửa mẫu thông báo | PUT: `{ waves[], reason, by }` |
+| GET | `/schedules` | Lịch gọi | — |
+| POST | `/schedules` | Hẹn giờ gọi cho một nhóm merchant | `{ merchantIds[1..20], dueAt?, reason?, by }` |
+| POST | `/schedules/:id/cancel` | Huỷ một lịch đang chờ | — |
+
+### Chuyển người và sự cố
+
+| Method | Đường dẫn | Mục đích | Tham số / body |
+|--------|-----------|----------|----------------|
+| GET | `/handoffs` | Hàng chờ ca chuyển người | `status=open\|all`, `team` (xem enum `HandoffTeam`) |
+| POST | `/handoffs/:id/take` | Nhận ca | `{ by }` |
+| POST | `/handoffs/:id/done` | Đóng ca, ghi kết quả về hồ sơ | `{ by, note, result }` (xem enum `HandoffResult`) |
+| GET | `/incidents` | Danh sách sự cố | — |
+| GET | `/incidents/catalog` | Danh mục hệ thống, phạm vi chọn được | — |
+| GET | `/incidents/:id` | Một sự cố kèm phạm vi và nhật ký | — |
+| POST | `/incidents` | Tạo sự cố chờ duyệt | Header `Idempotency-Key`; body `IncidentInput` (tiêu đề, mức, hệ thống, phạm vi, nội dung ba kênh) |
+| POST | `/incidents/:id/approve` | Duyệt hoặc từ chối nội dung | Người duyệt phải khác người tạo |
+| POST | `/incidents/:id/status` | Chuyển trạng thái | `{ status, expectedVersion, by }` |
+
+### Tổng hợp và cấu hình
+
+| Method | Đường dẫn | Mục đích |
+|--------|-----------|----------|
+| GET | `/views/dashboard` | Số liệu trang Thống kê |
+| GET | `/views/care`, `/views/care/list` | Điều phối chăm sóc: tổng hợp và danh sách |
+| GET | `/views/insights` | Insight theo chủ đề cuộc gọi (`period=today\|7\|30`, `group`, `province`) |
+| GET | `/views/merchant-insights`, `/views/merchant-insights/list` | Merchant cần chú ý |
+| GET / PUT | `/settings` | Đọc / sửa luật chăm sóc. PUT: `{ rules, reason, by }` |
+| GET | `/users` | Người dùng mẫu theo vai trò |
+| POST | `/reset` | Đưa dữ liệu về mẫu; cần mã quản trị, mặc định tắt |
+
+---
+
+## ai-service (`/api/ai`)
+
+| Method | Đường dẫn | Mục đích | Body | Phản hồi |
+|--------|-----------|----------|------|----------|
+| POST | `/calls/turn` | Một lượt hội thoại | `TurnBody` | `text/event-stream` |
+| POST | `/calls/:id/end` | Kết thúc cuộc gọi, cập nhật hồ sơ | — | Kết quả sau cuộc gọi |
+| POST | `/tts` | Đọc một câu | `{ text (≤ 600 ký tự), rate? (0,8–1,1) }` | `200 audio/mpeg`; `204` khi không có khoá hoặc hết hạn mức |
+| POST | `/stt` | Nhận dạng một đoạn ghi âm | Âm thanh thô, `Content-Type` theo định dạng ghi | `{ text }`; `503 stt_unavailable`; `429 stt_budget` |
+| POST | `/segment/explain` | Giải thích nhóm bằng lời | `{ merchantId }` | `{ text }` |
+| POST | `/orchestrate` | Điều phối merchant mới, soạn ghi chú | `{ merchantId }` | `{ status, note }` |
+| POST | `/incidents/draft` | Soạn nội dung báo sự cố | `{ incident: { title, description, etaText }, affectedCount }` | Bản nháp ba kênh |
+| POST | `/schedules/run-due` | Chạy một việc đến hạn (Hub gọi mỗi 15 giây) | — | Việc đã chạy hoặc lý do giữ chờ |
+
+### `POST /calls/turn`
+
+```json
+{
+  "callId": "uuid do bên gọi sinh",
+  "merchantId": "M-H00001",
+  "direction": "outbound",
+  "utterance": "loa không kêu em ơi",
+  "seq": 3
+}
+```
+
+| Trường | Ghi chú |
+|--------|---------|
+| `callId` | UUID. Lượt đầu tiên với `seq: 0` tạo cuộc gọi |
+| `direction` | `outbound` \| `inbound` |
+| `utterance` | Lời merchant, tối đa 1.000 ký tự; `null` khi lượt không có lời merchant (AI mở lời) |
+| `seq` | Số thứ tự lượt bên gọi đang thấy. Lệch với máy chủ trả `409 stale_seq`; bên gọi đọc lại `GET /api/v1/calls/:id` rồi gửi tiếp |
+
+Phản hồi là luồng sự kiện, mỗi sự kiện có trường `type`:
+
+| `type` | Nội dung |
+|--------|----------|
+| `voice` | `rate`: tốc độ đọc theo nhóm của merchant, dùng cho `/tts` |
+| `say` | `text`: một câu AI nói; phát ngay khi nhận |
+| `tool` | `name`, `input`, `result`, `isError`: một thao tác hệ thống vừa chạy |
+| `handoff` | `handoff`: ca chuyển người (đội, lý do, mức khẩn, hạn) |
+| `error` | `code`: `busy` \| `api` \| `refusal` \| `daily_cap` |
+| `end` | `seq` mới và `ended` (cuộc gọi đã kết thúc hay chưa) |
+| `enriched` | Sau khi cuộc gọi kết thúc: kết quả cập nhật hồ sơ, nhóm trước và sau |
+
+Một cuộc gọi chỉ chạy một lượt tại một thời điểm (`409 call_busy`); một merchant chỉ có một cuộc gọi mở (`409 merchant_busy`).
+
+---
+
+## Mã lỗi
+
+| HTTP | `error` | Ý nghĩa |
+|------|---------|---------|
+| 400 | `bad_request` | Body hoặc query không qua lược đồ |
+| 401 | `access_code` | Thiếu hoặc sai mã truy cập |
+| 403 | `forbidden`, `admin_code`, `reset_disabled`, `self_approval` | Không được phép; sai mã quản trị; đặt lại dữ liệu đang tắt; người tạo tự duyệt sự cố |
+| 404 | `not_found` | Không có tài nguyên; mọi đường dẫn `/internal` gọi từ bên ngoài |
+| 409 | `stale_seq`, `call_busy`, `merchant_busy`, `call_ended` | Lệch số thứ tự lượt; cuộc gọi đang chạy một lượt; merchant đang có cuộc gọi khác; cuộc gọi đã kết thúc |
+| 409 | `version_conflict`, `bad_transition`, `not_pending`, `duplicate`, `exists` | Sự cố đã bị người khác sửa; chuyển trạng thái không hợp lệ; không còn ở trạng thái chờ; trùng yêu cầu |
+| 409 | `already_taken`, `not_taken`, `not_claimer` | Ca đã có người nhận; ca chưa được nhận; không phải người nhận ca |
+| 409 | `do_not_call`, `no_call_planned`, `not_locked`, `no_sim` | Merchant trong danh sách không gọi; không có cuộc gọi trong kế hoạch; xác minh không bị khoá; loa không có SIM |
+| 429 | `rate_limit`, `daily_cap`, `stt_budget` | Quá tần suất; hết trần ngày của mô hình; hết trần giây nhận dạng |
+| 503 | `busy`, `stt_unavailable` | Nhà cung cấp mô hình đang quá tải (thử lại được); chưa cấu hình nhận dạng giọng nói |
+
+Mã HTTP của một vài lỗi 409 và 403 trên đây được gom theo nhóm; giá trị `error` là phần ổn định để bên gọi xử lý.
+
+---
+
+## Key Enums
+
+### `Group`
+
+| Giá trị | Ý nghĩa |
+|---------|---------|
+| `A` | Tự xử lý được |
+| `B` | Tự xử lý được nếu được hỗ trợ |
+| `C` | Không tự xử lý được |
+
+### `Role`
+
+`OPS_TEAM` (Ops team) · `TELESALE` (CS) · `FIELD_SALE` (Sale / FO) · `ADMIN`
+
+### `HandoffTeam`
+
+| Giá trị | Đội | Hạn nhận ca mặc định |
+|---------|-----|----------------------|
+| `RISK` | Rủi ro | 15 phút |
+| `CS_PAYMENT` | CS thanh toán | 30 phút |
+| `INCIDENT_P1` | Ops trực | 15 phút |
+| `CS` | CS chung | 2 giờ |
+| `TELESALE` | CS | 4 giờ |
+| `RETENTION` | Giữ chân | 24 giờ |
+| `FO` | FO khu vực | 48 giờ |
+
+Mức ưu tiên: `urgent` (nghi gian lận, mất tiền; hạn 15 phút) · `normal`.
+
+### `HandoffResult`
+
+`fixed_on_site` (đã xử lý tại quán) · `done_for_merchant` (làm thay) · `merchant_guided` (merchant tự làm khi được hướng dẫn) · `not_done` (chưa xong)
+
+### `IncidentStatus`
+
+`PENDING_APPROVAL` → `NOTIFYING` → `MITIGATED` → `RESOLVED` → `FOLLOWING_UP` → `CLOSED`; `REJECTED` khi người duyệt từ chối.
+
+### `IncidentSeverity` · `IncidentSystem`
+
+`P1` · `P2` · `P3` · `P4` — `SOUNDBOX_NOTIFY` · `QR_PAYMENT` · `TELCO_SIM` · `APP` · `FIRMWARE`
+
+### `ScheduleStatus`
+
+`pending` · `running` · `done` · `failed` · `skipped` · `cancelled`
+
+### `CallOutcome` · `Sentiment`
+
+`resolved` · `in_progress` · `unresolved` — `positive` · `neutral` · `negative`
+
+### `CallTopic`
+
+`speaker_offline` · `sim_renewal` · `payment_missing` · `transaction_check` · `incident` · `business_account` · `fraud` · `complaint` · `feature_question` · `check_in` · `stop_calls` · `txn_drop`
+
+### `TouchTrigger` (việc chăm sóc)
+
+`welcome` · `map_reminder` · `first_txn_check` · `first_txn_followup` · `sim_expiring` · `battery_low` · `soundbox_offline_while_selling` · `txn_drop` · `incident` · `recovery` · `nurturing` · `win_back`. Danh sách đầy đủ và điều kiện kích hoạt: [`RULE_ENGINE.md`](RULE_ENGINE.md#kế-hoạch-chăm-sóc-sharedsrcjourneyts-sharedsrcorchestratets).
+
+### `MerchantFlag`
+
+`INCIDENT_AFFECTED` · `CHURN_INTENT` · `OPEN_COMPLAINT` · `DO_NOT_CALL` · `HIGH_VALUE` · `HOLDOUT` · `REPEATED_ISSUE` · `SUSPENDED`
+
+### Chặng vòng đời (`Stage`)
+
+`REGISTERED` · `UNMAPPED` · `MAPPED_NO_TXN` · `ACTIVATED` · `ACTIVE` · `AT_RISK` · `DORMANT` · `CHURNED`
+
+---
+
+## Tích hợp với hệ thống nội bộ (đề xuất)
+
+Bản MVP không nối hệ thống nào của MoMo: dữ liệu merchant là file mẫu, thao tác thiết bị là giả lập. Bảng dưới là các điểm tích hợp **đề xuất** khi triển khai nội bộ, theo cách các dịch vụ miền Merchant đang tích hợp với nhau. Tên topic, RPC và bảng cụ thể phải do đội sở hữu hệ thống xác nhận.
+
+### Async (Kafka)
+
+| Chiều | Sự kiện | Dùng cho |
+|-------|---------|----------|
+| M4B → Merchant Care | Merchant mới, đổi trạng thái map loa, đổi thông tin cửa hàng | Thay `POST /api/v1/merchants`; kích hoạt các việc `welcome`, `map_reminder` |
+| Hệ thống thiết bị → Merchant Care | Loa mất kết nối, pin, hạn SIM | Thay trạng thái thiết bị tĩnh; kích hoạt `soundbox_offline_while_selling`, `sim_expiring`, `battery_low` |
+| Giao dịch → Merchant Care | Giao dịch của merchant | Trả lời "tiền về chưa"; phát hiện `txn_drop` |
+| Merchant Care → kênh thông báo | Tin trong ứng dụng, câu loa đọc | Thay thông báo giả lập trong Hub |
+| Merchant Care → hệ thống ticket | Ca chuyển người kèm hồ sơ | Thay hàng chờ trong Hub cho CS, Rủi ro, Giữ chân, FO |
+
+### Sync (APIs)
+
+| Giao thức | Hệ thống | Dùng cho |
+|-----------|----------|----------|
+| REST | M4B Merchant Profile API | Hồ sơ merchant khi cần đọc tức thời |
+| gRPC | Dịch vụ điểm và hồ sơ miền Merchant | Đọc và ghi nhãn A / B / C như một điểm mô hình theo merchant |
+| gRPC | Quản lý thiết bị, SIM | Các công cụ `get_device_status`, `remote_reset_device`, `renew_sim`, `play_test_sound` |
+| gRPC | Đối soát thanh toán | Công cụ `get_recent_transactions` |
+
+Hợp đồng của chính Merchant Care Agent khi đó nên chuyển sang **proto-first** (các kiểu trong `shared/src/api.ts` là điểm xuất phát), xem [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).
