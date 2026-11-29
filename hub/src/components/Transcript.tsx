@@ -1,9 +1,10 @@
 import { Children, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { time } from '../lib/format';
+import { IrisIcon } from './ui';
 
 /** Who said the line and when (Vietnam time, HH:mm:ss). A line without a stored time shows only the speaker. */
 export function Speaker({ role, at }: { role: 'agent' | 'merchant'; at?: string }) {
-  return <strong>{role==='agent'?'Cuộc gọi AI':'Merchant'}{at&&<small className="muted tabular"> · <time dateTime={at}>{time(at)}</time></small>}</strong>;
+  return <strong>{role==='agent'&&<IrisIcon size={18}/>}{role==='agent'?'Cuộc gọi AI':'Merchant'}{at&&<small className="muted tabular"> · <time dateTime={at}>{time(at)}</time></small>}</strong>;
 }
 
 /** The whole transcript in one scrolling box, newest line at the top. Pass the lines oldest first, as stored (a typing

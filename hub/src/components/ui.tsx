@@ -1,7 +1,7 @@
 import React,{useState,useEffect,useRef} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import {useReactTable,getCoreRowModel,getSortedRowModel,flexRender,type ColumnDef,type SortingState} from '@tanstack/react-table';
-import {X,Search,Inbox,AlertCircle,RefreshCw,ChevronDown,ChevronUp,ChevronsUpDown,Bot,Headphones,MapPin,Speaker,Bell,Eye,LoaderCircle,Check,CheckCircle2,ArrowUpRight} from 'lucide-react';
+import {X,Search,Inbox,AlertCircle,RefreshCw,ChevronDown,ChevronUp,ChevronsUpDown,Headphones,MapPin,Speaker,Bell,Eye,LoaderCircle,Check,CheckCircle2,ArrowUpRight} from 'lucide-react';
 import {toast} from 'sonner';
 import {Link,useSearchParams} from 'react-router-dom';
 import {useInvalidate} from '../services/api';
@@ -13,7 +13,9 @@ import type {MerchantRow} from '@mca/shared';
 export function Button({children,variant='secondary',small=false,...props}:React.ButtonHTMLAttributes<HTMLButtonElement>&{variant?:'primary'|'secondary'|'ghost'|'danger';small?:boolean}){return <button {...props} className={`btn btn-${variant} ${small?'btn-sm':''} ${props.className||''}`}>{children}</button>;}
 export function IconButton({children,label:aria,...props}:React.ButtonHTMLAttributes<HTMLButtonElement>&{label:string}){return <button {...props} title={aria} aria-label={aria} className={`icon-btn ${props.className||''}`}>{children}</button>;}
 export function Badge({value,children,tone}:{value?:string;children?:React.ReactNode;tone?:string}){return <span title={value||(typeof children==='string'?children:undefined)} className={`badge ${tone||toneOf(value||'')}`}>{typeof children==='string'?label(children):children??label(value)}</span>;}
-export function ChannelTag({channel,compact=false}:{channel:Channel;compact?:boolean}){const Icon={AI_CALL:Bot,TELESALE:Headphones,FIELD:MapPin,SOUNDBOX:Speaker,INAPP:Bell}[channel];return <span className="channel-tag" style={{color:channelTextColors[channel],background:channelColors[channel]+'12',borderColor:channelColors[channel]+'38'}}><Icon size={15}/>{!compact&&label(channel)}</span>;}
+/** IRIS logo at icon size; takes lucide's `size` so it fits any Icon slot (menu, channel tag, headers). Decorative: the text beside it names it. */
+export function IrisIcon({size=18}:{size?:number}){return <img src="/assets/iris-logo.png" width={size} height={size} alt="" aria-hidden="true" className="iris-icon"/>;}
+export function ChannelTag({channel,compact=false}:{channel:Channel;compact?:boolean}){const Icon={AI_CALL:IrisIcon,TELESALE:Headphones,FIELD:MapPin,SOUNDBOX:Speaker,INAPP:Bell}[channel];return <span className="channel-tag" style={{color:channelTextColors[channel],background:channelColors[channel]+'12',borderColor:channelColors[channel]+'38'}}><Icon size={15}/>{!compact&&label(channel)}</span>;}
 export function Reasons({items}:{items:string[]}){return <div className="reason-chips">{items.map((r,i)=><span className="reason-chip" key={i}>{plain(r).replace(/^[A-Z]\d{1,2}\s+/,'')}</span>)}</div>;}
 export function Flags({items,compact=false}:{items:string[];compact?:boolean}){if(compact)return items.length?<span className="flag-count" title={items.map(label).join(' · ')} aria-label={items.map(label).join(' · ')}>+{items.length}</span>:null;return <div className="inline wrap">{items.slice(0,3).map(f=><Badge key={f} value={f}/>)}{items.length>3&&<span title={items.slice(3).map(label).join(', ')}>+{items.length-3}</span>}</div>;}
 export function Tabs({items,value,onChange}:{items:string[][];value:string;onChange?:(v:string)=>void}){const [params,set]=useSearchParams();return <div className="tabs" role="tablist">{items.map(([key,title])=><button key={key} role="tab" aria-selected={value===key} className={value===key?'active':''} onClick={()=>{if(onChange)onChange(key);else{const p=new URLSearchParams(params);p.set('tab',key);p.delete('trang');set(p,{replace:true});}}}>{title}</button>)}</div>;}
