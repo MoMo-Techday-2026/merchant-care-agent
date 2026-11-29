@@ -14,8 +14,8 @@
 
 :root {
   /* ===== Primary (Primary Colors - trang 2 PDF) ===== */
-  --momo-pink: #FF0077;       /* Màu hồng đồng bộ theo yêu cầu 29/11/2026 (trước đây #D84294, trước nữa #A50064) */
-  --momo-pink-dark: #D6006A;  /* dẫn xuất tối hơn, dùng cho hover/pressed */
+  --momo-pink: #FF0077;       /* màu thương hiệu: nền, viền, thanh, biểu tượng */
+  --momo-pink-dark: #D6006A;  /* chữ hồng và nền có chữ trắng (đạt WCAG AA 4.5:1) */
   --momo-white: #FFFFFF;
   --momo-black: #000000;
 

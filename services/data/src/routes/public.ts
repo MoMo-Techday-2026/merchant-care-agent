@@ -53,7 +53,7 @@ const Merchants = z.object({ review: z.literal("1").optional(), group: z.enum(["
 const MasterQuery = z.object({ q: z.string().max(100).optional(), source: z.enum(["Minh họa", "Đăng ký từ form"]).optional(), group: z.enum(["A", "B", "C"]).optional(),
   page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(50).default(20) });
 const Lookup = z.object({ q: z.string().max(40).default("") });
-const Calls = z.object({ merchantId: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() });
+const Calls = z.object({ merchantId: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(500).optional() }); // Lịch sử cuộc gọi lọc theo ngày ở Hub: cần đủ cuộc gọi, không chỉ 100 cuộc mới nhất
 const ScheduleBody = z.object({ merchantIds: z.array(z.string().trim().min(1).max(40)).min(1).max(20), dueAt: z.iso.datetime({ offset: true }).optional(), reason: Reason.optional(), by: By });
 // D7 registration form: Vietnamese messages per field so the form can show them next to the input
 const text = (label: string, min: number, max: number) => z.string({ error: `Vui lòng nhập ${label}` }).trim().min(min, `Vui lòng nhập ${label}`).max(max, `${label[0]!.toUpperCase()}${label.slice(1)} tối đa ${max} ký tự`);

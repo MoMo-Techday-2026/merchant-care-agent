@@ -30,7 +30,7 @@ export default function Orchestrator() {
   const [params, setParams] = useSearchParams();
   const legacy = params.get('tab'); // old links: ?tab=review, ?tab=new / ?new=1 (→ nhận loa 7 ngày)
   const status = params.get('status') ?? (legacy === 'review' ? 'review' : '');
-  // Ngày chăm sóc (Phong 29/11): merchant đang chờ gửi thông báo / chờ AI gọi = hôm nay; còn lại = lần chăm sóc gần nhất.
+  // Ngày chăm sóc: merchant đang chờ gửi thông báo / chờ AI gọi = hôm nay; còn lại = lần chăm sóc gần nhất.
   // Ở bước CS, Sale/FO thì là ngày tạo ca. Bộ lọc ngày áp cho cả thang 4 bước lẫn bảng.
   const range = useDateRange(), nowIso = now().toISOString();
   const careAt = (m: MerchantRow) => m.touch ? nowIso : m.lastTouchAt ?? m.orchestration?.finishedAt ?? m.orchestration?.createdAt ?? null;

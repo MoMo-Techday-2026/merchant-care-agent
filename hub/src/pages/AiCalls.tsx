@@ -31,7 +31,7 @@ export default function AiCalls() {
 /** One row of the care history: a call (Agent Voice) or a guidance notification (Agent Action: in-app / speaker). Chất lượng 29/11: outcome, sentiment, score and insight arrive computed. */
 interface ActivityRow { key: string; merchantId: string; at: string; channel: string; agent: string; content: string; result: string; callId?: string;
   outcome?: CallOutcome | null; sentiment?: Sentiment | null; rating?: number | null; reviewed?: boolean; insight?: string | null; aiRating?: number | null; humanRating?: number | null }
-/** Lịch sử cuộc gọi (Phong 29/11): chỉ cuộc gọi (gọi ra, gọi đến) — thông báo xem ở trang Thông báo. Cùng quy tắc các trang danh sách: lọc ngày, tìm + lọc tách khỏi sắp xếp, mỗi ô 2 dòng, bấm để mở lời thoại. */
+/** Lịch sử cuộc gọi: chỉ cuộc gọi (gọi ra, gọi đến) — thông báo xem ở trang Thông báo. Cùng quy tắc các trang danh sách: lọc ngày, tìm + lọc tách khỏi sắp xếp, mỗi ô 2 dòng, bấm để mở lời thoại. */
 const KINDS: [string, string][] = [['', 'Tất cả'], ['out', 'Gọi ra'], ['in', 'Gọi đến']];
 const LOG_SORTS: [string, string][] = [['', 'Mới nhất trước'], ['old', 'Cũ nhất trước']];
 const OUT_DOT: Record<CallOutcome, string> = { resolved: 'green', in_progress: 'blue', unresolved: 'orange' };

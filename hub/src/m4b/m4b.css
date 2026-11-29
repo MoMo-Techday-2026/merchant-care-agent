@@ -1,10 +1,10 @@
 /* M4B registration screen (layout from the team's M4B screen, without logo/photo upload). */
-.m4b-page{--m-pink:#FF0077;min-height:100vh;background:#fbf7fa;color:#24252b}
+.m4b-page{--m-pink:#D6006A;min-height:100vh;background:#fbf7fa;color:#24252b}
 .m4b-page .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .m4b-page .m4b-tag{display:inline-flex;align-items:center;gap:4px;background:#f0f1f5;border-radius:6px;color:#666a75;font-weight:600;font-size:11px;line-height:1.5;padding:3px 7px;white-space:nowrap}
-.m4b-page .m4b-tag.pink{background:#FFEBF5;color:#FF0077}
+.m4b-page .m4b-tag.pink{background:#FFEBF5;color:#D6006A}
 .m4b-primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;background:var(--m-pink);color:#fff;font-size:14px;font-weight:700;padding:13px 20px;border:0;border-radius:9px;min-height:46px;white-space:nowrap}
-.m4b-primary:hover:not(:disabled){background:#FF0077;box-shadow:0 5px 15px #FF007720}
+.m4b-primary:hover:not(:disabled){background:#B3005A;box-shadow:0 5px 15px #FF007720}
 .m4b-primary:disabled{opacity:.7;cursor:progress}
 .m4b-spin{animation:m4b-spin 1s linear infinite}
 @keyframes m4b-spin{to{transform:rotate(360deg)}}
@@ -21,7 +21,7 @@
 .m4b-steps{margin-top:36px;display:flex;flex-direction:column;gap:27px;position:relative}
 .m4b-steps:before{content:'';width:1px;height:140px;position:absolute;top:15px;left:22px;background:#e3d7e0}
 .m4b-steps>div{display:flex;align-items:center;gap:15px;position:relative}
-.m4b-steps>div>span{width:45px;height:45px;flex-shrink:0;border:1px solid #eadce6;border-radius:13px;background:#fff;display:grid;place-items:center;color:#FF0077}
+.m4b-steps>div>span{width:45px;height:45px;flex-shrink:0;border:1px solid #eadce6;border-radius:13px;background:#fff;display:grid;place-items:center;color:#D6006A}
 .m4b-steps>div:first-child>span{background:#FFE0EF;border-color:#FFC2DF}
 .m4b-steps strong{font-size:13px;font-weight:650}
 .m4b-steps p{font-size:12px;margin:3px 0 0;color:#5d606b}
@@ -53,7 +53,7 @@
 .m4b-radio-list input:checked{border:6px solid #FF0077}
 .m4b-field-note{font-size:12px;margin:8px 0 0;color:#5f626b}
 .m4b-form-footer{padding:13px 13px 0;background:#fff;margin-top:14px}
-.m4b-form-footer .m4b-primary{display:flex;width:100%;font-size:16px;background:#FF0077;border-radius:8px}
+.m4b-form-footer .m4b-primary{display:flex;width:100%;font-size:16px;background:#D6006A;border-radius:8px}
 .m4b-terms{display:flex;align-items:flex-start;gap:8px;margin:0 0 17px;font-size:13px;line-height:1.5}
 .m4b-terms>input{width:16px;height:16px;min-height:0;margin:2px 0 0;padding:0;flex-shrink:0;accent-color:var(--m-pink)}
 .m4b-form-footer>.m4b-field-error{margin:-10px 0 14px}

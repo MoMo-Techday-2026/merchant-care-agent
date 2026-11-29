@@ -151,7 +151,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
          CASE WHEN ended = 0 AND started_at < ?1 THEN coalesce(summary, ?2) ELSE summary END AS summary, sentiment, satisfaction, needs_human AS needsHuman, source,
          ${EFFECTIVE("outcome")} AS outcome, ${EFFECTIVE("rating")} AS rating, json_extract(quality, '$.insight') AS insight, review IS NOT NULL AS reviewed,
          coalesce(json_extract(judge, '$.overall'), json_extract(quality, '$.rating')) AS aiRating, json_extract(review, '$.rating') AS humanRating FROM calls
-       ${o.merchantId ? "WHERE merchant_id = ?4" : ""} ORDER BY started_at DESC, id LIMIT ?3`, openSince(), CUT_OFF, Math.min(o.limit ?? 50, 100), ...(o.merchantId ? [o.merchantId] : []))
+       ${o.merchantId ? "WHERE merchant_id = ?4" : ""} ORDER BY started_at DESC, id LIMIT ?3`, openSince(), CUT_OFF, Math.min(o.limit ?? 50, 500), ...(o.merchantId ? [o.merchantId] : []))
       .map(r => ({ ...r, ended: !!r.ended, needsHuman: !!r.needsHuman, reviewed: !!r.reviewed })),
 
     /** R34: seq check + device/DNC patch + audit + call row + lines + actions commit together. Throws HttpErr (409 stale_seq/call_ended/call_mismatch, 404). */

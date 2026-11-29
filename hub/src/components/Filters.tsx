@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { addDays, addMonths, format, isSameMonth, startOfMonth, startOfWeek } from 'date-fns';
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-/** Bộ lọc dùng chung (Phong 29/11): thay hộp chọn và lịch mặc định của trình duyệt bằng giao diện riêng, cùng một kiểu ở mọi trang. */
+/** Bộ lọc dùng chung: thay hộp chọn và lịch mặc định của trình duyệt bằng giao diện riêng, cùng một kiểu ở mọi trang. */
 
 /** Đóng khi bấm ra ngoài hoặc nhấn Esc. */
 function useDismiss<T extends HTMLElement>(open: boolean, close: () => void) {
@@ -10,9 +10,10 @@ function useDismiss<T extends HTMLElement>(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+    // bắt Esc ở pha capture của window và chặn lan tiếp: trong ngăn trượt / hộp thoại, Esc chỉ đóng menu chứ không đóng cả ngăn
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); close(); } };
+    document.addEventListener('mousedown', down); window.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key, true); };
   }, [open, close]);
   return ref;
 }

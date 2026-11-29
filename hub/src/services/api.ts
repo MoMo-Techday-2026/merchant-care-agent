@@ -27,7 +27,7 @@ export const useMerchant=(id:string)=>useQuery({queryKey:['merchant',id],queryFn
 export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),...poll(LIST_POLL_MS)});
 export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[];serverNow:string}>('/api/v1/incidents').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)});
 export const useNotifications=()=>useQuery({queryKey:['notifications'],queryFn:()=>get<{items:NotificationView[]}>('/api/v1/notifications?limit=100'),...poll(LIST_POLL_MS)});
-export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'100'})}`),...poll(LIST_POLL_MS)});
+export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'500'})}`),...poll(LIST_POLL_MS)});
 /** `poll`: Lắng nghe re-reads the call every second until it is over (Enrich or closed); a 404 (call on another server instance) keeps polling. */
 export const useCallView=(id:string,poll=false)=>useQuery({queryKey:['call',id],queryFn:()=>get<CallView>(`/api/v1/calls/${encodeURIComponent(id)}`),enabled:!!id,
  refetchInterval:q=>poll&&!callOver(q.state.data)?1000:judgePollMs(q.state.data),refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
