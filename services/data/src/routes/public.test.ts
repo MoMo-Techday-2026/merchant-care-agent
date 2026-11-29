@@ -113,6 +113,36 @@ describe("portal", () => {
     expect(v).toMatchObject({ merchantId: "M-000003", ended: true }); expect(v.transcript.length).toBeGreaterThan(0); expect(v.transcript[0].role).toMatch(/agent|merchant/);
     await request(app).get("/api/v1/calls?limit=0").set(H).expect(400);
   });
+  it("calls: mới nhất lên đầu ở nhật ký, Merchant 360 và bảng đang diễn ra; cùng giờ bắt đầu thì theo mã", async () => {
+    const { app, db } = mk();
+    const at = (min: number) => new Date(NOW.getTime() + min * 60_000).toISOString();
+    const ins = db.raw.prepare(`INSERT INTO calls(id, merchant_id, direction, "trigger", started_at, ended) VALUES(?, 'M-000003', 'inbound', 'inbound', ?, ?)`);
+    ins.run("z-old", at(-60 * 24 * 60), 1); ins.run("b-tie", at(-2), 0); ins.run("c-new", at(-1), 0); ins.run("a-tie", at(-2), 0); // inserted out of order
+    type C = { id: string; startedAt: string };
+    const newestFirst = (xs: C[]) => xs.every((c, i) => i === 0 || xs[i - 1]!.startedAt > c.startedAt || (xs[i - 1]!.startedAt === c.startedAt && xs[i - 1]!.id < c.id));
+    const get = async (p: string) => (await request(app).get(`/api/v1${p}`).set(H).expect(200)).body;
+    const mine = (await get("/calls?merchantId=M-000003")).items as C[], m360 = (await get("/merchants/M-000003")).calls as C[];
+    for (const xs of [mine, m360, (await get("/calls?limit=100")).items as C[], (await get("/calls/active")).items as C[]]) expect(newestFirst(xs), xs.map(c => c.id).join(",")).toBe(true);
+    expect(mine.map(c => c.id).slice(0, 3)).toEqual(["c-new", "a-tie", "b-tie"]); expect(mine.at(-1)!.id).toBe("z-old"); expect(m360.map(c => c.id)).toEqual(mine.map(c => c.id));
+    expect((await get("/calls/active")).items.map((c: C) => c.id).filter((id: string) => id.endsWith("-tie") || id === "c-new")).toEqual(["c-new", "a-tie", "b-tie"]);
+  });
+  it("calls/:id: mỗi câu thoại có giờ nói (ISO), tăng dần trong cuộc gọi; cuộc gọi trực tiếp lấy giờ ghi lượt; ai-service đọc lời thoại không kèm giờ", async () => {
+    const { app, db } = mk();
+    const get = async (p: string) => (await request(app).get(`/api/v1${p}`).set(H).expect(200)).body;
+    for (const { id } of (await get("/calls?limit=100")).items as { id: string }[]) {
+      const v = (await get(`/calls/${id}`)) as { startedAt: string; transcript: { at?: string }[] };
+      const at = v.transcript.map(l => l.at);
+      expect(at.every(a => typeof a === "string" && !Number.isNaN(Date.parse(a))), id).toBe(true);
+      expect(at.every((a, i) => i === 0 || a! > at[i - 1]!), id).toBe(true); // seeded lines: a few seconds apart
+      if (at.length) expect(at[0]! >= v.startedAt, id).toBe(true);
+    }
+    db.repos.calls.commitTurn("live-1", { expectedSeq: 0, merchantId: "M-000002", direction: "inbound", trigger: "inbound", reason: "Merchant gọi tổng đài", startedAt: NOW.toISOString(), agentState: {},
+      lines: [{ role: "merchant", text: "alo em" }, { role: "agent", text: "Dạ em nghe" }], actions: [], ended: false, patch: {} });
+    expect((await get("/calls/live-1")).transcript).toEqual([{ role: "merchant", text: "alo em", at: NOW.toISOString() }, { role: "agent", text: "Dạ em nghe", at: NOW.toISOString() }]);
+    db.raw.prepare("UPDATE call_lines SET at = NULL WHERE call_id = 'live-1' AND idx = 1").run();
+    expect((await get("/calls/live-1")).transcript[1]).toEqual({ role: "agent", text: "Dạ em nghe" }); // no stored time: no time shown
+    expect(db.repos.calls.get("live-1")!.transcript).toEqual([{ role: "merchant", text: "alo em" }, { role: "agent", text: "Dạ em nghe" }]);
+  });
   it("settings: GET mặc định R39; PUT cần lý do + hợp lệ, ghi audit; sai miền → 400", async () => {
     const { app, db } = mk();
     expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2 }, updatedBy: "Hệ thống" });

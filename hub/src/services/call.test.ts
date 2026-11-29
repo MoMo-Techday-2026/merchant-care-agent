@@ -313,7 +313,7 @@ describe("hands-free voice call (useCall)", () => {
     await voiceCall();
     await vi.waitFor(() => expect(ttsBodies).toHaveLength(2));
     expect(ttsBodies.map(b => (b as { text: string }).text)).toEqual([opening, rest]);
-    expect(render().lines.filter(l => l.role === "agent")).toEqual([{ role: "agent", text: line }]);
+    expect(render().lines.filter(l => l.role === "agent")).toEqual([{ role: "agent", text: line, at: expect.any(String) }]); // each line shows when it was said
   });
 
   it("nudge off (localStorage mca.voice.nudge = 0) — silence: re-listens twice, then stops with a message", async () => {
@@ -350,7 +350,7 @@ describe("hands-free voice call (useCall)", () => {
       await vi.waitFor(() => expect(audios).toHaveLength(3));
       const first = "Dạ, chị Ba còn nghe em không ạ? Loa của chị còn báo tiền không ạ?";
       expect(lastTts()).toBe(first);
-      expect(render().lines.at(-1)).toEqual({ role: "agent", text: first });
+      expect(render().lines.at(-1)).toEqual({ role: "agent", text: first, at: expect.any(String) });
       expect(render()).toMatchObject({ voiceError: "", speaking: true });
       expect(vi.mocked(listenOnce).mock.calls.filter(c => !c[2]).map(c => c[3])).toEqual([5000]);
       audios[2]!.onended!();
@@ -394,7 +394,7 @@ describe("hands-free voice call (useCall)", () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(listenOnce).not.toHaveBeenCalled();
       expect(ttsBodies).toEqual([]);
-      expect(render().lines).toEqual([{ role: "agent", text: "Chị cần em hỗ trợ gì ạ?" }]);
+      expect(render().lines).toEqual([{ role: "agent", text: "Chị cần em hỗ trợ gì ạ?", at: expect.any(String) }]);
     });
   });
 });

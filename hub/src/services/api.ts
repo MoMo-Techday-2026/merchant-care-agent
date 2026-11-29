@@ -31,9 +31,9 @@ export const useCallView=(id:string,poll=false)=>useQuery({queryKey:['call',id],
  refetchInterval:q=>poll&&!callOver(q.state.data)?1000:judgePollMs(q.state.data),refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
 /** The AI score lands a few seconds after the call is stored: re-read every 5 s until it is there, for at most a minute after the last line (it may never come: model limit, no merchant line). */
 export const JUDGE_POLL_MS=5_000,JUDGE_WAIT_MS=60_000;
-export function judgePollMs(c?:Pick<CallView,'finished'|'judge'|'transcript'|'lineAt'>,nowMs=now().getTime()):number|false{
+export function judgePollMs(c?:Pick<CallView,'finished'|'judge'|'transcript'>,nowMs=now().getTime()):number|false{
  if(!c?.finished||c.judge||!c.transcript.some(l=>l.role==='merchant'))return false;
- const last=c.lineAt?.filter(Boolean).at(-1);
+ const last=c.transcript.map(l=>l.at).filter(Boolean).at(-1);
  return last&&nowMs-Date.parse(last)<JUDGE_WAIT_MS?JUDGE_POLL_MS:false;
 }
 export const useActiveCalls=()=>useQuery({queryKey:['calls','active'],queryFn:()=>get<{items:LiveCall[];serverNow:string}>('/api/v1/calls/active').then(r=>{syncClock(r.serverNow);return r;}),refetchInterval:q=>activePollMs(q.state.data?.items)});

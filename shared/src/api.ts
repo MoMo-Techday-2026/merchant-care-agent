@@ -79,7 +79,7 @@ export interface TicketInsight { callId: string; at: string; text: string; outco
 export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group }
 /** `closed`: the call is over and no Enrich will come (closed incomplete: deadline, failure or budget; or abandoned open past the call time limit). */
 export interface CallView { seq: number; ended: boolean; closed: boolean; transcript: CallRecord["transcript"]; finished?: CallFinished; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; actions: CallRecord["actions"]; enrich?: EnrichResult;
-  lineAt?: (string | null)[]; quality?: CallQuality | null; review?: CallReview | null; judge?: CallJudge | null } // chất lượng 29/11: giờ từng câu; review undefined = cuộc gọi chưa lưu (chưa chấm lại được)
+  quality?: CallQuality | null; review?: CallReview | null; judge?: CallJudge | null } // giờ từng câu: transcript[i].at; review undefined = cuộc gọi chưa lưu (chưa chấm lại được)
 export interface DashboardView { groups: Record<Group, number>; review: number; coverage30: { cared: number; eligible: number };
   coverageByStage: Partial<Record<Stage, { cared: number; eligible: number }>>; handoffs: { open: number; overdue: number };
   incidentsActive: number; touchesPlanned: { ai_call: number; in_app: number };

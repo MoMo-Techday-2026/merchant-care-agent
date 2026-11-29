@@ -6,6 +6,8 @@ export const num=(n:number)=>new Intl.NumberFormat('vi-VN',{maximumFractionDigit
 export const pct=(n:number)=>`${num(n)}%`;
 export const date=(d?:string|null)=>d?new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d)):'—';
 export const shortDate=(d:string)=>new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d));
+/** Vietnam clock time "HH:mm:ss" (when a call line was said). */
+export const time=(d:string)=>new Intl.DateTimeFormat('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d));
 export const day=(d:string)=>new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(d));
 /** Score with its sign and a Vietnamese decimal comma: +0,12 / −0,60. */
 export const signed=(n:number)=>new Intl.NumberFormat('vi-VN',{minimumFractionDigits:2,maximumFractionDigits:2,signDisplay:'exceptZero'}).format(n);

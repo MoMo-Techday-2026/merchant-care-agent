@@ -1,5 +1,5 @@
 // F7 "Lắng nghe": the server commits a whole turn at once, so the listener paces it here. Presentation timing only, no rules.
-export type ListenLine = { role: 'agent' | 'merchant'; text: string };
+export type ListenLine = { role: 'agent' | 'merchant'; text: string; at?: string };
 
 /** How long the merchant "types" before their line shows: 35 ms per character, between 0.8 s and 3 s. */
 export const typingMs = (text: string) => Math.min(3000, Math.max(800, text.length * 35));
@@ -7,6 +7,10 @@ export const typingMs = (text: string) => Math.min(3000, Math.max(800, text.leng
 export const readMs = (text: string) => Math.min(8000, Math.max(1500, text.length * 60));
 /** Joining mid-call: the history shows at once and pacing starts at the newest exchange (from its merchant line). */
 export const catchUp = (lines: ListenLine[]) => Math.max(0, lines.map(l => l.role).lastIndexOf('merchant'));
+
+/** Board cards newest call first, ties by id (the server's order); a card fading out keeps its place. */
+export const newestFirst = <T extends { call: { startedAt: string; id: string } }>(cards: T[]) =>
+  [...cards].sort((a, b) => b.call.startedAt.localeCompare(a.call.startedAt) || a.call.id.localeCompare(b.call.id));
 
 /** F8 board: Cuộc gọi đến | Cuộc gọi ra columns in server order; `live` counts the calls still on the line (cards fading out are not counted). */
 export function boardColumns<T extends { direction: 'inbound' | 'outbound' }>(cards: { call: T; leaving: boolean }[]) {

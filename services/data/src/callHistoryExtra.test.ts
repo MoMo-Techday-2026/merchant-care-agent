@@ -53,7 +53,7 @@ describe.each(CLOCKS.map(t => [t.toISOString(), t] as const))("lịch sử cuộ
     const app = createDataApp({ db, accessCode: "x", internalToken: "t", dailyCap: 10_000, perMinute: 10_000 });
     const v = (await request(app).get("/api/v1/calls/CALL-X04").set({ "x-access-code": "x" }).expect(200)).body;
     const last4 = (db.raw.prepare("SELECT id_last4 AS l FROM merchants WHERE id = 'M4B-000002'").get() as { l: string }).l;
-    expect(JSON.stringify(v.transcript)).not.toContain(last4); expect(v.lineAt).toHaveLength(v.transcript.length);
+    expect(JSON.stringify(v.transcript)).not.toContain(last4); expect(v.transcript.every((l: { at?: string }) => typeof l.at === "string")).toBe(true);
   });
 
   it("không đổi nhóm / điểm / kế hoạch của merchant nào (lịch sử chỉ là cuộc gọi + ticket của nó)", () => {

@@ -28,8 +28,8 @@ describe('outcome labels',()=>{
   });
 });
 describe('judgePollMs',()=>{
-  const at='2026-11-29T03:00:00Z',t=Date.parse(at),merchant=[{role:'agent' as const,text:'Dạ'},{role:'merchant' as const,text:'Ừ'}];
-  const call={finished:{} as never,judge:null,transcript:merchant,lineAt:[at,null]};
+  const at='2026-11-29T03:00:00Z',t=Date.parse(at),merchant=[{role:'agent' as const,text:'Dạ',at},{role:'merchant' as const,text:'Ừ'}];
+  const call={finished:{} as never,judge:null,transcript:merchant};
   it('re-reads every 5 s until the AI score lands, at most a minute after the last line',()=>{
     expect(judgePollMs(call,t+10_000)).toBe(5_000);
     expect(judgePollMs(call,t+61_000)).toBe(false);

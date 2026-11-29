@@ -586,7 +586,7 @@ describe("F7 traffic on the run-due tick", { timeout: 20_000 }, () => {
     expect(r.ran).toMatchObject({ direction: "inbound", status: "done", merchantId: expect.not.stringMatching(/^M-H/) });
     const v = (await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body;
     expect(v).toMatchObject({ direction: "inbound", trigger: "inbound", ended: true, finished: { enrich: { summary: "ổn" } } });
-    expect(v.transcript[0]).toEqual({ role: "agent", text: "Dạ em chào chị." });
+    expect(v.transcript[0]).toEqual({ role: "agent", text: "Dạ em chào chị.", at: expect.any(String) });
     expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(6);
     expect(prompts[0]).toMatch(/đang gọi lên tổng đài MoMo[\s\S]*Mong muốn: Gọi lên/);
     expect((await tick(app).expect(200)).body).toEqual({ ran: null });
@@ -628,6 +628,6 @@ describe("F7 server-side pacing", { timeout: 20_000 }, () => {
     const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
     expect(r.ran).toMatchObject({ status: "done" });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(paceMs("Dạ em nghe".length, Infinity)); // 1500 ms
-    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body.transcript.filter((l: { role: string }) => l.role === "merchant")).toEqual([{ role: "merchant", text: "Alo em" }]);
+    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body.transcript.filter((l: { role: string }) => l.role === "merchant")).toEqual([{ role: "merchant", text: "Alo em", at: expect.any(String) }]);
   });
 });

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { plain } from './format';
+import { plain, time } from './format';
+
+describe('time', () => {
+  it('a call line: Vietnam clock HH:mm:ss, 24 h', () => {
+    expect(time('2026-11-29T03:04:05Z')).toBe('10:04:05');
+    expect(time('2026-11-29T17:00:09.500Z')).toBe('00:00:09');
+  });
+});
 
 describe('plain', () => {
   it('removes internal names from stored text', () => {
