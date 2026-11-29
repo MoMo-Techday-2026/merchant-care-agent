@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { CallFinished, MerchantRow, ToolAction } from '@mca/shared';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
@@ -36,6 +36,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
   const call=useCall();
+  useEffect(()=>{call.changeVoice(true);},[]); // calls on this page are always voice; typing only when the mic or speech recognition is unavailable
   const m=useMerchant(call.call?.merchantId??merchantId).data;
   const merchants=useMerchants().data?.items??[];
   const handoffs=useHandoffs().data?.items??[];
@@ -71,7 +72,18 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
   return <div className="section-gap stack">
-    <Card title="Cuộc gọi AI" action={<Select aria-label="Chế độ trao đổi" value={call.voice?'VOICE':'CHAT'} options={['CHAT','VOICE']} onChange={e=>call.changeVoice(e.target.value==='VOICE')}/>}>
+    <div className="notice info stack" role="note">
+      <strong>Thử cuộc gọi với trợ lý AI</strong>
+      <p>Trên màn hình này, bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo bằng giọng nói. Cuộc gọi chạy trên trình duyệt, không gọi vào điện thoại thật, và toàn bộ dữ liệu merchant là dữ liệu minh họa.</p>
+      <ol className="call-guide">
+        <li>Chọn <b>Merchant gọi đến</b> rồi tìm merchant, ví dụ nhập <b>802</b> để chọn Tạp Hóa Minh Anh. Hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant trong danh sách.</li>
+        <li>Bấm <b>Bắt đầu cuộc gọi</b> và cho phép trình duyệt dùng micro. Nên dùng Chrome và đeo tai nghe để AI không nghe lại tiếng của chính nó.</li>
+        <li>Khi thấy <b>Đang nghe</b>, hãy nói như một chủ quán, ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>. Bạn có thể nói chen khi AI đang nói.</li>
+        <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
+      </ol>
+      <p className="muted tiny">Sau cuộc gọi, lời thoại, các thao tác AI đã làm và điểm đánh giá chất lượng nằm ở tab Lịch sử cuộc gọi.</p>
+    </div>
+    <Card title="Cuộc gọi AI">
       <div className="card-body stack">
         <Field label="Hướng gọi"><Select value={direction} disabled={locked}
           options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
@@ -118,11 +130,11 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           <p>{handoff?.reason??call.handoff?.reason}{handoff&&' · Hạn '+date(handoff.slaDueAt)}</p></div>}
         {!call.call?.quotaExhausted&&!hasCall&&call.retry===undefined&&!call.busy&&<div><Button variant="primary" disabled={!m||blocked} onClick={()=>void call.start(merchantId,direction,m?.row.salutation)}>Bắt đầu cuộc gọi</Button></div>}
         {call.retry!==undefined&&<div><Button disabled={call.busy} onClick={()=>void call.tryAgain()}>Thử lại</Button></div>}
-        {inProgress&&<form className="inline wrap" onSubmit={e=>{e.preventDefault();if(canReply) void reply(message);}}>
+        {inProgress&&(!sttSupported()||!!call.voiceError)&&<form className="inline wrap" onSubmit={e=>{e.preventDefault();if(canReply) void reply(message);}}>
           <Field label="Câu của merchant"><input value={message} disabled={!canReply} maxLength={MAX_UTTERANCE_LENGTH} onChange={e=>setMessage(e.target.value)}/></Field>
           <Button type="submit" variant="primary" disabled={!canReply||!message.trim()}>Gửi</Button>
-          {call.voice&&sttSupported()&&!call.listening&&<Button type="button" disabled={!canReply} onClick={call.mic}>Nói bằng micro</Button>}
         </form>}
+        {inProgress&&call.voice&&sttSupported()&&!call.listening&&<div><Button disabled={!canReply} onClick={call.mic}>Nói bằng micro</Button></div>}
         {(inProgress||call.busy&&call.call&&!call.call.ended)&&<div className="inline wrap">
           <Button disabled={call.call?.ending} onClick={()=>void call.stop()}>Kết thúc cuộc gọi</Button>
         </div>}
