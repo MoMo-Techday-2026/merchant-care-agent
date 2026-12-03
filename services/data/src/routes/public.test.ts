@@ -12,10 +12,10 @@ const H = { "x-access-code": "c" };
 const who = { by: "Lan CS" };
 
 describe("portal", () => {
-  it("list: 62 item có nhóm + touch + stats; review=1 chỉ còn needsReview; ?group & ?q", async () => {
+  it("list: 63 item có nhóm + touch + stats; review=1 chỉ còn needsReview; ?group & ?q", async () => {
     const { app } = mk();
     const all = (await request(app).get("/api/v1/merchants").set(H).expect(200)).body;
-    expect(all.items).toHaveLength(62); expect(typeof all.serverNow).toBe("string");
+    expect(all.items).toHaveLength(63); expect(typeof all.serverNow).toBe("string");
     expect(all.items[0]).toMatchObject({ id: "M-H00001", group: "B", stage: "ACTIVE", touch: { trigger: "soundbox_offline_while_selling", channel: "ai_call" }, careOverride: null, stats: { txn7d: expect.any(Number) } });
     const rv = (await request(app).get("/api/v1/merchants?review=1").set(H)).body.items;
     expect(rv.length).toBeGreaterThan(0); expect(rv.every((x: { confidence: { level: string; pct: number }; needsReview: boolean }) => x.needsReview && (x.confidence.level === "Thấp" || x.confidence.pct < 70))).toBe(true);
@@ -169,7 +169,7 @@ describe("portal", () => {
     await request(app).post("/api/v1/reset").set(H).expect(403, { error: "admin_code" });
     await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-2" }).expect(403, { error: "admin_code" });
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
-    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-1" }).expect(200, { merchants: 62 });
+    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-1" }).expect(200, { merchants: 63 });
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(false);
   });
   it("ADMIN_CODE không đặt → Reset tắt", async () => {
@@ -185,18 +185,18 @@ describe("portal", () => {
   it("views/dashboard + incidents list; lookup q quá dài → 400", async () => {
     const { app } = mk();
     const v = (await request(app).get("/api/v1/views/dashboard").set(H).expect(200)).body;
-    expect(v.groups.A + v.groups.B + v.groups.C).toBe(62); expect(v).not.toHaveProperty("illustrative"); expect(v.resolution).toHaveLength(4);
+    expect(v.groups.A + v.groups.B + v.groups.C).toBe(63); expect(v).not.toHaveProperty("illustrative"); expect(v.resolution).toHaveLength(4);
     const inc = (await request(app).get("/api/v1/incidents").set(H).expect(200)).body;
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
   });
-  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 62 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
+  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 63 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
     const { app } = mk();
     const cat = (await request(app).get("/api/v1/master-data/catalog").set(H).expect(200)).body;
     expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(77); expect(cat.fields[0].key).toBe("mid");
     const first = (await request(app).get("/api/v1/master-data").set(H).expect(200)).body;
-    expect(first).toMatchObject({ total: 62, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
-    expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(2);
+    expect(first).toMatchObject({ total: 63, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
+    expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(3);
     await request(app).get("/api/v1/master-data?size=51").set(H).expect(400);
     await request(app).get("/api/v1/master-data?group=Z").set(H).expect(400);
     expect((await request(app).get("/api/v1/master-data?q=bun bo an nhien").set(H)).body.items.map((x: { id: string }) => x.id)).toContain("M4B-000004");

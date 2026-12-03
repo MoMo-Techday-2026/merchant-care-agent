@@ -32,13 +32,13 @@ describe("seed round-trip budget", () => {
     const raw = open(), { c, db, tx } = counted(raw);
     expect(migrate(db, tx)).toHaveLength(readdirSync(new URL("../migrations/", import.meta.url)).filter(f => f.endsWith(".sql")).length);
     const migrateTrips = c.n; c.n = 0;
-    expect(tx(() => { clearAll(db); return seed(db, NOW); })).toBe(62);
+    expect(tx(() => { clearAll(db); return seed(db, NOW); })).toBe(63);
     const seedTrips = c.n;
     console.log(JSON.stringify({ migrateTrips, seedTrips }));
     expect(migrateTrips).toBeLessThan(15);
     expect(seedTrips).toBeLessThan(60);
     const n = (t: string) => (raw.prepare(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n;
-    expect([n("merchants"), n("transactions"), n("call_lines"), n("touchpoints"), n("handoffs"), n("handoff_notifications")]).toEqual([62, 42877, 438 + EXTRA_LINES, 399, 19 + EXTRA_TICKETS, 4]); // touchpoints: + 14 days of notices and taps (seed/noti.ts); + callHistoryExtra
+    expect([n("merchants"), n("transactions"), n("call_lines"), n("touchpoints"), n("handoffs"), n("handoff_notifications")]).toEqual([63, 43087, 438 + EXTRA_LINES, 399, 19 + EXTRA_TICKETS, 4]); // touchpoints: + 14 days of notices and taps (seed/noti.ts); + callHistoryExtra
     // notifications hang off the seeded handoffs' real rowids (computed from each multi-row INSERT's lastInsertRowid)
     expect(raw.prepare("SELECT count(*) AS n FROM handoff_notifications n JOIN handoffs h ON h.id = n.handoff_id WHERE h.dossier IS NULL").get()).toMatchObject({ n: 4 });
     expect(raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);

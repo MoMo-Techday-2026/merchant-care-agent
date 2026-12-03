@@ -111,10 +111,11 @@ const SEED_SCHEDULES: [string, number, string][] = [
 const RECEIPT = 35_000, HOUR = 3600_000;
 /** An unfinished sample ticket's deadline is at least this long after the reset (reset 08:00 → nothing past SLA before 12:00, so a 10:00 recording is not full of "Quá SLA"). */
 export const SEED_SLA_HOLD_MIN = 240;
-/** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows) → children, offsets re-based on `now`. */
-export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): number {
+/** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows) → children, offsets re-based on `now`.
+ * `only`: just these merchants and their own rows (a hero added after the DB was seeded); users, incidents, tickets, schedules, notices and the extra call history stay as they are. */
+export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only?: ReadonlySet<string>): number {
   const data = loc29(), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
-    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...m4b30().map(fromM4b)];
+    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...m4b30().map(fromM4b)].filter(m => !only || only.has(m.id));
   const iso = (t: Off) => new Date(now.getTime() + t.offsetMin * 60000).toISOString(), opt = (t?: Off) => (t ? iso(t) : null);
   const held = (due: string, done: boolean) => (done ? due : new Date(Math.max(Date.parse(due), now.getTime() + SEED_SLA_HOLD_MIN * 60000)).toISOString());
   // Each insert queues its rows; they are flushed at the end in declaration order (parents before children, same per-table order → same rowids as one INSERT per row).
@@ -144,7 +145,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
   const insHn = run("INSERT INTO handoff_notifications(handoff_id, at, recipients, message) VALUES(?,?,?,?)");
 
   const userIds = new Set(data.users.map(u => u.id));
-  for (const u of data.users) insUser(u.id, u.name, u.email, u.role, u.team ?? null, u.region ?? null, u.active ? 1 : 0);
+  if (!only) for (const u of data.users) insUser(u.id, u.name, u.email, u.role, u.team ?? null, u.region ?? null, u.active ? 1 : 0);
   for (const m of merchants.map(settle)) { // settle mutates in place: every later loop sees the settled master
     const L = m.lifecycle;
     insM(m.id, m.storeName, m.ownerName, m.salutation, m.phone, m.phoneMasked, m.idLast4, m.industry, m.province, m.district, m.address, m.birthYear ?? null, m.purchaseChannel,
@@ -167,7 +168,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
       c.lines.forEach((l, i) => insLine(c.id, i, l.role, l.text, new Date(new Date(start).getTime() + l.sec * 1000).toISOString()));
     }
   }
-  for (const i of data.incidents) {
+  for (const i of only ? [] : data.incidents) {
     const last = i.closedAt ?? i.resolvedAt ?? i.mitigatedAt ?? i.startedAt ?? i.createdAt;
     insInc(i.id, i.title, i.description, i.severity, i.system, i.status, JSON.stringify(i.scope), i.etaText, i.approvedMessage, i.soundboxText, i.inappTitle, i.inappBody, i.createdBy, iso(i.createdAt), iso(last),
       opt(i.startedAt), opt(i.mitigatedAt), opt(i.resolvedAt), opt(i.closedAt));
@@ -183,6 +184,13 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
       for (const n of h.notifications) insHn(idx, iso(n.at), JSON.stringify(n.recipients), n.message); // handoff row index, swapped for its rowid at flush
     }
   }
+  const flush = () => {
+    for (const q of queue) {
+      if (q === insHn.q) for (const r of q.rows) r[0] = insH.q.ids![r[0] as number]!;
+      if (q.rows.length) q.ids = insertMany(db, q.head, q.tuple, q.rows);
+    }
+  };
+  if (only) { flush(); return merchants.length; }
   const insT = run(`INSERT INTO handoffs(merchant_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, taken_at, taken_by, done_at, done_by, done_note, done_result, status, priority, dossier)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const names = new Map(merchants.map(m => [m.id, m.storeName]));
@@ -207,10 +215,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG): num
     insO(id, route, route === "notify" ? "Đã gửi thông báo hướng dẫn" : "AI gọi hướng dẫn · đã xếp lịch", note, JSON.stringify(steps), iso({ offsetMin: min }), iso({ offsetMin: min + 1 }));
   }
   run("INSERT OR IGNORE INTO settings(key, value, updated_at, updated_by) VALUES('rules', ?, ?, 'Hệ thống')")(JSON.stringify(cfg), now.toISOString());
-  for (const q of queue) {
-    if (q === insHn.q) for (const r of q.rows) r[0] = insH.q.ids![r[0] as number]!;
-    if (q.rows.length) q.ids = insertMany(db, q.head, q.tuple, q.rows);
-  }
+  flush();
   seedNoti(db, now); // Kênh tiếp cận › Thông báo: 14 days of notices with taps (seed/noti.ts)
   seedCallHistoryExtra(db, now, cfg); // varied call history (calls + their tickets only, no profile input)
   seedJudge(db); // AI chấm độc lập + người chấm lại từ judge.json (không gọi LLM)

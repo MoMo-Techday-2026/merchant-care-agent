@@ -14,7 +14,7 @@ export const ARCHETYPE_ROW = { A: "M4B-000004", B: "M4B-000026", C: "M4B-000017"
 
 /** Group of each of our 32 merchants under the pre-v13 rules (overrides ignored). Their master data is copied from the v13 archetype of that group so v13 keeps the group. */
 export const ARCHETYPE_OF: Readonly<Record<string, "A" | "B" | "C">> = {
-  "M-H00001": "B", "M-H00002": "A", "M-H00003": "C", "M-000001": "B", "M-000002": "A", "M-000003": "C", "M-000004": "B", "M-000005": "B", "M-000006": "C", "M-000007": "B",
+  "M-H00001": "B", "M-H00002": "A", "M-H00003": "C", "M-H00004": "B", "M-000001": "B", "M-000002": "A", "M-000003": "C", "M-000004": "B", "M-000005": "B", "M-000006": "C", "M-000007": "B",
   "M-000008": "B", "M-000009": "B", "M-000010": "B", "M-000011": "A", "M-000012": "B", "M-000013": "C", "M-000014": "A", "M-000015": "C", "M-000016": "A", "M-000017": "C",
   "M-000018": "C", "M-000019": "A", "M-000020": "A", "M-000021": "B", "M-000022": "A", "M-000023": "A", "M-000024": "B", "M-000025": "B", "M-000026": "A", "M-000027": "C",
   "M-000028": "A", "M-000029": "C" };
@@ -24,8 +24,8 @@ const CHANNEL = { in_app: "Tự mua in-app", sale: "Qua Sale", marketplace: "Đ�
 let rows: M4bRow[] | undefined; // read once per process: the seed calls masterFor 32 times per reset
 
 const AGE_YEAR = 2026; // ages as of the v13 snapshot
-/** Our 32 addresses are one string ("12 Võ Văn Tần, Q.3, TP.HCM") without a ward: the ward comes from the district. */
-const WARD: Readonly<Record<string, string>> = { "Q.3": "Phường Võ Thị Sáu", "Q.7": "Phường Tân Phú", "Bình Thạnh": "Phường 25", "Thủ Đức": "Phường Linh Chiểu", "Cầu Giấy": "Phường Dịch Vọng", "Hải Châu": "Phường Hải Châu I" };
+/** Our 33 addresses are one string ("12 Võ Văn Tần, Q.3, TP.HCM") without a ward: the ward comes from the district. */
+const WARD: Readonly<Record<string, string>> = { "Q.3": "Phường Võ Thị Sáu", "Q.7": "Phường Tân Phú", "Bình Thạnh": "Phường 25", "Phú Nhuận": "Phường 7", "Thủ Đức": "Phường Linh Chiểu", "Cầu Giấy": "Phường Dịch Vọng", "Hải Châu": "Phường Hải Châu I" };
 /** Archetype master data re-labelled with the merchant's own identity: name/phone/address, ids (wallet, store, serial, SIM), age and the DNC guardrail.
  * Only identity and unscored fields change, so the archetype's label holds. */
 export function masterFor(group: "A" | "B" | "C", who: { id: string; storeName: string; ownerName: string; phone: string; province: string; district: string; address: string; industry: string;

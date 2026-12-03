@@ -4,7 +4,8 @@ import type { CallFinished, MerchantRow, ToolAction } from '@mca/shared';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
 import { MAX_UTTERANCE_LENGTH, useCall, type Direction } from '../services/call';
 import { bargeInSupported, sttSupported, type AudioOutput } from '../services/voice';
-import { date, num } from '../lib/format';
+import { Search } from 'lucide-react';
+import { date, fold, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
 import { Badge, Button, Card, Equalizer, Field, Modal, Select } from './ui';
@@ -52,7 +53,10 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const blocked=outbound&&!!noCall;
   const planned=(row: MerchantRow)=>row.touch?.channel==='ai_call';
   const all=m && !merchants.some(x=>x.id===m.row.id) ? [m.row,...merchants] : merchants;
-  const options: MerchantRow[]=[...all.filter(planned),...all.filter(row=>!planned(row))];
+  const [find,setFind]=useState('');
+  const f=fold(find.trim());
+  const hit=(row: MerchantRow)=>!f||row.id===merchantId||fold(row.storeName).includes(f)||fold(row.id).includes(f)||row.phoneMasked.endsWith(f); // the picked merchant stays in the list
+  const options: MerchantRow[]=[...all.filter(planned),...all.filter(row=>!planned(row))].filter(hit);
 
   async function search(e: FormEvent) {
     e.preventDefault();
@@ -79,7 +83,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           <li>Chọn <b>Merchant gọi đến</b> rồi tìm merchant, ví dụ nhập <b>802</b> để chọn Tạp Hóa Minh Anh. Hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant trong danh sách.</li>
           <li>Bấm <b>Bắt đầu cuộc gọi</b> và cho phép trình duyệt dùng micro. Nên dùng Chrome và đeo tai nghe để AI không nghe lại tiếng của chính nó.</li>
           <li>Khi thấy <b>Đang nghe</b>, hãy nói như một chủ quán, ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>. Bạn có thể nói chen khi AI đang nói.</li>
-          <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
+          <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>, Quán Bún Chị Trang <b>6784</b>.</li>
         </ol>
         <p className="muted tiny">Sau cuộc gọi, lời thoại, các thao tác AI đã làm và điểm đánh giá chất lượng nằm ở tab Lịch sử cuộc gọi.</p>
         <div className="modal-actions"><Button variant="primary" onClick={()=>setGuide(false)}>Đã hiểu, bắt đầu thử</Button></div>
@@ -90,9 +94,11 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         <Field label="Hướng gọi"><Select value={direction} disabled={locked}
           options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
           onChange={e=>{call.reset();setDirection(e.target.value as Direction);setMerchantId('');setMatches(undefined);setError('');}}/></Field>
-        {outbound ? <Field label="Merchant gọi ra"><Select value={merchantId} disabled={locked}
-          options={[[ '', 'Chọn merchant'],...options.map(row=>[row.id,row.storeName+' · '+row.id] as const)]}
-          onChange={e=>{call.reset();setMerchantId(e.target.value);}}/></Field> :
+        {outbound ? <><label className="search-box"><Search size={16}/><input type="search" value={find} disabled={locked} onChange={e=>setFind(e.target.value)}
+            placeholder="Tên, mã hoặc số cuối SĐT" aria-label="Tìm merchant gọi ra"/></label>
+          <Field label="Merchant gọi ra"><Select value={merchantId} disabled={locked}
+          options={[[ '', options.length||!f?'Chọn merchant':'Không có merchant khớp “'+find.trim()+'”'],...options.map(row=>[row.id,row.storeName+' · '+row.id] as const)]}
+          onChange={e=>{call.reset();setMerchantId(e.target.value);}}/></Field></> :
           <><form className="inline wrap" onSubmit={search}>
             <Field label="Mã hoặc số điện thoại merchant"><input value={query} maxLength={40} disabled={locked||lookupBusy} onChange={e=>setQuery(e.target.value)} placeholder="Ví dụ: 802"/></Field>
             <Button type="submit" disabled={locked||lookupBusy||!query.trim()}>Tìm merchant</Button>
