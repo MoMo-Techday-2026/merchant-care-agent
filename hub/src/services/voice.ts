@@ -364,8 +364,8 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
   });
 }
 
-async function transcribe(audio: Blob, signal: AbortSignal) {
-  const response = await post("/api/ai/stt", audio, signal).catch(() => null);
+async function transcribe(audio: Blob, signal: AbortSignal, digits = false) {
+  const response = await post(digits ? "/api/ai/stt?digits=1" : "/api/ai/stt", audio, signal).catch(() => null);
   const body = response ? await response.json().catch(() => null) as { text?: unknown; error?: unknown } | null : null;
   signal.throwIfAborted();
   if (!response?.ok) throw new VoiceInputError(body?.error === "stt_budget" ? "budget" : "unavailable");
@@ -378,7 +378,7 @@ async function transcribe(audio: Blob, signal: AbortSignal) {
  * Tai nghe: onBargeIn as soon as someone talks over the AI. */
 export type OverAi = { output: AudioOutput; onCheck: (checking: boolean) => void; onBargeIn: () => void };
 
-async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi, noSpeechMs?: number) {
+async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi, noSpeechMs?: number, digits?: () => boolean) {
   signal.throwIfAborted();
   let stream: MediaStream;
   try {
@@ -392,7 +392,7 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     const { audio } = await record(stream, type, signal, overAi && { output: overAi.output, frames: [], mute: -Infinity, onHeld: overAi.onBargeIn }, [], noSpeechMs ? noSpeechMs / VAD_FRAME_MS : NO_SPEECH_FRAMES);
     if (!audio) throw new VoiceInputError("silence");
     onRecognizing?.();
-    const text = await transcribe(audio, signal);
+    const text = await transcribe(audio, signal, digits?.());
     if (!text) throw new VoiceInputError("silence");
     return text;
   }
@@ -405,7 +405,7 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     const rest = new AbortController(); // a capped snippet: the merchant may still be talking, so recording goes on during the check
     const more = snippet.capped ? record(stream, type, AbortSignal.any([signal, rest.signal]), undefined, snippet.levels).then(take => take.audio, () => null) : null;
     let text = "";
-    try { if (snippet.audio) text = await transcribe(snippet.audio, signal); }
+    try { if (snippet.audio) text = await transcribe(snippet.audio, signal, digits?.()); }
     catch (error) { rest.abort(); throw error; }
     if (!talking && isEcho(text, said)) {
       rest.abort();
@@ -418,7 +418,7 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     const tail = await more;
     if (tail) {
       onRecognizing?.();
-      text = `${text} ${await transcribe(tail, signal).catch(() => "")}`.trim(); // each piece of audio is transcribed once
+      text = `${text} ${await transcribe(tail, signal, digits?.()).catch(() => "")}`.trim(); // each piece of audio is transcribed once
     }
     if (!text) throw new VoiceInputError("silence"); // stopped by the talk-on test, but STT heard nothing
     return text;
@@ -426,11 +426,12 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
 }
 
 /** One utterance: recorded and transcribed on the server (Google), or Web Speech where the browser cannot record Opus.
- * overAi: listen while the AI talks (server path only); see OverAi. noSpeechMs: give up sooner than 6 s when nobody speaks (server path). */
-export function listenOnce(signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi, noSpeechMs?: number): Promise<string> {
+ * overAi: listen while the AI talks (server path only); see OverAi. noSpeechMs: give up sooner than 6 s when nobody speaks (server path).
+ * digits: asked as each recording is transcribed; true = the merchant is reading the 4 digits of their ID (server path). */
+export function listenOnce(signal: AbortSignal, onRecognizing?: () => void, overAi?: OverAi, noSpeechMs?: number, digits?: () => boolean): Promise<string> {
   const type = recorderType();
   if (overAi && !type) return Promise.reject(new VoiceInputError("unavailable")); // Web Speech would transcribe the AI's own voice
-  return type ? listenOnServer(type, signal, onRecognizing, overAi, noSpeechMs) : listenInBrowser(signal);
+  return type ? listenOnServer(type, signal, onRecognizing, overAi, noSpeechMs, digits) : listenInBrowser(signal);
 }
 
 function listenInBrowser(signal: AbortSignal): Promise<string> {
