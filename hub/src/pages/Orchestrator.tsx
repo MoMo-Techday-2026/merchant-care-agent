@@ -8,6 +8,7 @@ import { stages } from '../lib/labels';
 import { careTypes } from '../lib/careLabels';
 import { date, minutes, now, num, plain, relative } from '../lib/format';
 import { Button, DataTable, ErrorState, PageTitle, Skeleton } from '../components/ui';
+import { SettingsTabs } from '../components/SectionTabs';
 import CareRouting from '../components/CareRouting';
 import GroupReview, { ReviewBanner } from '../components/GroupReview';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
@@ -83,9 +84,10 @@ export default function Orchestrator() {
       ? <Button small variant="primary" onClick={() => startReview(m.id)}>Duyệt nhóm</Button> : <CareRouting row={m}/> },
   ];
   return <>
-    <PageTitle title="Điều phối chăm sóc"/>
+    <PageTitle title="Cấu hình chung"/>
+    <SettingsTabs value="orchestrator"/>
     <p className="muted mb16">AI chọn bước chăm sóc kế tiếp cho từng merchant theo thứ tự dưới đây. Bấm một bước để xem các merchant ở bước đó.</p>
-    <DateRangeFilter label="Ngày chăm sóc" range={range} hint="Lần chăm sóc gần nhất; merchant đang chờ gửi thông báo hoặc chờ AI gọi tính là hôm nay; ca CS, Sale/FO tính theo ngày tạo ca."/>
+    <DateRangeFilter label="Ngày chăm sóc" range={range}/>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <div className="ladder section-gap" aria-label="Thứ tự leo thang">
         {steps.map((s, i) => { const inner = <><span className="ladder-name">{s.name}</span><strong>{num(s.n)}</strong><span className="ladder-unit">{s.unit}</span><small>{s.hint}</small></>;

@@ -150,6 +150,13 @@ export interface NotiWave { trigger: string; kind: string; title: string; when: 
 export interface IncidentNotiTemplate { system: string; systemLabel: string; title: string; body: string; speaker: string; yes: string; no: string }
 export interface NotiConfigView { waves: NotiWave[]; incidents: IncidentNotiTemplate[]; defaultWaitMinutes: number; updatedAt: string | null; updatedBy: string | null }
 export interface NotiWaveInput { trigger: string; enabled: boolean; waitMinutes: number | null; text: string; ask: string; yes: string; no: string }
+/** Kênh tiếp cận › Thông báo › Loa thông báo: one kind of sentence the speaker reads. `options` = the approved sentences to pick from, `selected` = index of the one in use.
+ * `locked` = stays first in the play order (the payment announcement is never queued behind a reminder). */
+export interface SpeakerMessage { key: string; kind: string; title: string; when: string; options: string[]; selected: number; locked: boolean }
+/** `messages` arrive in play priority order: when several sentences wait at once, the speaker plays them top to bottom. */
+export interface SpeakerConfigView { messages: SpeakerMessage[]; updatedAt: string | null; updatedBy: string | null }
+/** PUT body item; the array order is the new priority order. */
+export interface SpeakerMessageInput { key: string; selected: number }
 
 /** Trang Thống kê: chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại. Không tính nhóm đối chứng.
  * Chủ động = MoMo liên hệ trước (mọi trigger trừ `inbound`); bị động = merchant tự liên hệ (`inbound`). */
@@ -204,7 +211,8 @@ export interface CareView {
 /** Trang Insight khách hàng: tiếng nói của merchant trong kỳ, đếm theo merchant, so với kỳ trước.
  * today = từ 0 giờ hôm nay (giờ Việt Nam) đến hiện tại, so với cùng khoảng giờ hôm qua; 7/30 = cửa sổ trượt, so với cửa sổ liền trước.
  * Chạy được ở quy mô lớn: trang chỉ có số tổng và danh sách vấn đề; danh sách merchant lấy theo trang khi bấm vào. before = null khi kỳ trước chưa có dữ liệu. */
-export type InsightPeriod = "today" | "7" | "30";
+/** all = toàn bộ thời gian (không có kỳ để so); custom = khoảng from–to (ngày VN), so với khoảng liền trước cùng độ dài. */
+export type InsightPeriod = "all" | "today" | "7" | "30" | "custom";
 export interface InsightPair { now: number; base: number; before: number | null; beforeBase: number }
 export type ChurnReason = "leave" | "complaint" | "revenue";
 export interface MerchantInsightsView {

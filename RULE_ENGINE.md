@@ -1,4 +1,4 @@
-# IRIS — Rule Engine
+# Argus — Rule Engine
 
 > Tổng quan kiến trúc: [`ARCHITECTURE.md`](ARCHITECTURE.md). Hợp đồng API: [`INTEGRATION.md`](INTEGRATION.md).
 

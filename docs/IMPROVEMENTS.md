@@ -1,4 +1,4 @@
-# IRIS — Improvements & Tech Debt
+# Argus — Improvements & Tech Debt
 
 > Ghi những việc **nên làm** để đưa MVP vào vận hành, không phải danh sách lỗi. Ánh xạ từng phần sang nền tảng nội bộ: [`../ARCHITECTURE.md`](../ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).
 

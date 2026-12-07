@@ -1,13 +1,13 @@
-IRIS: Merchant Care Agent
+Argus - Merchant Care Loop E2E
 =========================
 Trợ lý AI chăm sóc chủ động merchant dùng loa thanh toán MoMo
 
-IRIS giúp MoMo chăm sóc chủ quán trước khi họ phải gọi lên tổng đài. Hệ thống làm bốn việc nối tiếp nhau:
+Argus giúp MoMo chăm sóc chủ quán trước khi họ phải gọi lên tổng đài. Hệ thống làm bốn việc nối tiếp nhau:
 
-1. IRIS xếp mỗi merchant vào một trong ba nhóm theo khả năng tự xử lý: nhóm A tự làm được, nhóm B làm được khi có người hướng dẫn, nhóm C cần người làm giúp.
-2. Dựa vào nhóm đó, IRIS chọn cách chăm sóc phù hợp: gửi thông báo trong ứng dụng, hoặc gọi điện bằng giọng nói tiếng Việt.
-3. Trong cuộc gọi, IRIS có thể thao tác trực tiếp trên hệ thống thay cho merchant, ví dụ kiểm tra loa hoặc gia hạn SIM, sau khi merchant đã đồng ý.
-4. Sau mỗi lần chăm sóc, IRIS ghi kết quả vào hồ sơ để lần sau chăm sóc đúng hơn.
+1. Argus xếp mỗi merchant vào một trong ba nhóm theo khả năng tự xử lý: nhóm A tự làm được, nhóm B làm được khi có người hướng dẫn, nhóm C cần người làm giúp.
+2. Dựa vào nhóm đó, Argus chọn cách chăm sóc phù hợp: gửi thông báo trong ứng dụng, hoặc gọi điện bằng giọng nói tiếng Việt.
+3. Trong cuộc gọi, Argus có thể thao tác trực tiếp trên hệ thống thay cho merchant, ví dụ kiểm tra loa hoặc gia hạn SIM, sau khi merchant đã đồng ý.
+4. Sau mỗi lần chăm sóc, Argus ghi kết quả vào hồ sơ để lần sau chăm sóc đúng hơn.
 
 Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gian lận, khiếu nại) trên trang quản trị **Merchant Care Hub**.
 
@@ -20,7 +20,7 @@ Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gia
 | **Hiểu bài toán và phạm vi sản phẩm** | [`docs/brief.md`](docs/brief.md), sau đó [`docs/PRD.md`](docs/PRD.md) |
 | **Hiểu hệ thống được xây như thế nào** | [`ARCHITECTURE.md`](ARCHITECTURE.md), sau đó [`docs/user-flow.md`](docs/user-flow.md) |
 | **Chạy sản phẩm trên máy hoặc triển khai** | [`docs/runbook.md`](docs/runbook.md) |
-| **Gọi API hoặc tích hợp với IRIS** | [`INTEGRATION.md`](INTEGRATION.md), kèm file `shared/src/api.ts` |
+| **Gọi API hoặc tích hợp với Argus** | [`INTEGRATION.md`](INTEGRATION.md), kèm file `shared/src/api.ts` |
 | **Sửa luật phân nhóm, luật chăm sóc hoặc luật chuyển người** | [`RULE_ENGINE.md`](RULE_ENGINE.md), thư mục `shared/src/` và bộ chấm thử `services/ai/eval/` |
 | **Sửa cách AI nói chuyện trong cuộc gọi** | [`ARCHITECTURE.md`](ARCHITECTURE.md#ai-làm-được-gì), thư mục `services/ai/src/agents/` và [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
 | **Biết bản MVP còn thiếu gì và nên làm gì tiếp** | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
@@ -118,8 +118,8 @@ git push origin HEAD:refs/for/master
 
 | Kho mã | Liên quan thế nào |
 |--------|-------------------|
-| **pasion** (một namespace trong monorepo nội bộ) | Đây là nền tảng của mảng Merchant, gồm hồ sơ merchant, bộ luật quyết định và các mô hình chấm điểm. Tài liệu của IRIS được trình bày theo quy ước của dự án này. Khi IRIS nối dữ liệu thật, đây là một nguồn hồ sơ và điểm của merchant |
-| **M4B** (Merchant for Business) | Đây là hệ thống quản lý merchant. Khi tích hợp, IRIS sẽ nhận sự kiện và hồ sơ merchant từ hệ thống này |
+| **pasion** (một namespace trong monorepo nội bộ) | Đây là nền tảng của mảng Merchant, gồm hồ sơ merchant, bộ luật quyết định và các mô hình chấm điểm. Tài liệu của Argus được trình bày theo quy ước của dự án này. Khi Argus nối dữ liệu thật, đây là một nguồn hồ sơ và điểm của merchant |
+| **M4B** (Merchant for Business) | Đây là hệ thống quản lý merchant. Khi tích hợp, Argus sẽ nhận sự kiện và hồ sơ merchant từ hệ thống này |
 
 ## Đội phát triển
 
@@ -131,4 +131,4 @@ git push origin HEAD:refs/for/master
 
 ## Liên hệ
 
-Nếu cần hỗ trợ, hãy liên hệ đội phát triển IRIS (MoMo Tech Day 2026). Đây là mã nguồn nội bộ và chưa được gắn giấy phép mã nguồn mở.
+Nếu cần hỗ trợ, hãy liên hệ đội phát triển Argus (MoMo Tech Day 2026). Đây là mã nguồn nội bộ và chưa được gắn giấy phép mã nguồn mở.

@@ -49,7 +49,7 @@ export default function Register() {
       if (r.status === 201 && body?.id) {
         await client.invalidateQueries();
         toast.success('Đã đăng ký cửa hàng');
-        nav('/merchants?q=' + encodeURIComponent(body.id));
+        nav('/master-data?tab=merchants&q=' + encodeURIComponent(body.id));
       } else if (r.status === 409) setError({ text: 'Số điện thoại này đã đăng ký cửa hàng.', id: body?.id });
       else if (r.status === 400 && body?.fields) {
         setErrors(body.fields);
@@ -76,8 +76,8 @@ export default function Register() {
 
   return <div className="m4b-page"><div className="m4b-registration">
     <aside className="m4b-registration-story">
-      <img src="/assets/iris-logo.png" alt="IRIS" className="m4b-reg-brand"/>
-      <span className="m4b-tag pink">BẮT ĐẦU CÙNG MOMO BUSINESS</span>
+      <img src="/assets/argus-logo.png" alt="Argus" className="m4b-reg-brand"/>
+      <span className="m4b-tag pink">Bắt đầu cùng MoMo Business</span>
       <h1>Tạo hồ sơ,<br/> mở cửa<br/> <em>kinh doanh.</em></h1>
       <p>Một vài thông tin để kết nối cửa hàng của bạn với những công cụ quản lý thiết thực.</p>
       <div className="m4b-steps">

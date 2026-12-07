@@ -1,7 +1,7 @@
 import type { IncidentMessage } from '@mca/shared';
 import { Bell, Volume2 } from 'lucide-react';
 import { num } from '../lib/format';
-import { CharField, IrisIcon } from './ui';
+import { CharField, ArgusIcon } from './ui';
 
 export const emptyMessage: IncidentMessage = {approvedMessage:'',soundboxText:'',inapp:{title:'',body:''}};
 /** Giới hạn ký tự từng kênh (khớp máy chủ). Loa đọc ngắn như một thông báo trong ứng dụng. */
@@ -25,7 +25,7 @@ export default function IncidentMessageFields({ value, onChange, counts }: { val
       <CharField label="Nội dung" max={MESSAGE_LIMIT.speaker} area rows={2} hint="Một câu ngắn như thông báo trong ứng dụng, loa đọc một lần." value={value.soundboxText} onChange={soundboxText=>onChange({...value,soundboxText})}/>
     </section>
     <section className="msg-block">
-      <header><IrisIcon size={16}/><strong>AI gọi báo</strong>{counts && <small>{num(counts.aiCall)} merchant nhóm B, C</small>}</header>
+      <header><ArgusIcon size={16}/><strong>AI gọi báo</strong>{counts && <small>{num(counts.aiCall)} merchant nhóm B, C</small>}</header>
       <CharField label="Kịch bản" max={MESSAGE_LIMIT.call} area rows={3} value={value.approvedMessage} onChange={approvedMessage=>onChange({...value,approvedMessage})}/>
     </section>
   </div>;

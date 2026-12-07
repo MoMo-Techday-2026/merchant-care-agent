@@ -9,18 +9,24 @@ import { clean } from "../pii.js";
 const DAY = 86_400_000, VN = 7 * 3_600_000;
 type Call = { id: string; mid: string; at: string; topic: CallTopic | null; sentiment: Sentiment | null; outcome: CallOutcome | null; insight: string | null; last4: string | null };
 type Hit = { at: string; call?: Call };
-export type InsightQuery = { period?: InsightPeriod; group?: Group; province?: string };
+export type InsightQuery = { period?: InsightPeriod; from?: string; to?: string; group?: Group; province?: string };
 export type InsightListQuery = InsightQuery & { kind: "problem" | "churn"; key: string; page?: number; size?: number };
 
-/** Kỳ này [lo, hi] và kỳ trước [plo, phi): hôm nay so với cùng khoảng giờ hôm qua; 7/30 ngày so với cửa sổ liền trước. */
-function windows(period: InsightPeriod, at: number) {
+/** Kỳ này [lo, hi] và kỳ trước [plo, phi): hôm nay so với cùng khoảng giờ hôm qua; 7/30 ngày và khoảng tùy chọn so với cửa sổ liền trước cùng độ dài;
+ * Tất cả: từ đầu, kỳ trước rỗng (không so). from/to là ngày theo giờ Việt Nam (YYYY-MM-DD), to tính hết ngày, không quá hiện tại. */
+function windows(period: InsightPeriod, at: number, from?: string, to?: string) {
+  if (period === "all") return { lo: 0, hi: at, plo: 0, phi: 0 };
   if (period === "today") { const lo = Math.floor((at + VN) / DAY) * DAY - VN; return { lo, hi: at, plo: lo - DAY, phi: at - DAY }; }
+  if (period === "custom") {
+    const lo = from ? Date.parse(from + "T00:00:00Z") - VN : 0, hi = Math.min(to ? Date.parse(to + "T00:00:00Z") - VN + DAY - 1 : at, at);
+    return lo ? { lo, hi, plo: lo - (hi - lo), phi: lo } : { lo: 0, hi, plo: 0, phi: 0 };
+  }
   const d = (period === "30" ? 30 : 7) * DAY;
   return { lo: at - d, hi: at, plo: at - 2 * d, phi: at - d };
 }
 
 function compute({ db, now }: Pick<Ctx, "db" | "now">, merchants: MerchantsRepo, q: InsightQuery) {
-  const period = q.period ?? "7", at = now().getTime(), w = windows(period, at), iso = (t: number) => new Date(t).toISOString();
+  const period = q.period ?? "7", at = now().getTime(), w = windows(period, at, q.from, q.to), iso = (t: number) => new Date(t).toISOString();
   const all = merchants.rows();
   const provinces = [...new Set(all.map(m => m.province).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi"));
   const ms = all.filter(m => (!q.group || m.group === q.group) && (!q.province || m.province === q.province));

@@ -22,6 +22,7 @@ import { orchestrationsRepo } from "./repos/orchestrations.js";
 import { spendRepo } from "./repos/spend.js";
 import { viewsRepo } from "./repos/views.js";
 import { notiRepo } from "./repos/noti.js";
+import { speakerRepo } from "./repos/speakerConfig.js";
 import { qualityRepo } from "./repos/quality.js";
 
 // vitest 2 (vite 5) strips the node: prefix of a static import → "Failed to load url sqlite"; getBuiltinModule bypasses the bundler.
@@ -78,6 +79,7 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight);
   const orchestrations = orchestrationsRepo(ctx, profile, schedules, audit, settings.get), spend = spendRepo(ctx);
   const noti = notiRepo(ctx, profile, audit, insight, settings.get);
+  const speaker = speakerRepo(ctx, audit);
 
   const day = () => now().toISOString().slice(0, 10);
   /** Re-seeds merchants and everything under them; settings (and their audit) survive. Returns the merchant count. */
@@ -92,6 +94,6 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
     if (missing.length) seed(db, now(), undefined, new Set(missing));
   });
 
-  return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, quality }, close: () => db.close() };
+  return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality }, close: () => db.close() };
 }
 export type Db = ReturnType<typeof openDb>;

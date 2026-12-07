@@ -5,7 +5,7 @@ import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { PillSelect, SortSelect } from '../components/Filters';
 import { cancelSchedule, useActor, useCalls, useDnc, useMerchants, useSchedules } from '../services/api';
 import { label } from '../lib/labels';
-import { date, fold, num, plain, relative } from '../lib/format';
+import { date, fold, noShout, num, plain, relative } from '../lib/format';
 import { Badge, Button, Card, DataTable, ErrorState, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
 import type { CallOutcome, Sentiment } from '@mca/shared';
 import { outcomeLabel, outcomes, sentimentLabel } from '../lib/quality';
@@ -17,9 +17,9 @@ import { useRoleStore } from '../stores';
 
 export default function AiCalls() {
   const [params,setParams]=useSearchParams();
-  const tabs=[['board','Đang diễn ra'],['live','Gọi trực tiếp'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
+  const tabs=[['live','Gọi trực tiếp'],['board','Đang diễn ra'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
   if(params.get('tab')==='handoffs')return <Navigate to="/queues/telesale" replace/>; // ca chuyển người nay ở trang CS và Sale/FO
-  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??(params.has('merchantId')?'live':'board'); // Merchant 360 links open a call
+  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??'live'; // Gọi trực tiếp là tab đầu và mặc định (Merchant 360 cũng mở thẳng cuộc gọi)
   return <>
     <PageTitle title="AI Call Center"/>
     <Tabs items={tabs} value={tab}/>
@@ -53,7 +53,7 @@ function History() {
     .sort((a,b)=>(old?1:-1)*a.at.localeCompare(b.at));
   const columns: ColumnDef<ActivityRow>[]=[
     {id:'merchant',accessorFn:c=>names.get(c.merchantId)??c.merchantId,header:'Merchant',size:20,cell:({row:{original:c}})=><Link className="cell-2l cell-link" to={'/merchants/'+c.merchantId}>
-      <strong className="cell-main ellipsis">{names.get(c.merchantId)??c.merchantId}</strong><small className="muted ellipsis">{c.merchantId}</small></Link>},
+      <strong className="cell-main ellipsis">{noShout(names.get(c.merchantId)??c.merchantId)}</strong><small className="muted ellipsis">{c.merchantId}</small></Link>},
     {id:'at',accessorKey:'at',header:'Thời gian',size:13,cell:({row:{original:c}})=><span className="cell-2l"><span>{date(c.at).split(' ').at(-1)}</span><small className="muted">{date(c.at).split(' ')[0]} · {relative(c.at)}</small></span>},
     {id:'channel',header:'Chiều gọi',size:13,cell:({row:{original:c}})=><span className="cell-2l"><strong className="cell-main">{c.channel}</strong><small className="muted ellipsis">{c.agent}</small></span>},
     {id:'content',header:'Nội dung',size:27,cell:({row:{original:c}})=>{const sub=c.insight?'Insight: '+c.insight:c.callId&&c.result!==c.content?c.result:'';
@@ -82,7 +82,7 @@ function History() {
 function DncList() {
   const {data,isPending,refetch}=useDnc();
   return isPending?<Skeleton/>:!data?<ErrorState onRetry={()=>void refetch()}/>:<Card title="Danh sách không gọi" description="Merchant đã yêu cầu không gọi: AI, lịch gọi và cuộc gọi tự động đều bỏ qua những merchant này."><DataTable pageParam="trang" data={data.items} empty={{title:'Chưa có merchant yêu cầu không gọi',text:'Khi merchant nói không muốn được gọi, AI ghi nhận và merchant hiện ở đây.'}} columns={[
-    {accessorKey:'storeName',header:'Merchant',cell:({row:{original:d}})=><Link className="link" to={'/merchants/'+d.id}>{d.storeName}</Link>},
+    {accessorKey:'storeName',header:'Merchant',cell:({row:{original:d}})=><Link className="link" to={'/merchants/'+d.id}>{noShout(d.storeName)}</Link>},
     {accessorKey:'doNotCall',header:'Trạng thái',cell:({row})=><><Badge>{row.original.doNotCall?'Không gọi':'Đã cho phép gọi'}</Badge>{row.original.doNotCall&&row.original.unverified&&<> <Badge tone="orange" value="Người gọi chưa xác thực chủ quán: Ops xem lại">chưa xác thực</Badge></>}</>},
     {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
     {accessorKey:'by',header:'Người làm',cell:({row})=>plain(row.original.by)||'—'},
@@ -100,7 +100,7 @@ function Schedules() {
   if (isPending)return <Skeleton/>;
   if (!data)return <ErrorState onRetry={()=>void refetch()}/>;
   return <Card title="Lịch gọi" description="Đến giờ, AI tự gọi khi Hub đang mở; kết quả vào Lịch sử cuộc gọi." action={<ScheduleCall/>}><DataTable pageParam="trang" data={data.items} columns={[
-    {accessorKey:'storeName',header:'Merchant',cell:({row:{original:s}})=><Link className="link" to={'/merchants/'+s.merchantId}>{s.storeName}</Link>},
+    {accessorKey:'storeName',header:'Merchant',cell:({row:{original:s}})=><Link className="link" to={'/merchants/'+s.merchantId}>{noShout(s.storeName)}</Link>},
     {accessorKey:'dueAt',header:'Giờ hẹn',cell:({row})=>date(row.original.dueAt)},
     {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
     {accessorKey:'status',header:'Trạng thái',cell:({row:{original:s}})=><><Badge tone={scheduleTone[s.status]}>{label(s.status)}</Badge>{s.note&&<small className="muted"> {s.note}</small>}</>},

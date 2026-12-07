@@ -16,7 +16,7 @@ const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const CareRange = z.object({ from: Day.optional(), to: Day.optional() });
-const InsightQuery = z.object({ period: z.enum(["today", "7", "30"]).optional(), group: z.enum(["A", "B", "C"]).optional(), province: z.string().trim().max(60).optional() });
+const InsightQuery = z.object({ period: z.enum(["all", "today", "7", "30", "custom"]).optional(), from: Day.optional(), to: Day.optional(), group: z.enum(["A", "B", "C"]).optional(), province: z.string().trim().max(60).optional() });
 const InsightList = InsightQuery.extend({ kind: z.enum(["problem", "churn"]), key: z.string().trim().min(1).max(40),
   page: z.coerce.number().int().min(1).max(10_000).optional(), size: z.coerce.number().int().min(1).max(100).optional() });
 const CareList = CareRange.extend({ status: z.enum(["done", "inProgress", "waitingHuman", "notContacted"]), q: z.string().max(100).optional(),

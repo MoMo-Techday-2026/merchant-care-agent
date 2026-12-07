@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useCallView, useMerchant } from '../services/api';
-import { date } from '../lib/format';
+import { date, noShout } from '../lib/format';
 import { label } from '../lib/labels';
 import { Badge, EmptyState, Modal, Skeleton } from './ui';
 import { ActionCards, EnrichCard } from './ConversationPanel';
@@ -15,7 +15,7 @@ export default function CallDrawer() {
   const call=query.data;
   const {data:merchant}=useMerchant(call?.merchantId??'');
   function close() {const next=new URLSearchParams(params);next.delete('callId');setParams(next);}
-  return <Modal open drawer onClose={close} title={merchant?.row.storeName??'Chi tiết cuộc gọi'}
+  return <Modal open drawer onClose={close} title={merchant?noShout(merchant.row.storeName):'Chi tiết cuộc gọi'}
     description={call&&`${call.direction==='inbound'?'Gọi đến':'Gọi ra'} · ${date(call.startedAt)}`}>
     {query.isPending?<Skeleton/>: !call?<EmptyState title="Không tìm thấy cuộc gọi"/>:
       <div className="stack">

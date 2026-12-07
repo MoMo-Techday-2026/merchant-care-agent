@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
-import { fold, now } from '../lib/format';
+import { fold, noShout, now } from '../lib/format';
 import { windowWarning } from '../lib/callWindow';
 import { createSchedules, useActor, useMerchants, useSettings } from '../services/api';
 import { Badge, Button, Field, Modal, useAction } from './ui';
@@ -27,7 +27,7 @@ export default function ScheduleCall({ merchantId }: { merchantId?: string }) {
   const q = fold(find.trim());
   const options = (merchants.data?.items ?? []).filter(m => !q || fold(m.storeName).includes(q) || fold(m.id).includes(q));
   const warning = windowWarning(at, hours?.startHour, hours?.endHour, hours?.careEndHour);
-  const [confirm, setConfirm] = useState(false), store = merchants.data?.items.find(m => m.id === merchantId)?.storeName ?? merchantId;
+  const [confirm, setConfirm] = useState(false), store = noShout(merchants.data?.items.find(m => m.id === merchantId)?.storeName ?? merchantId ?? ''); // shown only (modal title)
   const callNow = () => void run(() => createSchedules([merchantId!], by), 'Đã xếp cuộc gọi · theo dõi ở AI Call Center → Đang diễn ra', () => setConfirm(false));
   const toggle = (id: string) => setPicked(v => v.includes(id) ? v.filter(x => x !== id) : [...v, id]);
   function submit(e: FormEvent) {
@@ -53,7 +53,7 @@ export default function ScheduleCall({ merchantId }: { merchantId?: string }) {
                 const dnc = m.flags.includes('DO_NOT_CALL'), on = picked.includes(m.id);
                 return <label key={m.id} className={`console-merchant ${on ? 'selected' : ''}`} style={{ minHeight: 52, cursor: dnc ? 'not-allowed' : undefined }}>
                   <input type="checkbox" checked={on} disabled={dnc || (!on && picked.length >= MAX_BULK)} onChange={() => toggle(m.id)}/>
-                  <span><strong>{m.storeName}</strong><small>{m.id} · {[m.district, m.province].filter(Boolean).join(', ')}</small></span>
+                  <span><strong>{noShout(m.storeName)}</strong><small>{m.id} · {[m.district, m.province].filter(Boolean).join(', ')}</small></span>
                   {dnc && <Badge tone="gray">Không gọi</Badge>}
                 </label>;
               })}

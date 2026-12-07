@@ -4,17 +4,18 @@ import { ChevronDown, ChevronRight, ChevronUp, Clock, Download, PhoneIncoming, S
 import { toast } from 'sonner';
 import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareListSort, CareReason, CareStatus, CareView, Stage } from '@mca/shared';
 import { fetchCareListAll, useCare, useCareList, useDashboard, useHandoffs, useIncidents, type CareListFilter } from '../services/api';
+import { StatsTabs } from '../components/SectionTabs';
 import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
-import { date, num, now } from '../lib/format';
+import { date, noShout, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
-import { DateRangeInput, PillSelect, SortSelect } from '../components/Filters';
+import { PillSelect, SortSelect } from '../components/Filters';
+import { RANGE_PRESETS, RangeControl } from '../components/DateRange';
 
 /** Thống kê: bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
  * Mọi số do GET /views/care tính từ cơ sở dữ liệu; không tính nhóm đối chứng. */
 const DAY = 86_400_000;
 const vnDay = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);
-const PRESETS: [string, string, number | null][] = [['all', 'Tất cả', null], ['7', '7 ngày', 7], ['30', '30 ngày', 30], ['90', '90 ngày', 90], ['custom', 'Tùy chọn', null]];
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const pct = (part: number, total: number) => total ? `${Math.round(100 * part / total)}%` : '—';
 const REASON_LABEL: Record<CareReason, string> = { incident: 'Sự cố hệ thống', device: 'Loa gặp vấn đề', txn: 'Giao dịch giảm bất thường', onboarding: 'Merchant mới', nurturing: 'Chăm sóc định kỳ', other: 'Khác' };
@@ -36,18 +37,18 @@ export default function Dashboard() {
     setParams(next, { replace: true });
   };
   const pick = (key: string) => {
-    const days = PRESETS.find(p => p[0] === key)?.[2] ?? null, today = vnDay(now().getTime());
+    const days = RANGE_PRESETS.find(p => p[0] === key)?.[2] ?? null, today = vnDay(now().getTime());
     if (key === 'all') set({ range: undefined, from: undefined, to: undefined });
     else if (key === 'custom') set({ range: 'custom', from: from ?? vnDay(now().getTime() - 29 * DAY), to: to ?? today });
     else if (days) set({ range: key, from: vnDay(now().getTime() - (days - 1) * DAY), to: today });
   };
   return <>
     <PageTitle title="Thống kê"/>
+    <StatsTabs value="dashboard"/>
     <TodayStrip/>
     <section className="care-filter section-gap" aria-label="Lọc theo ngày onboard">
       <strong className="tiny">Ngày onboard merchant</strong>
-      <Tabs items={PRESETS.map(([k, t]) => [k, t])} value={preset} onChange={pick}/>
-      {preset === 'custom' && <DateRangeInput from={from} to={to} max={vnDay(now().getTime())} onChange={(f, t) => set({ range: 'custom', from: f, to: t })}/>}
+      <RangeControl preset={preset} from={from} to={to} pick={pick} onCustom={(f, t) => set({ range: 'custom', from: f, to: t })}/>
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <p className="care-meta">
@@ -73,7 +74,7 @@ function TodayStrip() {
   return <section className="today-strip section-gap" aria-label="Việc cần làm hôm nay">
     <strong><Clock size={17}/>Việc cần làm hôm nay</strong>
     <Link to={p1[0] ? '/incidents/' + p1[0].id + '/approve' : '/incidents'}><Badge tone="red">{p1.length}</Badge> sự cố P1 chờ duyệt</Link>
-    <Link to="/merchants?review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
+    <Link to="/master-data?tab=merchants&review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
     <Link to="/queues/telesale?view=waiting"><Badge tone="orange">{cs}</Badge> ca CS chờ nhận</Link>
     <Link to="/queues/field?view=waiting"><Badge tone="orange">{fo}</Badge> ca Sale/FO chờ nhận</Link>
     {!!late.length && <Link to={lateFo > late.length - lateFo ? '/queues/field?view=late' : '/queues/telesale?view=late'}><Badge tone="red">{late.length}</Badge> ca quá hạn</Link>}
@@ -177,7 +178,7 @@ function CareListDrawer({ status, total, from, to, onClose }: { status: CareStat
           {status === 'inProgress' && <th>Còn chờ</th>}{status === 'waitingHuman' && <th>Đang ở</th>}
           <th>{contact}</th>{status === 'notContacted' && <th></th>}</tr></thead>
         <tbody>{data.items.map(m => <tr key={m.id}>
-          <td><Link className="link" to={'/merchants/' + m.id}>{m.storeName}</Link><br/><small className="muted">{m.id} · {m.phoneMasked}</small></td>
+          <td><Link className="link" to={'/merchants/' + m.id}>{noShout(m.storeName)}</Link><br/><small className="muted">{m.id} · {m.phoneMasked}</small></td>
           <td>{stages[m.stage] ?? m.stage}</td>
           {status === 'inProgress' && <td>{m.openReasons.map(r => REASON_LABEL[r]).join(', ')}</td>}
           {status === 'waitingHuman' && <td>{m.teams.map(t => teams[t] ?? t).join(', ')}</td>}
@@ -320,7 +321,7 @@ function PassiveItemCard({ it, onOpen }: { it: CarePassiveItem; onOpen: (callId:
     </div>
     <ul className="split-legend inline-legend">{parts.map(k => <li key={k}><i style={{ background: PASSIVE_OUT[k][1] }}/>{PASSIVE_OUT[k][0]} <b>{num(it.split[k])}</b></li>)}</ul>
     <ul className="call-list">{it.recent.map(c => <li key={c.callId}>
-      <div className="spread"><span><Link className="link" to={'/merchants/' + c.merchantId}>{c.storeName}</Link> <small className="muted">· {date(c.at)}</small></span>
+      <div className="spread"><span><Link className="link" to={'/merchants/' + c.merchantId}>{noShout(c.storeName)}</Link> <small className="muted">· {date(c.at)}</small></span>
         <span className="inline"><span className="out-dot" style={{ background: PASSIVE_OUT[c.outcome][1] }}/>{PASSIVE_OUT[c.outcome][0]}</span></div>
       {c.summary && <p>{c.summary}</p>}
       <button type="button" className="link tiny" onClick={() => onOpen(c.callId)}>Xem cuộc gọi →</button>
@@ -331,7 +332,7 @@ function PassiveItemCard({ it, onOpen }: { it: CarePassiveItem; onOpen: (callId:
 /** Thứ tự leo thang theo nhánh ở tầng 2: chủ động bắt đầu từ thông báo; bị động bắt đầu khi merchant gọi vào nên không có bước thông báo. */
 const FLOW: Record<CareMode, string> = {
   all: '',
-  active: 'MoMo liên hệ trước: Thông báo → AI gọi ra → CS → Sale/FO',
+  active: '',
   passive: 'Merchant gọi vào: AI Call Center nghe máy → CS → Sale/FO',
 };
 
@@ -339,7 +340,7 @@ function Tier3({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m:
   const steps = v.channels[mode].filter(r => mode !== 'passive' || r.channel !== 'notice');
   return <>
     <div className="spread tier-head care-tier">
-      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong><p className="muted tiny mt4">{FLOW[mode]}</p></div>
+      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong>{FLOW[mode] && <p className="muted tiny mt4">{FLOW[mode]}</p>}</div>
       <Tabs items={[['active', 'Chủ động'], ['passive', 'Bị động']]} value={mode} onChange={m => setMode(m as CareMode)}/>
     </div>
     {mode === 'passive' && <div className="flow-start"><PhoneIncoming size={15}/>Merchant gọi vào <b>{num(v.passive.merchants)}</b> merchant · <b>{num(v.passive.calls)}</b> cuộc gọi</div>}

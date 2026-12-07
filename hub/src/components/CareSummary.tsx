@@ -28,7 +28,7 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
   // model v2: độ tin cậy = xác suất của nhãn; "Nên hỏi thêm" chỉ hiện khi độ tin cậy chưa Cao
   return <Card title="Phân nhóm & kế hoạch chăm sóc"><div className="card-body stack care-summary">
     <div className="group-head">
-      <span className="group-tile">{row.group}</span>
+      <span className={`group-tile g-${row.group}`}>{row.group}</span>
       <div><strong>{careLabels[row.group]}</strong><small>{row.group === 'B' && row.lean ? `Nghiêng về nhóm ${row.lean} · ` : ''}{label(row.rule)}</small></div>
       <span className="inline wrap"><Badge tone={confidenceTone(row.confidence.level)}>{confidenceText(row.confidence)}</Badge>
         {row.needsReview ? <Badge tone="orange">Chờ duyệt nhóm</Badge> : row.overridden ? <Badge tone="gray">Người đã chốt</Badge> : null}</span>
@@ -36,9 +36,9 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
     <div className="score-scale">
       <div className="spread"><span>Khả năng theo mô hình</span>{row.group === 'B' && row.lean && <span className="muted">{row.lean === 'A' ? 'Gần nhóm A hơn' : 'Gần nhóm C hơn'}</span>}</div>
       <div className="scale-bar" role="img" aria-label={`Khả năng: A ${p('A')}%, B ${p('B')}%, C ${p('C')}%`}>
-        {ORDER.map(g => <span key={g} className={row.group === g ? 'on' : ''} style={{ flex: `${Math.max(p(g), 1)} 1 0` }}/>)}{/* flex chia theo tỉ lệ: tối thiểu 1 phần mỗi nhóm mà tổng không tràn khung */}
+        {ORDER.map(g => <span key={g} className={`g-${g} ${row.group === g ? 'on' : ''}`} style={{ flex: `${Math.max(p(g), 1)} 1 0` }}/>)}{/* flex chia theo tỉ lệ: tối thiểu 1 phần mỗi nhóm mà tổng không tràn khung */}
       </div>
-      <div className="prob-legend">{ORDER.map(g => <b key={g} className={row.group === g ? 'on' : ''}>Nhóm {g} · {p(g)}%</b>)}</div>
+      <div className="prob-legend">{ORDER.map(g => <b key={g} className={`g-${g} ${row.group === g ? 'on' : ''}`}>Nhóm {g} · {p(g)}%</b>)}</div>
     </div>
     {!!segment.reasons.length && <div><h4 className="kv-head">Vì sao nhóm {groupText(row)}</h4>
       <ul className="why-list">{segment.reasons.map((r, i) => { const w = why(r); return <li key={i}><span>{w.text}</span>{w.tag && <small className="why-tag">{w.tag}</small>}{w.weight && <span className={`why-w ${w.weight.startsWith('−') ? 'neg' : 'pos'}`}>{w.weight}</span>}</li>; })}</ul>

@@ -14,7 +14,7 @@
 .m4b-registration{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:1fr 448px;gap:105px;padding:52px 35px 70px;align-items:start}
 .m4b-registration-story{position:sticky;top:64px;padding-top:24px}
 .m4b-reg-brand{display:block;height:72px;margin-bottom:24px}
-.m4b-registration-story>.m4b-tag{font-size:10px;letter-spacing:.065em;padding:6px 10px}
+.m4b-registration-story>.m4b-tag{font-size:12px;font-weight:650;letter-spacing:normal;padding:6px 10px}
 .m4b-registration-story h1{font-size:53px;line-height:1.16;letter-spacing:-.055em;margin:22px 0 20px;font-weight:700}
 .m4b-registration-story h1 em{font-style:normal;color:var(--m-pink)}
 .m4b-registration-story>p{font-size:15px;max-width:375px;color:#5d606b}
@@ -62,3 +62,16 @@
 @media(max-width:1199px){.m4b-registration{gap:60px;grid-template-columns:1fr 420px}.m4b-registration-story h1{font-size:48px}}
 @media(max-width:899px){.m4b-registration{grid-template-columns:1fr 410px;gap:30px;padding-top:34px}.m4b-registration-story h1{font-size:37px}.m4b-steps>div>svg{display:none}}
 @media(max-width:699px){.m4b-registration{display:block;padding:20px 14px 35px}.m4b-registration-story{position:static;padding-top:0;max-width:448px;margin:0 auto 22px}.m4b-registration-story h1{font-size:27px;line-height:1.3;margin:13px 0 8px}.m4b-registration-story h1 br{display:none}.m4b-steps{display:none}.m4b-phone-wrap{margin:0 auto}.m4b-phone{border-radius:23px}}
+
+/* Liquid glass (đồng bộ với Hub, token trong style.css): khung điện thoại là tấm kính lớn nổi trên nền vệt màu;
+   thẻ form bên trong là kính trắng dày (không làm mờ lần nữa) để chữ và ô nhập rõ. */
+.m4b-page{background:transparent}
+.m4b-phone{background:var(--glass-sheen),linear-gradient(160deg,rgba(255,255,255,.52),rgba(255,255,255,.28));border:1px solid var(--glass-line);box-shadow:var(--glass-shadow-lift);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
+.m4b-phone-top{background:linear-gradient(180deg,rgba(255,214,234,.78),rgba(255,226,240,.42));border-bottom:1px solid rgba(255,255,255,.6)}
+.m4b-form-card,.m4b-form-footer{background:linear-gradient(160deg,rgba(255,255,255,.90),rgba(255,255,255,.74));border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(98,64,120,.08),0 6px 16px -10px rgba(84,32,110,.18)}
+.m4b-form-footer{border-radius:13px 13px 0 0}
+/* Nhãn nằm trên viền ô nhập: nửa trên trong theo thẻ, nửa dưới trắng để che viền */
+.m4b-field>label{background:linear-gradient(180deg,rgba(255,255,255,0) 45%,#fff 45%)}
+.m4b-steps>div>span{background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(255,255,255,.56));border-color:rgba(255,255,255,.85);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(98,64,120,.14),0 4px 10px -4px rgba(84,32,110,.18);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.m4b-steps>div:first-child>span{background:linear-gradient(180deg,rgba(255,224,239,.92),rgba(255,206,230,.62));border-color:rgba(255,255,255,.85)}
+.m4b-primary{background:linear-gradient(180deg,#E2479B 0%,#D6006A 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 18px -8px rgba(214,0,106,.55)}

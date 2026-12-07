@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Group } from '@mca/shared';
 import { overrideCareType, useActor, useMerchant } from '../services/api';
 import { careLabels, careTypes, confidenceText, groupText } from '../lib/careLabels';
-import { num } from '../lib/format';
+import { noShout, num } from '../lib/format';
 import { Button, Modal, Skeleton, useAction } from './ui';
 
 /** Duyệt nhóm: AI chưa chắc nhóm A/B/C của merchant → người xem vì sao, chọn nhóm, thấy trước MoMo sẽ chăm sóc thế nào, rồi chốt.
@@ -25,9 +25,9 @@ export default function GroupReview({ ids, start = 0, onClose }: { ids: string[]
     if (!chosen || !v) return;
     const r = reason.trim() || (same ? 'Đồng ý nhóm AI đề xuất' : '');
     if (r.length < 3) { setError('Chọn khác đề xuất của AI thì cần ghi lý do, ít nhất 3 ký tự.'); return; }
-    void run(() => overrideCareType(id, chosen, r, by), `Đã chốt nhóm ${chosen} cho ${v.row.storeName}`, next, setError);
+    void run(() => overrideCareType(id, chosen, r, by), `Đã chốt nhóm ${chosen} cho ${noShout(v.row.storeName)}`, next, setError);
   }
-  return <Modal open onClose={() => { if (!pending) onClose(); }} title={v ? `Duyệt nhóm · ${v.row.storeName}` : 'Duyệt nhóm'}
+  return <Modal open onClose={() => { if (!pending) onClose(); }} title={v ? `Duyệt nhóm · ${noShout(v.row.storeName)}` : 'Duyệt nhóm'}
     description={ids.length > 1 ? `Merchant ${i + 1}/${ids.length} trong hàng chờ duyệt` : undefined}>
     {!v || !seg ? <Skeleton/> : <div className="stack review-body">
       <div className="review-why">

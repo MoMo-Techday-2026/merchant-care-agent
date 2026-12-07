@@ -56,9 +56,9 @@ export const useCareList=(f:CareListFilter|null)=>useQuery({queryKey:['care','li
 /** Mọi dòng đã lọc (xuất CSV). */
 export const fetchCareListAll=(f:CareListFilter)=>get<CareListPage>(`/api/v1/views/care/list?${careListQs({...f,page:undefined,size:undefined})}&all=1`);
 /** Insight khách hàng: kỳ hôm nay / 7 / 30 ngày, nhóm A/B/C, khu vực; giữ số cũ trong lúc đổi bộ lọc. */
-export const useMerchantInsights=(q:{period:string;group?:string;province?:string})=>useQuery({queryKey:['merchant-insights',q.period,q.group??'',q.province??''],queryFn:()=>get<MerchantInsightsView>(`/api/v1/views/merchant-insights?${qs({period:q.period,group:q.group,province:q.province})}`),placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
+export const useMerchantInsights=(q:{period:string;from?:string;to?:string;group?:string;province?:string})=>useQuery({queryKey:['merchant-insights',q.period,q.from??'',q.to??'',q.group??'',q.province??''],queryFn:()=>get<MerchantInsightsView>(`/api/v1/views/merchant-insights?${qs({period:q.period,from:q.from,to:q.to,group:q.group,province:q.province})}`),placeholderData:keepPreviousData,...poll(SUMMARY_POLL_MS)});
 /** Bấm một vấn đề hoặc lý do rời bỏ: merchant theo trang, chỉ tải khi mở. */
-export const useMerchantInsightsList=(q:{period:string;group?:string;province?:string;kind:string;key:string;page:number},enabled:boolean)=>useQuery({queryKey:['merchant-insights-list',q],queryFn:()=>get<MerchantInsightsList>(`/api/v1/views/merchant-insights/list?${qs({period:q.period,group:q.group,province:q.province,kind:q.kind,key:q.key,page:String(q.page),size:'20'})}`),enabled,placeholderData:keepPreviousData,staleTime:10_000});
+export const useMerchantInsightsList=(q:{period:string;from?:string;to?:string;group?:string;province?:string;kind:string;key:string;page:number},enabled:boolean)=>useQuery({queryKey:['merchant-insights-list',q],queryFn:()=>get<MerchantInsightsList>(`/api/v1/views/merchant-insights/list?${qs({period:q.period,from:q.from,to:q.to,group:q.group,province:q.province,kind:q.kind,key:q.key,page:String(q.page),size:'20'})}`),enabled,placeholderData:keepPreviousData,staleTime:10_000});
 export const useInsights=()=>useQuery({queryKey:['insights'],queryFn:()=>get<InsightsView>('/api/v1/views/insights'),refetchInterval:15_000});
 export const reviewCall=(id:string,body:CallReviewBody)=>send<CallReview>('POST',`/api/v1/calls/${encodeURIComponent(id)}/review`,body);
 
@@ -69,8 +69,9 @@ export function useData(){
  return{data,isLoading:all.some(q=>q.isLoading),isError:all.some(q=>q.isError),error:all.find(q=>q.error)?.error??null};
 }
 export function useInvalidate(){const qc=useQueryClient();return()=>qc.invalidateQueries();}
-/** Identity without login: the first active user holding the selected role; sent as `by` on every write. */
-export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return data?.items.find(u=>u.role===role&&u.active)?.name??role;}
+/** Identity without login: the first active user holding the selected role; sent as `by` on every write exactly as stored (the server finds the role with WHERE name = ?), so never reformat it here; tidy it only where it is shown. */
+export const actorOf=(users:readonly User[]|undefined,role:User['role'])=>users?.find(u=>u.role===role&&u.active)?.name??role;
+export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return actorOf(data?.items,role);}
 
 export const overrideCareType=(id:string,group:Group|null,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by});
 export const unlockVerify=(id:string,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/verify-lock`,{reason,by});
@@ -117,7 +118,9 @@ export function useScheduleTicker(){
 }
 
 // Kênh tiếp cận › Thông báo + Cấu hình › Tin nhắn chăm sóc (data-service repos/noti.ts): the page only shows what was sent and what merchants tapped.
-import type {NotiConfigView,NotiLogView,NotiWaveInput} from '@mca/shared';
+import type {NotiConfigView,NotiLogView,NotiWaveInput,SpeakerConfigView,SpeakerMessageInput} from '@mca/shared';
 export const useNotiLog=()=>useQuery({queryKey:['noti-log'],queryFn:()=>get<NotiLogView>('/api/v1/noti/log').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)}); // same list cadence as the other pages (polling budget, poll.test.ts)
 export const useNotiConfig=()=>useQuery({queryKey:['noti-config'],queryFn:()=>get<NotiConfigView>('/api/v1/noti/config')});
 export const saveNotiConfig=(waves:NotiWaveInput[],reason:string,by:string)=>send<NotiConfigView>('PUT','/api/v1/noti/config',{waves,reason,by});
+export const useSpeakerConfig=()=>useQuery({queryKey:['speaker-config'],queryFn:()=>get<SpeakerConfigView>('/api/v1/noti/speaker')});
+export const saveSpeakerConfig=(messages:SpeakerMessageInput[],reason:string,by:string)=>send<SpeakerConfigView>('PUT','/api/v1/noti/speaker',{messages,reason,by});
