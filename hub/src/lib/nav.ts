@@ -4,16 +4,16 @@ import {can,type Module} from './permissions';
 import {ArgusIcon} from '../components/ui';
 import type {Role} from '../types/domain';
 // Sidebar order = array order within each group.
-export const navGroups=['Kênh tiếp cận','Tổng quan','Cấu hình'];
+export const navGroups=['Kênh chăm sóc','Tổng quan','Cấu hình'];
 // parent: trang nằm dạng tab trong trang khác, không có mục riêng trên menu (menu sáng ở mục cha).
 export const navs:{module:Module;path:string;title:string;Icon:React.ElementType;group:string;parent?:Module}[]=[
  {module:'dashboard',path:'/dashboard',title:'Thống kê',Icon:LayoutDashboard,group:'Tổng quan'},
  {module:'insights',path:'/insights',title:'Insight khách hàng',Icon:Lightbulb,group:'Tổng quan',parent:'dashboard'},
- {module:'orchestrator',path:'/orchestrator',title:'Điều phối chăm sóc',Icon:Workflow,group:'Cấu hình',parent:'settings'},
- {module:'ai-calls',path:'/ai-calls',title:'AI Call Center*',Icon:ArgusIcon,group:'Kênh tiếp cận'}, // AI Call Center đứng đầu, rồi Thông báo → CS → Sale/FO
- {module:'comms',path:'/noti',title:'Thông báo',Icon:Bell,group:'Kênh tiếp cận'},
- {module:'telesale',path:'/queues/telesale',title:'CS',Icon:Headphones,group:'Kênh tiếp cận'},
- {module:'field',path:'/queues/field',title:'Sale / FO',Icon:MapPin,group:'Kênh tiếp cận'},
+ {module:'orchestrator',path:'/orchestrator',title:'Điều phối chăm sóc',Icon:Workflow,group:'Tổng quan'},
+ {module:'ai-calls',path:'/ai-calls',title:'AI Call Center*',Icon:ArgusIcon,group:'Kênh chăm sóc'}, // AI Call Center đứng đầu, rồi Thông báo → CS → Sale/FO
+ {module:'comms',path:'/noti',title:'Thông báo',Icon:Bell,group:'Kênh chăm sóc'},
+ {module:'telesale',path:'/queues/telesale',title:'CS/telesale (online)',Icon:Headphones,group:'Kênh chăm sóc'},
+ {module:'field',path:'/queues/field',title:'Sale/FO (offline)',Icon:MapPin,group:'Kênh chăm sóc'},
  {module:'master-data',path:'/master-data',title:'Dữ liệu merchant',Icon:Database,group:'Cấu hình'},
  {module:'incidents',path:'/incidents',title:'Sự cố',Icon:Activity,group:'Cấu hình'},
  {module:'settings',path:'/settings',title:'Cấu hình chung',Icon:Settings,group:'Cấu hình'},

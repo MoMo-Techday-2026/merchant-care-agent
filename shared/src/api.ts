@@ -1,4 +1,4 @@
-import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision } from "./types.js";
+import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision, TouchTrigger } from "./types.js";
 import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 import type { CallJudge, CallOutcome, CallQuality, CallReview, CallTopic, JudgeAgreement } from "./quality.js";
@@ -257,3 +257,12 @@ export type TimelineTone = "green" | "orange" | "blue" | "gray";
 export interface TimelineStep { at: string; actor: string; text: string; result: string | null; tone: TimelineTone; callId: string | null }
 export interface TimelineCase { key: string; kind: "incident" | "proactive" | "inbound" | "handoff"; title: string; status: "done" | "open" | "watch"; from: string; to: string; steps: TimelineStep[] }
 export interface TimelineView { cases: TimelineCase[] }
+/** Demo call scenarios (Gọi trực tiếp): the tester picks the situation before an outbound call; the call opens as an Ops-noted call with this trigger. */
+export const CALL_SCENARIOS = {
+  speaker_offline: { kind: "incident", label: "Loa mất kết nối", trigger: "soundbox_offline_while_selling", note: "Loa thanh toán của quán đang mất kết nối, cần hỗ trợ merchant kết nối lại." },
+  payment_error: { kind: "incident", label: "Payment bị lỗi", trigger: "incident", note: "Thanh toán qua MoMo của quán đang bị lỗi, khách quét mã không thành công; báo merchant MoMo đang xử lý và hướng dẫn tạm thời." },
+  sim_expiring: { kind: "nurture", label: "SIM sắp hết hạn", trigger: "sim_expiring", note: "SIM trong loa của quán sắp hết hạn, nhắc merchant gia hạn để loa không mất kết nối." },
+  checkin: { kind: "nurture", label: "Hỏi thăm bình thường", trigger: "nurturing", note: "Hỏi thăm định kỳ tình hình kinh doanh và việc dùng loa của quán." },
+} as const satisfies Record<string, { kind: "incident" | "nurture"; label: string; trigger: TouchTrigger; note: string }>;
+export type CallScenario = keyof typeof CALL_SCENARIOS;
+export const CALL_SCENARIO_KEYS = Object.keys(CALL_SCENARIOS) as CallScenario[];

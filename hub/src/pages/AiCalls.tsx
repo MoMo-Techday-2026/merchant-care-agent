@@ -74,7 +74,7 @@ function History() {
     <div className="list-head"><span><b>{num(rows.length)}</b> cuộc gọi{range.text&&<span className="muted"> · {range.text}</span>}</span>
       <SortSelect value={old?'old':''} options={LOG_SORTS} onChange={v=>set('sort',v)}/>
     </div>
-    <DataTable key={old?'old':'new'} className="merchant-table" pageParam="trang" data={rows} columns={columns}
+    <DataTable key={old?'old':'new'} className="merchant-table" pageParam="trang" data={rows} columns={columns} onRowClick={c=>{if(c.callId)openCall(c.callId);}}
       empty={{title:result?`Chưa có cuộc gọi ${outcomeLabel[result].toLowerCase()}`:'Chưa có cuộc gọi',text:'Lịch sử cập nhật sau mỗi cuộc gọi. Thử đổi khoảng ngày hoặc bộ lọc. Thông báo đã gửi xem ở trang Thông báo.'}}/>
   </>;
 }

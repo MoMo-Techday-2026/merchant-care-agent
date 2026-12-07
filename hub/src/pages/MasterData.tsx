@@ -4,7 +4,7 @@ import {Plus,Search,RefreshCw,Store,Info,X,ShieldCheck} from 'lucide-react';
 import type {Group,MasterCatalogView,MasterRow} from '@mca/shared';
 import {useMasterCatalog,useMasterData} from '../services/api';
 import {careLabels,careTypes,confidenceText,confidenceTone,groupText} from '../lib/careLabels';
-import {Badge,Button,EmptyState,ErrorState,Modal,PageTitle,Skeleton,Tabs} from '../components/ui';
+import {Badge,Button,EmptyState,ErrorState,Modal,PageTitle,Skeleton,Tabs,rowClick} from '../components/ui';
 import Merchants from './Merchants';
 import {useRoleStore} from '../stores';
 import {can} from '../lib/permissions';
@@ -68,7 +68,7 @@ function RawData({tab}:{tab:'master'|'catalog'}){
      <div className="m4b-table-scroll m4b-master-scroll" ref={scrollRef}><table className="m4b-record-table m4b-master-table" aria-label="Merchant Master Data"><thead>
       <tr className="m4b-master-group-row"><th rowSpan={2} className="m4b-frozen-column">Merchant / MID<small>Định danh duy nhất của mỗi hàng</small></th>{cat.groups.map(g=><th key={g.id} colSpan={fieldsOf(g.id).length} ref={el=>{groupRefs.current[g.id]=el;}} className="m4b-master-group"><div><span>NHÓM {g.id}</span>{g.name}<small>{fieldsOf(g.id).length} trường</small></div></th>)}<th rowSpan={2}>Hồ sơ chi tiết</th></tr>
       <tr className="m4b-master-field-row">{cat.fields.map(f=><th key={f.key} title={f.rule}><div>{f.label}<Info size={12}/></div><small>{f.unit||f.use}</small></th>)}</tr>
-     </thead><tbody>{data.data.items.map(r=><tr key={r.id} data-mid={r.id}>
+     </thead><tbody>{data.data.items.map(r=><tr key={r.id} data-mid={r.id} className="row-click" onClick={e=>rowClick(e,r,setSelected)}>
       <td className="m4b-frozen-column"><button className="m4b-merchant-cell" onClick={()=>setSelected(r)}><span className="m4b-table-avatar"><Store size={18}/></span><span><strong>{noShout(r.storeName)}</strong><small className="m4b-cell-meta"><code>{r.id}</code><GroupTag row={r}/></small></span></button></td>
       {cat.fields.map(f=><td key={f.key} className={at(r.values,f.key)===NONE?'m4b-missing':''}>{at(r.values,f.key)}</td>)}
       <td><button className="m4b-outline" aria-label={'Xem '+noShout(r.storeName)} onClick={()=>setSelected(r)}>Xem hồ sơ</button></td></tr>)}</tbody></table></div>

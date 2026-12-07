@@ -21,7 +21,10 @@ describe('trượt để trả lời', () => {
     const html = renderToStaticMarkup(h(PhoneCall, { state: 'ringing', onAnswer: () => {}, onEnd: () => {}, canStart: true, muted: false }));
     expect(html).toMatch(/<div role="slider" tabindex="0"[^>]*aria-label="Trượt để trả lời"/);
     expect(html).not.toMatch(/<button[^>]*aria-label="Trượt để trả lời"/);
-    const off = renderToStaticMarkup(h(PhoneCall, { state: 'idle', onAnswer: () => {}, onEnd: () => {}, canStart: false, muted: false }));
+    const off = renderToStaticMarkup(h(PhoneCall, { state: 'ringing', onAnswer: () => {}, onEnd: () => {}, canStart: false, muted: false }));
     expect(off).toMatch(/<div role="slider" tabindex="-1" aria-disabled="true"/);
+    const lock = renderToStaticMarkup(h(PhoneCall, { state: 'standby', onAnswer: () => {}, onEnd: () => {}, canStart: false, muted: false, battery: 72 }));
+    expect(lock).not.toMatch(/role="slider"/); // no call yet: the lock screen has nothing to answer
+    expect(lock).toMatch(/class="bat ">72</);
   });
 });

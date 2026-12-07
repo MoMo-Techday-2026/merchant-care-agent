@@ -298,3 +298,14 @@ describe("Tạo sự cố từ file CSV", () => {
     await request(app).post("/api/v1/incidents").set(P).set("Idempotency-Key", "csv-long").send(body(ids, "x".repeat(121))).expect(400);
   });
 });
+
+describe("Gọi trực tiếp: tình huống chọn trước khi gọi", () => {
+  it("a picked scenario opens the call with its trigger and an Ops note, outside the 30-day cap; DNC is still never called", () => {
+    const { db } = mk(() => NOW), { calls, merchants } = db.repos;
+    expect(calls.startOutbound("sc1", "M-000002", "speaker_offline")).toMatchObject({
+      trigger: "soundbox_offline_while_selling", reason: "Loa mất kết nối", purpose: { source: "ops", trigger: "soundbox_offline_while_selling" } });
+    expect(calls.startOutbound("sc2", "M-000004", "checkin")).toMatchObject({ trigger: "nurturing", purpose: { source: "ops" } });
+    merchants.setDnc("M-000005", true, "test", "test");
+    expect(() => calls.startOutbound("sc3", "M-000005", "payment_error")).toThrow();
+  });
+});

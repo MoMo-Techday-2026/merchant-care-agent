@@ -6,9 +6,8 @@ import type { HandoffRow, MerchantRow } from '@mca/shared';
 import { useHandoffs, useMerchants, useSettings } from '../services/api';
 import { stages } from '../lib/labels';
 import { careTypes } from '../lib/careLabels';
-import { date, minutes, now, num, plain, relative } from '../lib/format';
+import { date, minutes, now, num, relative } from '../lib/format';
 import { Button, DataTable, ErrorState, PageTitle, Skeleton } from '../components/ui';
-import { SettingsTabs } from '../components/SectionTabs';
 import CareRouting from '../components/CareRouting';
 import GroupReview, { ReviewBanner } from '../components/GroupReview';
 import { ThresholdHint } from '../components/ThresholdCard';
@@ -20,7 +19,6 @@ import { PillSelect, SortSelect } from '../components/Filters';
 const col = (key: string) => merchantColumns.find(c => c.id === key || (c as { accessorKey?: string }).accessorKey === key)!;
 const STATUS: [string, string][] = [['', 'Tất cả'], ['plan', 'Có bước tiếp theo'], ['review', 'Chờ duyệt nhóm'], ['agent', 'AI đã lên kế hoạch'], ['rule', 'Theo quy tắc nhóm'], ['pending', 'Đang phân nhóm']];
 const SORTS: [string, string][] = [['', 'Chăm sóc gần nhất trước'], ['old', 'Lâu chưa chăm sóc trước']];
-const ORCH: Record<'done' | 'fallback' | 'pending', [string, string]> = { done: ['AI đã lên kế hoạch', 'green'], fallback: ['Theo quy tắc nhóm', 'orange'], pending: ['Đang phân nhóm…', 'gray'] };
 const NEW_DAYS = 7, DAY = 86_400_000;
 /** Merchant nhận loa trong 7 ngày luôn có mặt ở trang này, kể cả khi chưa có bước chăm sóc nào. */
 const isNew = (m: MerchantRow) => !!m.onboardedAt && now().getTime() - Date.parse(m.onboardedAt) <= NEW_DAYS * DAY;
@@ -34,7 +32,7 @@ export default function Orchestrator() {
   const status = params.get('status') ?? (legacy === 'review' ? 'review' : '');
   // Ngày chăm sóc: merchant đang chờ gửi thông báo / chờ AI gọi = hôm nay; còn lại = lần chăm sóc gần nhất.
   // Ở bước CS, Sale/FO thì là ngày tạo ca. Bộ lọc ngày áp cho cả thang 4 bước lẫn bảng.
-  const range = useDateRange(), nowIso = now().toISOString();
+  const range = useDateRange(undefined, 'today'), nowIso = now().toISOString();
   const careAt = (m: MerchantRow) => m.touch ? nowIso : m.lastTouchAt ?? m.orchestration?.finishedAt ?? m.orchestration?.createdAt ?? null;
   useEffect(() => {
     if (legacy !== 'new' && params.get('new') !== '1') return;
@@ -78,31 +76,24 @@ export default function Orchestrator() {
     { id: 'next', header: desk ? 'Đang chờ' : 'Bước tiếp theo', size: 21, cell: ({ row }) => { const h = desk?.get(row.original.id);
       return h ? <span className="cell-2l"><strong className="cell-main">{h.team} xử lý</strong><small className={Date.parse(h.slaDueAt) < now().getTime() ? 'warning-text' : 'muted'}>{h.takenAt ? 'Đã nhận ca · ' : ''}{Date.parse(h.slaDueAt) < now().getTime() ? 'Quá hạn ' : 'Hạn '}{date(h.slaDueAt)}</small></span>
         : <NextStep m={row.original} idle="Chưa đến lượt chăm sóc"/>; } },
-    { id: 'orch', header: 'Điều phối', size: 17, cell: ({ row: { original: m } }) => { const o = m.orchestration; if (!o) return <span className="muted">—</span>;
-      const [text, tone] = ORCH[o.status], note = plain(o.headline ?? o.note ?? '');
-      return <span className="cell-2l" title={note || text}><span className="inline orch-status"><span className={`status-dot ${tone}`}/>{text}</span>{note && o.status !== 'pending' && <small className="muted ellipsis">{note}</small>}</span>; } },
     { id: 'action', header: '', size: 12, cell: ({ row: { original: m } }) => m.needsReview
       ? <Button small variant="primary" onClick={() => startReview(m.id)}>Duyệt nhóm</Button> : <CareRouting row={m}/> },
   ];
   return <>
-    <PageTitle title="Cấu hình chung"/>
-    <SettingsTabs value="orchestrator"/>
+    <PageTitle title="Điều phối chăm sóc"/>
+    <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
     <p className="muted mb16">AI chọn bước chăm sóc kế tiếp cho từng merchant theo thứ tự dưới đây. Bấm một bước để xem các merchant ở bước đó.</p>
-    <DateRangeFilter label="Ngày chăm sóc" range={range}/>
+    <DateRangeFilter label="Ngày chăm sóc" range={range}>
+      <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v => filter('group', v)}/>
+      <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v => filter('stage', v)}/>
+      <PillSelect label="Điều phối" value={status} options={STATUS} onChange={v => filter('status', v)}/>
+    </DateRangeFilter>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <div className="ladder section-gap" aria-label="Thứ tự leo thang">
         {steps.map((s, i) => { const inner = <><span className="ladder-name">{s.name}</span><strong>{num(s.n)}</strong><span className="ladder-unit">{s.unit}</span><small>{s.hint}</small></>;
           return <Fragment key={s.key}>{i > 0 && <ArrowRight className="ladder-arrow" size={16} aria-hidden/>}
             <button type="button" className={`ladder-step ${next === s.key ? 'on' : ''}`} aria-pressed={next === s.key} onClick={() => filter('next', next === s.key ? '' : s.key)}>{inner}</button>
           </Fragment>; })}
-      </div>
-      <div className="list-toolbar">
-        <label className="search-box"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
-        <div className="toolbar-filters">
-          <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v => filter('group', v)}/>
-          <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v => filter('stage', v)}/>
-          <PillSelect label="Điều phối" value={status} options={STATUS} onChange={v => filter('status', v)}/>
-        </div>
       </div>
       {status === 'review' && <ReviewBanner count={items.filter(m => m.needsReview).length} auditCount={items.filter(m => m.needsReview && m.reviewAudit).length} hint={<ThresholdHint/>} onStart={() => startReview()}/>}
       <div className="list-head"><span><b>{num(items.length)}</b> merchant{range.text && <span className="muted"> · chăm sóc {range.text}</span>}</span>

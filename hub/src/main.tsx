@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 import App from './App';
 import Register from './m4b/Register';
 import Login from './pages/Login';
+import MerchantView from './pages/MerchantView';
 import { useRoleStore } from './stores';
 import { Button, Card, Field, Skeleton } from './components/ui';
 import { get, HttpError, setCode } from './services/http';
@@ -54,6 +55,8 @@ function Root() {
   const path = pathname.replace(/\/$/, '');
   // Hub: chưa có mã, chưa chọn vai trò, hoặc mở /login → trang đăng nhập (mã truy cập nằm luôn trên trang đó)
   // /incident-console cũ: nay là trang Tạo sự cố trong Hub (App chuyển hướng)
+  // Merchant view: chỉ màn hình điện thoại của chủ quán, không cần vai trò Hub (vẫn cần mã truy cập)
+  if (path === '/merchant-view') return allowed ? <MerchantView/> : <Login needsCode onEntered={() => setAllowed(true)}/>;
   if (path !== '/m4b/register') return !allowed || !signedIn || path === '/login'
     ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <App/>;
   if (!allowed) return <main className="section-gap" style={{maxWidth: 440, margin: '10vh auto'}}>

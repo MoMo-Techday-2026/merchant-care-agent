@@ -40,27 +40,27 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
   if (!data) return <ErrorState onRetry={() => void refetch()}/>;
   // newest first, like every call list; a finished call fades out in place
   const cards = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
+  const open = (c: LiveCall, leaving: boolean) => { if (!leaving) setListen(c); };
   return <div className={listen ? 'grid-main' : undefined}>
-    <Card title="Cuộc gọi đang diễn ra" description="Gọi đến và gọi ra giữa AI và merchant, cập nhật liên tục.">
-      <div className="card-body">
-        {!cards.length ? <EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/> :
-          <div className="live-columns">{boardColumns(cards).map(col => <section key={col.direction} className="live-column" aria-label={COLUMN[col.direction]}>
-            <h4 className="live-column-head"><span className="inline">{col.direction === 'inbound' ? <PhoneIncoming size={16}/> : <PhoneOutgoing size={16}/>}{COLUMN[col.direction]}</span>
-              <Badge key={col.live} tone={col.direction === 'inbound' ? 'blue' : 'purple'}><span className="tabular">{col.live}</span></Badge></h4>
-            {!col.cards.length ? <p className="muted tiny">Không có cuộc gọi</p> :
-            <div className="live-board">{col.cards.map(({ call: c, leaving }) => <article key={c.id} className={`live-card${leaving ? ' leaving' : ''}${listen?.id === c.id ? ' selected' : ''}`}>
-              <div className="spread"><span className="inline"><span className="live-dot" aria-hidden="true"/><strong>{noShout(c.storeName)}</strong></span>{c.group && <Badge value={c.group}/>}</div>
-              <div className="inline wrap"><Badge tone={c.direction === 'inbound' ? 'blue' : 'purple'}>{direction(c)}</Badge><span className="muted tiny">{c.reason}</span></div>
-              <div className="spread tiny">
-                <span key={c.state} className={`live-state ${c.state}`}>{c.state === 'agent' && <Equalizer/>}{STATE[c.state]}</span>
-                <span className="muted tabular">{duration(Math.max(0, (now().getTime() - Date.parse(c.startedAt)) / 1000))} · {c.turns} lượt</span>
-              </div>
-              {c.lastLine && <p key={c.lastLine.text} className="live-last tiny"><strong>{c.lastLine.role === 'agent' ? 'AI' : 'Merchant'}:</strong> {c.lastLine.text}</p>}
-              <div><Button small variant={listen?.id === c.id ? 'primary' : 'secondary'} disabled={leaving} onClick={() => setListen(c)}><Headphones size={15}/>Lắng nghe</Button></div>
-            </article>)}</div>}
-          </section>)}</div>}
-      </div>
-    </Card>
+    {!cards.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/></div></Card> :
+      <div className="live-columns">{boardColumns(cards).map(col => <Card key={col.direction} className="live-column-card"
+        title={<span className="inline">{col.direction === 'inbound' ? <PhoneIncoming size={18}/> : <PhoneOutgoing size={18}/>}{COLUMN[col.direction]}</span>}
+        action={<Badge key={col.live} tone={col.direction === 'inbound' ? 'blue' : 'purple'}><span className="tabular">{col.live}</span></Badge>}>
+        <div className="card-body">
+          {!col.cards.length ? <p className="muted tiny">Không có cuộc gọi</p> :
+          <div className="live-board">{col.cards.map(({ call: c, leaving }) => <article key={c.id} role="button" tabIndex={leaving ? -1 : 0} aria-label={`Lắng nghe cuộc gọi ${noShout(c.storeName)}`}
+            className={`live-card${leaving ? ' leaving' : ''}${listen?.id === c.id ? ' selected' : ''}`}
+            onClick={() => open(c, leaving)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(c, leaving); } }}>
+            <div className="spread"><span className="inline"><span className="live-dot" aria-hidden="true"/><strong>{noShout(c.storeName)}</strong></span>{c.group && <Badge value={c.group}/>}</div>
+            {c.direction === 'outbound' && c.reason && <span className="muted tiny">{c.reason}</span>}
+            <div className="spread tiny">
+              <span key={c.state} className={`live-state ${c.state}`}>{c.state === 'agent' && <Equalizer/>}{STATE[c.state]}</span>
+              <span className="muted tabular">{duration(Math.max(0, (now().getTime() - Date.parse(c.startedAt)) / 1000))} · {c.turns} lượt</span>
+            </div>
+            <span className={`live-listen ${listen?.id === c.id ? 'on' : ''}`}><Headphones size={15}/>{listen?.id === c.id ? 'Đang nghe' : 'Bấm để nghe'}</span>
+          </article>)}</div>}
+        </div>
+      </Card>)}</div>}
     {listen && <ListenPanel key={listen.id} call={listen} onClose={() => setListen(undefined)}/>}
   </div>;
 }

@@ -1,4 +1,4 @@
-import { applyEnrich, HKD_TICKET, planTouch, type CallPurpose, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, CALL_SCENARIOS, type CallScenario, HKD_TICKET, planTouch, type CallPurpose, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import { VERIFY_LOCK } from "@mca/shared";
 import type { AuditInput, AuditRepo } from "./audit.js";
@@ -89,7 +89,8 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
 
   return {
     get,
-    startOutbound(id: string, merchantId: string): StoredCall {
+    /** scenario: a demo situation picked on the portal (Gọi trực tiếp); the call opens as an Ops-noted call with that trigger instead of the plan. */
+    startOutbound(id: string, merchantId: string, scenario?: CallScenario): StoredCall {
       return tx(() => {
         const existing = get(id);
         if (existing) {
@@ -101,6 +102,9 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const merchant = profile.get(merchantId);
         if (!merchant) throw new HttpErr(404, "not_found");
         busyCheck(merchantId, id);
+        if (scenario && (merchant.flags.doNotCall || merchant.flags.suspectedFraud)) throw new HttpErr(409, "no_call_planned");
+        const sc = scenario ? CALL_SCENARIOS[scenario] : undefined;
+        if (sc) return insertOutbound(id, merchant, sc.trigger, sc.label, false, { source: "ops", trigger: sc.trigger, reason: sc.note });
         const plan = planTouch(merchant, now(), cfg()).touch;
         if (plan?.channel === "ai_call") return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
         // A portal call tests the outbound flow: no planned AI call → a routine check-in outside the 30-day cap. DNC / risk hold are never called.

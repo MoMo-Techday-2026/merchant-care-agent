@@ -1,4 +1,4 @@
-import { isExplicitDoNotCall, type AgentWrite, type CallPurpose, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, type AgentWrite, type CallScenario, type CallPurpose, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -30,7 +30,7 @@ export async function withLock<T>(callId: string, f: () => Promise<T>): Promise<
 }
 
 /** Reserve outbound attempts before opening SSE. Inbound calls still persist with their first committed turn. */
-export async function openTurn(port: DataPort, b: { callId: string; merchantId: string; direction: "outbound" | "inbound"; seq: number }): Promise<CallState> {
+export async function openTurn(port: DataPort, b: { callId: string; merchantId: string; direction: "outbound" | "inbound"; seq: number; scenario?: CallScenario }): Promise<CallState> {
   const c = await port.getCall(b.callId);
   if (c) {
     if (c.merchantId !== b.merchantId || c.direction !== b.direction) throw new CallError(409, "call_mismatch");
@@ -40,7 +40,7 @@ export async function openTurn(port: DataPort, b: { callId: string; merchantId: 
   }
   if (b.seq !== 0) throw new CallError(404, "not_found");
   if (b.direction === "outbound") {
-    const started = await port.startOutbound(b.callId, b.merchantId);
+    const started = await port.startOutbound(b.callId, b.merchantId, b.scenario);
     if (!started) throw new CallError(404, "not_found");
     return started;
   }

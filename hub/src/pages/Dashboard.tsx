@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareListSort, CareReason, CareStatus, CareView, Stage } from '@mca/shared';
 import { fetchCareListAll, useCare, useCareList, useDashboard, useHandoffs, useIncidents, type CareListFilter } from '../services/api';
 import { StatsTabs } from '../components/SectionTabs';
-import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, rowClick, Skeleton, Tabs } from '../components/ui';
 import { date, noShout, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
@@ -100,7 +100,7 @@ function Tier1({ v, onOpen }: { v: CareView; onOpen: (k: CareStatus) => void }) 
       <span className="hero-value">{pct(v.proactive, n)}</span>
       <span className="branch-count">{num(v.proactive)}/{num(n)} merchant · mục tiêu 100%</span>
       <Progress value={v.proactive} max={n} color="#FF0077"/>
-      <small className="muted tiny">Có ít nhất một lượt MoMo liên hệ trước (thông báo, AI gọi, FO ghé) đến được merchant.</small>
+      <small className="muted tiny">Có ít nhất một lượt MoMo liên hệ trước</small>
     </div>
     <div className="care-branches">
       {STATUS_KEYS.map(k => {
@@ -177,7 +177,7 @@ function CareListDrawer({ status, total, from, to, onClose }: { status: CareStat
         <thead><tr><th>Merchant</th><th>Chặng</th>
           {status === 'inProgress' && <th>Còn chờ</th>}{status === 'waitingHuman' && <th>Đang ở</th>}
           <th>{contact}</th>{status === 'notContacted' && <th></th>}</tr></thead>
-        <tbody>{data.items.map(m => <tr key={m.id}>
+        <tbody>{data.items.map(m => <tr key={m.id} className="row-click" onClick={e => rowClick(e, m)}>
           <td><Link className="link" to={'/merchants/' + m.id}>{noShout(m.storeName)}</Link><br/><small className="muted">{m.id} · {m.phoneMasked}</small></td>
           <td>{stages[m.stage] ?? m.stage}</td>
           {status === 'inProgress' && <td>{m.openReasons.map(r => REASON_LABEL[r]).join(', ')}</td>}
