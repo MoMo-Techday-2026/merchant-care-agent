@@ -18,7 +18,7 @@ describe("Loa thông báo", () => {
     const { app } = mk();
     const v = (await request(app).get("/api/v1/noti/speaker").set(H).expect(200)).body as SpeakerConfigView;
     expect(v.messages.map(m => m.key)).toEqual(SPEAKER_MESSAGES.map(d => d.key));
-    expect(v.messages[0]).toMatchObject({ key: "payment", locked: true, selected: 0 });
+    expect(v.messages[0]).toMatchObject({ key: "payment", locked: true, selected: 0, options: ["MoMo đã nhận {số tiền} đồng"] });
     expect(v.messages.every(m => m.options.every(o => o.length <= 120))).toBe(true);
   });
 
@@ -38,8 +38,7 @@ describe("Loa thông báo", () => {
     await put(next.map(m => m.key === "welcome" ? { ...m, selected: 9 } : m)).expect(400); // câu không có
     await put(next.map((m, i) => i === 1 ? { ...m, key: "unknown" } : m)).expect(400);
     await put(next, "OPS_TEAM").expect(403); // Ops chỉ xem
-    const bad = (await put(next.map(m => m.key === "payment" ? { ...m, selected: 1 } : m)).expect(400)).body; // câu báo nhận tiền cố định
-    expect(bad.error).toBe("locked_message");
+    await put(next.map(m => m.key === "payment" ? { ...m, selected: 1 } : m)).expect(400); // báo nhận tiền chỉ có một câu cố định
     await request(app).put("/api/v1/noti/speaker").set(H).send({ messages: next, by: "ADMIN" }).expect(400); // cần lý do
   });
 });

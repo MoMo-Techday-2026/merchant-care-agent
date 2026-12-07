@@ -332,7 +332,7 @@ function PassiveItemCard({ it, onOpen }: { it: CarePassiveItem; onOpen: (callId:
 /** Thứ tự leo thang theo nhánh ở tầng 2: chủ động bắt đầu từ thông báo; bị động bắt đầu khi merchant gọi vào nên không có bước thông báo. */
 const FLOW: Record<CareMode, string> = {
   all: '',
-  active: 'MoMo liên hệ trước: Thông báo → AI gọi ra → CS → Sale/FO',
+  active: '',
   passive: 'Merchant gọi vào: AI Call Center nghe máy → CS → Sale/FO',
 };
 
@@ -340,7 +340,7 @@ function Tier3({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m:
   const steps = v.channels[mode].filter(r => mode !== 'passive' || r.channel !== 'notice');
   return <>
     <div className="spread tier-head care-tier">
-      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong><p className="muted tiny mt4">{FLOW[mode]}</p></div>
+      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong>{FLOW[mode] && <p className="muted tiny mt4">{FLOW[mode]}</p>}</div>
       <Tabs items={[['active', 'Chủ động'], ['passive', 'Bị động']]} value={mode} onChange={m => setMode(m as CareMode)}/>
     </div>
     {mode === 'passive' && <div className="flow-start"><PhoneIncoming size={15}/>Merchant gọi vào <b>{num(v.passive.merchants)}</b> merchant · <b>{num(v.passive.calls)}</b> cuộc gọi</div>}

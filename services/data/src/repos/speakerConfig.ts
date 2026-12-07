@@ -11,7 +11,7 @@ interface SpeakerDef { key: string; kind: string; title: string; when: string; o
 /** Default play order (top = plays first). Sentences are short (≤ 120 characters) and read aloud as written; {…} is filled per merchant at send time. */
 export const SPEAKER_MESSAGES: SpeakerDef[] = [
   { key: "payment", kind: "Giao dịch", title: "Báo nhận tiền", when: "Mỗi giao dịch thanh toán thành công", locked: true,
-    options: ["MoMo đã nhận {số tiền} đồng", "Đã nhận {số tiền} đồng qua MoMo", "Thanh toán thành công {số tiền} đồng"] },
+    options: ["MoMo đã nhận {số tiền} đồng"] },
   { key: "incident", kind: "Sự cố", title: "Thông báo sự cố", when: "Khi người phụ trách duyệt nội dung sự cố",
     options: ["MoMo thông báo: hệ thống đang gặp sự cố. Tiền khách chuyển vẫn vào ví đầy đủ.",
       "MoMo thông báo: loa có thể báo tiền chậm. Anh chị xem giao dịch trong ứng dụng MoMo.",
