@@ -3,7 +3,7 @@ import { useCallView, useMerchant } from '../services/api';
 import { date, noShout } from '../lib/format';
 import { label } from '../lib/labels';
 import { Badge, EmptyState, Modal, Skeleton } from './ui';
-import { ActionCards, EnrichCard } from './ConversationPanel';
+import { ActionCards, EnrichCard, MerchantNotes } from './ConversationPanel';
 import { Speaker, TranscriptBox } from './Transcript';
 import { QualityCard } from './Quality';
 import { toolName } from '../lib/callActions';
@@ -21,6 +21,7 @@ export default function CallDrawer() {
       <div className="stack">
         <p>{call.reason||label(call.trigger)}</p>
         <Link className="link" to={'/merchants/'+call.merchantId}>Mở Merchant 360</Link>
+        {merchant&&<MerchantNotes m={merchant}/>}
         <QualityCard callId={id} call={call}/>
         {call.finished?<EnrichCard result={call.finished}/>:call.enrich&&<div className="context-block">
           <strong>{call.enrich.summary}</strong><p>{call.enrich.actionTaken}</p><Badge value={call.enrich.sentiment}/>

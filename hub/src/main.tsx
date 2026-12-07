@@ -7,6 +7,8 @@ import App from './App';
 import Register from './m4b/Register';
 import Login from './pages/Login';
 import MerchantView from './pages/MerchantView';
+import { CallProvider } from './services/callContext';
+import FloatingCall from './components/FloatingCall';
 import { useRoleStore } from './stores';
 import { Button, Card, Field, Skeleton } from './components/ui';
 import { get, HttpError, setCode } from './services/http';
@@ -58,7 +60,7 @@ function Root() {
   // Merchant view: chỉ màn hình điện thoại của chủ quán, không cần vai trò Hub (vẫn cần mã truy cập)
   if (path === '/merchant-view') return allowed ? <MerchantView/> : <Login needsCode onEntered={() => setAllowed(true)}/>;
   if (path !== '/m4b/register') return !allowed || !signedIn || path === '/login'
-    ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <App/>;
+    ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <CallProvider><App/><FloatingCall/></CallProvider>;
   if (!allowed) return <main className="section-gap" style={{maxWidth: 440, margin: '10vh auto'}}>
     <Card title="Argus - Merchant Care Loop E2E"><form className="card-body stack" onSubmit={enter}>
       <p className="muted">Hệ thống chăm sóc merchant MoMo. Nhập mã được cấp để xem.</p>

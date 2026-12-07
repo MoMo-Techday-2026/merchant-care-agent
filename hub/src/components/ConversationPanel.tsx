@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import type { CallFinished, CallScenario, Merchant360, MerchantRow, ToolAction } from '@mca/shared';
 import { SCENARIOS, scenarioLabel } from '../lib/callScenarios';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
-import { MAX_UTTERANCE_LENGTH, useCall, type Direction } from '../services/call';
+import { MAX_UTTERANCE_LENGTH, type Direction } from '../services/call';
+import { useSharedCall } from '../services/callContext';
 import { bargeInSupported, sttSupported } from '../services/voice';
 import { ArrowRight, BrainCircuit, Gauge, GraduationCap, PhoneCall as PhoneCallIcon, Search, Sparkles } from 'lucide-react';
 import { date, fold, noShout, num } from '../lib/format';
@@ -102,8 +103,9 @@ export function ActionCards({ actions }: { actions: ToolAction[] }) {
 }
 
 export default function ConversationPanel({ initialMerchant }: { initialMerchant?: string }) {
-  const [direction,setDirection]=useState<Direction>('outbound'); // mở sẵn MoMo gọi ra; merchant chỉ được chọn sẵn khi URL có merchantId (initialMerchant), để không ai gọi nhầm
-  const [merchantId,setMerchantId]=useState(initialMerchant??'');
+  const {call,muted,toggleMute,seen:shown}=useSharedCall(); // the call outlives this tab: other screens show it in the floating phone
+  const [direction,setDirection]=useState<Direction>(call.call?.direction??'outbound'); // mở sẵn MoMo gọi ra; merchant chỉ được chọn sẵn khi URL có merchantId (initialMerchant), để không ai gọi nhầm
+  const [merchantId,setMerchantId]=useState(call.call?.merchantId??initialMerchant??'');
   const [query,setQuery]=useState('');
   const [matches,setMatches]=useState<Awaited<ReturnType<typeof lookupMerchant>>['items']>();
   const [lookupBusy,setLookupBusy]=useState(false);
@@ -113,8 +115,6 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const [scenario,setScenario]=useState<CallScenario>();
   const [dialed,setDialed]=useState(false); // "Gọi điện": only then does the merchant's phone ring
   const [postCall,setPostCall]=useState<CallFinished>();
-  const shown=useRef<CallFinished>();
-  const call=useCall(true); // voice only; the typed reply below is the fallback when speech recognition is unavailable or fails
   const m=useMerchant(call.call?.merchantId??merchantId).data;
   const merchants=useMerchants().data?.items??[];
   const handoffs=useHandoffs().data?.items??[];
@@ -151,12 +151,6 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
     await call.say(text);
   }
 
-  // Tắt tiếng on the phone = stop the mic until pressed again; the call turns it back on by itself when it starts listening again
-  // Luôn dùng loa ngoài (bỏ chọn Tai nghe): AI chỉ dừng khi nghe rõ người nói, không vì tiếng của chính nó
-  useEffect(()=>{if(call.audioOutput!=='speaker')call.changeAudioOutput('speaker');},[call.audioOutput]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [muted,setMuted]=useState(false);
-  useEffect(()=>{if(call.listening)setMuted(false);},[call.listening]);
-  const toggleMute=()=>{if(muted){setMuted(false);if(canReply&&sttSupported())call.mic();}else{setMuted(true);if(call.listening)call.stopListening();}};
   // Đã kết nối ngay khi AI bắt đầu nói câu chào (lượt đầu chưa xong nên seq còn 0): đồng hồ chạy, quả cầu hiện từ câu đầu tiên
   const connected=inProgress||(!!call.call&&!call.call.ended&&(call.speaking||call.lines.length>0));
   const phone: PhoneState=call.call?.ended?'ended':connected?'active':call.busy&&call.call?'connecting':!m?'idle':outbound?(dialed?'ringing':'standby'):'dialing';
@@ -204,7 +198,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         speaker
         muted={muted} onMute={inProgress&&sttSupported()?toggleMute:undefined}
         lockHint={!m?'Chọn merchant để bắt đầu':outbound?'Bấm “Gọi điện” để AI gọi tới máy này':undefined}/>
-        {m&&<MerchantNotes m={m}/>}</div>
+</div>
       <div className={`stack call-side ${call.call?'on-call':''}`}>{/* during and after a call the transcript sits right beside the phone, setup below */}
       <Card title="AI Call Center" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
         <div className="card-body stack">
@@ -247,7 +241,8 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
       </Card>
       {call.finished&&<EnrichCard result={call.finished}/>}
       {postCall&&<PostCall result={postCall} storeName={m?.row.storeName} onClose={()=>setPostCall(undefined)}/>}
-      <Card className="call-live" title="Lời thoại trực tiếp" action={inProgress?<Badge tone="green">Đang gọi</Badge>:call.call?.ended?<Badge tone="gray">Đã kết thúc</Badge>:undefined}>
+      <div className={`live-row ${m?'with-notes':''}`}>{/* lời thoại và ghi chú về merchant đặt cạnh nhau */}
+      <Card className="call-live" title="Lời thoại trực tiếp" action={inProgress?<Badge tone="green">Đang gọi</Badge>:call.call?.ended?<div className="ended-actions"><Badge tone="gray">Đã kết thúc</Badge><Button small variant="primary" onClick={newCall}>Cuộc gọi mới</Button></div>:undefined}>
         <div className="card-body stack">
           <div className="inline wrap">
             <p role="status" key={call.status} className="inline muted state-fade">{call.speaking?<Equalizer/>:call.listening&&<span className="live-dot" aria-hidden="true"/>}{call.status}</p>
@@ -279,9 +274,11 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           {blocked&&<p className="notice warning">Merchant này không nhận cuộc gọi ({label(noCall!)}).</p>}
         </div>
       </Card>
+      {m&&<MerchantNotes m={m}/>}
+      </div>
       </div>
     </div>
     {view&&<ActionCards actions={view.actions}/>}
-    {(call.call?.ended||call.call?.quotaExhausted&&!hasCall)&&<div><Button onClick={newCall}>Cuộc gọi mới</Button></div>}
+    {call.call?.quotaExhausted&&!hasCall&&!call.call?.ended&&<div><Button onClick={newCall}>Cuộc gọi mới</Button></div>}
   </div>;
 }

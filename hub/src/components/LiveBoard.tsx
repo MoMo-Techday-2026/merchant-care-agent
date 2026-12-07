@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Headphones, PhoneIncoming, PhoneOutgoing, Volume2, VolumeX } from 'lucide-react';
+import { Headphones, PhoneIncoming, PhoneOutgoing, Search, Volume2, VolumeX } from 'lucide-react';
 import type { LiveCall } from '@mca/shared';
 import { useActiveCalls, useCallView, useMerchant } from '../services/api';
 import { HttpError } from '../services/http';
 import { boardColumns, catchUp, createListenPlayer, listenStatus, newestFirst, type ListenLine } from '../services/listen';
 import { createSpeechQueue } from '../services/voice';
-import { duration, noShout, now } from '../lib/format';
+import { duration, fold, noShout, now } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Equalizer, ErrorState, Skeleton } from './ui';
 import { ActionCards, EnrichCard } from './ConversationPanel';
 import { Speaker, TranscriptBox } from './Transcript';
@@ -32,6 +32,7 @@ function useLeaving(items: LiveCall[]) {
 export default function LiveBoard({ onCall }: { onCall: () => void }) {
   const { data, isPending, refetch } = useActiveCalls();
   const [listen, setListen] = useState<LiveCall>();
+  const [find, setFind] = useState('');
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(i); }, []);
   const items = data?.items ?? [];
@@ -39,10 +40,15 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
   if (isPending) return <Skeleton/>;
   if (!data) return <ErrorState onRetry={() => void refetch()}/>;
   // newest first, like every call list; a finished call fades out in place
-  const cards = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
+  const all = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
+  const q = fold(find.trim()); // tên quán, mã merchant hoặc lý do gọi
+  const cards = q ? all.filter(({ call: c }) => fold(c.storeName).includes(q) || fold(c.merchantId).includes(q) || fold(c.reason ?? '').includes(q)) : all;
   const open = (c: LiveCall, leaving: boolean) => { if (!leaving) setListen(c); };
-  return <div className={listen ? 'grid-main' : undefined}>
-    {!cards.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/></div></Card> :
+  return <div className={listen ? 'grid-main' : undefined}><div className="stack">
+    <label className="search-box page-search"><Search size={16}/><input type="search" value={find} onChange={e => setFind(e.target.value)}
+      placeholder="Tìm cuộc gọi theo tên quán, mã merchant hoặc lý do gọi" aria-label="Tìm cuộc gọi đang diễn ra"/></label>
+    {q && !cards.length && all.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title={`Không có cuộc gọi khớp “${find.trim()}”`} text="Thử tên quán, mã merchant hoặc lý do gọi khác." action={<Button onClick={() => setFind('')}>Xoá tìm kiếm</Button>}/></div></Card> :
+    !cards.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/></div></Card> :
       <div className="live-columns">{boardColumns(cards).map(col => <Card key={col.direction} className="live-column-card"
         title={<span className="inline">{col.direction === 'inbound' ? <PhoneIncoming size={18}/> : <PhoneOutgoing size={18}/>}{COLUMN[col.direction]}</span>}
         action={<Badge key={col.live} tone={col.direction === 'inbound' ? 'blue' : 'purple'}><span className="tabular">{col.live}</span></Badge>}>
@@ -61,6 +67,7 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
           </article>)}</div>}
         </div>
       </Card>)}</div>}
+    </div>
     {listen && <ListenPanel key={listen.id} call={listen} onClose={() => setListen(undefined)}/>}
   </div>;
 }
