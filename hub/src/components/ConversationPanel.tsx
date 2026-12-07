@@ -244,12 +244,12 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
       <div className={`live-row ${m?'with-notes':''}`}>{/* lời thoại và ghi chú về merchant đặt cạnh nhau */}
       <Card className="call-live" title="Lời thoại trực tiếp" action={inProgress?<Badge tone="green">Đang gọi</Badge>:call.call?.ended?<div className="ended-actions"><Badge tone="gray">Đã kết thúc</Badge><Button small variant="primary" onClick={newCall}>Cuộc gọi mới</Button></div>:undefined}>
         <div className="card-body stack">
-          <div className="inline wrap">
+          {!call.call?.ended&&<div className="inline wrap">{/* đã kết thúc: chỉ giữ nhãn "Đã kết thúc" ở góc thẻ */}
             <p role="status" key={call.status} className="inline muted state-fade">{call.speaking?<Equalizer/>:call.listening&&<span className="live-dot" aria-hidden="true"/>}{call.status}</p>
             {(call.speaking||call.listening)&&<Button small onClick={call.speaking?call.interrupt:call.stopListening}>
               {call.speaking?'Ngắt lời':'Dừng nghe'}
             </Button>}
-          </div>
+          </div>}
           {(m||call.call)&&<MoodBox mood={mood} live={phone==='active'}/>}
           <div className="call-chat">{/* quả cầu giọng AI lơ lửng phía sau lời thoại, chỉ khi đang gọi */}
             {phone==='active'&&<VoiceOrb speaking={call.speaking}/>}

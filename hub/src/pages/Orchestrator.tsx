@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowRight, Search } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Search, Sprout } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { HandoffRow, MerchantRow } from '@mca/shared';
 import { useHandoffs, useMerchants, useSettings } from '../services/api';
@@ -13,15 +13,15 @@ import GroupReview, { ReviewBanner } from '../components/GroupReview';
 import { ThresholdHint } from '../components/ThresholdCard';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { merchantColumns, NextStep } from './Merchants';
-import { PillSelect, SortSelect } from '../components/Filters';
+import { PillSelect } from '../components/Filters';
 
 /** Shared Merchant columns picked by key, never by position (the Merchant page may reorder them). No confidence %: hidden everywhere until its formula is decided. */
 const col = (key: string) => merchantColumns.find(c => c.id === key || (c as { accessorKey?: string }).accessorKey === key)!;
 const STATUS: [string, string][] = [['', 'Tất cả'], ['plan', 'Có bước tiếp theo'], ['review', 'Chờ duyệt nhóm'], ['agent', 'AI đã lên kế hoạch'], ['rule', 'Theo quy tắc nhóm'], ['pending', 'Đang phân nhóm']];
-const SORTS: [string, string][] = [['', 'Chăm sóc gần nhất trước'], ['old', 'Lâu chưa chăm sóc trước']];
 const NEW_DAYS = 7, DAY = 86_400_000;
 /** Merchant nhận loa trong 7 ngày luôn có mặt ở trang này, kể cả khi chưa có bước chăm sóc nào. */
 const isNew = (m: MerchantRow) => !!m.onboardedAt && now().getTime() - Date.parse(m.onboardedAt) <= NEW_DAYS * DAY;
+const isIncident = (m: MerchantRow) => !!m.openIncidentId;
 const inStatus = (m: MerchantRow, s: string) => s === 'plan' ? !!m.touch : s === 'review' ? m.needsReview : s === 'agent' ? m.orchestration?.status === 'done'
   : s === 'rule' ? m.orchestration?.status === 'fallback' : s === 'pending' ? m.orchestration?.status === 'pending' : true;
 
@@ -40,6 +40,7 @@ export default function Orchestrator() {
     setParams(next, { replace: true });
   }, [legacy, params, setParams]);
   const group = params.get('group') ?? '', stage = params.get('stage') ?? '', next = params.get('next') ?? '';
+  const kind = params.get('loai') === 'su-co' ? 'incident' : params.get('loai') === 'nuoi-duong' ? 'care' : ''; // tầng trên (case sự cố) / tầng dưới (nuôi dưỡng) của một bước
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase('vi'), oldest = params.get('sort') === 'old';
   const { data, isPending, refetch } = useMerchants(), { data: handoffs } = useHandoffs(), { data: settings } = useSettings();
   const [reviewing, setReviewing] = useState<{ ids: string[]; start: number } | null>(null);
@@ -47,6 +48,13 @@ export default function Orchestrator() {
     const nextParams = new URLSearchParams(params); nextParams.delete('tab'); nextParams.delete('trang');
     if (legacy === 'review' && key !== 'status' && !nextParams.has('status')) nextParams.set('status', 'review');
     if (value) nextParams.set(key, value); else nextParams.delete(key);
+    setParams(nextParams, { replace: true });
+  }
+  /** Bấm một tầng của một bước: lọc bảng theo bước + loại case; bấm lại tầng đang chọn để bỏ lọc. */
+  function pick(key: string, k: 'incident' | 'care') {
+    const nextParams = new URLSearchParams(params); nextParams.delete('tab'); nextParams.delete('trang');
+    if (next === key && kind === k) { nextParams.delete('next'); nextParams.delete('loai'); }
+    else { nextParams.set('next', key); nextParams.set('loai', k === 'incident' ? 'su-co' : 'nuoi-duong'); }
     setParams(nextParams, { replace: true });
   }
   // Bộ lọc ngày nhận loa áp cho cả thang 4 bước lẫn bảng (giống Thống kê: chọn khoảng ngày thì mọi số nhảy theo)
@@ -57,14 +65,17 @@ export default function Orchestrator() {
   const desk = next === 'cs' || next === 'fo' ? waiting[next] : null;
   const dayOf = (m: MerchantRow) => desk?.get(m.id)?.createdAt ?? careAt(m) ?? '';
   const items = (desk ? all.filter(m => desk.has(m.id)) : pool).filter(m => inStatus(m, status) && (!group || m.group === group) && (!stage || m.stage === stage)
-    && (desk || !next || m.touch?.channel === next) && (!q || m.storeName.toLocaleLowerCase('vi').includes(q) || m.id.toLowerCase().includes(q)))
+    && (desk || !next || m.touch?.channel === next) && (!kind || (kind === 'incident') === isIncident(m)) && (!q || m.storeName.toLocaleLowerCase('vi').includes(q) || m.id.toLowerCase().includes(q)))
     .sort((a, b) => (oldest ? 1 : -1) * dayOf(a).localeCompare(dayOf(b)) || a.id.localeCompare(b.id));
   const startReview = (id?: string) => { const ids = items.filter(m => m.needsReview).map(m => m.id); if (ids.length) setReviewing({ ids, start: Math.max(0, id ? ids.indexOf(id) : 0) }); };
-  const steps: { key: string; name: string; n: number; unit: string; hint: string }[] = [
-    { key: 'in_app', name: 'Thông báo', n: pool.filter(m => m.touch?.channel === 'in_app').length, unit: 'merchant sắp nhận', hint: settings ? `Chưa làm sau ${minutes(settings.rules.inAppFollowupMinutes)} thì AI gọi nhắc` : 'Merchant tự làm theo hướng dẫn' },
-    { key: 'ai_call', name: 'AI Call Center', n: pool.filter(m => m.touch?.channel === 'ai_call').length, unit: 'merchant sắp được gọi', hint: 'Gọi hướng dẫn, làm giúp nếu merchant kẹt' },
-    { key: 'cs', name: 'CS', n: waiting.cs.size, unit: 'merchant chờ xử lý', hint: 'Các đội CS nhận ca AI chưa xử lý xong' },
-    { key: 'fo', name: 'Sale / FO', n: waiting.fo.size, unit: 'merchant chờ xử lý', hint: 'Việc cần đến tận điểm bán' },
+  // Case sự cố = merchant đang bị một sự cố mở ảnh hưởng; còn lại là chăm sóc nuôi dưỡng
+  const byId = new Map(all.map(m => [m.id, m]));
+  const split = (ms: (MerchantRow | undefined)[]) => { const incident = ms.filter(m => m && isIncident(m)).length; return { incident, care: ms.length - incident }; };
+  const steps: { key: string; name: string; n: { incident: number; care: number }; unit: string; hint: string }[] = [
+    { key: 'in_app', name: 'Thông báo', n: split(pool.filter(m => m.touch?.channel === 'in_app')), unit: 'merchant sắp nhận', hint: settings ? `Chưa làm sau ${minutes(settings.rules.inAppFollowupMinutes)} thì AI gọi nhắc` : 'Merchant tự làm theo hướng dẫn' },
+    { key: 'ai_call', name: 'AI Call Center', n: split(pool.filter(m => m.touch?.channel === 'ai_call')), unit: 'merchant sắp được gọi', hint: 'Gọi hướng dẫn, làm giúp nếu merchant kẹt' },
+    { key: 'cs', name: 'CS', n: split([...waiting.cs.keys()].map(id => byId.get(id))), unit: 'merchant chờ xử lý', hint: 'Các đội CS nhận ca AI chưa xử lý xong' },
+    { key: 'fo', name: 'Sale / FO', n: split([...waiting.fo.keys()].map(id => byId.get(id))), unit: 'merchant chờ xử lý', hint: 'Việc cần đến tận điểm bán' },
   ];
   const columns: ColumnDef<MerchantRow>[] = [
     { ...col('merchant'), size: 22 },
@@ -81,24 +92,31 @@ export default function Orchestrator() {
   ];
   return <>
     <PageTitle title="Điều phối chăm sóc"/>
-    <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
-    <p className="muted mb16">AI chọn bước chăm sóc kế tiếp cho từng merchant theo thứ tự dưới đây. Bấm một bước để xem các merchant ở bước đó.</p>
-    <DateRangeFilter label="Ngày chăm sóc" range={range}>
-      <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v => filter('group', v)}/>
-      <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v => filter('stage', v)}/>
-      <PillSelect label="Điều phối" value={status} options={STATUS} onChange={v => filter('status', v)}/>
-    </DateRangeFilter>
+    <div className="queue-toolbar">
+      <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
+      <DateRangeFilter label="Ngày chăm sóc" range={range}>
+        <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v => filter('group', v)}/>
+        <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v => filter('stage', v)}/>
+        <PillSelect label="Điều phối" value={status} options={STATUS} onChange={v => filter('status', v)}/>
+      </DateRangeFilter>
+    </div>
+    <p className="muted mb16">AI chọn bước chăm sóc kế tiếp cho từng merchant theo thứ tự dưới đây.</p>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <div className="ladder section-gap" aria-label="Thứ tự leo thang">
-        {steps.map((s, i) => { const inner = <><span className="ladder-name">{s.name}</span><strong>{num(s.n)}</strong><span className="ladder-unit">{s.unit}</span><small>{s.hint}</small></>;
+        {steps.map((s, i) => { const on = (k: 'incident' | 'care') => next === s.key && (!kind || kind === k);
           return <Fragment key={s.key}>{i > 0 && <ArrowRight className="ladder-arrow" size={16} aria-hidden/>}
-            <button type="button" className={`ladder-step ${next === s.key ? 'on' : ''}`} aria-pressed={next === s.key} onClick={() => filter('next', next === s.key ? '' : s.key)}>{inner}</button>
+            <section className="ladder-block" aria-label={s.name}>
+              <span className="ladder-block-head"><span className="ladder-name">{s.name}</span><span className="ladder-unit">{s.unit}</span><small>{s.hint}</small></span>
+              <button type="button" className={`ladder-tier incident ${on('incident') ? 'on' : ''}`} aria-pressed={on('incident')} onClick={() => pick(s.key, 'incident')}>
+                <span className="ladder-tier-label"><AlertTriangle size={13}/>Case sự cố</span><strong>{num(s.n.incident)}</strong>
+              </button>
+              <button type="button" className={`ladder-tier care ${on('care') ? 'on' : ''}`} aria-pressed={on('care')} onClick={() => pick(s.key, 'care')}>
+                <span className="ladder-tier-label"><Sprout size={13}/>Chăm sóc nuôi dưỡng</span><strong>{num(s.n.care)}</strong>
+              </button>
+            </section>
           </Fragment>; })}
       </div>
       {status === 'review' && <ReviewBanner count={items.filter(m => m.needsReview).length} auditCount={items.filter(m => m.needsReview && m.reviewAudit).length} hint={<ThresholdHint/>} onStart={() => startReview()}/>}
-      <div className="list-head"><span><b>{num(items.length)}</b> merchant{range.text && <span className="muted"> · chăm sóc {range.text}</span>}</span>
-        <SortSelect value={oldest ? 'old' : ''} options={SORTS} onChange={v => filter('sort', v)}/>
-      </div>
       <DataTable key={oldest ? 'old' : 'new'} className="sticky-first merchant-table" data={items} columns={columns} pageParam="trang"
         empty={{ title: 'Không có merchant khớp bộ lọc', text: 'Bỏ bớt bộ lọc để xem lại. Merchant mới đăng ký sẽ hiện ở đây ngay sau khi AI phân nhóm.' }}/>
       {reviewing && <GroupReview ids={reviewing.ids} start={reviewing.start} onClose={() => setReviewing(null)}/>}

@@ -12,6 +12,7 @@ import { SettingsTabs } from '../components/SectionTabs';
 import NotiSettings from '../components/NotiSettings';
 import SaveBar from '../components/SaveBar';
 import ThresholdCard from '../components/ThresholdCard';
+import Groundtruth from '../components/Groundtruth';
 
 const groups: {title: string; fields: [string,string][]}[] = [
   {title:'Phân nhóm A/B/C (chấm điểm 27 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng duyệt nhóm (%)'],['auditRatePct','Tỉ lệ kiểm ngẫu nhiên (%)']]},
@@ -100,11 +101,11 @@ export default function SettingsPage() {
   const { data: users } = useUsers();
   const [params] = useSearchParams();
   const role = useRoleStore(s=>s.role);
-  const tab = params.get('tab')==='users'?'users':params.get('tab')==='noti'?'noti':'rules';
+  const tab = params.get('tab')==='users'?'users':params.get('tab')==='noti'?'noti':params.get('tab')==='groundtruth'?'groundtruth':'rules';
   return <>
     <PageTitle title="Cấu hình chung"/>
     <SettingsTabs value={tab}/>
-    {tab==='noti' ? <NotiSettings/> : tab==='rules' ? (isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
+    {tab==='noti' ? <NotiSettings/> : tab==='groundtruth' ? <Groundtruth/> : tab==='rules' ? (isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
       <RulesForm key={JSON.stringify(data)} settings={data} edit={can(role,'settings','edit')}/>) :
       <div className="section-gap"><DataTable data={users?.items??[]} columns={[
         {accessorKey:'name',header:'Tên',cell:({row})=>noShout(row.original.name)},{accessorKey:'email',header:'Email'},{accessorKey:'role',header:'Vai trò',cell:({row})=>roles[row.original.role]},

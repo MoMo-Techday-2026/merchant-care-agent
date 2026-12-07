@@ -1435,3 +1435,68 @@ tbody tr.row-click,tbody tr:has(td a[href]),tbody tr:has(td .cell-btn){cursor:po
 .case-pin.red{background:#D92D4A}.case-pin.orange{background:#F79009}.case-pin.blue{background:#3F8FED}.case-pin.gray{background:#98A2B3}
 .case-pin.on{transform:rotate(-45deg) scale(1.25);box-shadow:0 0 0 4px rgba(216,44,139,.35),0 6px 14px -2px rgba(0,0,0,.4)}
 @media(max-width:1100px){.case-map-body{grid-template-columns:1fr}.case-map{height:380px}}
+.source-tag.alert{color:#B54708;background:#FFFAEB;border-color:#FEDF89}
+.source-tag.alert::before{background:#F79009;box-shadow:0 0 0 3px rgba(247,144,9,.18)}
+.source-tag+.source-tag{margin-left:0}
+.source-tag.mock{color:#5925DC;background:#F4F3FF;border-color:#D9D6FE}.source-tag.mock::before{background:#7A5AF8;box-shadow:none;animation:none}
+
+/* Sale/FO + CS/telesale: search and the Ngày tạo ca / Đội / Chỉ ca khẩn filters on one row */
+.queue-toolbar{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;margin:0 0 14px}
+.queue-toolbar .page-search{flex:1 1 280px;min-width:240px;width:auto;margin:0}
+.queue-toolbar .care-filter{flex:0 1 auto;margin:0}
+
+/* Dữ liệu merchant: drawn owner portrait instead of the store initials */
+.owner-avatar{display:inline-grid;place-items:end center;flex:none;border-radius:50%;overflow:hidden;border:1px solid rgba(255,255,255,.8);box-shadow:0 1px 3px rgba(43,51,59,.12)}
+.owner-avatar svg{display:block}
+.owner-avatar.female{background:linear-gradient(160deg,#FFE4F1,#FBC6DF)}
+.owner-avatar.male{background:linear-gradient(160deg,#E1EEFF,#BFD9FB)}
+.owner-avatar.unknown{background:linear-gradient(160deg,#F2F2F6,#E2E2EA)}
+
+/* AI Call Center · Đang diễn ra: big, colour-coded direction icons (Gọi đến green · Gọi ra blue) */
+.dir-icon{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px;border:1px solid;box-shadow:0 2px 8px rgba(43,51,59,.08)}
+.dir-icon.inbound{color:#067647;background:linear-gradient(160deg,#ECFDF3,#D1FADF);border-color:#ABEFC6}
+.dir-icon.outbound{color:#175CD3;background:linear-gradient(160deg,#EFF8FF,#D1E9FF);border-color:#B2DDFF}
+.live-card .dir-icon{width:32px;height:32px;border-radius:10px}
+.live-column-card .card-head h3 .inline{gap:12px;font-size:17px}
+.live-card .spread .inline{gap:10px}
+
+/* Sự cố · chart theo giờ + ô tổng 24 giờ bên cạnh */
+.incident-hourly{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:20px;align-items:stretch}
+.incident-total{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:18px 20px;border-radius:16px;background:var(--glass-well);border:1px solid rgba(255,255,255,.7);box-shadow:var(--glass-well-shadow)}
+.incident-total span{font-size:13px;color:#41434F;font-weight:600}
+.incident-total strong{font-size:40px;font-weight:750;line-height:1.15;color:#1F1F24}
+.incident-total small{margin-top:6px;color:var(--muted)}
+@media (max-width:900px){.incident-hourly{grid-template-columns:1fr}}
+
+/* Điều phối chăm sóc · mỗi bước 2 tầng: trên = case sự cố (đỏ), dưới = chăm sóc nuôi dưỡng */
+.ladder-block{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border-radius:18px;
+  background:var(--glass-sheen),var(--glass-fill);border:1px solid var(--glass-line);box-shadow:var(--glass-shadow);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
+.ladder-block>.ladder-name{padding:2px 4px 0;font-size:14px;font-weight:700;color:#1F1F24}
+.ladder-tier{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:12px 14px;border:1px solid;border-radius:13px;text-align:left;font:inherit;color:inherit;cursor:pointer;
+  transition:transform .35s var(--lift-ease),box-shadow .25s var(--ds-ease),background .25s var(--ds-ease),border-color .25s var(--ds-ease)}
+.ladder-tier:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(43,51,59,.08)}
+.ladder-tier strong{font-size:24px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums}
+.ladder-tier small{margin-top:4px;color:var(--muted);font-size:12px!important;line-height:1.5}
+.ladder-tier-label{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:650;letter-spacing:.01em}
+.ladder-tier.incident{background:linear-gradient(160deg,#FFF1F0,#FEE4E2);border-color:#FECDCA}
+.ladder-tier.incident .ladder-tier-label,.ladder-tier.incident strong{color:#B42318}
+.ladder-tier.incident .ladder-unit{color:#912018}
+.ladder-tier.incident.on{border-color:#F04438;box-shadow:0 0 0 3px rgba(240,68,56,.18)}
+.ladder-tier.care{background:rgba(255,255,255,.72);border-color:rgba(230,230,234,.9)}
+.ladder-tier.care .ladder-tier-label{color:#067647}
+.ladder-tier.care strong{color:#1F1F24}
+.ladder-tier.care.on{background:linear-gradient(160deg,rgba(255,236,246,.9),rgba(255,214,234,.55));border-color:rgba(216,44,139,.45);box-shadow:0 0 0 3px var(--ds-p15)}
+.ladder-block-head{display:flex;flex-direction:column;gap:2px;padding:2px 4px 4px;flex:1}
+.ladder-block-head .ladder-name{font-size:14px;font-weight:700;color:#1F1F24}
+.ladder-block-head small{color:var(--muted);font-size:12px!important;line-height:1.5}
+
+/* Thông báo · Loa: đơn vị nhỏ cạnh số KPI */
+.kpi-unit{font-size:14px!important;font-weight:600;color:var(--muted)}
+.kpi-grid.kpi-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:760px){.kpi-grid.kpi-3{grid-template-columns:1fr}}
+
+/* Gọi trực tiếp: thẻ Lời thoại và cột Cần lưu ý / Characteristic cao bằng nhau */
+.live-row.with-notes{align-items:stretch}
+.live-row.with-notes>.call-live{height:100%}
+.live-row .merchant-notes{height:100%}
+.live-row .merchant-notes>.notes-card:last-child{flex:1}

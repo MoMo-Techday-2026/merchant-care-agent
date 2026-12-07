@@ -14,6 +14,9 @@ import { scriptChip } from '../lib/callActions';
 const STATE: Record<LiveCall['state'], string> = { agent: 'AI đang nói', merchant: 'Merchant đang trả lời', processing: 'Đang xử lý' };
 const direction = (c: LiveCall) => c.direction === 'inbound' ? 'Gọi đến' : 'Gọi ra';
 const COLUMN = { inbound: 'Cuộc gọi đến', outbound: 'Cuộc gọi ra' };
+/** Gọi đến = green, arrow in; Gọi ra = blue, arrow out: told apart at a glance. */
+const DirIcon = ({ dir, size = 22 }: { dir: LiveCall['direction']; size?: number }) => <span className={`dir-icon ${dir}`} title={COLUMN[dir]} aria-hidden="true">
+  {dir === 'inbound' ? <PhoneIncoming size={size} strokeWidth={2.4}/> : <PhoneOutgoing size={size} strokeWidth={2.4}/>}</span>;
 
 /** Calls that just left the list stay one beat so their card can fade out. */
 function useLeaving(items: LiveCall[]) {
@@ -50,14 +53,14 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
     {q && !cards.length && all.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title={`Không có cuộc gọi khớp “${find.trim()}”`} text="Thử tên quán, mã merchant hoặc lý do gọi khác." action={<Button onClick={() => setFind('')}>Xoá tìm kiếm</Button>}/></div></Card> :
     !cards.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/></div></Card> :
       <div className="live-columns">{boardColumns(cards).map(col => <Card key={col.direction} className="live-column-card"
-        title={<span className="inline">{col.direction === 'inbound' ? <PhoneIncoming size={18}/> : <PhoneOutgoing size={18}/>}{COLUMN[col.direction]}</span>}
-        action={<Badge key={col.live} tone={col.direction === 'inbound' ? 'blue' : 'purple'}><span className="tabular">{col.live}</span></Badge>}>
+        title={<span className="inline"><DirIcon dir={col.direction}/>{COLUMN[col.direction]}</span>}
+        action={<Badge key={col.live} tone={col.direction === 'inbound' ? 'green' : 'blue'}><span className="tabular">{col.live}</span></Badge>}>
         <div className="card-body">
           {!col.cards.length ? <p className="muted tiny">Không có cuộc gọi</p> :
           <div className="live-board">{col.cards.map(({ call: c, leaving }) => <article key={c.id} role="button" tabIndex={leaving ? -1 : 0} aria-label={`Lắng nghe cuộc gọi ${noShout(c.storeName)}`}
             className={`live-card${leaving ? ' leaving' : ''}${listen?.id === c.id ? ' selected' : ''}`}
             onClick={() => open(c, leaving)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(c, leaving); } }}>
-            <div className="spread"><span className="inline"><span className="live-dot" aria-hidden="true"/><strong>{noShout(c.storeName)}</strong></span>{c.group && <Badge value={c.group}/>}</div>
+            <div className="spread"><span className="inline"><DirIcon dir={c.direction} size={17}/><strong>{noShout(c.storeName)}</strong><span className="live-dot" aria-hidden="true"/></span>{c.group && <Badge value={c.group}/>}</div>
             {c.direction === 'outbound' && c.reason && <span className="muted tiny">{c.reason}</span>}
             <div className="spread tiny">
               <span key={c.state} className={`live-state ${c.state}`}>{c.state === 'agent' && <Equalizer/>}{STATE[c.state]}</span>

@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'react-router-dom';
-import {Plus,Search,RefreshCw,Store,Info,X,ShieldCheck} from 'lucide-react';
+import {Plus,Search,RefreshCw,Info,X,ShieldCheck} from 'lucide-react';
 import type {Group,MasterCatalogView,MasterRow} from '@mca/shared';
-import {useMasterCatalog,useMasterData} from '../services/api';
+import {useMasterCatalog,useMasterData,useMerchants} from '../services/api';
 import {careLabels,careTypes,confidenceText,confidenceTone,groupText} from '../lib/careLabels';
 import {Badge,Button,EmptyState,ErrorState,Modal,PageTitle,Skeleton,Tabs,rowClick} from '../components/ui';
 import Merchants from './Merchants';
@@ -12,6 +12,7 @@ import {FieldSelect,PillSelect} from '../components/Filters';
 import {useUrlState} from '../lib/urlState';
 import {noShout} from '../lib/format';
 import '../master-data.css';
+import OwnerAvatar from '../components/OwnerAvatar';
 
 // Read-only: rows arrive formatted and masked; search, filters and paging are server query params.
 const SIZE=20,NONE='Chưa có dữ liệu',SOURCES=['Minh họa','Đăng ký từ form'];
@@ -43,6 +44,7 @@ function RawData({tab}:{tab:'master'|'catalog'}){
  const [selected,setSelected]=useState<MasterRow|null>(null),[activeGroup,setActiveGroup]=useState(1);
  const scrollRef=useRef<HTMLDivElement>(null),groupRefs=useRef<Record<number,HTMLTableCellElement|null>>({});
  const catalog=useMasterCatalog(),data=useMasterData({q:q||undefined,source:source||undefined,group:group||undefined,page,size:SIZE});
+ const merchants=useMerchants().data?.items,salutations=new Map(merchants?.map(m=>[m.id,m.salutation])); // the raw table has no salutation: use the list's, so both tabs draw the same owner
  useEffect(()=>{if(input===q)return;const t=setTimeout(()=>{const n=new URLSearchParams(window.location.search);if(input)n.set('q',input);else n.delete('q');n.delete('trang');setParams(n,{replace:true});},300);return()=>clearTimeout(t);},[input]); // eslint-disable-line react-hooks/exhaustive-deps -- đọc URL lúc hết giờ: setParams của lần render cũ giữ tham số cũ, đè mất Nhóm/Nguồn/tab vừa chọn
  const setFilter=(key:'nhom'|'nguon',v:string)=>setParams(prev=>{const n=new URLSearchParams(prev);if(v)n.set(key,v);else n.delete(key);n.delete('trang');return n;},{replace:true});
  function goToGroup(id:number){const box=scrollRef.current,head=groupRefs.current[id];if(!box||!head)return;const fixed=box.querySelector<HTMLElement>('.m4b-frozen-column');box.scrollTo({left:Math.max(0,head.getBoundingClientRect().left-box.getBoundingClientRect().left+box.scrollLeft-(fixed?.offsetWidth??260)),behavior:'smooth'});setActiveGroup(id);}
@@ -69,7 +71,7 @@ function RawData({tab}:{tab:'master'|'catalog'}){
       <tr className="m4b-master-group-row"><th rowSpan={2} className="m4b-frozen-column">Merchant / MID<small>Định danh duy nhất của mỗi hàng</small></th>{cat.groups.map(g=><th key={g.id} colSpan={fieldsOf(g.id).length} ref={el=>{groupRefs.current[g.id]=el;}} className="m4b-master-group"><div><span>NHÓM {g.id}</span>{g.name}<small>{fieldsOf(g.id).length} trường</small></div></th>)}<th rowSpan={2}>Hồ sơ chi tiết</th></tr>
       <tr className="m4b-master-field-row">{cat.fields.map(f=><th key={f.key} title={f.rule}><div>{f.label}<Info size={12}/></div><small>{f.unit||f.use}</small></th>)}</tr>
      </thead><tbody>{data.data.items.map(r=><tr key={r.id} data-mid={r.id} className="row-click" onClick={e=>rowClick(e,r,setSelected)}>
-      <td className="m4b-frozen-column"><button className="m4b-merchant-cell" onClick={()=>setSelected(r)}><span className="m4b-table-avatar"><Store size={18}/></span><span><strong>{noShout(r.storeName)}</strong><small className="m4b-cell-meta"><code>{r.id}</code><GroupTag row={r}/></small></span></button></td>
+      <td className="m4b-frozen-column"><button className="m4b-merchant-cell" onClick={()=>setSelected(r)}><OwnerAvatar salutation={salutations.get(r.id)} ownerName={r.values.ownerName} size={36}/><span><strong>{noShout(r.storeName)}</strong><small className="m4b-cell-meta"><code>{r.id}</code><GroupTag row={r}/></small></span></button></td>
       {cat.fields.map(f=><td key={f.key} className={at(r.values,f.key)===NONE?'m4b-missing':''}>{at(r.values,f.key)}</td>)}
       <td><button className="m4b-outline" aria-label={'Xem '+noShout(r.storeName)} onClick={()=>setSelected(r)}>Xem hồ sơ</button></td></tr>)}</tbody></table></div>
      <div className="m4b-table-footer"><span>Hiển thị {(page-1)*SIZE+1}–{(page-1)*SIZE+data.data.items.length} / {total} merchant</span><div><button disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Trước</button><b>{page} / {pages}</b><button disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>Tiếp</button></div></div>

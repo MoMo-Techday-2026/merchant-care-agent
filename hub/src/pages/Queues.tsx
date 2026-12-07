@@ -81,14 +81,16 @@ export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
   return <>
     <PageTitle title={title} actions={fo && <Button variant={showMap ? 'primary' : 'secondary'} aria-pressed={showMap} onClick={() => filter('map', showMap ? '' : '1')}>
       <MapIcon size={15}/> {showMap ? 'Ẩn bản đồ' : 'Xem case trên bản đồ'}</Button>}/>
-    <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc vấn đề" aria-label="Tìm ca"/></label>
+    <div className="queue-toolbar">
+      <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc vấn đề" aria-label="Tìm ca"/></label>
+      <DateRangeFilter label="Ngày tạo ca" range={range}>
+        {!fo && <PillSelect label="Đội" value={team} options={[['', 'Tất cả'], ...teams.map(t => [t, t] as [string, string])]} onChange={v => filter('team', v)}/>}
+        {urgentChip}</DateRangeFilter>
+    </div>
     {fo && <div className="team-size" aria-label="Quy mô đội Sale/FO">
       <div className="team-size-box"><Users size={18}/><span>Tổng số sale</span><strong>{num(450)}</strong></div>
       <div className="team-size-box"><MapPin size={18}/><span>Tổng số FO</span><strong>{num(10)}</strong></div>
     </div>}
-    <DateRangeFilter label="Ngày tạo ca" range={range}>
-      {!fo && <PillSelect label="Đội" value={team} options={[['', 'Tất cả'], ...teams.map(t => [t, t] as [string, string])]} onChange={v => filter('team', v)}/>}
-      {urgentChip}</DateRangeFilter>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <div className="stat-tiles section-gap">
         {TILES.map(([k, name, hint]) => <button key={k} type="button" className={`ladder-step ${view === k ? 'on' : ''}`} aria-pressed={view === k} onClick={() => filter('view', k === 'open' ? '' : k)}>

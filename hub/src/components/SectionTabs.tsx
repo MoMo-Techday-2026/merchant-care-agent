@@ -13,7 +13,7 @@ export function StatsTabs({ value }: { value: 'dashboard' | 'insights' }) {
 /** Cấu hình chung: các tab cấu hình (?tab= trên /settings). Điều phối chăm sóc là mục riêng trong Tổng quan. */
 export function SettingsTabs({ value }: { value: string }) {
   const nav = useNavigate(), { pathname } = useLocation(), [params, setParams] = useSearchParams();
-  const items = [['rules', 'Luật chăm sóc'], ['noti', 'Tin nhắn chăm sóc'], ['users', 'Người dùng']];
+  const items = [['rules', 'Luật chăm sóc'], ['noti', 'Tin nhắn chăm sóc'], ['users', 'Người dùng'], ['groundtruth', 'Groundtruth']];
   const go = (k: string) => {
     if (k === value) return;
     if (pathname !== '/settings') return nav(`/settings?tab=${k}`);

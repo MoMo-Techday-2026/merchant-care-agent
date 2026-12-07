@@ -14,6 +14,7 @@ import { groupText } from '../lib/careLabels';
 import { backTo, RETURNING } from '../lib/backTo';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
 import { FieldSelect } from '../components/Filters';
+import IncidentHourly from '../components/IncidentHourly';
 import { merchantColumns } from './Merchants';
 import IncidentMessageFields, { messageTooLong } from '../components/IncidentMessage';
 export { default as IncidentCreate } from './IncidentCreate';
@@ -31,11 +32,10 @@ export default function Incidents() {
   const role=useRoleStore(s=>s.role);
   const edit=can(role,'incidents','edit');
   const split=data?splitIncidents(data.items,now().getTime()):null;
-  const columns=(recurring:boolean):ColumnDef<IncidentView>[]=>[
+  const columns:ColumnDef<IncidentView>[]=[
     {accessorKey:'title',header:'Sự cố',cell:({row:{original:i}})=><Link className="link" to={'/incidents/'+i.id}>{i.title}</Link>},
     {accessorKey:'severity',header:'Mức độ',cell:({row})=><Badge value={row.original.severity}/>},
     {accessorKey:'system',header:'Hệ thống',cell:({row})=>label(row.original.system)},
-    ...(recurring?[{id:'repeat',header:`Số lần / ${RECUR_DAYS} ngày`,accessorFn:(i:IncidentView)=>split!.count(i.system),cell:({row}:{row:{original:IncidentView}})=><Badge tone="orange">{split!.count(row.original.system)} lần</Badge>} as ColumnDef<IncidentView>]:[]),
     {accessorKey:'status',header:'Trạng thái',cell:({row})=><Badge value={row.original.status}/>},
     {accessorKey:'affectedCount',header:'Merchant ảnh hưởng',cell:({row:{original:i}})=>i.affectedCount||i.status!=='PENDING_APPROVAL'?i.affectedCount:<span className="muted">Gắn khi duyệt</span>},
     {accessorKey:'createdAt',header:'Ghi nhận',cell:({row})=>date(row.original.createdAt)},
@@ -44,11 +44,12 @@ export default function Incidents() {
   return <>
     <PageTitle title="Sự cố" actions={edit&&<Link className="btn btn-primary" to="/incidents/new"><Plus size={15}/> Tạo sự cố</Link>}/>
     {isPending?<Skeleton/>:!split?<ErrorState onRetry={()=>void refetch()}/>:<div className="stack">
-      <Card title={`Sự cố adhoc · ${num(split.adhoc.length)}`} description="Sự cố chưa biết nguyên nhân và cần can thiệp">
-        <DataTable data={split.adhoc} columns={columns(false)} pageSize={10} empty={{title:'Chưa có sự cố adhoc',text:'Sự cố mới tạo hiện ở đây nếu hệ thống đó chưa gặp sự cố trong 90 ngày.'}}/>
+      <IncidentHourly/>
+      <Card title={<span className="inline wrap">Sự cố adhoc · {num(split.adhoc.length)}<span className="source-tag alert">Happy merchant group alert H+1</span><span className="source-tag alert">CS ticket alert H+1</span></span>} description="Sự cố chưa biết nguyên nhân và cần can thiệp">
+        <DataTable data={split.adhoc} columns={columns} pageSize={10} empty={{title:'Chưa có sự cố adhoc',text:'Sự cố mới tạo hiện ở đây nếu hệ thống đó chưa gặp sự cố trong 90 ngày.'}}/>
       </Card>
       <Card title={<span className="inline">Sự cố thường xuyên · {num(split.recurring.length)}<span className="source-tag">lakehouse realtime</span></span>} description="Sự cố đã từng xảy ra và biết nguyên nhân và hướng xử lý trước đó">
-        <DataTable data={split.recurring} columns={columns(true)} pageSize={10} empty={{title:'Chưa có sự cố lặp lại',text:`Khi một hệ thống gặp sự cố từ ${RECUR_MIN} lần trong ${RECUR_DAYS} ngày, các sự cố đó hiện ở đây.`}}/>
+        <DataTable data={split.recurring} columns={columns} pageSize={10} empty={{title:'Chưa có sự cố lặp lại',text:`Khi một hệ thống gặp sự cố từ ${RECUR_MIN} lần trong ${RECUR_DAYS} ngày, các sự cố đó hiện ở đây.`}}/>
       </Card>
     </div>}
   </>;

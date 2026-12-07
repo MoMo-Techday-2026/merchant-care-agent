@@ -19,12 +19,13 @@ import { ThresholdHint } from '../components/ThresholdCard';
 import { backTo, RETURNING } from '../lib/backTo';
 import { PillSelect, SortSelect } from '../components/Filters';
 import { useState } from 'react';
+import OwnerAvatar from '../components/OwnerAvatar';
 
 /** Danh sách Merchant: mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
 function MerchantCell({ m }: { m: MerchantRow }) {
   const area = [m.district, m.province].filter(Boolean).join(', ');
   return <Link title={`${noShout(m.storeName)} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
-    <span className={`store-avatar ${m.industry.toLowerCase()}`}>{m.storeName.split(' ').slice(0, 2).map(s => s[0]).join('')}</span>
+    <OwnerAvatar salutation={m.salutation} ownerName={m.ownerName}/>
     <span className="cell-2l"><strong className="ellipsis">{noShout(m.storeName)}</strong><small className="ellipsis">{m.needsReview && m.reviewAudit && <AuditTag compact/>}{m.id} · {area}</small></span>
   </Link>;
 }

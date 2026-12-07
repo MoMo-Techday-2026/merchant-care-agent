@@ -63,10 +63,10 @@ function History() {
     {id:'detail',header:'',size:12,cell:({row:{original:c}})=>c.callId?<Button small onClick={()=>openCall(c.callId!)}>Xem cuộc gọi</Button>:null},
   ];
   return <>
-    <DateRangeFilter label="Ngày gọi" range={range}/>
-    <div className="list-toolbar section-gap">
+    <div className="list-toolbar">
       <label className="search-box"><Search size={16}/><input value={params.get('q')??''} onChange={e=>set('q',e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
       <div className="toolbar-filters">
+        <DateRangeFilter label="Ngày gọi" range={range}/>
         <PillSelect label="Chiều gọi" value={kind} options={KINDS} onChange={v=>set('kind',v)}/>
         <PillSelect label="Kết quả" value={result??''} options={[['','Tất cả'],...outcomes.map(o=>[o,outcomeLabel[o]] as [string,string])]} onChange={v=>set('result',v)}/>
       </div>
