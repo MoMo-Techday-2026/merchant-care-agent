@@ -99,6 +99,22 @@ describe("hands-free voice call (useCall)", () => {
     expect(render()).toMatchObject({ speaking: false, listening: true, status: "Đang nghe…" });
   });
 
+  it("the AI asks for the 4 digits of the ID → the answer is transcribed for digits; the next AI turn without that question → normal again", async () => {
+    turns.push(sse(["say", { text: "Dạ em chào chị. Chị đọc giúp em 4 số cuối căn cước công dân nhé." }], ["end", { seq: 1, ended: false }]));
+    turns.push(sse(["say", { text: "Dạ em cảm ơn chị." }], ["end", { seq: 2, ended: false }]));
+    render().changeBargeIn(false);
+    let answer!: (text: string) => void;
+    vi.mocked(listenOnce).mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    await voiceCall();
+    audios[0]!.onended!();
+    await vi.waitFor(() => expect(listenOnce).toHaveBeenCalledOnce());
+    const digits = vi.mocked(listenOnce).mock.calls[0]![4]!;
+    expect(digits()).toBe(true); // what the merchant says next is the 4 digits
+    answer("3001");
+    await vi.waitFor(() => expect(turnBodies.at(-1)).toMatchObject({ utterance: "3001" }));
+    await vi.waitFor(() => expect(digits()).toBe(false)); // asked when each recording is transcribed: the new turn did not ask
+  });
+
   it("voice barge-in ON: listens over the AI; if nobody talks over it, that listen ends with the audio and the normal one starts", async () => {
     turns.push(sse(["say", { text: "Dạ em chào chị." }], ["end", { seq: 1, ended: false }]));
     await voiceCall();

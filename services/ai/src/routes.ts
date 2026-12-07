@@ -174,7 +174,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     if ((await sttBudget.left()) <= 0) return res.status(429).json({ error: "stt_budget" }); // daily Google spend bound: the Hub falls back to typing
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // hang-up or Dừng nghe: stop the Google request
-    const result = await stt(req.body, req.get("content-type") ?? "", closed.signal);
+    const result = await stt(req.body, req.get("content-type") ?? "", closed.signal, req.query.digits === "1"); // ?digits=1: the AI just asked for the 4 digits of the ID
     if (!result) return res.status(503).json({ error: "stt_unavailable" });
     await sttBudget.add(result.seconds);
     res.json({ text: result.text });

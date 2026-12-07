@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { migrate } from "./migrate.js";
 import { clearAll, seed } from "../seed/seed.js";
+import { LATE_HEROES } from "../seed/heroes.js";
 import { auditRepo } from "./repos/audit.js";
 import { callsRepo } from "./repos/calls.js";
 import type { Ctx } from "./repos/ctx.js";
@@ -86,7 +87,12 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
     return tx(() => { clearAll(db); const n = seed(db, now()); db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?), ('seedAt', ?)").run(day(), now().toISOString()); return n; });
   }
   // Seed once per DB, never again automatically: reopening keeps users' writes, future appointments and DNC flags. Re-checked under the write lock so concurrent cold starts seed once.
-  tx(() => { if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) reset(); });
+  // A hero added to the seed later is inserted on its own into a DB seeded before it existed (one read when nothing is missing).
+  tx(() => {
+    if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) { reset(); return; }
+    const missing = (db.prepare("SELECT value AS id FROM json_each(?) WHERE value NOT IN (SELECT id FROM merchants)").all(JSON.stringify(LATE_HEROES)) as { id: string }[]).map(r => r.id);
+    if (missing.length) seed(db, now(), undefined, new Set(missing));
+  });
 
   return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality }, close: () => db.close() };
 }

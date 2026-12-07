@@ -31,6 +31,8 @@ export function nudgeLine(step: number, you: string, lastAgent: string) {
 }
 const HEARING = 'Đang nghe…', RECOGNIZING = 'Đang nhận dạng…', GO_AHEAD = 'Chị/anh cứ nói, em đang nghe…';
 const OUTPUT_KEY = 'mca.audioOutput';
+/** An AI line asking for the 4 digits of the merchant's ID: the answer is transcribed for digits. */
+const ASKS_FOR_ID = /(4|bốn) số cuối|căn cước|cccd/i;
 const HOLD_MS = 3000; // a trailing-off utterance ("ờ, để chị xem"): wait up to 3 s more for the rest before the agent answers
 /** Leaving mid-call (route change, closed tab): end it so it gets its summary and the merchant is not held "đang trong cuộc gọi khác".
  * A turn still running holds the call lock (409 call_busy): retry while this page lives; a closed tab gets one try, then the server's idle release. */
@@ -57,6 +59,7 @@ export function useCall(initialVoice = false) {
   const queuedUtterance = useRef<string>();
   const interruptedTurn = useRef(false);
   const lastAgent = useRef(''); // the AI's last sentence of the latest turn, for the first nudge
+  const askedForId = useRef(false); // the AI's latest turn asked for the 4 digits of the ID (set as its lines stream in)
   const [voice, setVoice] = useState(initialVoice);
   const [bargeIn, setBargeIn] = useState(true);
   const [audioOutput, setAudioOutput] = useState(output.current);
@@ -132,7 +135,7 @@ export function useCall(initialVoice = false) {
     setVoiceError('');
     try {
       if (delay) await sleep(delay);
-      const first=!overAi && silenceRetries===SILENCE_RETRIES && voiceFlag('nudge');
+      const first=!overAi && silenceRetries===SILENCE_RETRIES && voiceFlag('nudge'), digits=()=>askedForId.current; // read when the words are transcribed: a listen over the AI starts before its question arrives
       let text=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },overAi ? {
         output: output.current,
         onCheck: checking=>{
@@ -151,11 +154,11 @@ export function useCall(initialVoice = false) {
           stopPlayback();
           setListening(GO_AHEAD);
         },
-      } : undefined,first ? NUDGE_FIRST_MS : undefined);
+      } : undefined,first ? NUDGE_FIRST_MS : undefined,digits);
       if (signal.aborted || active.current!==s) return;
       if (voiceFlag('hold') && soundsUnfinished(text)) { // one extra listen, then the turn goes with what was heard
         setListening(HEARING);
-        const rest=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },undefined,HOLD_MS).catch(error=>{ if (signal.aborted) throw error; return ''; });
+        const rest=await listenOnce(signal,()=>{ if (!signal.aborted) setListening(RECOGNIZING); },undefined,HOLD_MS,digits).catch(error=>{ if (signal.aborted) throw error; return ''; });
         if (signal.aborted || active.current!==s) return;
         text=`${text} ${rest}`.trim();
       }
@@ -321,6 +324,7 @@ export function useCall(initialVoice = false) {
     let result: CallFinished | undefined, transfer: Handoff | undefined;
     const add=(line: Line)=>{lines.push(line); if(active.current===s)setPending([...lines]);};
     if (utterance!==null) add({role:'merchant',text:utterance,at:now().toISOString()});
+    askedForId.current=false;
     setRetry(undefined);
     setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'AI đang trả lời…');
     const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq}).catch(()=>null);
@@ -360,6 +364,7 @@ export function useCall(initialVoice = false) {
         const at=joined>=0 ? lines[joined]!.at : now().toISOString(); // a joined line keeps the time its opening was said
         if (joined>=0) lines.splice(joined,1); // the opening and the clip that continues it are one line (heard as two)
         add({role:'agent',text:joined>=0 ? data.line as string : text,at});
+        if (ASKS_FOR_ID.test(text)) askedForId.current=true;
         audio?.enqueue(text);
       }
       if (event==='tool' && typeof data.name==='string') {
@@ -436,6 +441,7 @@ export function useCall(initialVoice = false) {
   function reset() {
     active.current=undefined;
     lastAgent.current='';
+    askedForId.current=false;
     stopPlayback();
     stopListening();
     releaseMic();

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { opusRate, sttEncoding, transcribe } from "./stt.js";
+import { fourDigits, opusRate, sttEncoding, transcribe } from "./stt.js";
 
 const ENDPOINT = "https://speech.googleapis.com/v1/speech:recognize";
 /** Minimal Opus stream: the OpusHead identification header with the given input rate. */
@@ -9,6 +9,8 @@ const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), opus(48000)])
 describe("transcribe", () => {
   const fetchStt = vi.fn<typeof fetch>();
   const recognized = (transcript: string, billed = "3s") => Response.json({ results: [{ alternatives: [{ transcript }] }], totalBilledTime: billed });
+  const readings = (billed: string, ...alternatives: string[]) => Response.json({ results: [{ alternatives: alternatives.map(transcript => ({ transcript })) }], totalBilledTime: billed });
+  const byModel = (long: () => Response, cmd: () => Response) => async (_url: unknown, request?: RequestInit) => JSON.parse(request!.body as string).config.model === "latest_long" ? long() : cmd();
 
   beforeEach(() => {
     fetchStt.mockReset();
@@ -45,9 +47,42 @@ describe("transcribe", () => {
     expect(new Headers(request?.headers).get("x-goog-api-key")).toBe("test-key");
     expect(String(url)).not.toContain("test-key");
     expect(JSON.parse(request?.body as string)).toEqual({
-      config: { languageCode: "vi-VN", encoding: "WEBM_OPUS", sampleRateHertz: 48000, enableAutomaticPunctuation: true, model: "latest_short", profanityFilter: true },
+      config: { languageCode: "vi-VN", encoding: "WEBM_OPUS", sampleRateHertz: 48000, enableAutomaticPunctuation: true, model: "latest_long", profanityFilter: true },
       audio: { content: WEBM.toString("base64") },
     });
+  });
+
+  it("fourDigits: the one run of digits and Vietnamese digit words that makes exactly 4, written as those 4 digits", () => {
+    expect(["Gia 300 một em.", "3 0 0 1.", "Ba, không, không, một.", "Số cuối là 3002.", "Sáu bảy tám tư", "Dạ 30001 em.", "Chị không nhớ số.", "3001 hay 3002", "Tiền 200.000 về chưa"].map(fourDigits))
+      .toEqual(["Gia 3001 em.", "3001.", "3001.", "Số cuối là 3002.", "6784", null, null, null, null]);
+  });
+
+  it("digits (the merchant reads the 4 digits of their ID): both models give 3 readings; latest_long's first with exactly 4 digits wins at once, the helper is stopped and not billed", async () => {
+    let helper: AbortSignal | undefined;
+    fetchStt.mockImplementation(async (_url, request) => {
+      if (JSON.parse(request!.body as string).config.model === "latest_long") return readings("2s", "Dạ 30001 em.", "Gia 300 một em.");
+      helper = request!.signal!;
+      return new Promise((_ok, fail) => helper!.addEventListener("abort", () => fail(helper!.reason)));
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(transcribe(WEBM, "audio/webm", undefined, true)).resolves.toEqual({ text: "Gia 3001 em.", seconds: 2 }); // Google wrote "ba không không một" as 30001
+    expect(fetchStt.mock.calls.map(([, request]) => JSON.parse(request!.body as string).config).map(c => [c.model, c.maxAlternatives])).toEqual([["command_and_search", 3], ["latest_long", 3]]);
+    await vi.waitFor(() => expect(helper?.aborted).toBe(true));
+    expect(log).not.toHaveBeenCalled(); // stopped on purpose, not a failure
+  });
+
+  it("digits: latest_long has no 4 digits → the helper's first reading with 4 wins; both billed", async () => {
+    fetchStt.mockImplementation(byModel(() => readings("1s", "Dạ 30001 em."), () => readings("1s", "Giả 3001 em.")));
+    await expect(transcribe(WEBM, "audio/webm", undefined, true)).resolves.toEqual({ text: "Giả 3001 em.", seconds: 2 });
+  });
+
+  it("digits: no reading makes 4 → latest_long's best reading unchanged; one model failing → the other's readings, billed alone", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchStt.mockImplementation(byModel(() => readings("1s", "Dạ 30001 em."), () => readings("1s", "Dạ 300 em.")));
+    await expect(transcribe(WEBM, "audio/webm", undefined, true)).resolves.toEqual({ text: "Dạ 30001 em.", seconds: 2 });
+    fetchStt.mockImplementation(byModel(() => Response.json({}, { status: 500 }), () => readings("1s", "300.", "3001.")));
+    await expect(transcribe(WEBM, "audio/webm", undefined, true)).resolves.toEqual({ text: "3001.", seconds: 1 });
+    expect(log).toHaveBeenCalledWith("stt_failed", 500);
   });
 
   it("a stereo mic (2-channel OpusHead) tells Google the channel count: without it Google answers 400 (seen in production: Firefox on a stereo laptop mic)", async () => {
