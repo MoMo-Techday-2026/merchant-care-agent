@@ -497,6 +497,13 @@ describe("routes", () => {
       expect((await speak(a).expect(429)).body).toEqual({ error: "stt_budget" });
       expect(fetchStt).toHaveBeenCalledTimes(2);
     });
+    it("?digits=1 (AI vừa hỏi 4 số cuối căn cước) → nhận dạng kiểu đọc số; không có → bình thường", async () => {
+      const seen: unknown[] = [];
+      const a = sttApp({ stt: async (_a, _t, _s, digits) => { seen.push(digits); return { text: "3001", seconds: 1 }; } });
+      await request(a).post("/api/ai/stt?digits=1").set(H).set("Content-Type", "audio/webm").send(Buffer.from("x")).expect(200, { text: "3001" });
+      await speak(a).expect(200);
+      expect(seen).toEqual([true, false]);
+    });
     it("trình duyệt ngắt → huỷ request Google", async () => {
       let signal: AbortSignal | undefined;
       const stt = (_a: Buffer, _t: string, s?: AbortSignal) => { signal = s; return new Promise<null>(done => s!.addEventListener("abort", () => done(null))); };

@@ -311,6 +311,13 @@ describe("server speech-to-text capture", () => {
     await vi.advanceTimersByTimeAsync(3100);
     await quick;
 
+    const digits = listenOnce(new AbortController().signal, undefined, undefined, undefined, () => true); // the AI just asked for the 4 digits of the ID
+    await vi.advanceTimersByTimeAsync(500);
+    level = 0.1; await vi.advanceTimersByTimeAsync(1000);
+    level = 0.002; await vi.advanceTimersByTimeAsync(900);
+    await expect(digits).resolves.toBe("loa không kêu");
+    expect(vi.mocked(post).mock.calls.at(-1)![0]).toBe("/api/ai/stt?digits=1");
+
     releaseMic();
     await vi.advanceTimersByTimeAsync(0);
     expect(stop).toHaveBeenCalledOnce();
