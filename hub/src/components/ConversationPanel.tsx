@@ -10,6 +10,7 @@ import { actionCards, scriptChip } from '../lib/callActions';
 import { Badge, Button, Card, Equalizer, Field, Modal, Select } from './ui';
 import { Speaker, TranscriptBox } from './Transcript';
 import PhoneCall, { CALLER, type PhoneState } from './PhoneCall';
+import VoiceOrb from './VoiceOrb';
 
 export function EnrichCard({ result }: { result: CallFinished }) {
   const { enrich, groupBefore, groupAfter } = result;
@@ -140,15 +141,18 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
               {call.speaking?'Ngắt lời':'Dừng nghe'}
             </Button>}
           </div>
-          {call.lines.length>0?<TranscriptBox live>
-            {call.lines.map((line,i)=>line.role==='tool'?<div key={i}><Badge tone="gray">{line.text}</Badge></div>:
-              <div className={`context-block bubble-in ${line.role==='agent'?'notice info':''}`} key={i}><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
-          </TranscriptBox>:<div className="call-live-empty muted">
-            <p>{!m?'Chọn merchant ở trên. Điện thoại bên cạnh là máy của chủ quán.'
-              :outbound?`${CALLER.name} đang gọi tới máy chủ quán. Trượt để trả lời để bắt đầu.`
-              :`Bấm Gọi trên điện thoại để chủ quán gọi tới ${CALLER.name} (${CALLER.number}).`}</p>
-            <p className="tiny">Lời thoại hiện ở đây ngay khi cuộc gọi bắt đầu, câu mới nhất ở trên cùng.</p>
-          </div>}
+          <div className="call-chat">{/* quả cầu giọng AI lơ lửng phía sau lời thoại, chỉ khi đang gọi */}
+            {phone==='active'&&<VoiceOrb speaking={call.speaking}/>}
+            {call.lines.length>0?<TranscriptBox live>
+              {call.lines.map((line,i)=>line.role==='tool'?<div key={i}><Badge tone="gray">{line.text}</Badge></div>:
+                <div className={`context-block bubble-in ${line.role==='agent'?'notice info':''}`} key={i}><Speaker role={line.role} at={line.at}/><p>{line.text}</p></div>)}
+            </TranscriptBox>:<div className="call-live-empty muted">
+              <p>{!m?'Chọn merchant ở trên. Điện thoại bên cạnh là máy của chủ quán.'
+                :outbound?`${CALLER.name} đang gọi tới máy chủ quán. Trượt để trả lời để bắt đầu.`
+                :`Bấm Gọi trên điện thoại để chủ quán gọi tới ${CALLER.name} (${CALLER.number}).`}</p>
+              <p className="tiny">Lời thoại hiện ở đây ngay khi cuộc gọi bắt đầu, câu mới nhất ở trên cùng.</p>
+            </div>}
+          </div>
           {(handoff||call.handoff)&&<div className="notice warning"><strong>Chuyển {handoff?.team??teams[call.handoff?.to??'']??call.handoff?.to}</strong>
             <p>{handoff?.reason??call.handoff?.reason}{handoff&&' · Hạn '+date(handoff.slaDueAt)}</p></div>}
           {call.retry!==undefined&&<div><Button disabled={call.busy} onClick={()=>void call.tryAgain()}>Thử lại</Button></div>}
