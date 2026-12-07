@@ -8,6 +8,8 @@ import { seedNoti } from "./noti.js";
 import { SEED_QUALITY } from "./quality.js";
 import { seedCallHistoryExtra } from "./callHistoryExtra.js";
 import { seedJudge } from "./judge.js";
+import { calibrationRows } from "./calibration.js";
+import { seedReviewLabels } from "./reviewLabels.js";
 
 /** Seed timestamps are minutes from the seed anchor (loc29.json's ANCHOR 2026-11-25 14:30 +07); `seed()` re-bases them on `now`. */
 export interface Off { offsetMin: number }
@@ -85,7 +87,7 @@ const SEED_ORCHESTRATIONS: [id: string, atMin: number, note: string][] = [
   ["M-000008", -2880, "Nhóm B vì anh tự rút tiền, tạo QR được nhưng Sale đăng ký hộ và đã cần FO hướng dẫn. Lượt đầu gửi tin chào mừng trong app và AI gọi hướng dẫn map loa."],
 ];
 
-const TABLES = ["orchestrations", "schedules", "handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
+const TABLES = ["review_labels", "review_samples", "orchestrations", "schedules", "handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
   "group_overrides", "merchant_flags", "devices", "transactions", "merchants", "users"];
 /** Children first (owner_user_id has no CASCADE). Settings and their audit rows survive. Caller wraps this in a tx. */
 export function clearAll(db: DatabaseSync): void {
@@ -111,11 +113,11 @@ const SEED_SCHEDULES: [string, number, string][] = [
 const RECEIPT = 35_000, HOUR = 3600_000;
 /** An unfinished sample ticket's deadline is at least this long after the reset (reset 08:00 → nothing past SLA before 12:00, so a 10:00 recording is not full of "Quá SLA"). */
 export const SEED_SLA_HOLD_MIN = 240;
-/** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows) → children, offsets re-based on `now`.
+/** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows + 3 threshold-story rows) → children, offsets re-based on `now`.
  * `only`: just these merchants and their own rows (a hero added after the DB was seeded); users, incidents, tickets, schedules, notices and the extra call history stay as they are. */
 export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only?: ReadonlySet<string>): number {
   const data = loc29(), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
-    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...m4b30().map(fromM4b)].filter(m => !only || only.has(m.id));
+    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...[...m4b30(), ...calibrationRows()].map(fromM4b)].filter(m => !only || only.has(m.id));
   const iso = (t: Off) => new Date(now.getTime() + t.offsetMin * 60000).toISOString(), opt = (t?: Off) => (t ? iso(t) : null);
   const held = (due: string, done: boolean) => (done ? due : new Date(Math.max(Date.parse(due), now.getTime() + SEED_SLA_HOLD_MIN * 60000)).toISOString());
   // Each insert queues its rows; they are flushed at the end in declaration order (parents before children, same per-table order → same rowids as one INSERT per row).
@@ -219,5 +221,6 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only
   seedNoti(db, now); // Kênh tiếp cận › Thông báo: 14 days of notices with taps (seed/noti.ts)
   seedCallHistoryExtra(db, now, cfg); // varied call history (calls + their tickets only, no profile input)
   seedJudge(db); // AI chấm độc lập + người chấm lại từ judge.json (không gọi LLM)
+  seedReviewLabels(db, now); // illustrative Ops review history (band totals on the threshold card); creates no proposal
   return merchants.length;
 }

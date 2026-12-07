@@ -27,7 +27,7 @@ describe("A notification loop", () => {
     expect(db.repos.schedules.sendInApp(id, at(), db.repos.settings.get())).toBeTruthy();
     advance(CONFIG.inAppFollowupMinutes - 1);
     expect(db.repos.schedules.followUp()).toBe(0);
-    await request(app).put("/api/v1/settings").set(H).send({ rules: { ...db.repos.settings.get(), inAppFollowupMinutes: 5 }, by: "Ops", reason: "Rút thời gian chờ" }).expect(200);
+    await request(app).put("/api/v1/settings").set(H).send({ rules: { ...db.repos.settings.get(), inAppFollowupMinutes: 5 }, by: "ADMIN", reason: "Rút thời gian chờ" }).expect(200); // Cấu hình chung: Admin only
     const s = (await request(app).get("/api/v1/schedules").set(H).expect(200)).body; // the Hub's poll runs the check
     expect(tp(db, id)).toMatchObject({ channel: "in_app", trigger: "map_reminder", outcome: "not_done" });
     expect(s.items[0]).toMatchObject({ merchantId: id, status: "pending", createdBy: "Lên kế hoạch chăm sóc", reason: expect.stringContaining("Gọi nhắc sau thông báo chưa làm") });

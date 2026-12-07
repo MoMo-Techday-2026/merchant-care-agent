@@ -6,6 +6,7 @@ export const CONFIG = {
   sentiment: { windowDays: 180, latest: 3 },
   amountHandoffThreshold: 1_000_000,
   maxCallMinutes: 5, lowConfidence: 0.7,                    // one hard cap, 5 minutes (covers the B 2–5 min target)
+  auditRatePct: 5,                                             // "Kiểm ngẫu nhiên": % of merchants above the review threshold Ops re-checks each day (0 = off; capped at AUDIT_CAP)
   lifecycle: { mapReminderDays: 2, firstTxnCheckDays: 3, firstTxnFollowupDays: 7 }, // first txn → call at D+7
   recoveryPauseDays: 14,                                       // a recovery touch pauses nurturing this long
   inAppFollowupMinutes: 1440,                                  // done check: wait after a guidance notification before the AI reminder call (24 h; set to minutes for a quick check)

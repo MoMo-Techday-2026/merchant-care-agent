@@ -15,7 +15,7 @@ const mk = () => {
   return { clock, db, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/v1", routes: r => registerPublic(r, db) }) };
 };
 const H = { "x-access-code": "c" };
-const heroIds = HERO_IDS; // heroes + SIM-story merchants
+const heroIds = HERO_IDS; // heroes + SIM-story + threshold-story merchants
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("live board", () => {
@@ -93,7 +93,7 @@ describe("traffic claim", () => {
     vi.stubEnv("SIM_TRAFFIC", "on"); vi.stubEnv("SIM_MAX_ACTIVE", "100"); vi.stubEnv("SIM_INTERVAL_SEC", "0");
     const { db } = mk(), picked: string[] = [];
     for (let claim; (claim = db.repos.schedules.claimTraffic(false));) picked.push(claim.merchantId);
-    expect(picked.length).toBe(56); // 63 seeded − 4 heroes − 3 SIM-story merchants, each once
+    expect(picked.length).toBe(56); // 66 seeded − 4 heroes − 3 SIM-story − 3 threshold-story merchants, each once
     expect(new Set(picked).size).toBe(56);
     expect(picked.some(id => heroIds.has(id))).toBe(false);
   });

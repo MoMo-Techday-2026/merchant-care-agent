@@ -60,4 +60,23 @@ describe(`statement budget (< ${BUDGET} per request)`, () => {
     console.log(JSON.stringify(seen, null, 1));
     expect(Object.entries(seen).filter(([, n]) => n >= BUDGET)).toEqual([]);
   });
+  it("review threshold: Ops group pick + background proposal (measured together), GET /threshold, approve, Hoàn tác, PUT /settings", async () => {
+    const { app, c, work, db } = mk(), seen: Record<string, number> = {};
+    const measure = async (name: string, f: () => Promise<unknown>) => { c.n = 0; await f(); seen[name] = c.n; };
+    await request(app).get("/api/v1/merchants").set(H).expect(200); // the day's random sample is picked by the first list read
+    await measure("PATCH group (explicit) + background proposal", async () => {
+      await request(app).patch("/api/v1/merchants/M4B-5B1E7C20A4/group").set(H).send({ group: "B", reason: "Đồng ý nhóm AI đề xuất", by: "ĐINH QUỐC BẢO", explicit: true }).expect(200);
+      await Promise.all(work);
+    });
+    expect(db.repos.thresholds.view().pending).toMatchObject({ from: 0.7, to: 0.65 });
+    await measure("PATCH group (pin another group)", () => request(app).patch("/api/v1/merchants/M4B-7D3F92B61C/group").set(H).send({ group: "A", reason: "Chủ quán tự làm hết", by: "ĐINH QUỐC BẢO" }).expect(200));
+    let id = 0;
+    await measure("GET /threshold", async () => { id = (await request(app).get("/api/v1/threshold").set(H).expect(200)).body.pending.id; });
+    await measure("approve", () => request(app).post(`/api/v1/threshold/proposals/${id}/approve`).set(H).send({ by: "VŨ THANH HÀ" }).expect(200));
+    await measure("revert", () => request(app).post(`/api/v1/threshold/proposals/${id}/revert`).set(H).send({ by: "VŨ THANH HÀ" }).expect(200));
+    await measure("PUT /settings", () => request(app).put("/api/v1/settings").set(H).send({ rules: db.repos.settings.get(), reason: "Lưu cấu hình", by: "VŨ THANH HÀ" }).expect(200));
+    await measure("GET /merchants (sample read)", () => request(app).get("/api/v1/merchants").set(H).expect(200));
+    console.log(JSON.stringify(seen, null, 1));
+    expect(Object.entries(seen).filter(([, n]) => n >= BUDGET)).toEqual([]);
+  });
 });

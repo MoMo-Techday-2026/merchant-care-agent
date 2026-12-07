@@ -1,7 +1,7 @@
 // Thin HTTP client over /api/v1: every derived field (group, touch, SLA, overdue…) arrives computed in a view DTO.
 import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
-import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,User} from '@mca/shared';
+import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,ThresholdView,User} from '@mca/shared';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
 import type {CallReview,CallReviewBody,CareListPage,CareListSort,CareReason,CareStatus,CareView,InsightsView,MerchantInsightsList,MerchantInsightsView,Stage,TimelineView} from '@mca/shared';
 import {now,syncClock} from '../lib/format';
@@ -73,12 +73,32 @@ export function useInvalidate(){const qc=useQueryClient();return()=>qc.invalidat
 export const actorOf=(users:readonly User[]|undefined,role:User['role'])=>users?.find(u=>u.role===role&&u.active)?.name??role;
 export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return actorOf(data?.items,role);}
 
-export const overrideCareType=(id:string,group:Group|null,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by});
+/** `explicit`: the person picked the group themselves in Duyệt nhóm (nothing preselected); only those picks calibrate the review threshold. */
+export const overrideCareType=(id:string,group:Group|null,reason:string,by:string,explicit?:boolean)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by,...(explicit?{explicit:true}:{})});
 export const unlockVerify=(id:string,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/verify-lock`,{reason,by});
 export const setDoNotCall=(id:string,doNotCall:boolean,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/dnc`,{doNotCall,reason,by});
 export const acceptHandoff=(id:number,by:string)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/take`,{by});
 export const completeHandoff=(id:number,by:string,note:string,result:HandoffResult)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/done`,{by,note,result});
-export const saveSettings=(rules:RuleConfig,reason:string,by:string)=>send<SettingsView>('PUT','/api/v1/settings',{rules,reason,by});
+/** `expectedUpdatedAt`: the version the form was opened on; a tab opened before an approval gets 409 instead of writing the old threshold back. */
+export const saveSettings=(rules:RuleConfig,reason:string,by:string,expectedUpdatedAt?:string|null)=>send<SettingsView>('PUT','/api/v1/settings',{rules,reason,by,expectedUpdatedAt});
+
+// Ngưỡng duyệt nhóm. The proposal is made in the background after an Ops decision, so the shell polls: fast right after one's own decision or while the AI rationale is being written,
+// 5 s while the card is on screen, slow otherwise. Only the shell polls (other screens read the same cache).
+export const THRESHOLD_POLL_MS=60_000,THRESHOLD_CARD_MS=5_000,THRESHOLD_FAST_MS=2_000,AGENT_WAIT_MS=120_000;
+let fastUntil=0,cards=0;
+export const markLabel=(nowMs=Date.now())=>{fastUntil=nowMs+FAST_POLL_WINDOW_MS;};
+/** ThresholdCard on screen: count it and refetch once so the shell's interval is recomputed now. */
+export const thresholdCardMounted=(refetch:()=>void)=>{cards++;refetch();return()=>{cards--;};};
+export function thresholdPollMs(v?:ThresholdView,nowMs=Date.now(),serverMs=now().getTime()):number{
+ const p=v?.pending;
+ if(nowMs<fastUntil||(p?.agentStatus==='pending'&&serverMs-Date.parse(p.createdAt)<AGENT_WAIT_MS))return THRESHOLD_FAST_MS;
+ return cards>0?THRESHOLD_CARD_MS:THRESHOLD_POLL_MS;
+}
+export const useThreshold=({enabled=true,poll=false}:{enabled?:boolean;poll?:boolean}={})=>useQuery({queryKey:['threshold'],queryFn:()=>get<ThresholdView>('/api/v1/threshold'),enabled,staleTime:THRESHOLD_FAST_MS,
+ refetchInterval:poll?q=>thresholdPollMs(q.state.data):false});
+export const approveThreshold=(id:number,by:string)=>send<ThresholdView>('POST',`/api/v1/threshold/proposals/${id}/approve`,{by});
+export const rejectThreshold=(id:number,by:string,note:string)=>send<ThresholdView>('POST',`/api/v1/threshold/proposals/${id}/reject`,{by,note});
+export const revertThreshold=(id:number,by:string)=>send<ThresholdView>('POST',`/api/v1/threshold/proposals/${id}/revert`,{by});
 export const resetDemo=(adminCode:string)=>send<{merchants:number}>('POST','/api/v1/reset',undefined,{'x-admin-code':adminCode});
 export const lookupMerchant=(q:string)=>get<{items:{id:string;storeName:string;phoneMasked:string}[]}>(`/api/v1/merchants/lookup?q=${encodeURIComponent(q)}`);
 export const createIncident=(input:IncidentInput,key:string)=>send<IncidentView>('POST','/api/v1/incidents',input,{'Idempotency-Key':key});

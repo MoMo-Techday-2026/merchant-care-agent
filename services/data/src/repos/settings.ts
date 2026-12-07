@@ -12,7 +12,7 @@ export const RuleConfigSchema = z.object({
   maxProactiveCalls30d: int(1, CONFIG.maxProactiveCalls30d),
   cadenceDays: z.object({ positive: int(1, 365), neutral: int(1, 365), negative: int(1, 365) }), negativeRetryDays: int(1, 365),
   sentiment: z.object({ windowDays: int(1, 365), latest: int(1, 10) }),
-  amountHandoffThreshold: int(100_000, 50_000_000), maxCallMinutes: int(1, 30), lowConfidence: z.number().min(0).max(1),
+  amountHandoffThreshold: int(100_000, 50_000_000), maxCallMinutes: int(1, 30), lowConfidence: z.number().min(0).max(1), auditRatePct: int(0, 20),
   lifecycle: z.object({ mapReminderDays: int(0, 30), firstTxnCheckDays: int(0, 30), firstTxnFollowupDays: int(1, 30) }), recoveryPauseDays: int(0, 60), inAppFollowupMinutes: int(1, 10_080),
   recoveryWindowHours: z.object({ min: int(0, 720), max: int(0, 720) }).refine(w => w.min <= w.max, "min <= max"),
   anomaly: z.object({ simExpiringDays: int(0, 90), txnDropPct: int(1, 100), batteryLowPct: int(0, 100) }),
@@ -49,3 +49,4 @@ export function settingsRepo({ db, now, tx }: Ctx, audit: AuditRepo) {
     },
   };
 }
+export type SettingsRepo = ReturnType<typeof settingsRepo>;

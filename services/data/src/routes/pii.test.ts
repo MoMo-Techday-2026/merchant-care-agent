@@ -65,7 +65,7 @@ describe("PII at the public API", () => {
       for (const id of ids) { seenCalls.add(id); await walk(`/calls/${id}`); }
     };
     for (const p of ["/master-data/catalog", "/merchants", "/merchants?review=1", "/merchants/lookup?q=802", `/merchants/lookup?q=${heroPhone}`, "/merchants/lookup?q=M-H00001", "/dnc",
-      "/calls", "/calls/active", "/notifications", "/handoffs?status=all", "/settings", "/users", "/incidents", "/incidents/catalog", "/views/dashboard", "/views/care", "/views/merchant-insights", "/views/merchant-insights/list?kind=problem&key=speaker_offline&period=30", "/views/merchant-insights/list?kind=churn&key=complaint&period=30", "/views/care/list?status=done&all=1", "/views/care/list?status=notContacted&all=1", "/schedules"]) await walk(p);
+      "/calls", "/calls/active", "/notifications", "/handoffs?status=all", "/settings", "/users", "/incidents", "/incidents/catalog", "/views/dashboard", "/views/care", "/views/merchant-insights", "/views/merchant-insights/list?kind=problem&key=speaker_offline&period=30", "/views/merchant-insights/list?kind=churn&key=complaint&period=30", "/views/care/list?status=done&all=1", "/views/care/list?status=notContacted&all=1", "/schedules", "/threshold"]) await walk(p);
     for (let page = 1; ; page++) { const b = await get(`/master-data?size=50&page=${page}`); found.push(...leaks(b, secret, phones, `/master-data p${page}`)); if (page * 50 >= b.total) break; }
     for (const id of secret.keys()) { await walk(`/merchants/${id}`, id); await walk(`/merchants/${id}/timeline`, id); }
     for (const { id } of (await get("/incidents")).items as { id: string }[]) await walk(`/incidents/${id}`);

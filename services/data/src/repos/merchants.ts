@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { VERIFY_LOCK, vnTime, MISMATCH_PAUSE_DAYS, MISMATCH_TICKET_DAYS, nextNurtureAt, normalizeVi, planTouch, stageOf, type DeviceView, type DncRow, type Group, type Merchant360, type MerchantFlag, type MerchantProfile, type MerchantRow, type NewMerchantBody, type NotificationView, type RuleConfig, type TouchpointView, type User } from "@mca/shared";
+import { ABC_MODEL_VERSION, VERIFY_LOCK, vnTime, MISMATCH_PAUSE_DAYS, MISMATCH_TICKET_DAYS, auditPick, cutPct, inReviewQueue, nextNurtureAt, normalizeVi, planTouch, segment, stageOf, vnDay, type DeviceView, type DncRow, type Group, type Merchant360, type MerchantFlag, type MerchantProfile, type MerchantRow, type NewMerchantBody, type NotificationView, type RuleConfig, type TouchpointView, type User } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { CallsRepo } from "./calls.js";
@@ -10,6 +10,7 @@ import { orchestrationsOf } from "./orchestrations.js";
 import { aiNotesFor } from "./aiNote.js";
 import { phoneQuery, publicProfile } from "../pii.js";
 import { confirmationSource } from "./careFacts.js";
+import { HERO_IDS } from "../../seed/heroes.js";
 
 const DAY = 86400000;
 const INDUSTRY: Record<NewMerchantBody["industry"], string> = { "Ăn uống": "FNB", "Tạp hóa": "GROCERY", "Bán lẻ": "RETAIL", "Nhà thuốc": "RETAIL", "Dịch vụ": "SERVICE" };
@@ -20,15 +21,36 @@ export const TECH_CHECK_REASON = "Lệch dữ liệu loa – cần kiểm tra k�
 /** "Kế hoạch tiếp theo" names the team holding the case, in the Hub's words. */
 const TEAM_NAME: Record<string, string> = { CS: "CS chung", CS_PAYMENT: "CS thanh toán", RISK: "Rủi ro", RETENTION: "Giữ chân", TELESALE: "CS", FO: "Sale / FO", INCIDENT_P1: "Ops trực sự cố" };
 export interface RowFilter { review?: boolean; group?: Group; q?: string }
+/** Ops kept the AI group and the engine still says so (the marker lapses as soon as the engine group changes). */
+export const reviewedOf = (p: MerchantProfile) => !!p.groupReview && !p.groupOverride && p.groupReview.group === p.segment!.group;
+/** The review-queue rule on a built profile; `audit` = in today's random sample. */
+export const queuedOf = (p: MerchantProfile, cut: number, audit: boolean) =>
+  inReviewQueue({ level: p.segment!.confidence.level, pct: p.segment!.confidence.pct, pinned: !!p.groupOverride, reviewed: reviewedOf(p), audit }, cut);
+/** What setGroup already loaded, so the response (detail) does not load the profile again. */
+export interface GroupPre { p: MerchantProfile; cfg: RuleConfig; sample: ReadonlySet<string> }
 
 export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, calls: CallsRepo, handoffs: HandoffsRepo, incidents: IncidentsRepo, cfg: () => RuleConfig) {
   const { db, now, tx } = ctx;
   const hasDnc = (id: string) => !!row(db, "SELECT 1 FROM merchant_flags WHERE merchant_id = ? AND flag = 'do_not_call'", id);
 
-  /** List rows for many profiles in a fixed number of queries (no per-merchant SQL). */
-  function rowsFor(ps: MerchantProfile[], c: RuleConfig, at: Date): MerchantRow[] {
+  const sampleOf = (day: string) => new Set(rows<{ id: string }>(db, "SELECT merchant_id AS id FROM review_samples WHERE day = ?", day).map(r => r.id));
+  /** Today's "Kiểm ngẫu nhiên" sample: picked on the first full list read of the VN day and then fixed for the day (a threshold change does not re-pick it). */
+  function dailySample(ps: MerchantProfile[], c: RuleConfig, at: Date): ReadonlySet<string> {
+    const day = vnDay(at.getTime()), have = sampleOf(day);
+    if (have.size || !(c.auditRatePct > 0)) return have;
+    const cut = cutPct(c.lowConfidence), pick = auditPick(day, ps.filter(p => !HERO_IDS.has(p.id) && !queuedOf(p, cut, false) && !p.groupOverride && !reviewedOf(p))
+      .map(p => ({ id: p.id, pct: p.segment!.confidence.pct })), cut, c.auditRatePct);
+    if (!pick.length) return have;
+    // NOT EXISTS: two instances racing on slightly different data still end up with one set, never the union
+    run(db, "INSERT OR IGNORE INTO review_samples(day, merchant_id) SELECT ?1, value FROM json_each(?2) WHERE NOT EXISTS (SELECT 1 FROM review_samples WHERE day = ?1)", day, JSON.stringify(pick));
+    return sampleOf(day);
+  }
+
+  /** List rows for many profiles in a fixed number of queries (no per-merchant SQL). `sample`: today's random review sample (read when not given). */
+  function rowsFor(ps: MerchantProfile[], c: RuleConfig, at: Date, sample?: ReadonlySet<string>): MerchantRow[] {
     if (!ps.length) return [];
     const ids = ps.map(p => p.id), j = JSON.stringify(ids), IN = "IN (SELECT value FROM json_each(?))", t = (days: number) => new Date(at.getTime() - days * DAY).toISOString();
+    const audit = sample ?? sampleOf(vnDay(at.getTime())), cut = cutPct(c.lowConfidence);
     const ms = new Map(rows<{ id: string; owner_name: string; phone_masked: string | null; created_at: string | null }>(db, `SELECT id, owner_name, phone_masked, created_at FROM merchants WHERE id ${IN}`, j).map(r => [r.id, r]));
     const stats = new Map(rows<{ mid: string; n7: number | null; n28: number | null; last: string | null }>(db,
       `SELECT merchant_id AS mid, sum(at >= ?) AS n7, sum(at >= ?) AS n28, max(at) AS last FROM transactions WHERE merchant_id ${IN} AND status = 'success' AND at <= ? GROUP BY merchant_id`, t(7), t(28), j, at.toISOString()).map(r => [r.mid, r]));
@@ -43,11 +65,11 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
     }
     const orch = orchestrationsOf(db, ids), incident = new Set(ps.filter(p => p.openIncident).map(p => p.id)), notes = aiNotesFor(db, ids, id => incident.has(id));
     return ps.map(p => {
-      const m = ms.get(p.id)!, s = stats.get(p.id), f = flags.get(p.id) ?? [], d = planTouch(p, at, c), seg = p.segment!;
+      const m = ms.get(p.id)!, s = stats.get(p.id), f = flags.get(p.id) ?? [], d = planTouch(p, at, c), seg = p.segment!, low = queuedOf(p, cut, false), needsReview = low || queuedOf(p, cut, audit.has(p.id));
       return { id: p.id, storeName: p.storeName, ownerName: m.owner_name, salutation: p.salutation ?? "anh/chị", phoneMasked: m.phone_masked ?? "", industry: p.industry ?? "", province: p.province ?? "", district: p.district,
         stage: stageOf(p, at), group: seg.group, lean: seg.lean ?? null, rule: seg.rule, confidence: seg.confidence,
-        // low confidence ("Thấp", or under the Settings threshold) replaces v1 "tạm tính"
-        needsReview: (seg.confidence.level === "Thấp" || seg.confidence.pct < c.lowConfidence * 100) && !p.groupOverride, overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
+        // low confidence ("Thấp", or under the Settings threshold) or today's random sample, unless pinned or already reviewed
+        needsReview, ...(needsReview && !low ? { reviewAudit: true as const } : {}), overridden: !!p.groupOverride, careOverride: p.groupOverride?.group ?? null,
         flags: p.openIncident ? [...f, "INCIDENT_AFFECTED"] : f, sentiment: p.sentimentHistory, touch: d.touch, ...(d.skipped ? { skipped: d.skipped } : {}),
         lastTouchAt: lastTouch.get(p.id) ?? null, onboardedAt: p.lifecycle.purchasedAt ?? null, createdAt: m.created_at ?? null,
         updatedAt: [lastTouch.get(p.id), notes.get(p.id)?.at, m.created_at].filter((x): x is string => !!x).sort().at(-1) ?? null,
@@ -56,15 +78,16 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         deviceConfirmation: p.deviceConfirmation ?? null, shopClosed: p.shopClosed ?? null };
     });
   }
-  const rowOf = (p: MerchantProfile, c: RuleConfig, at: Date): MerchantRow => rowsFor([p], c, at)[0]!;
+  /** Never writes (the daily sample is only picked by a full list read). */
+  const rowOf = (p: MerchantProfile, c: RuleConfig, at: Date, sample?: ReadonlySet<string>): MerchantRow => rowsFor([p], c, at, sample)[0]!;
   const rowsOf = (f: RowFilter = {}): MerchantRow[] => {
     const c = cfg(), at = now(), q = f.q?.trim().toLowerCase(), qn = q && normalizeVi(q), byPhone = q ? phoneQuery(q) : undefined, ps = profile.list(), phone = new Map(ps.map(p => [p.id, p.phone]));
-    return rowsFor(ps, c, at).filter(r => (!f.review || r.needsReview) && (!f.group || r.group === f.group)
+    return rowsFor(ps, c, at, dailySample(ps, c, at)).filter(r => (!f.review || r.needsReview) && (!f.group || r.group === f.group)
       && (!q || r.id.toLowerCase().includes(q) || normalizeVi(r.storeName).includes(qn!) || r.phoneMasked.includes(q) || !!byPhone?.(phone.get(r.id)!)));
   };
 
   return {
-    rows: rowsOf, rowOf,
+    rows: rowsOf, rowOf, sampleOf,
     /** Activity history: guidance notifications (in-app, speaker) newest first, next to calls. */
     notifications: (limit: number): NotificationView[] => rows(db, `SELECT t.id, t.merchant_id AS merchantId, m.store_name AS storeName, t.at, t.channel, t."trigger", t.summary, t.outcome FROM touchpoints t
       JOIN merchants m ON m.id = t.merchant_id WHERE t.channel IN ('in_app','soundbox') AND t.at <= ? ORDER BY t.at DESC, t.id DESC LIMIT ?`, now().toISOString(), limit),
@@ -100,14 +123,28 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         return { id };
       });
     },
-    /** Care-lead override (null clears it); the audit row keeps the reason as a learning label. */
-    setGroup(id: string, group: Group | null, reason: string, by: string): void {
+    /** Ops / Admin group decision. Same group as the engine → "reviewed" marker, no pin (the group keeps following the model); another group → pinned as before; null → back to the engine.
+     * Every pick also stores a review label with the engine's own group and confidence taken BEFORE the decision. `explicit`: the person picked a group themselves (counts for calibration
+     * only when the merchant was in the review queue). null = unknown merchant. */
+    setGroup(id: string, group: Group | null, reason: string, by: string, explicit = false): { pre: GroupPre; counted: boolean } | null {
+      const p = profile.get(id); if (!p) return null;
+      const c = cfg(), at = now(), iso = at.toISOString(), cut = cutPct(c.lowConfidence);
+      const inSample = !!row(db, "SELECT 1 FROM review_samples WHERE day = ? AND merchant_id = ?", vnDay(at.getTime()), id);
+      const eng = segment({ ...p, groupOverride: undefined }, at, c), pinned = !!p.groupOverride, reviewedNow = !pinned && !!p.groupReview && p.groupReview.group === eng.group;
+      const queue = pinned || reviewedNow ? "none" : eng.confidence.level === "Thấp" || eng.confidence.pct < cut ? "low" : inSample ? "audit" : "none";
+      const counted = !!group && explicit && queue !== "none", agree = group === eng.group;
+      const review = agree ? { group: group!, pct: eng.confidence.pct, at: iso, by } : undefined, override = group && !agree ? { group, reason, at: iso } : undefined;
       tx(() => {
-        const before = profile.get(id)!.segment!.group;
-        if (group) run(db, `INSERT INTO group_overrides(merchant_id, grp, reason, "by", at) VALUES(?,?,?,?,?) ON CONFLICT(merchant_id) DO UPDATE SET grp = excluded.grp, reason = excluded.reason, "by" = excluded."by", at = excluded.at`, id, group, reason, by, now().toISOString());
-        else run(db, "DELETE FROM group_overrides WHERE merchant_id = ?", id);
-        audit.add({ actor: by, entity: "merchant", entityId: id, action: "group_override", before, after: group ?? `auto ${profile.get(id)!.segment!.group}`, reason });
+        if (review) run(db, "UPDATE merchants SET group_review = ? WHERE id = ?", JSON.stringify(review), id);
+        else if (p.groupReview) run(db, "UPDATE merchants SET group_review = NULL WHERE id = ?", id);
+        if (override) run(db, `INSERT INTO group_overrides(merchant_id, grp, reason, "by", at) VALUES(?,?,?,?,?) ON CONFLICT(merchant_id) DO UPDATE SET grp = excluded.grp, reason = excluded.reason, "by" = excluded."by", at = excluded.at`, id, group, reason, by, iso);
+        else if (pinned) run(db, "DELETE FROM group_overrides WHERE merchant_id = ?", id);
+        if (group) run(db, `INSERT INTO review_labels(merchant_id, at, "by", ai_group, ai_pct, ops_group, explicit, queue, threshold_at, model_version, reason, source) VALUES(?,?,?,?,?,?,?,?,?,?,?, 'ops')`,
+          id, iso, by, eng.group, eng.confidence.pct, group, counted ? 1 : 0, queue, c.lowConfidence, ABC_MODEL_VERSION, reason);
+        audit.add({ actor: by, entity: "merchant", entityId: id, action: "group_override", before: p.segment!.group, after: group ?? `auto ${eng.group}`, reason });
       });
+      const { groupOverride: _o, groupReview: _r, segment: _s, ...rest } = p, next: MerchantProfile = { ...rest, ...(override && { groupOverride: override }), ...(review && { groupReview: review }) };
+      return { pre: { p: { ...next, segment: segment(next, at, c) }, cfg: c, sample: new Set(inSample ? [id] : []) }, counted };
     },
     /** False when the flag already had that value (no audit row, the shown reason stays). */
     setDnc(id: string, on: boolean, reason: string, by: string, unverified = false): boolean { // unverified: an inbound caller who never passed the owner check
@@ -141,16 +178,17 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
       });
     },
 
-    detail(id: string): Merchant360 | undefined {
-      const p = profile.get(id); if (!p) return undefined;
-      const c = cfg(), at = now();
+    /** `pre`: the profile, rules and sample setGroup already loaded (saves the profile reads on the group-decision path). */
+    detail(id: string, pre?: GroupPre): Merchant360 | undefined {
+      const p = pre?.p ?? profile.get(id); if (!p) return undefined;
+      const c = pre?.cfg ?? cfg(), at = now();
       const devices = rows<Omit<DeviceView, "online"> & { online: number }>(db, `SELECT id, serial, model, connection, online, offline_since AS offlineSince, battery_pct AS batteryPct, sim_provider AS simProvider, sim_expires_at AS simExpiresAt,
         firmware, last_heartbeat_at AS lastHeartbeatAt FROM devices WHERE merchant_id = ? ORDER BY id`, id).map(d => ({ ...d, online: !!d.online }));
       const touchpoints = rows<Omit<TouchpointView, "proactive" | "countsTowardCap"> & { proactive: number; countsTowardCap: number }>(db, `SELECT id, at, channel, "trigger", proactive, counts_toward_cap AS countsTowardCap, outcome, sentiment, summary, call_id AS callId,
         incident_id AS incidentId FROM touchpoints WHERE merchant_id = ? AND "trigger" != 'sentiment_history' ORDER BY at DESC, id DESC LIMIT 50`, id).map(t => ({ ...t, proactive: !!t.proactive, countsTowardCap: !!t.countsTowardCap }));
       const txnDaily = rows<{ date: string; count: number; amount: number }>(db, `SELECT date(at, '+7 hours') AS date, count(*) AS count, sum(amount) AS amount FROM transactions
         WHERE merchant_id = ? AND status = 'success' AND at BETWEEN ? AND ? GROUP BY date ORDER BY date`, id, new Date(at.getTime() - 90 * DAY).toISOString(), at.toISOString());
-      const r = rowOf(p, c, at);
+      const r = rowOf(p, c, at, pre?.sample);
       return { merchant: publicProfile({ ...p, transactions: p.transactions.slice(-50) }, r.phoneMasked), // the 30-day ledger drives the rules; the screen only needs the recent tail (+ txnDaily)
         row: r, segment: p.segment!, decision: planTouch(p, at, c), nextNurtureAt: p.lastProactiveTouchAt ? nextNurtureAt(p, c).toISOString() : null,
         devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: handoffs.forMerchant(id), incidents: incidents.forMerchant(id), audit: audit.list("merchant", id),

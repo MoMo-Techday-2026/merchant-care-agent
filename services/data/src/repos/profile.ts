@@ -5,7 +5,7 @@ import { row, rows, type Ctx } from "./ctx.js";
 const DAY = 86400000;
 interface MRow { id: string; store_name: string; owner_name: string; salutation: string | null; phone: string; id_last4: string; industry: string | null; province: string | null; district: string; owner_birth_year: number | null;
   purchase_channel: MerchantProfile["purchaseChannel"]; app_open_days30: number; purchased_at: string; delivered_at: string | null; mapped_at: string | null; first_txn_at: string | null; churned_at: string | null; master_data: string | null;
-  device_confirmation: string | null; shop_closed: string | null; verify_locked_until?: string | null }
+  device_confirmation: string | null; shop_closed: string | null; verify_locked_until?: string | null; group_review?: string | null }
 interface DevRow { online: number; offline_since: string | null; battery_pct: number | null; connection: string; sim_expires_at: string | null }
 const opt = <K extends string>(k: K, v: string | null) => (v ? { [k]: v } : {}) as { [P in K]?: string };
 
@@ -83,7 +83,7 @@ function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; 
     transactions, proactiveCalls30d, ...(inc ? { openIncident: { id: inc.id, title: inc.title, approvedMessage: inc.approvedMessage, etaText: inc.etaText, ...(inc.inappTitle || inc.inappBody ? { inapp: { title: inc.inappTitle, body: inc.inappBody } } : {}), ...(inc.notified ? { notified: true } : {}) } } : {}), ...(closed ? { lastIncidentClosedAt: closed } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(lastRec ? { lastRecoveryAt: lastRec } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
     ...(m.salutation ? { salutation: m.salutation } : {}), ...(m.province ? { province: m.province } : {}), ...(m.industry ? { industry: m.industry } : {}), ...(m.owner_birth_year ? { ownerBirthYear: m.owner_birth_year } : {}),
     sentimentHistory: sent.value, flags: { doNotCall: flags.has("do_not_call"), holdout: flags.has("holdout"), suspectedFraud: flags.has("suspected_fraud") },
-    ...(ov ? { groupOverride: ov } : {}), callLog, ...(m.master_data ? { master: JSON.parse(m.master_data) as MasterData } : {}),
+    ...(ov ? { groupOverride: ov } : {}), ...(m.group_review ? { groupReview: JSON.parse(m.group_review) as NonNullable<MerchantProfile["groupReview"]> } : {}), callLog, ...(m.master_data ? { master: JSON.parse(m.master_data) as MasterData } : {}),
     ...(confirmed ? { deviceConfirmation: { ...confirmed, mismatch: confirmed.value === "still_works" && off.length > 0 && Date.parse(confirmed.at) >= offSince } } : {}),
     ...(closedShop && closedShop.until > now.toISOString() ? { shopClosed: closedShop } : {}),
     ...(m.verify_locked_until && m.verify_locked_until > now.toISOString() ? { verifyLockedUntil: m.verify_locked_until } : {}),

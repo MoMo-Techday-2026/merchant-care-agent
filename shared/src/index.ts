@@ -11,6 +11,7 @@ export * from "./demo.js";
 export * from "./api.js";
 export * from "./master.js";
 export * from "./abc.js";
+export * from "./calibrate.js";
 export * from "./orchestrate.js";
 export * from "./spoken.js";
 export * from "./quality.js";

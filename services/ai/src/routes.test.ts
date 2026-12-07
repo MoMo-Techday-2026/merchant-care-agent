@@ -1,8 +1,9 @@
 import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from "vitest";
 import request from "supertest";
+import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { createApp } from "@mca/http";
-import { CONFIG, demoNow } from "@mca/shared";
+import { CONFIG, demoNow, thresholdRationale, type ThresholdAgentInput } from "@mca/shared";
 import { openTurn, paceMs, runTurn } from "./callService.js";
 import { registerRoutes } from "./routes.js";
 import { OPENING } from "./agents/call.js";
@@ -606,6 +607,14 @@ describe("background traffic on the run-due tick", { timeout: 20_000 }, () => {
     expect((await tick(capped.app).expect(200)).body).toEqual({ ran: null });
     expect((await data(capped.kit).get("/api/v1/calls/active").set(D).expect(200)).body.items).toEqual([]);
   });
+  it("gọi nền dừng trước hạn mức tự động 10 lượt, để dành cho lý do đề xuất ngưỡng", async () => {
+    vi.stubEnv("SIM_TRAFFIC", "on");
+    const reserved = await appWith(never, never, 10);
+    expect((await tick(reserved.app).expect(200)).body).toEqual({ ran: null });
+    expect((await data(reserved.kit).get("/api/v1/calls/active").set(D).expect(200)).body.items).toEqual([]);
+    const over = await appWith({ ...llm, async streamTurn() { throw new Error("boom"); } }, llm, 11);
+    expect((await tick(over.app).expect(200)).body.ran).toMatchObject({ status: "failed" }); // 11 left: traffic still claims
+  });
   it("agent lỗi giữa chừng → failed, cuộc gọi được đóng (không treo trên bảng)", async () => {
     vi.stubEnv("SIM_TRAFFIC", "on");
     const { app, kit } = await appWith({ ...llm, async streamTurn() { throw new Error("boom"); } }, llm);
@@ -636,5 +645,46 @@ describe("server-side pacing", { timeout: 20_000 }, () => {
     expect(r.ran).toMatchObject({ status: "done" });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(paceMs("Dạ em nghe".length, Infinity)); // 1500 ms
     expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body.transcript.filter((l: { role: string }) => l.role === "merchant")).toEqual([{ role: "merchant", text: "Alo em", at: expect.any(String) }]);
+  });
+});
+
+describe("Agent Điều phối, chế độ hiệu chỉnh ngưỡng (route nội bộ)", () => {
+  const INPUT: ThresholdAgentInput = { current: 0.7, proposed: 0.65, direction: "lower", deciding: { from: 65, to: 69, n: 51, kept: 49, ratePct: 96, lowPct: 87 },
+    bands: [{ from: 60, to: 64, n: 33, kept: 28 }, { from: 65, to: 69, n: 51, kept: 49 }], windowDays: 90, minLabels: 30, lowerLowPct: 80, raiseTargetPct: 90 };
+  /** stats, then the template as the rationale; counts the model calls */
+  const agent = (calls = { n: 0 }): Llm => ({ ...llm, async streamTurn() {
+    const u = calls.n++ % 2 === 0 ? { id: "s", name: "thong_ke_nhan", input: {} } : { id: "p", name: "de_xuat_nguong", input: { value: 0.65, rationale: thresholdRationale(INPUT) } };
+    return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] };
+  } });
+  const ai = (l: Llm, o: { dailyCap?: number; scheduleCap?: number; port?: unknown } = {}) => {
+    const internal = express.Router();
+    return createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", internalToken: "t", internal: r => r.use(internal),
+      routes: r => registerRoutes(r, { llm: l, kb: [], tts: async () => null, port: (o.port ?? {}) as never, internal, dailyCap: o.dailyCap, scheduleCap: o.scheduleCap }) });
+  };
+  const ask = (app: unknown, body: unknown) => request(app as never).post("/internal/v1/orchestrate").set("x-internal-token", "t").send(body as object);
+
+  it("{mode:\"threshold\"} → agent gọi thống kê rồi đề xuất; trả giá trị hệ thống tính và lý do", async () => {
+    const calls = { n: 0 };
+    expect((await ask(ai(agent(calls)), { mode: "threshold", input: INPUT }).expect(200)).body).toEqual({ status: "done", value: 0.65, rationale: thresholdRationale(INPUT) });
+    expect(calls.n).toBe(2);
+  });
+  it("chạy trên làn tự động: hết hạn mức tự động → fallback cap; hết hạn mức trực tiếp thì vẫn chạy", async () => {
+    expect((await ask(ai(agent(), { scheduleCap: 0, dailyCap: 1000 }), { mode: "threshold", input: INPUT }).expect(200)).body).toEqual({ status: "fallback", reason: "cap" });
+    expect((await ask(ai(agent(), { scheduleCap: 1000, dailyCap: 0 }), { mode: "threshold", input: INPUT }).expect(200)).body).toMatchObject({ status: "done", value: 0.65 });
+  });
+  it("agent không đưa được đề xuất hợp lệ → fallback invalid; model lỗi → fallback error (không bao giờ 5xx)", async () => {
+    const stuck: Llm = { ...llm, async streamTurn() { const u = { id: "s", name: "thong_ke_nhan", input: {} }; return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] }; } };
+    expect((await ask(ai(stuck), { mode: "threshold", input: INPUT }).expect(200)).body).toEqual({ status: "fallback", reason: "invalid" });
+    expect((await ask(ai({ ...llm, async streamTurn() { throw new Error("boom"); } }), { mode: "threshold", input: INPUT }).expect(200)).body).toEqual({ status: "fallback", reason: "error" });
+  });
+  it("đầu vào chỉ nhận số theo hợp đồng: khoá lạ ở bất kỳ đâu, số lẻ, thiếu input → 400; model không được gọi", async () => {
+    const never: Llm = { ...llm, async streamTurn() { throw new Error("no LLM call expected"); } }, app = ai(never);
+    for (const body of [{ mode: "threshold", input: { ...INPUT, merchantId: "M-H00001" } }, { mode: "threshold", input: INPUT, reason: "x" },
+      { mode: "threshold", input: { ...INPUT, deciding: { ...INPUT.deciding, storeName: "Bún" } } }, { mode: "threshold", input: { ...INPUT, bands: [{ from: 65, to: 69, n: 51, kept: 49, by: "Bảo" }] } },
+      { mode: "threshold", input: { ...INPUT, deciding: { ...INPUT.deciding, n: 51.5 } } }, { mode: "threshold", merchantId: "M-H00001" }])
+      await ask(app, body).expect(400, { error: "bad_request" });
+  });
+  it("đường đăng ký merchant cũ ({merchantId}) giữ nguyên", async () => {
+    await ask(ai(llm, { port: { context: async () => null } }), { merchantId: "M-X" }).expect(404, { error: "not_found" });
   });
 });

@@ -35,6 +35,7 @@ export interface MerchantProfile {
   flags: { doNotCall: boolean; holdout: boolean; suspectedFraud: boolean };
   ownerBirthYear?: number;
   groupOverride?: { group: Group; reason: string; at: string }; // Care-lead decision, wins over rules until cleared
+  groupReview?: { group: Group; pct: number; at: string; by: string }; // Ops reviewed and kept the AI group (no pin); void once the engine group differs
   segment?: SegmentResult;
   callLog: CallRecord[];
   master?: MasterData;                     // v13 master data; absent = none yet

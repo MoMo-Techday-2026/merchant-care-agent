@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {activePollMs,freshPending,judgePollMs,LIST_POLL_MS,schedulePollMs,SUMMARY_POLL_MS} from './api';
+import {activePollMs,freshPending,judgePollMs,LIST_POLL_MS,markLabel,schedulePollMs,SUMMARY_POLL_MS,THRESHOLD_POLL_MS,thresholdCardMounted,thresholdPollMs} from './api';
+import {proposal,view} from '../lib/threshold.testkit';
 describe('polling budget',()=>{
   it('live board slows down when no call is on the line; schedules slow down in a hidden tab',()=>{
     expect([activePollMs([{}]),activePollMs([]),activePollMs(undefined)]).toEqual([3_000,10_000,10_000]);
@@ -7,12 +8,26 @@ describe('polling budget',()=>{
   });
   it('a visible tab on the AI Call Center page stays under ~90 requests / 2 min (was ~130+)',()=>{
     const per2min=(ms:number)=>120_000/ms;
-    const shell=per2min(SUMMARY_POLL_MS)+per2min(LIST_POLL_MS)*2+per2min(schedulePollMs(true)); // merchants, handoffs, incidents, schedules (App)
+    const shell=per2min(SUMMARY_POLL_MS)+per2min(LIST_POLL_MS)*2+per2min(schedulePollMs(true))+per2min(THRESHOLD_POLL_MS); // merchants, handoffs, incidents, schedules, review threshold (App)
     const page=per2min(activePollMs([{}]))+per2min(LIST_POLL_MS)*2; // live board, calls, notifications
     expect(shell+page).toBeLessThanOrEqual(90);
   });
 });
 import {label} from '../lib/labels';
+describe('review threshold poll',()=>{
+  const created=Date.parse(proposal().createdAt),idle=view({pending:null,impact:null});
+  it('60 s in the shell; 2 s for a minute after one\'s own group decision; 2 s while the AI writes the rationale (at most 2 min); 5 s while the card is on screen',()=>{
+    expect(thresholdPollMs(idle,created,created)).toBe(60_000);
+    markLabel(created);
+    expect([thresholdPollMs(idle,created+59_000,created),thresholdPollMs(idle,created+61_000,created)]).toEqual([2_000,60_000]);
+    const later=created+61_000,writing=view({pending:proposal({agentStatus:'pending'})});
+    expect([thresholdPollMs(writing,later,created+119_000),thresholdPollMs(writing,later,created+121_000),thresholdPollMs(view(),later,created+1_000)]).toEqual([2_000,60_000,60_000]);
+    let refetched=0;const unmount=thresholdCardMounted(()=>{refetched++;});
+    expect([thresholdPollMs(idle,later,later),refetched]).toEqual([5_000,1]);
+    unmount();
+    expect(thresholdPollMs(idle,later,later)).toBe(60_000);
+  });
+});
 describe('freshPending',()=>{
   const at='2026-11-28T10:00:00Z',t=new Date(at).getTime();
   it('fast only within 60s of registration',()=>{

@@ -14,7 +14,8 @@ import CareSummary from '../components/CareSummary';
 import ScheduleCall from '../components/ScheduleCall';
 import Handoffs from '../components/Handoffs';
 import OrchestrationNote from '../components/OrchestrationNote';
-import GroupReview, { ReviewBanner } from '../components/GroupReview';
+import GroupReview, { AuditTag, ReviewBanner } from '../components/GroupReview';
+import { ThresholdHint } from '../components/ThresholdCard';
 import { backTo, RETURNING } from '../lib/backTo';
 import { PillSelect, SortSelect } from '../components/Filters';
 import { useState } from 'react';
@@ -24,7 +25,7 @@ function MerchantCell({ m }: { m: MerchantRow }) {
   const area = [m.district, m.province].filter(Boolean).join(', ');
   return <Link title={`${noShout(m.storeName)} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
     <span className={`store-avatar ${m.industry.toLowerCase()}`}>{m.storeName.split(' ').slice(0, 2).map(s => s[0]).join('')}</span>
-    <span className="cell-2l"><strong className="ellipsis">{noShout(m.storeName)}</strong><small className="ellipsis">{m.id} · {area}</small></span>
+    <span className="cell-2l"><strong className="ellipsis">{noShout(m.storeName)}</strong><small className="ellipsis">{m.needsReview && m.reviewAudit && <AuditTag compact/>}{m.id} · {area}</small></span>
   </Link>;
 }
 /** Những điều cần để ý, ưu tiên từ trên xuống; hiện điều đầu tiên, phần còn lại ở số +n. */
@@ -101,7 +102,7 @@ export default function Merchants({ embedded = false }: { embedded?: boolean }) 
     </div>
     <div>{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> : <>
       {items.some(m=>m.orchestration?.status==='pending') && <div className="notice info mb16" role="status"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</div>}
-      {review && <ReviewBanner count={items.filter(m => m.needsReview).length} onStart={() => startReview()}/>}
+      {review && <ReviewBanner count={items.filter(m => m.needsReview).length} auditCount={items.filter(m => m.needsReview && m.reviewAudit).length} hint={<ThresholdHint/>} onStart={() => startReview()}/>}
       <div className="list-head"><span><b>{num(items.length)}</b> merchant</span>
         <SortSelect value={sort} options={SORTS} onChange={v=>filter('sort', v === 'updated' ? '' : v)}/>
       </div>
@@ -188,8 +189,9 @@ export function Merchant360() {
     <Link className="link" to={back.to} state={RETURNING}>← {back.label}</Link>
     <PageTitle title={noShout(row.storeName)} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
     <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{label(row.industry)}</span>{closed && <Badge tone="orange">{closed.text}</Badge>}{closed?.reason && <small className="muted">{closed.reason}</small>}<VerifyLock key={v.verifyLock?.until} id={row.id} lock={v.verifyLock}/></div>
-    {row.needsReview && <div className="review-banner"><div><strong>Nhóm của merchant này chờ duyệt</strong>
-      <p>AI tạm xếp nhóm {groupText(row)} nhưng chưa chắc ({confidenceText(row.confidence).toLowerCase()}). Chốt nhóm để MoMo chăm sóc đúng cách.</p></div>
+    {row.needsReview && <div className="review-banner"><div><strong className="inline">Nhóm của merchant này chờ duyệt{row.reviewAudit && <AuditTag/>}</strong>
+      <p>{row.reviewAudit ? `Merchant được chọn ngẫu nhiên để Ops kiểm nhóm AI xếp (nhóm ${groupText(row)}, ${confidenceText(row.confidence).toLowerCase()}).`
+        : `AI tạm xếp nhóm ${groupText(row)} nhưng chưa chắc (${confidenceText(row.confidence).toLowerCase()}).`} Chốt nhóm để MoMo chăm sóc đúng cách.</p></div>
       <Button variant="primary" onClick={() => setReviewOne(true)}>Duyệt nhóm</Button></div>}
     {reviewOne && <GroupReview ids={[row.id]} onClose={() => setReviewOne(false)}/>}
     <Tabs items={merchantTabs} value={tab}/>

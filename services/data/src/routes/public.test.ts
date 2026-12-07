@@ -12,13 +12,13 @@ const H = { "x-access-code": "c" };
 const who = { by: "Lan CS" };
 
 describe("portal", () => {
-  it("list: 63 item có nhóm + touch + stats; review=1 chỉ còn needsReview; ?group & ?q", async () => {
+  it("list: 66 item có nhóm + touch + stats; review=1 chỉ còn needsReview; ?group & ?q", async () => {
     const { app } = mk();
     const all = (await request(app).get("/api/v1/merchants").set(H).expect(200)).body;
-    expect(all.items).toHaveLength(63); expect(typeof all.serverNow).toBe("string");
+    expect(all.items).toHaveLength(66); expect(typeof all.serverNow).toBe("string");
     expect(all.items[0]).toMatchObject({ id: "M-H00001", group: "B", stage: "ACTIVE", touch: { trigger: "soundbox_offline_while_selling", channel: "ai_call" }, careOverride: null, stats: { txn7d: expect.any(Number) } });
     const rv = (await request(app).get("/api/v1/merchants?review=1").set(H)).body.items;
-    expect(rv.length).toBeGreaterThan(0); expect(rv.every((x: { confidence: { level: string; pct: number }; needsReview: boolean }) => x.needsReview && (x.confidence.level === "Thấp" || x.confidence.pct < 70))).toBe(true);
+    expect(rv.length).toBeGreaterThan(0); expect(rv.every((x: { confidence: { level: string; pct: number }; needsReview: boolean; reviewAudit?: true }) => x.needsReview && (x.reviewAudit || x.confidence.level === "Thấp" || x.confidence.pct < 70))).toBe(true);
     expect((await request(app).get("/api/v1/merchants?group=A").set(H)).body.items.every((x: { group: string }) => x.group === "A")).toBe(true);
     expect((await request(app).get("/api/v1/merchants?q=tạp hóa minh").set(H)).body.items.map((x: { id: string }) => x.id)).toEqual(["M-H00002"]);
     await request(app).get("/api/v1/merchants?group=Z").set(H).expect(400);
@@ -146,16 +146,23 @@ describe("portal", () => {
     expect((await get("/calls/live-1")).transcript[1]).toEqual({ role: "agent", text: "Dạ em nghe" }); // no stored time: no time shown
     expect(db.repos.calls.get("live-1")!.transcript).toEqual([{ role: "merchant", text: "alo em" }, { role: "agent", text: "Dạ em nghe" }]);
   });
-  it("settings: GET mặc định; PUT cần lý do + hợp lệ, ghi audit; sai miền → 400", async () => {
-    const { app, db } = mk();
-    expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2 }, updatedBy: "Hệ thống" });
+  it("settings: GET mặc định; PUT chỉ Admin (403 trước mọi lỗi khác), cần lý do + hợp lệ, ghi audit; sai miền → 400", async () => {
+    const { app, db } = mk(), admin = { by: "VŨ THANH HÀ" };
+    expect((await request(app).get("/api/v1/settings").set(H).expect(200)).body).toMatchObject({ rules: { amountHandoffThreshold: 1_000_000, maxProactiveCalls30d: 2, auditRatePct: 5 }, updatedBy: "Hệ thống" });
     const put = (b: object) => request(app).put("/api/v1/settings").set(H).send(b);
-    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Thử 3 cuộc/30 ngày" }).expect(400); // no `by`
-    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Quá giới hạn", ...who }).expect(400);
-    await put({ rules: { ...CONFIG, callWindow: { startHour: 22, endHour: 8 } }, reason: "Sai giờ", ...who }).expect(400);
-    const ok = (await put({ rules: { ...CONFIG, maxProactiveCalls30d: 1 }, reason: "Thử 1 cuộc/30 ngày", ...who }).expect(200)).body;
-    expect(ok).toMatchObject({ rules: { maxProactiveCalls30d: 1 }, updatedBy: "Lan CS" });
-    expect(db.repos.audit.list("settings")[0]).toMatchObject({ actor: "Lan CS", kind: "settings_update", reason: "Thử 1 cuộc/30 ngày" });
+    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Thử 3 cuộc/30 ngày" }).expect(403); // no `by`
+    for (const by of ["Lan CS", "OPS_TEAM", "ĐINH QUỐC BẢO", "TELESALE", "Người lạ"]) await put({ rules: { ...CONFIG, maxProactiveCalls30d: 1 }, reason: "Thử 1 cuộc/30 ngày", by })
+      .expect(403, { error: "forbidden", message: "Chỉ Admin được đổi cấu hình chung." });
+    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 3 }, reason: "Quá giới hạn", ...admin }).expect(400);
+    await put({ rules: { ...CONFIG, callWindow: { startHour: 22, endHour: 8 } }, reason: "Sai giờ", ...admin }).expect(400);
+    await put({ rules: { ...CONFIG, auditRatePct: 21 }, reason: "Kiểm quá nhiều", ...admin }).expect(400);
+    const ok = (await put({ rules: { ...CONFIG, maxProactiveCalls30d: 1 }, reason: "Thử 1 cuộc/30 ngày", ...admin }).expect(200)).body;
+    expect(ok).toMatchObject({ rules: { maxProactiveCalls30d: 1 }, updatedBy: "VŨ THANH HÀ" });
+    expect(db.repos.audit.list("settings")[0]).toMatchObject({ actor: "VŨ THANH HÀ", kind: "settings_update", reason: "Thử 1 cuộc/30 ngày" });
+    // a form opened on an older version cannot write back over a newer save (e.g. an approved threshold)
+    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 2 }, reason: "Tab cũ", by: "ADMIN", expectedUpdatedAt: "2020-01-01T00:00:00.000Z" })
+      .expect(409, { error: "stale_settings", message: "Cấu hình vừa được đổi ở nơi khác. Tải lại trang rồi sửa lại." });
+    await put({ rules: { ...CONFIG, maxProactiveCalls30d: 1 }, reason: "Tab mới", by: "ADMIN", expectedUpdatedAt: ok.updatedAt }).expect(200);
     expect((await request(app).get("/api/v1/settings").set(H)).body.rules.maxProactiveCalls30d).toBe(1);
   });
   it("users: 5 người dùng mẫu", async () => {
@@ -169,7 +176,7 @@ describe("portal", () => {
     await request(app).post("/api/v1/reset").set(H).expect(403, { error: "admin_code" });
     await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-2" }).expect(403, { error: "admin_code" });
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(true);
-    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-1" }).expect(200, { merchants: 63 });
+    await request(app).post("/api/v1/reset").set({ ...H, "x-admin-code": "admin-1" }).expect(200, { merchants: 66 });
     expect(db.repos.profile.get("M-H00001")!.flags.doNotCall).toBe(false);
   });
   it("ADMIN_CODE không đặt → Reset tắt", async () => {
@@ -185,18 +192,18 @@ describe("portal", () => {
   it("views/dashboard + incidents list; lookup q quá dài → 400", async () => {
     const { app } = mk();
     const v = (await request(app).get("/api/v1/views/dashboard").set(H).expect(200)).body;
-    expect(v.groups.A + v.groups.B + v.groups.C).toBe(63); expect(v).not.toHaveProperty("illustrative"); expect(v.resolution).toHaveLength(4);
+    expect(v.groups.A + v.groups.B + v.groups.C).toBe(66); expect(v).not.toHaveProperty("illustrative"); expect(v.resolution).toHaveLength(4);
     const inc = (await request(app).get("/api/v1/incidents").set(H).expect(200)).body;
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
   });
-  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 63 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
+  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 66 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
     const { app } = mk();
     const cat = (await request(app).get("/api/v1/master-data/catalog").set(H).expect(200)).body;
     expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(77); expect(cat.fields[0].key).toBe("mid");
     const first = (await request(app).get("/api/v1/master-data").set(H).expect(200)).body;
-    expect(first).toMatchObject({ total: 63, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
-    expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(3);
+    expect(first).toMatchObject({ total: 66, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
+    expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(6);
     await request(app).get("/api/v1/master-data?size=51").set(H).expect(400);
     await request(app).get("/api/v1/master-data?group=Z").set(H).expect(400);
     expect((await request(app).get("/api/v1/master-data?q=bun bo an nhien").set(H)).body.items.map((x: { id: string }) => x.id)).toContain("M4B-000004");
