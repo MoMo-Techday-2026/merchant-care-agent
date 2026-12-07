@@ -1227,3 +1227,10 @@ thead{background:transparent}
 
 /* Điện thoại giả lập: viền đen, mỏng */
 .iphone{padding:5px;border-radius:49px;background:#0B0B0D;box-shadow:0 0 0 1px #2C2C30 inset,0 0 0 1px rgba(0,0,0,.6),0 24px 50px -18px #2a1e3a66}
+/* Merchant picker: one searchable combobox (MerchantPicker.tsx) */
+.picker{position:relative}
+.picker-list{list-style:none;margin:4px 0 0;padding:4px;max-height:280px;overflow:auto;border:1px solid #E6E6EA;border-radius:12px;background:#fff;box-shadow:0 8px 24px rgba(31,31,36,.08)}
+.picker-option{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.picker-option.active{background:#FBEAF3}
+.picker-empty{padding:8px 10px}
+.picker-picked{align-items:center;gap:8px}

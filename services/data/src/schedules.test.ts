@@ -145,3 +145,71 @@ describe("bộ đếm lịch đến hạn theo khung giờ của mục đích, g
     } finally { vi.unstubAllEnvs(); }
   });
 });
+
+describe("lịch gọi báo sự cố từ kế hoạch đã duyệt (claim)", () => {
+  const msg = { approvedMessage: "MoMo đang xử lý", soundboxText: "Loa có thể báo chậm", inapp: { title: "Sự cố", body: "MoMo đang xử lý" } };
+  const open = (db: ReturnType<typeof openDb>, merchantIds: string[]) => {
+    const inc = db.repos.incidents.create({ title: "Gián đoạn thanh toán QR", description: "", severity: "P1", system: "QR_PAYMENT", scope: { merchantIds }, by: "Ops A", ...msg }, `k-${merchantIds.join()}`);
+    return db.repos.incidents.approve(inc.id, { action: "approve", expectedVersion: 1, by: "PIC B", calls: false });
+  };
+  const purpose = (incidentId: string) => ({ source: "plan" as const, trigger: "incident" as const, reason: "Gọi báo sự cố", incidentId });
+  it("chạy cả khi merchant đã đủ 2 cuộc gọi chủ động trong 30 ngày, không giữ suất trần, trả purpose cho runner", () => {
+    const { db } = mk(); clearSeeded(db);
+    const { schedules, calls, profile } = db.repos, capped = "M-000004";
+    for (let i = 0; i < 2; i++) db.tx(() => calls.insertOutbound(crypto.randomUUID(), profile.get(capped)!, "nurturing", "r", true));
+    db.raw.exec("UPDATE calls SET ended = 1 WHERE merchant_id = 'M-000004'");
+    const inc = open(db, [capped]), before = profile.get(capped)!.proactiveCalls30d;
+    expect(before).toBeGreaterThanOrEqual(2);
+    schedules.create([capped], NOW.toISOString(), "Gọi báo sự cố", "Lên kế hoạch chăm sóc", purpose(inc.id));
+    const c = schedules.claim()!;
+    expect(c).toMatchObject({ merchantId: capped, purpose: purpose(inc.id) });
+    expect(profile.get(capped)!.proactiveCalls30d).toBe(before); // no cap slot held
+    expect(db.raw.prepare("SELECT outbound_slot AS s FROM calls WHERE id = ?").get(c.callId)).toEqual({ s: 0 });
+  });
+  it("bị bỏ khi sự cố đã xử lý xong (hoặc lịch thuộc sự cố khác): Callbot cần sự cố đang mở để nói nội dung đã duyệt", () => {
+    const { db } = mk(); clearSeeded(db);
+    const { schedules, incidents } = db.repos;
+    const inc = open(db, ["M-000007"]);
+    incidents.status(inc.id, "RESOLVED", inc.version, "PIC B");
+    const [s] = schedules.create(["M-000007"], NOW.toISOString(), "Gọi báo sự cố", "Lên kế hoạch chăm sóc", purpose(inc.id));
+    expect(schedules.claim()).toBeNull();
+    expect(schedules.list().find(x => x.id === s!.id)).toMatchObject({ status: "skipped", note: "Sự cố đã xử lý xong", callId: null });
+    const other = open(db, ["M-000006"]);
+    const [t] = schedules.create(["M-000006"], NOW.toISOString(), "Gọi báo sự cố", "Lên kế hoạch chăm sóc", purpose("INC-khac"));
+    expect(schedules.claim()).toBeNull();
+    expect(schedules.list().find(x => x.id === t!.id)).toMatchObject({ status: "skipped", note: "Sự cố đã xử lý xong" });
+    expect(other.status).toBe("NOTIFYING");
+  });
+  it("merchant thuộc thêm một sự cố MỚI hơn: lịch gọi của sự cố cũ vẫn chạy khi sự cố cũ còn đang báo (không ghi nhầm 'đã xử lý xong')", () => {
+    const { db } = mk(); clearSeeded(db);
+    const { schedules, incidents } = db.repos;
+    const first = open(db, ["M-000007"]);
+    const later = incidents.create({ title: "Loa chậm báo tiền", description: "", severity: "P2", system: "SOUNDBOX_NOTIFY", scope: { merchantIds: ["M-000007"] }, by: "Ops A", ...msg }, "k-newer");
+    db.raw.prepare("UPDATE incidents SET created_at = ? WHERE id = ?").run(new Date(NOW.getTime() + 60_000).toISOString(), later.id); // created after the first
+    incidents.approve(later.id, { action: "approve", expectedVersion: 1, by: "PIC B", calls: false });
+    expect(db.repos.profile.get("M-000007")!.openIncident!.id).toBe(later.id);
+    expect(incidents.get(first.id)!.status).toBe("NOTIFYING");
+    const [s] = schedules.create(["M-000007"], NOW.toISOString(), "Gọi báo sự cố", "Lên kế hoạch chăm sóc", purpose(first.id));
+    expect(schedules.claim()).toMatchObject({ id: s!.id, purpose: { incidentId: first.id } });
+  });
+  it("lịch Ops cho merchant của sự cố chưa được báo không thành cuộc gọi sự cố; lưu lượng nền không gọi báo sự cố mà gửi thông báo trong ứng dụng", () => {
+    const { db } = mk(); clearSeeded(db);
+    const { schedules, calls, incidents } = db.repos;
+    const fleet = (db.raw.prepare("SELECT id FROM merchants ORDER BY id").all() as { id: string }[]).map(r => r.id);
+    const inc = open(db, fleet); // whole fleet: in-app goes 5 per tick, so the traffic reaches merchants not yet told
+    db.raw.prepare("DELETE FROM touchpoints WHERE incident_id = ?").run(inc.id); // as if approved before the channel plan: nobody told yet
+    schedules.create(["M-000007"], NOW.toISOString(), "Ops hẹn gọi", by);
+    const c = schedules.claim()!;
+    expect(calls.get(c.callId)!.purpose).toMatchObject({ source: "ops" });
+    expect(calls.get(c.callId)!.purpose?.trigger).not.toBe("incident");
+    db.raw.exec("UPDATE calls SET ended = 1");
+    vi.stubEnv("SIM_TRAFFIC", "on");
+    try {
+      for (let i = 0; i < 6; i++) { const t = schedules.claimTraffic(false); if (t) db.raw.exec("UPDATE calls SET ended = 1"); db.raw.exec("DELETE FROM meta WHERE k IN ('trafficAt', 'trafficCall')"); }
+    } finally { vi.unstubAllEnvs(); }
+    const made = db.raw.prepare("SELECT \"trigger\" AS t FROM calls WHERE started_at >= ?").all(NOW.toISOString()) as { t: string }[];
+    expect(made.length).toBeGreaterThan(1); // the Ops call + background calls really ran
+    expect(made.filter(r => r.t === "incident")).toEqual([]);
+    expect(incidents.get(inc.id)!.progress.inappSent).toBeGreaterThan(5); // B and C merchants get the notice in-app instead of a background incident call
+  });
+});

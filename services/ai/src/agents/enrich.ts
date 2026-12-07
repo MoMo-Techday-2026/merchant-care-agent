@@ -1,6 +1,7 @@
+// Cập nhật hồ sơ (Enrich): after a call, one structured call reads the transcript and returns what the data service writes back (summary, outcome, scoring fields).
 import { z } from "zod";
 import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, SIGNAL_ANSWERS, vnTime, type CallRecord, type EnrichResult, type MerchantProfile, type SignalAnswers, type VoiceShift } from "@mca/shared";
-import { clip } from "./clip.js";
+import { clip } from "../lib/clip.js";
 import type { Llm } from "../llm.js";
 import { VOICE_LEVELS, voiceCard } from "../voiceCard.js";
 

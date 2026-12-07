@@ -3,9 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Check, ChevronDown, ChevronUp, Circle, Download, FileText, LoaderCircle, Upload, X } from 'lucide-react';
 import type { IncidentMessage, IncidentNotiTemplate, IncidentScope, IncidentSeverity, IncidentSystem } from '@mca/shared';
-import { createIncident, draftIncident, useActor, useIncidentCatalog, useInvalidate, useMerchants, useNotiConfig } from '../services/api';
+import { createIncident, draftIncident, useActor, useIncidentCatalog, useIncidentPlan, useInvalidate, useNotiConfig } from '../services/api';
 import { previewMerchants, validateIncidentInput } from '../types/incident-contract';
-import { scopePreview } from '../lib/scopePreview';
 import { MAX_CSV_ROWS, parseMerchantCsv, sampleCsv, type MerchantCsv } from '../lib/merchantCsv';
 import { RETURNING } from '../lib/backTo';
 import { noShout, now, num } from '../lib/format';
@@ -24,26 +23,27 @@ type Csv = { name: string; r: MerchantCsv };
 const fromTemplate = (t?: IncidentNotiTemplate): IncidentMessage => t ? { approvedMessage: '', soundboxText: t.speaker, inapp: { title: t.title, body: t.body } } : emptyMessage;
 
 export default function IncidentCreate() {
-  const catalog = useIncidentCatalog(), merchants = useMerchants(), me = useActor(), templates = useNotiConfig().data?.incidents;
+  const catalog = useIncidentCatalog(), me = useActor(), templates = useNotiConfig().data?.incidents;
   if (catalog.isPending) return <Skeleton/>;
   if (!catalog.data) return <ErrorState onRetry={() => void catalog.refetch()}/>;
-  return <CreateForm catalog={catalog.data} rows={merchants.data?.items} me={me} templates={templates}/>;
+  return <CreateForm catalog={catalog.data} me={me} templates={templates}/>;
 }
 
-function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<ReturnType<typeof useIncidentCatalog>['data']>; rows?: NonNullable<ReturnType<typeof useMerchants>['data']>['items']; me: string; templates?: IncidentNotiTemplate[] }) {
+function CreateForm({ catalog, me, templates }: { catalog: NonNullable<ReturnType<typeof useIncidentCatalog>['data']>; me: string; templates?: IncidentNotiTemplate[] }) {
   const navigate = useNavigate(), invalidate = useInvalidate();
   const [title, setTitle] = useState(''), [description, setDescription] = useState(''), [etaText, setEtaText] = useState('');
   const [severity, setSeverity] = useState<IncidentSeverity>('P1'), [system, setSystem] = useState<IncidentSystem>('QR_PAYMENT'), [start, setStart] = useState('0');
   const [creator, setCreator] = useState(() => catalog.actors.find(a => a.name === me)?.id ?? catalog.actors[0]?.id ?? '');
   const [mode, setMode] = useState<'filters' | 'csv'>('filters'), [province, setProvince] = useState(''), [model, setModel] = useState(''), [provider, setProvider] = useState('');
   const [csv, setCsv] = useState<Csv | null>(null), [edited, setMessage] = useState<IncidentMessage | null>(null); // null = đang dùng mẫu của hệ thống đã chọn
-  const [drafting, setDrafting] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState('');
+  const [drafting, setDrafting] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState(''), [note, setNote] = useState<string | null>(null);
   const keys = useRef(new Map<string, { key: string; startedAt?: string }>()), lock = useRef(false);
 
   const template = templates?.find(t => t.system === system), message = edited ?? fromTemplate(template);
   const scope: IncidentScope = mode === 'csv' ? { merchantIds: csv?.r.ids ?? [] } : { provinces: province ? [province] : [], models: model ? [model] : [], providers: provider ? [provider] : [] };
   const affected = mode === 'csv' && !csv?.r.ids.length ? [] : previewMerchants(catalog, scope);
-  const p = rows ? scopePreview(catalog, scope, rows) : undefined;
+  // the channel plan by rule, from the server (same function the approval sends by); only asked once the scope has merchants
+  const p = useIncidentPlan(affected.length ? { scope, severity, system } : null).data;
   const by = catalog.actors.find(a => a.id === creator)?.name ?? '';
   const checks: [boolean, string][] = [
     [title.trim().length >= 6, 'Tên sự cố (từ 6 ký tự)'],
@@ -55,7 +55,7 @@ function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<Ret
 
   async function suggest() {
     setError(''); setDrafting(true);
-    try { setMessage(await draftIncident({ title, description, etaText }, affected.length)); }
+    try { const d = await draftIncident({ title, description, etaText }, affected.length, affected.length ? { severity, system, scope } : {}); setMessage(d.message); setNote(d.note); }
     catch (e) { setError(e instanceof Error ? e.message : 'Chưa soạn được nội dung.'); }
     finally { setDrafting(false); }
   }
@@ -117,17 +117,18 @@ function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<Ret
         <Card title={<span className="step-title"><b>3</b>Nội dung gửi merchant</span>} description={!edited && template ? `Đã điền sẵn mẫu cho sự cố ${label(system)}. Người phụ trách xem và sửa lại khi duyệt.` : 'Người phụ trách xem và sửa lại khi duyệt. Có thể để trống cho người duyệt soạn.'}
           action={<Button type="button" small disabled={drafting || title.trim().length < 6} title={title.trim().length < 6 ? 'Nhập tên sự cố trước' : undefined} onClick={() => void suggest()}>
             {drafting ? <><LoaderCircle size={14} className="spin"/> Đang soạn…</> : 'AI soạn nội dung'}</Button>}>
-          <div className="card-body"><IncidentMessageFields value={message} onChange={setMessage} counts={p && { aiCall: p.aiCall, inApp: p.inApp, speaker: p.speaker }}/></div>
+          <div className="card-body"><IncidentMessageFields value={message} onChange={setMessage} counts={p && affected.length > 0 ? { aiCall: p.call.proposed.length, inApp: p.inApp.length, speaker: p.speaker.length } : undefined}/></div>
         </Card>
       </div>
 
       <aside className="approve-side"><Card title="Tóm tắt"><div className="card-body stack">
         <div className="create-total"><strong>{num(affected.length)}</strong><span>merchant bị ảnh hưởng</span></div>
         {p && affected.length > 0 && <dl className="kv-list">
-          <div><dt>Thông báo trong ứng dụng</dt><dd>{num(p.inApp)}</dd></div>
-          <div><dt>Loa đọc</dt><dd>{num(p.speaker)}</dd></div>
-          <div><dt>AI gọi báo</dt><dd>{num(p.aiCall)}</dd></div>
+          <div><dt>Thông báo trong ứng dụng</dt><dd>{num(p.inApp.length)}</dd></div>
+          <div><dt>Loa đọc</dt><dd>{num(p.speaker.length)}</dd></div>
+          <div><dt>AI gọi báo (đề xuất)</dt><dd>{p.call.cap ? `${num(p.call.proposed.length)} / tối đa ${num(p.call.cap)}` : 'P3, P4 không gọi'}</dd></div>
         </dl>}
+        {note && affected.length > 0 && <p className="tiny">{note} <span className="ai-tag">AI điều phối</span></p>}
         <ul className="create-checks">{checks.map(([ok, t]) => <li key={t} className={ok ? 'ok' : ''}>{ok ? <Check size={15}/> : <Circle size={15}/>}{t}</li>)}</ul>
         {error && <p className="error-text" role="alert">{error}</p>}
         <Button type="submit" variant="primary" disabled={!ready}>{pending ? <><LoaderCircle size={16} className="spin"/> Đang tạo…</> : 'Tạo sự cố và gửi duyệt'}</Button>

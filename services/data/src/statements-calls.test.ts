@@ -101,6 +101,8 @@ export async function scenario() {
   // incidents: 5 created, the P1 approved for the whole fleet (one row per merchant + P1 ticket)
   let first = "";
   for (let n = 0; n < 5; n++) { const b = await step(`incident create ${n}`, () => request(app).post("/api/v1/incidents").set(H).set("Idempotency-Key", `k${n}`).send(incident(n))); first ||= (b as { id: string }).id; }
+  await step("incident plan (whole fleet, scope)", () => request(app).post("/api/v1/incidents/plan").set(H).send({ scope: {}, severity: "P1", system: "TELCO_SIM" }));
+  await step("incident plan (whole fleet, pending incident)", () => request(app).post("/api/v1/incidents/plan").set(H).send({ incidentId: first }));
   await step("incident approve (whole fleet)", () => request(app).post(`/api/v1/incidents/${first}/approve`).set(H).send({ action: "approve", expectedVersion: 1, by: "PIC B" }));
   await step("incident status", () => request(app).post(`/api/v1/incidents/${first}/status`).set(H).send({ status: "MITIGATED", expectedVersion: 2, by: "PIC B" }));
   await step("GET /incidents", () => request(app).get("/api/v1/incidents").set(H));

@@ -36,6 +36,12 @@ describe("mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toMatch(/báo sự cố trước theo approvedMessage/);
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain("Lý do (nói với merchant đúng ý này): báo về sự cố hệ thống MoMo đang khắc phục, sau đó hỏi thăm định kỳ.");
   });
+  it("cuộc gọi sự cố theo kế hoạch đã duyệt (thông báo trong ứng dụng đã gửi lúc duyệt) → hồ sơ KHÔNG có notified, vẫn có approvedMessage để nói", () => {
+    const m = makeMerchant({ openIncident: { ...inc, notified: true } });
+    const d = dynamicSystem(m, "outbound", "incident", NOW, { source: "plan", trigger: "incident", reason: "Gọi báo sự cố", incidentId: "INC-1" });
+    expect(d).toContain('"approvedMessage":"MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn"'); expect(d).not.toContain('"notified":true');
+    expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain('"notified":true'); // any other call keeps it
+  });
   it("sự cố đã báo rồi → cuộc gọi sau mở bằng lý do của chính nó; hồ sơ đánh dấu notified", () => {
     const m = makeMerchant({ openIncident: { ...inc, notified: true } });
     const d = dynamicSystem(m, "outbound", "sim_expiring", NOW);

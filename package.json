@@ -14,7 +14,8 @@
     "build": "npm run build -w hub",
     "seed": "tsx seed/write.ts",
     "kb": "tsx services/ai/src/kb/build-kb.ts",
-    "eval": "tsx services/ai/eval/run.ts"
+    "eval": "tsx services/ai/eval/run.ts",
+    "smoke:agents": "tsx services/integration/smoke-agents.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.0",
@@ -25,6 +26,7 @@
     "node": "24.x"
   },
   "dependencies": {
-    "@vercel/functions": "3.11.3"
+    "@vercel/functions": "3.11.3",
+    "@vercel/schedules": "0.0.3"
   }
 }

@@ -101,9 +101,9 @@ flowchart TD
     FO --> Q2["Hàng chờ Sale / FO<br/>Nhận ca → đến quán → Đóng ca"]:::hitl
     Q1 -- "Quá hạn chưa nhận" --> LEAD["Báo trưởng nhóm"]:::guard
     Q2 --> RE
-    I1["Sự cố: Ops tạo, chọn phạm vi"]:::hitl --> I2["AI soạn kịch bản gọi, câu loa đọc,<br/>tin trong ứng dụng"]:::ai
+    I1["Sự cố: Ops tạo, chọn phạm vi"]:::hitl --> I2["Điều phối: luật lập kế hoạch kênh,<br/>AI soạn nội dung"]:::ai
     I2 --> I3{"Người duyệt (khác người tạo)"}:::hitl
-    I3 -- Duyệt --> I4["Báo từng merchant theo nhóm<br/>một lần cho mỗi sự cố"]:::rule
+    I3 -- Duyệt --> I4["Gửi thông báo và loa cho mọi merchant;<br/>xếp cuộc AI gọi theo danh sách đề xuất"]:::rule
     I3 -- Từ chối --> I1
     I4 --> I5["Đánh dấu Đã xử lý → hỏi lại sau 24–72 giờ"]:::rule
     I4 -.-> PLAN
@@ -176,7 +176,7 @@ sequenceDiagram
 | 11 | Chuyển người | Hàng chờ CS, Sale / FO | CS, Sale / FO | Ticket kèm hồ sơ, hạn xử lý; **Nhận ca**, **Đóng ca**; quá hạn báo trưởng nhóm | Không | Ticket, người nhận, thời điểm |
 | 12 | Cập nhật hồ sơ | Merchant 360, Lịch sử cuộc gọi | Dịch vụ AI | Tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa; chấm lại nhóm | **Có** | Kết quả cuộc gọi, nhóm mới |
 | 13 | Chấm chất lượng | Lịch sử cuộc gọi → Xem | Dịch vụ AI, Ops | AI chấm, mô hình độc lập chấm; người bấm **Chấm lại** thì điểm người thắng | **Có** | Điểm, nhận xét |
-| 14 | Báo sự cố | Sự cố | Ops, người duyệt | Tạo → AI soạn nội dung → người khác duyệt → báo theo nhóm → Đã xử lý → hỏi lại | **Có** (soạn nội dung) | Sự cố, phiên bản, người duyệt |
+| 14 | Báo sự cố | Sự cố | Ops, người duyệt | Tạo → luật lập kế hoạch kênh, AI soạn nội dung → người khác duyệt → gửi thông báo và loa cho mọi merchant, xếp tối đa 5 (P1) hoặc 3 (P2) cuộc AI gọi → Đã xử lý → hỏi lại | **Có** (soạn nội dung) | Sự cố, phiên bản, người duyệt |
 | 15 | Danh sách không gọi | AI Call Center → Danh sách không gọi | Ops | Merchant nói "đừng gọi nữa" tự vào danh sách; Ops gỡ, khôi phục kèm lý do | Không | Cờ không gọi, lý do |
 | 16 | Cấu hình luật | Cấu hình chung | Admin | Sửa ngưỡng, nhịp, khung giờ, hạn xử lý; mỗi lần lưu cần lý do | Không | Cấu hình, nhật ký |
 

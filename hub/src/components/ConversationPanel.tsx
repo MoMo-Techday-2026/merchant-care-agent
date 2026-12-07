@@ -4,13 +4,13 @@ import type { CallFinished, MerchantRow, ToolAction } from '@mca/shared';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
 import { MAX_UTTERANCE_LENGTH, useCall, type Direction } from '../services/call';
 import { bargeInSupported, sttSupported } from '../services/voice';
-import { Search } from 'lucide-react';
-import { date, fold, noShout, num } from '../lib/format';
+import { date, noShout, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
 import { Badge, Button, Card, Equalizer, Field, Modal, Select } from './ui';
 import { Speaker, TranscriptBox } from './Transcript';
 import PhoneCall, { CALLER, type PhoneState } from './PhoneCall';
+import MerchantPicker from './MerchantPicker';
 import VoiceOrb from './VoiceOrb';
 
 export function EnrichCard({ result }: { result: CallFinished }) {
@@ -55,10 +55,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const blocked=outbound&&!!noCall;
   const planned=(row: MerchantRow)=>row.touch?.channel==='ai_call';
   const all=m && !merchants.some(x=>x.id===m.row.id) ? [m.row,...merchants] : merchants;
-  const [find,setFind]=useState('');
-  const f=fold(find.trim());
-  const hit=(row: MerchantRow)=>!f||row.id===merchantId||fold(row.storeName).includes(f)||fold(row.id).includes(f)||row.phoneMasked.endsWith(f); // the picked merchant stays in the list
-  const options: MerchantRow[]=[...all.filter(planned),...all.filter(row=>!planned(row))].filter(hit);
+  const reasonOf=(row: MerchantRow)=>planned(row)?row.touch!.reason:'Chưa có kế hoạch AI gọi';
 
   async function search(e: FormEvent) {
     e.preventDefault();
@@ -130,11 +127,8 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           <Field label="Hướng gọi"><Select value={direction} disabled={locked}
             options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
             onChange={e=>{call.reset();setDirection(e.target.value as Direction);setMerchantId('');setMatches(undefined);setError('');}}/></Field>
-          {outbound ? <><label className="search-box"><Search size={16}/><input type="search" value={find} disabled={locked} onChange={e=>setFind(e.target.value)}
-              placeholder="Tên, mã hoặc số cuối SĐT" aria-label="Tìm merchant gọi ra"/></label>
-            <Field label="Merchant gọi ra"><Select value={merchantId} disabled={locked}
-            options={[[ '', options.length||!f?'Chọn merchant':'Không có merchant khớp “'+find.trim()+'”'],...options.map(row=>[row.id,noShout(row.storeName)+' · '+row.id] as const)]}
-            onChange={e=>{call.reset();setMerchantId(e.target.value);}}/></Field></> :
+          {outbound ? <MerchantPicker label="Merchant gọi ra" rows={all} value={merchantId} disabled={locked}
+            planned={planned} reasonOf={reasonOf} onPick={id=>{call.reset();setMerchantId(id);}}/> :
             <><form className="inline wrap" onSubmit={search}>
               <Field label="Mã hoặc số điện thoại merchant"><input value={query} maxLength={40} disabled={locked||lookupBusy} onChange={e=>setQuery(e.target.value)} placeholder="Ví dụ: 802"/></Field>
               <Button type="submit" disabled={locked||lookupBusy||!query.trim()}>Tìm merchant</Button>

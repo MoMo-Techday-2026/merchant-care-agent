@@ -28,7 +28,7 @@ export default function AiCalls() {
   </>;
 }
 
-/** One row of the care history: a call (Agent Voice) or a guidance notification (Agent Action: in-app / speaker). Outcome, sentiment, score and insight arrive computed. */
+/** One row of the care history: a call (Callbot) or a guidance notification (in-app / speaker). Outcome, sentiment, score and insight arrive computed. */
 interface ActivityRow { key: string; merchantId: string; at: string; channel: string; agent: string; content: string; result: string; callId?: string;
   outcome?: CallOutcome | null; sentiment?: Sentiment | null; rating?: number | null; reviewed?: boolean; insight?: string | null; aiRating?: number | null; humanRating?: number | null }
 /** Lịch sử cuộc gọi: chỉ cuộc gọi (gọi ra, gọi đến) — thông báo xem ở trang Thông báo. Cùng quy tắc các trang danh sách: lọc ngày, tìm + lọc tách khỏi sắp xếp, mỗi ô 2 dòng, bấm để mở lời thoại. */

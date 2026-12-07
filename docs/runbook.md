@@ -72,7 +72,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "$BASE/api/v1/merchants"            # t
 curl -s -o /dev/null -w "%{http_code}\n" "$BASE/internal/v1/agent-context/M-H00001"  # API nội bộ → 404
 ```
 
-Kỳ vọng: số điện thoại trong phản hồi ở dạng che, không có 4 số cuối căn cước công dân. Đường dẫn chính: `/api/v1` (dịch vụ dữ liệu: `merchants`, `master-data`, `views/*`, `calls`, `handoffs`, `incidents`, `schedules`, `notifications`, `dnc`, `settings`) và `/api/ai` (dịch vụ AI: `calls/turn`, `calls/:id/end`, `tts`, `stt`, `segment/explain`, `orchestrate`, `incidents/draft`).
+Kỳ vọng: số điện thoại trong phản hồi ở dạng che, không có 4 số cuối căn cước công dân. Đường dẫn chính: `/api/v1` (dịch vụ dữ liệu: `merchants`, `master-data`, `views/*`, `calls`, `handoffs`, `incidents`, `schedules`, `notifications`, `dnc`, `settings`) và `/api/ai` (dịch vụ AI: `calls/turn`, `calls/:id/end`, `tts`, `stt`, `incidents/draft`; `orchestrate` là route nội bộ).
 
 ## Dữ liệu mẫu
 
@@ -164,6 +164,7 @@ Biến môi trường (Production và Preview):
 | `DAILY_CAP` | không | Mặc định 1000 lượt gọi Claude/ngày theo giờ Việt Nam, dùng chung mọi instance (lưu trong cơ sở dữ liệu), cho cuộc gọi trực tiếp và các nút AI. Lịch tự động không tính vào đây |
 | `SCHEDULE_DAILY_CAP` | không | Mặc định 300 lượt gọi Claude/ngày, dùng chung mọi instance, riêng cho cuộc gọi theo lịch và luồng cuộc gọi nền (mỗi cuộc khoảng 15–40 lượt, tính cả lượt agent và lượt merchant; 300 lượt ≈ 10 cuộc). Hết hạn mức thì lịch giữ `pending` kèm lý do “Hết hạn mức gọi tự động hôm nay” và không phát sinh cuộc gọi nền mới |
 | `SIM_TRAFFIC` | không | `off` tắt luồng cuộc gọi nền trên tab **Đang diễn ra**. Mặc định bật |
+| `CARE_TICK` | không | `off` tắt lịch `care-tick` phía máy chủ (cần deploy lại); tắt ngay không cần deploy thì chạy `vercel schedules disable care-tick` (production). Mặc định bật |
 | `SIM_MAX_ACTIVE` | không | Mặc định 1: chỉ phát sinh cuộc gọi nền khi số cuộc gọi đang mở (kể cả cuộc gọi trực tiếp của giám khảo) ít hơn mức này |
 | `SIM_INTERVAL_SEC` | không | Mặc định 120 giây, tính từ lúc cuộc gọi nền trước kết thúc. Cuộc gọi nền và cuộc gọi theo lịch chạy theo tốc độ nói (merchant trả lời sau thời gian đọc các câu của AI), khoảng 1,5–2 phút mỗi cuộc |
 | `AUTO_MODEL` | không | Model của AI trong cuộc gọi tự động (cuộc gọi theo lịch + cuộc gọi nền), mặc định `claude-haiku-5-5`. Cuộc gọi do người bấm gọi dùng `CLAUDE_MODEL` |
@@ -205,5 +206,5 @@ vercel deploy --prod  # khi preview ổn
 2. Mở **Cơm Tấm Cô Ba** trong Merchant 360. Xem nhóm B, tình trạng loa và lý do AI gọi. Thử đổi nhóm, xem nhật ký rồi đưa về theo luật.
 3. Mở **AI Call Center → Đang diễn ra**. Đợi thẻ cuộc gọi xuất hiện (tối đa khoảng 15 giây sau khi mở Hub), bấm **Lắng nghe**: nghe giọng AI, lời merchant hiện dạng chữ sau dấu đang gõ; có thể tắt tiếng hoặc **Dừng nghe**, kết quả Enrich hiện khi cuộc gọi kết thúc. Sau đó mở **Lịch gọi** trong giờ làm việc. Xem lịch mẫu chuyển trạng thái và mở transcript cuộc gọi mô phỏng từ nhật ký.
 4. Trong **Gọi trực tiếp**, chọn **VOICE**, tìm hero 2 theo 3 số cuối `802` và bấm **Bắt đầu cuộc gọi**. Cấp quyền micro và nói khi thấy **Đang nghe** (Hub ghi âm và nhận dạng bằng Google Speech-to-Text ở server; trình duyệt không ghi được Opus, như Safari bản cũ, thì dùng nhận dạng của trình duyệt). Ngừng nói khoảng 0,8 giây thì Hub hiện **Đang nhận dạng…** rồi gửi câu. Muốn ngắt lời thì cứ nói chen khi AI đang nói (**Cho phép ngắt lời bằng giọng**, bật sẵn; nên đeo tai nghe), hoặc bấm **Ngắt lời**. Hỏi khoản 200.000 đồng, đọc 4 số cuối căn cước công dân khi được yêu cầu (hero 2 Tạp Hóa Minh Anh: `1074`; hero 1 Cơm Tấm Cô Ba: `1037`; hero 3 Trà Sữa Mây: `1111`; merchant tạo qua form: 4 số đã nhập ở ô **4 số cuối căn cước công dân**). Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca.
-5. Tạo incident cho hero 1. Chọn PIC khác người tạo, duyệt nội dung, gọi ra theo kế hoạch incident rồi đánh dấu đã xử lý.
+5. Tạo incident cho hero 1. Chọn PIC khác người tạo, duyệt nội dung; xem **Nhật ký sự cố** có dòng "Gửi theo kế hoạch đã duyệt" và mở **Lịch gọi** (merchant trình diễn không bao giờ nằm trong danh sách gọi tự động) rồi đánh dấu đã xử lý.
 

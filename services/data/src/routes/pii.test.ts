@@ -56,6 +56,8 @@ describe("PII at the public API", () => {
       sentiment: "positive", satisfaction1to5: 5, doNotCallRequested: false }, enrichFailed: false });
     const raw = db.repos.calls.get("pii-call")!; // internal view keeps what the ai-service needs
     expect(raw.actions[0]!.input).toEqual({ idLast4: s });
+    // the after-call explanation (Điều phối, call_regrouped) repeating the secret and the phone: stored through clean(), shown in the merchant's change log
+    expect(db.repos.calls.saveRegroupNote("pii-call", { note: `Sau cuộc gọi luật chấm lại B → C; merchant đọc ${spell(s)} (${s}), số ${heroPhone}`, by: "agent", before: "B", after: "C" })).toEqual({ saved: true });
 
     const found: string[] = [], seenCalls = new Set<string>();
     let masked = 0;
@@ -69,6 +71,9 @@ describe("PII at the public API", () => {
     for (let page = 1; ; page++) { const b = await get(`/master-data?size=50&page=${page}`); found.push(...leaks(b, secret, phones, `/master-data p${page}`)); if (page * 50 >= b.total) break; }
     for (const id of secret.keys()) { await walk(`/merchants/${id}`, id); await walk(`/merchants/${id}/timeline`, id); }
     for (const { id } of (await get("/incidents")).items as { id: string }[]) await walk(`/incidents/${id}`);
+    found.push(...leaks((await request(app).post("/api/v1/incidents/plan").set(H).send({ incidentId: "INC-2026-1125-04" }).expect(200)).body, secret, phones, "POST /incidents/plan"));
+    found.push(...leaks((await request(app).post("/api/v1/incidents/plan").set(H).send({ scope: { merchantIds: [hero, reg] }, severity: "P1" }).expect(200)).body, secret, phones, "POST /incidents/plan scope"));
+    expect(JSON.stringify(await get(`/merchants/${hero}`))).toContain("Sau cuộc gọi luật chấm lại B → C"); // the note is there, and was scanned by the walk above
     found.push(...leaks((await request(app).patch(`/api/v1/merchants/${hero}/group`).set(H).send({ group: "C", reason: "Kiểm tra PII", by: "QC" }).expect(200)).body, secret, phones, "PATCH group", hero));
     // replays (seeded transcripts read the merchant's real CCCD digits) over a day of the replay schedule
     const before = masked;

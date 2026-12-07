@@ -3,6 +3,7 @@ import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 import type { CallJudge, CallOutcome, CallQuality, CallReview, CallTopic, JudgeAgreement } from "./quality.js";
 import type { Calibration, ThresholdAgentInput } from "./calibrate.js";
+import type { CallRegroup } from "./regroup.js";
 
 /** Hub names (`types/domain.ts`). REPEATED_ISSUE is never emitted (dropped: derived in the Hub, not a domain flag). */
 export type MerchantFlag = "INCIDENT_AFFECTED" | "CHURN_INTENT" | "OPEN_COMPLAINT" | "DO_NOT_CALL" | "HIGH_VALUE" | "HOLDOUT" | "REPEATED_ISSUE" | "SUSPENDED";
@@ -22,7 +23,7 @@ export interface MerchantRow {
   /** Danh sách Merchant: lúc tạo hồ sơ và lần cập nhật gần nhất (lượt chăm sóc, việc AI làm, hoặc lúc tạo) để sắp xếp. */
   createdAt?: string | null; updatedAt?: string | null;
 }
-/** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the agent's name in the care flow (Agent Voice, Agent Action, Agent Insight, AI 2 · Điều phối, Giao Sale/FO). `at` empty = nothing done yet. */
+/** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the step's name in the care flow as shown in the Hub (e.g. Lên kế hoạch chăm sóc, cuộc gọi AI, Giao Sale/FO; rows written before the four-agent names may carry the old labels). `at` empty = nothing done yet. */
 export interface AiNote { agent: string; text: string; at: string }
 /** A guidance notification in the activity history (in-app or speaker), next to calls. */
 export interface NotificationView { id: number; merchantId: string; storeName: string; at: string; channel: "in_app" | "soundbox"; trigger: string; summary: string | null; outcome: string | null; resolution?: CallOutcome | null }
@@ -60,6 +61,15 @@ export interface IncidentView extends IncidentMessage {
   timeline: { at: string; label: string; by: string | null; reason: string | null }[];
   progress: { called: number; connected: number; inappSent: number; soundboxPlayed: number | null; inappOpened: number | null; avgSatisfaction: number | null };
 }
+/** The incident channel plan (shared/src/incidentPlan.ts), computed by rule in the data service: shown in the Hub, read by the orchestrator agent, re-computed at approval.
+ * Merchant ids go to the Hub and the approval step only; the model sees counts. */
+export interface IncidentPlan {
+  severity: IncidentSeverity; systemLabel: string; total: number;
+  byGroup: { A: number; B: number; C: number };
+  inApp: string[]; speaker: string[]; speakerOffline: number; noContact: number;
+  call: { proposed: string[]; eligible: number; held: number; cap: number; reason: "severity" | "none_eligible" | null };
+  handoffP1: boolean;
+}
 /** Public API: the profile has no CCCD digits (verify_caller's secret) and masked phones. */
 export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: MerchantRow; segment: SegmentResult; decision: TouchDecision; nextNurtureAt: string | null;
   devices: DeviceView[]; txnDaily: { date: string; count: number; amount: number }[]; touchpoints: TouchpointView[]; calls: CallSummary[]; handoffs: HandoffRow[]; incidents: IncidentView[]; audit: AuditRow[];
@@ -67,11 +77,11 @@ export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: 
   verifyLock: { until: string; fails: number } | null }
 
 export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
-export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked" | "threshold_rejected";
+export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked" | "threshold_rejected" | "regroup_note";
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
 export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null; by: string | null; unverified?: boolean } // by: who set it (null = before the system kept a log); unverified: an unverified inbound caller asked
-/** The result Sale/FO/Telesale picks when closing a ticket on the portal; written back to master data (K1 ticketResult, K5 FO visits) by Agent Insight. */
+/** The result Sale/FO/Telesale picks when closing a ticket on the portal; written back to master data (K1 ticketResult, K5 FO visits) by the rule write-back (insight repo). */
 export const HANDOFF_RESULTS = ["fixed_on_site", "done_for_merchant", "merchant_guided", "not_done"] as const;
 export type HandoffResult = typeof HANDOFF_RESULTS[number];
 export const HANDOFF_RESULT_LABEL: Record<HandoffResult, string> = { fixed_on_site: "Đã xử lý tại quán", done_for_merchant: "Làm thay", merchant_guided: "Merchant tự làm khi được hướng dẫn", not_done: "Chưa xong" };
@@ -81,7 +91,8 @@ export interface HandoffRow { id: number; merchantId: string; storeName: string;
   insight?: TicketInsight | null; // insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)
   forwardedToFo?: "created" | "already_open" } // only on the close response of a CS ca "Chưa xong": a new Sale/FO ca, or one was already open
 export interface TicketInsight { callId: string; at: string; text: string; outcome: CallOutcome; sentiment: Sentiment | null; rating: number; own: boolean } // own: the call that opened / joined this ticket
-export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group }
+export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group;
+  regroup?: CallRegroup } // only on the first finish response, only when the rules changed something that matters: the orchestrator's call_regrouped signal
 /** `closed`: the call is over and no Enrich will come (closed incomplete: deadline, failure or budget; or abandoned open past the call time limit). */
 export interface CallView { seq: number; ended: boolean; closed: boolean; transcript: CallRecord["transcript"]; finished?: CallFinished; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; actions: CallRecord["actions"]; enrich?: EnrichResult;
   quality?: CallQuality | null; review?: CallReview | null; judge?: CallJudge | null } // giờ từng câu: transcript[i].at; review undefined = cuộc gọi chưa lưu (chưa chấm lại được)

@@ -8,7 +8,7 @@ import { generateMerchants } from "../../../seed/generate.js";
 import { runCallTurn, type CallEvent } from "../src/agents/call.js";
 import type { CallGuards } from "../src/tools.js";
 import { enrichCall } from "../src/agents/enrich.js";
-import { merchantReply, type Persona } from "../src/agents/merchantSim.js";
+import { merchantReply, type Persona } from "../src/sim/merchantSim.js";
 import type { KbEntry } from "../src/kb/search.js";
 import { actionKb } from "../src/kb/mock.js";
 import { SEGMENT_CASES, PAYMENT_QUESTIONS, HANDOFF_PHRASES, DNC_PHRASES } from "./cases.js";

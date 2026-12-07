@@ -658,19 +658,20 @@ Chưa có con số cho: độ trễ từng lượt nói, số cuộc gọi đồ
 
 ## Phụ lục D — AI Agent
 
-### D.1. Các phần dùng mô hình
+### D.1. Bốn agent
 
-| Phần | Việc | Mô hình | Kết quả | Rào chắn |
+Sản phẩm có đúng bốn agent, nằm trong `services/ai/src/agents/` và được khoá bằng kiểm thử kiến trúc (`services/ai/src/arch.test.ts`). Nhóm, kênh, danh sách gọi và mọi con số do bộ luật quyết định; agent đọc kết quả của luật rồi nói hoặc viết.
+
+| Agent | Việc | Mô hình | Kết quả | Rào chắn |
 | --- | --- | --- | --- | --- |
-| **Cuộc gọi** (`agents/call.ts`) | Hội thoại với merchant, gọi công cụ | Chính cho cuộc gọi người bấm; nhỏ cho cuộc gọi tự động | Lời nói + thao tác | Luật cố định chạy trước; công cụ kiểm xác minh, đồng ý ở máy chủ |
+| **Điều phối** (`agents/orchestrator.ts`) | Cổng nhận tín hiệu: đường luật (0 token) cho 12 tín hiệu hành trình, đường agent (LLM qua tool) cho 4 tín hiệu dưới đây, mỗi loại một việc. `merchant_registered`: gọi bộ chấm nhóm, đọc tuyến chăm sóc, soạn ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh, Điều phối soạn câu loa đọc, tin trong ứng dụng và kịch bản AI gọi cho người duyệt. `threshold_proposal`: viết lý do ngưỡng cho Admin. `call_regrouped`: giải thích khi luật chấm lại merchant sau cuộc gọi và nhóm, dải tin cậy, hàng chờ hoặc kênh đổi (không chấm, không đổi nhóm). Tín hiệu hành trình (SIM, loa, pin…) đi đường luật của cùng cổng, không đánh thức mô hình | Chính cho merchant mới và sự cố; nhỏ (hạn mức tự động) cho lý do ngưỡng | Ghi chú, bản nháp, lý do | Tuyến, kênh và giá trị ngưỡng do luật quyết định; độ dài cắt bằng mã; người duyệt trước khi gửi |
+| **Callbot** (`agents/call.ts`) | Hội thoại với merchant, gọi công cụ | Chính cho cuộc gọi người bấm; nhỏ cho cuộc gọi tự động | Lời nói + thao tác | Luật cố định chạy trước; công cụ kiểm xác minh, đồng ý ở máy chủ |
 | **Cập nhật hồ sơ** (`agents/enrich.ts`) | Tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa, chất lượng | Nhỏ (hạn mức tự động) | Đối tượng có cấu trúc | Kiểm lược đồ; trạng thái xác minh tính bằng mã, không tin lời mô hình |
-| **Điều phối merchant mới** (`agents/orchestrator.ts`) | Gọi bộ chấm nhóm, đọc tuyến chăm sóc, soạn ghi chú cho Ops | Chính | Ghi chú bằng lời | Tuyến do luật quyết định; mô hình không chọn hành động |
-| **Soạn nội dung sự cố** (`agents/incidentDraft.ts`) | Kịch bản gọi, câu loa đọc, tin trong ứng dụng | Chính | Bản nháp | Giới hạn độ dài bằng mã; người duyệt trước khi gửi |
-| **Giải thích nhóm** (`agents/segmentExplain.ts`) | Giải thích vì sao merchant thuộc nhóm | Chính | Đoạn văn | Chỉ diễn đạt kết quả của bộ chấm |
-| **Chấm độc lập** (`agents/judge.ts`) | Chấm cuộc gọi đã xong theo bốn tiêu chí | Mô hình thứ ba | Điểm + lý do | Lý do viết trước điểm; lý do được che số |
-| **Merchant mô phỏng** (`agents/merchantSim.ts`) | Đóng vai merchant trong cuộc gọi nền | Nhỏ | Câu nói | Chỉ nêu vấn đề đúng với dữ liệu của merchant đó; không bao giờ đồng ý trả tiền |
+| **Đánh giá** (`agents/judge.ts`) | Chấm cuộc gọi đã xong theo bốn tiêu chí | Mô hình thứ ba | Điểm + lý do | Lý do viết trước điểm; lý do được che số |
 
-**Không dùng mô hình:** phân nhóm, chọn kênh, nhịp, khung giờ, giới hạn gọi, hạn xử lý, chuyển người theo từ khoá, che dữ liệu.
+Phía merchant mô phỏng (`services/ai/src/sim/merchantSim.ts`) không phải agent của sản phẩm. Nó đóng vai merchant trong cuộc gọi tự động (lịch gọi, lưu lượng nền) và trong bộ chấm thử, chỉ nêu vấn đề đúng với dữ liệu của merchant đó và không đồng ý trả tiền ở cuộc gọi nền.
+
+**Không dùng mô hình:** phân nhóm, chọn kênh, kế hoạch kênh sự cố (ai nhận thông báo, loa, ai được gọi), nhịp, khung giờ, giới hạn gọi, hạn xử lý, chuyển người theo từ khoá, che dữ liệu.
 
 ### D.2. Công cụ của cuộc gọi
 

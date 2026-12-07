@@ -7,6 +7,7 @@ import type { InsightRepo, InsightWrite } from "./insight.js";
 import type { ProfileRepo } from "./profile.js";
 import { IN_APP_TEXT } from "./schedules.js";
 import { NOTI_SETTINGS_KEY, readNoti, type NotiOverrides } from "./notiConfig.js";
+import { ruleSignal } from "../signals.js";
 
 /** What the main button does: fix = the system restarts the speaker now; check = remote check (restart if offline); app = opens the app's own payment screen (never charges);
  * call = books an AI call. The second button only records the answer. */
@@ -94,8 +95,9 @@ export function notiRepo({ db, now, tx }: Ctx, profile: ProfileRepo, audit: Audi
         insight: { inc: { pushOpens: 1, deepLinkCompleted: 1 }, set: { simRenewal: "Tự trước hạn" } } }
       : { ...base, outcome: "sent", lineOutcome: "opened", line: `${head}: đã mở màn hình gia hạn trong ứng dụng, hệ thống kiểm tra lại sau thời gian chờ` };
     const reason = head.slice(0, 300);
-    return { ...base, outcome: "call_booked", lineOutcome: "call_booked", line: `${head}: ${RESPONSE_TAIL.call_booked}`,
-      schedule: [t.merchantId, reason, JSON.stringify({ source: "reminder", trigger: t.trigger as TouchTrigger, reason } satisfies CallPurpose)] };
+    // "Gọi cho tôi": the notice's journey signal on the rule path (a call schedule; no model until the Callbot runs it)
+    return ruleSignal(t.trigger, t.merchantId, () => ({ ...base, outcome: "call_booked", lineOutcome: "call_booked", line: `${head}: ${RESPONSE_TAIL.call_booked}`,
+      schedule: [t.merchantId, reason, JSON.stringify({ source: "reminder", trigger: t.trigger as TouchTrigger, reason } satisfies CallPurpose)] as [string, string, string] }));
   }
 
   /** Every write of a batch of taps in a fixed number of statements; joins the caller's tx. */
@@ -114,7 +116,7 @@ export function notiRepo({ db, now, tx }: Ctx, profile: ProfileRepo, audit: Audi
     if (calls.length) run(db, "INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT json_extract(value, '$[0]'), ?1, json_extract(value, '$[1]'), ?2, ?1, ?1, json_extract(value, '$[2]') FROM json_each(?3) ORDER BY key",
       at, "Merchant (qua thông báo)", JSON.stringify(calls));
     const writes: InsightWrite[] = [];
-    for (const d of ds) { // Agent Insight: a tap = the push was opened; doing it yourself counts as done from the deep link. A merchant's second tap builds on its first.
+    for (const d of ds) { // insight write-back: a tap = the push was opened; doing it yourself counts as done from the deep link. A merchant's second tap builds on its first.
       const r = insight.apply(ps.get(d.merchantId)!, d.insight, d.line);
       if (r) { ps.set(d.merchantId, r.profile); writes.push(r.write); }
     }

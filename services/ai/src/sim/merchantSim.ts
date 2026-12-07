@@ -1,3 +1,4 @@
+// Simulated merchant side for automated calls (schedules, background traffic) and the eval runner. Not a product agent: the four agents live in agents/.
 import { vnTime, type CallRecord, type MerchantProfile } from "@mca/shared";
 import type { Llm } from "../llm.js";
 
@@ -18,7 +19,7 @@ const NO_ISSUE: InboundIssue[] = [
   { kind: "info", fact: "Bạn muốn người nhà ở quán cũng xem được khách đã trả tiền chưa", goal: "Gọi lên hỏi cách cho người nhà cùng xem giao dịch trên điện thoại khác." },
   { kind: "info", fact: "Bạn hay rút tiền bán hàng về ngân hàng vào cuối ngày", goal: "Gọi lên hỏi rút tiền về ngân hàng thường mất bao lâu." },
 ];
-/** Background traffic only (not scheduled or hero calls): the simulated merchant never pays, so no background call charges a wallet. */
+/** Background traffic and approved incident calls (not other scheduled or hero calls): the simulated merchant never pays, so none of these calls charges a wallet. */
 export const DECLINE_PAID = "Bạn không muốn trả tiền hay bị trừ ví cho việc gì trong cuộc gọi này (như gia hạn SIM): nếu được hỏi thì từ chối, nói để tự làm sau";
 export const backgroundPersona = (p: Persona, issue?: InboundIssue): Persona =>
   ({ ...p, facts: [...p.facts, ...(issue ? [issue.fact] : []), DECLINE_PAID], goal: issue?.goal ?? p.goal });

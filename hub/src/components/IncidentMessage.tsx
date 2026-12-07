@@ -10,7 +10,7 @@ export const messageTooLong = (m: IncidentMessage) => m.inapp.title.length > MES
   || m.soundboxText.length > MESSAGE_LIMIT.speaker || m.approvedMessage.length > MESSAGE_LIMIT.call;
 
 /** Thứ tự theo bậc chăm sóc: Thông báo (trong ứng dụng, loa đọc) rồi mới đến AI gọi.
- * counts: số merchant nhận từng kênh, hiện cạnh tên kênh để người tạo / người duyệt biết nội dung nào tới bao nhiêu người. */
+ * counts: số merchant nhận từng kênh theo kế hoạch do luật tính ở máy chủ; aiCall = số merchant luật đề xuất cho AI gọi. */
 export default function IncidentMessageFields({ value, onChange, counts }: { value: IncidentMessage; onChange: (value: IncidentMessage)=>void; counts?: { aiCall: number; inApp: number; speaker: number } }) {
   const body = value.inapp.body.trim(), same = !!body && value.soundboxText.trim() === body;
   return <div className="msg-fields">
@@ -25,7 +25,7 @@ export default function IncidentMessageFields({ value, onChange, counts }: { val
       <CharField label="Nội dung" max={MESSAGE_LIMIT.speaker} area rows={2} hint="Một câu ngắn như thông báo trong ứng dụng, loa đọc một lần." value={value.soundboxText} onChange={soundboxText=>onChange({...value,soundboxText})}/>
     </section>
     <section className="msg-block">
-      <header><ArgusIcon size={16}/><strong>AI gọi báo</strong>{counts && <small>{num(counts.aiCall)} merchant nhóm B, C</small>}</header>
+      <header><ArgusIcon size={16}/><strong>AI gọi báo</strong>{counts && <small>đề xuất gọi {num(counts.aiCall)} merchant</small>}</header>
       <CharField label="Kịch bản" max={MESSAGE_LIMIT.call} area rows={3} value={value.approvedMessage} onChange={approvedMessage=>onChange({...value,approvedMessage})}/>
     </section>
   </div>;

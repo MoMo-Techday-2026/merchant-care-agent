@@ -60,9 +60,10 @@ describe("Vercel function (api/index.ts)", () => {
     try {
       const preview = await createHandler({ llm, dbPath: ":memory:" });
       await request(preview).post("/api/ai/schedules/run-due").set(H).expect(200).expect(r => expect(r.body.ran).toMatchObject({ status: "done" })); // ~14 model calls
-      const explain = () => request(preview).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" });
-      await explain().expect(200);
-      await explain().expect(429, { error: "daily_cap" });
+      // a call's opening turn is one live Claude call: the first is allowed, the next is over DAILY_CAP=1
+      const opening = (merchantId: string) => request(preview).post("/api/ai/calls/turn").set(H).send({ callId: crypto.randomUUID(), merchantId, direction: "outbound", utterance: null, seq: 0 });
+      await opening("M-H00001").expect(200);
+      await opening("M-H00002").expect(429, { error: "daily_cap" });
     } finally { vi.stubEnv("DAILY_CAP", undefined); }
   });
   it("SCHEDULE_DAILY_CAP: tính riêng lượt agent và merchant; hết hạn mức thì đóng ca dở, lịch kế tiếp giữ pending kèm lý do", async () => {
@@ -78,7 +79,7 @@ describe("Vercel function (api/index.ts)", () => {
       expect(list.due).toBe(1);
       expect(list.items.find((s: { id: number }) => s.id === ran.id)).toMatchObject({ status: "failed", note: "Hết hạn mức gọi tự động hôm nay" });
       expect(list.items.filter((s: { status: string; note: string | null }) => s.status === "pending" && s.note === "Hết hạn mức gọi tự động hôm nay")).toHaveLength(1);
-      await request(preview).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" }).expect(200); // live budget untouched
+      await request(preview).post("/api/ai/calls/turn").set(H).send({ callId: crypto.randomUUID(), merchantId: "M-H00001", direction: "outbound", utterance: null, seq: 0 }).expect(200); // live budget untouched
     } finally { vi.stubEnv("SCHEDULE_DAILY_CAP", undefined); }
   });
   it("/api/ai/calls/turn stream SSE, ai đọc/ghi data qua localhost trong instance", async () => {
@@ -145,7 +146,7 @@ describe("Vercel function (api/index.ts)", () => {
     vi.stubEnv("DAILY_CAP", "1");
     try {
       const fn = await createHandler({ llm, dbPath: ":memory:" });
-      await request(fn).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-000002" }).expect(200); // spends the only unit
+      await request(fn).post("/api/ai/calls/turn").set(H).send({ callId: crypto.randomUUID(), merchantId: "M-H00001", direction: "outbound", utterance: null, seq: 0 }).expect(200); // a call's opening turn spends the only unit
       const { id } = (await request(fn).post("/api/v1/merchants").set(H).send({ storeName: "Quán Chè Bà Tư", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Lê Thị Tư",
         phone: "0977000111", province: "Hà Nội", district: "Quận Đống Đa", ward: "", street: "", houseNumber: "", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Qua Sale",
         acceptedTerms: true }).expect(201)).body;

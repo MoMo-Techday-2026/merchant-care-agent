@@ -8,7 +8,15 @@
     "api/index.ts": {
       "maxDuration": 300,
       "includeFiles": "{services/data/migrations/*.sql,services/data/seed/{loc29,m4b30,transcripts,quality,judge}.json,seed/personas.json,node_modules/{libsql,@libsql/linux-x64-gnu,@neon-rs/load,detect-libc}/**}"
+    },
+    "api/schedule-tick.ts": {
+      "maxDuration": 300,
+      "includeFiles": "{services/data/migrations/*.sql,services/data/seed/{loc29,m4b30,transcripts,quality,judge}.json,seed/personas.json,node_modules/{libsql,@libsql/linux-x64-gnu,@neon-rs/load,detect-libc}/**}",
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
     }
+  },
+  "schedules": {
+    "care-tick": { "schedule": "* * * * *", "function": "api/schedule-tick" }
   },
   "headers": [
     {

@@ -1,4 +1,4 @@
-import { isExplicitDoNotCall, type AgentWrite, type CallPurpose, type CallFinished, type CallRecord, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, type AgentWrite, type CallPurpose, type CallFinished, type CallRecord, type CallRegroup, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -6,7 +6,8 @@ import type { KbEntry } from "./kb/search.js";
 import { runCallTurn, sanitizeUtterance, type CallEvent } from "./agents/call.js";
 import { enrichCall } from "./agents/enrich.js";
 import { judgeCall } from "./agents/judge.js";
-import { merchantReply, type Persona } from "./agents/merchantSim.js";
+import { handleSignal } from "./agents/orchestrator.js";
+import { merchantReply, type Persona } from "./sim/merchantSim.js";
 import { voiceCard } from "./voiceCard.js";
 
 export { CallError };
@@ -19,7 +20,9 @@ export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq
 /** `background`: background traffic call; its agent can never charge (guards.noCharge, kept in AgentState). `enrichLlm`: Enrich + chấm điểm run on AUTO_MODEL. */
 export interface CallDeps { port: DataPort; llm: Llm; kb: KbEntry[]; background?: boolean; enrichLlm?: Llm;
   /** Independent judge: JUDGE_MODEL on the auto budget; `waitUntil` keeps the instance alive while it scores after the response. */
-  judgeLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void }
+  judgeLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void;
+  /** Điều phối, signal call_regrouped: AUTO_MODEL on the auto budget (absent = the rule template only); `autoLow`: the auto lane is down to its reserve, keep it for the threshold rationale. */
+  regroupLlm?: Llm; autoLow?: () => Promise<boolean> }
 
 const locks = new Set<string>();
 // shortcut: in-process lock, correct only with --max-instances 1 (same as the DB); one request per call at a time
@@ -123,12 +126,36 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
     console.error("enrich_failed", err); failed = true; return enrichFailed(before);
   });
   deadline?.throwIfAborted();
-  const finished = await d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff });
+  const { regroup, ...finished } = await d.port.finish(callId, { enrich, enrichFailed: failed, handoff: c.agentState.handoff }); // the compare stays server-side: the call card is unchanged
   if (!failed && !d.background && d.judgeLlm && d.port.saveJudge && call.transcript.some(l => l.role === "merchant")) {
     const job = judgeFinished(d.judgeLlm, d.port, before, call);
     if (d.waitUntil) d.waitUntil(job); else void job;
   }
+  // only the first finish carries `regroup` (a repeat returns the stored result above), so this runs once per call
+  if (regroup && !failed && !d.background && d.port.saveRegroupNote) {
+    const job = regroupFinished(d, callId, regroup);
+    if (d.waitUntil) d.waitUntil(job); else void job;
+  }
   return finished;
+}
+
+const REGROUP_MS = 60_000;
+/** Điều phối, signal call_regrouped: after the call is stored, in the background (like the judge). The agent writes one explanation on the auto lane;
+ * reserve reached, no model, model error or a note that never passes → the rule template (by "system"). Never fails the call; scores and groups are untouched. */
+export async function regroupFinished(d: CallDeps, callId: string, g: CallRegroup): Promise<"agent" | "system" | "failed"> {
+  let note = g.template, by: "agent" | "system" = "system";
+  try {
+    if (!d.regroupLlm) throw new Error("no_model");
+    if (await d.autoLow?.()) throw new Error("auto_reserve");
+    note = await handleSignal(d.regroupLlm, { type: "call_regrouped", regroup: g }, AbortSignal.timeout(REGROUP_MS)); by = "agent";
+  } catch (e) {
+    const why = e instanceof DailyCapError ? "daily_cap" : e instanceof Error ? e.message : String(e);
+    if (why !== "no_model") console.error("orchestrator_failed", "call_regrouped", callId, why);
+  }
+  try {
+    await d.port.saveRegroupNote!(callId, { note, by, before: `${g.before.label} · ${g.before.level} ${g.before.pct}%`, after: `${g.after.label} · ${g.after.level} ${g.after.pct}%` });
+    return by;
+  } catch (e) { console.error("regroup_note_save_failed", callId, e instanceof Error ? e.message : e); return "failed"; }
 }
 
 const JUDGE_MS = 90_000;

@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
 import { enrichCall, EnrichSchema, plainInsight } from "./enrich.js";
-import { clip, clipWords } from "./clip.js";
-import { explainSegment } from "./segmentExplain.js";
-import { merchantReply } from "./merchantSim.js";
-import { draftIncident, IncidentDraftLimits } from "./incidentDraft.js";
 import type { Llm } from "../llm.js";
 import { makeMerchant, makeSegment } from "../../../../shared/src/testing.js";
 
@@ -14,7 +10,7 @@ const fake = (parsed: unknown, text = "Dạ loa vẫn im em ơi"): Llm => ({
 });
 const call = { id: "c", direction: "outbound" as const, startedAt: "2026-11-27T05:00:00Z", trigger: "t", transcript: [{ role: "agent" as const, text: "Chào chị" }], actions: [] };
 
-describe("one-shot agents", () => {
+describe("Cập nhật hồ sơ (Enrich)", () => {
   const QUALITY = { outcome: "resolved", handling: 4, communication: 5, rating: 4, sentimentStart: "neutral", topic: "speaker_offline", insight: "Loa mất mạng buổi tối, merchant muốn được báo trước khi sửa." };
   const SCORING_NULL = { listener: "unknown", stepsDone: null, stepsTotal: null, helpPhrase: null, issueDescription: null, deviceConfirmation: null, shopClosed: null, quality: QUALITY, answers: null, voiceShift: null };
   it("enrich trả đúng schema", async () => {
@@ -98,32 +94,6 @@ describe("one-shot agents", () => {
   it("enrich cắt summary quá 300 ký tự thay vì throw", async () => {
     const out = { issue: "none", actionTaken: "", selfResolved: false, selfServiceOutcome: "not_attempted", needsHuman: false, summary: "x".repeat(400), sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...SCORING_NULL };
     expect((await enrichCall(fake(out), makeMerchant(), call)).summary).toHaveLength(300);
-  });
-  it("merchant sim trả 1 câu, bỏ ngoặc kép", async () => {
-    expect(await merchantReply(fake(null, '"Dạ loa vẫn im em ơi"'), { style: "s", facts: [], goal: "g" }, call)).toBe("Dạ loa vẫn im em ơi");
-  });
-  it("merchant sim từ chối câu rỗng", async () => {
-    await expect(merchantReply(fake(null, '""'), { style: "s", facts: [], goal: "g" }, call)).rejects.toThrow("empty_utterance");
-  });
-  it("incident draft cắt trường quá dài thay vì throw", async () => {
-    const d = await draftIncident(fake({ speakerText: "s".repeat(500), inAppTitle: "t".repeat(60), inAppBody: "b".repeat(300), callScript: "c".repeat(900) }), { title: "t", description: "d", etaText: "e" }, 3);
-    expect(IncidentDraftLimits.safeParse(d).success).toBe(true);
-  });
-  it("clip cắt ở cuối câu, rồi ở khoảng trắng, không cụt từ", () => {
-    expect(clip("Câu một. Câu hai dài hơn nhiều nữa.", 20)).toBe("Câu một.");
-    expect(clip("Chậm báo tiền giao dịch QR hôm nay", 20)).toBe("Chậm báo tiền giao");
-    expect(clip("Ngắn", 20)).toBe("Ngắn");
-    const r = clip("abcdefghi. xyz uvw", 9);
-    expect(r.length).toBeLessThanOrEqual(9);
-    expect(r).toBe("abcdefghi");
-  });
-  it("clipWords giới hạn 40 từ", () => {
-    const w = Array.from({ length: 60 }, (_, i) => `từ${i}`).join(" ");
-    expect(clipWords(w, 40, 1000).split(" ")).toHaveLength(40);
-  });
-  it("explainSegment trả văn bản thuần", async () => {
-    const out = await explainSegment(fake(null, "**Lưu ý:** x\n\n- Nhóm A vì tự phục vụ tốt.\n## Dấu hiệu: đổi nhóm khi fail."), makeMerchant());
-    expect(out).toBe("Lưu ý: x Nhóm A vì tự phục vụ tốt. Dấu hiệu: đổi nhóm khi fail.");
   });
   it("EnrichSchema chặn satisfaction ngoài 1–5", () => {
     expect(EnrichSchema.safeParse({ issue: "none", actionTaken: "", selfResolved: false, needsHuman: false, summary: "", sentiment: "neutral", satisfaction1to5: 9, doNotCallRequested: false, deviceConfirmation: null, shopClosed: null }).success).toBe(false);
