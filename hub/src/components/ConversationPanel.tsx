@@ -30,7 +30,7 @@ export function ActionCards({ actions }: { actions: ToolAction[] }) {
 }
 
 export default function ConversationPanel({ initialMerchant }: { initialMerchant?: string }) {
-  const [direction,setDirection]=useState<Direction>(initialMerchant?'outbound':'inbound');
+  const [direction,setDirection]=useState<Direction>('outbound'); // demo mở sẵn MoMo gọi ra, chọn sẵn một merchant (xem effect bên dưới)
   const [merchantId,setMerchantId]=useState(initialMerchant??'');
   const [query,setQuery]=useState('');
   const [matches,setMatches]=useState<Awaited<ReturnType<typeof lookupMerchant>>['items']>();
@@ -55,6 +55,9 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const planned=(row: MerchantRow)=>row.touch?.channel==='ai_call';
   const all=m && !merchants.some(x=>x.id===m.row.id) ? [m.row,...merchants] : merchants;
   const options: MerchantRow[]=[...all.filter(planned),...all.filter(row=>!planned(row))];
+  // MoMo gọi ra mà chưa chọn ai: chọn sẵn merchant đầu danh sách gọi được (bỏ merchant không gọi / tạm khóa)
+  const firstCallable=options.find(row=>!row.flags.some(f=>f==='DO_NOT_CALL'||f==='SUSPENDED'))?.id;
+  useEffect(()=>{if(outbound&&!merchantId&&firstCallable&&!call.call)setMerchantId(firstCallable);},[outbound,merchantId,firstCallable,call.call]);
 
   async function search(e: FormEvent) {
     e.preventDefault();
