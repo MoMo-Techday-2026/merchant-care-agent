@@ -21,6 +21,36 @@ export function pausePlayback(on: boolean) {
   else void nowPlaying?.play().catch(() => {}); // shortcut: a failed resume leaves the sentence to its queue timeout; not seen in Chrome
 }
 
+/** Nhịp giọng AI cho quả cầu ở màn Gọi trực tiếp. Giọng máy chủ (thẻ audio): đo âm lượng thật qua captureStream, không đổi đường phát
+ * (âm thanh vẫn ra loa như cũ; trình duyệt không có captureStream thì bỏ qua). Giọng trình duyệt: không đọc được âm thanh, chỉ biết lúc đọc tới từng từ (boundary). */
+let levelCtx: AudioContext | undefined, analyser: AnalyserNode | undefined, tapped: MediaStreamAudioSourceNode | undefined, samples: Uint8Array<ArrayBuffer> | undefined, wordAt = -Infinity;
+function tapLevel(audio: HTMLAudioElement) {
+  try {
+    // chỉ captureStream chuẩn (Chrome, Edge): mozCaptureStream của Firefox tắt tiếng thẻ audio
+    const stream = (audio as HTMLAudioElement & { captureStream?: () => MediaStream }).captureStream?.();
+    if (!stream?.getAudioTracks().length || typeof AudioContext === "undefined") return;
+    levelCtx ??= new AudioContext();
+    void levelCtx.resume().catch(() => {});
+    untapLevel();
+    analyser = levelCtx.createAnalyser();
+    analyser.fftSize = 512;
+    samples = new Uint8Array(analyser.fftSize);
+    tapped = levelCtx.createMediaStreamSource(stream);
+    tapped.connect(analyser); // only to the analyser, never to the speakers: the audio element still plays it
+  } catch { untapLevel(); }
+}
+function untapLevel() { try { tapped?.disconnect(); } catch { /* already gone */ } tapped = analyser = undefined; }
+/** Âm lượng giọng AI lúc này, 0..1; null khi không đo được (giọng trình duyệt, hoặc đang im). */
+export function aiVoiceLevel(): number | null {
+  if (!analyser || !samples) return null;
+  analyser.getByteTimeDomainData(samples);
+  let sum = 0;
+  for (const v of samples) sum += ((v - 128) / 128) ** 2;
+  return Math.sqrt(sum / samples.length);
+}
+/** Lúc (performance.now) giọng trình duyệt đọc tới từ gần nhất; -Infinity khi chưa có. */
+export const aiWordAt = () => wordAt;
+
 function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean) => void) {
   const url = URL.createObjectURL(blob);
   const audio = new Audio(url);
@@ -33,6 +63,7 @@ function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean
       signal.removeEventListener("abort", abort);
       audio.onended = audio.onerror = null;
       audio.pause();
+      untapLevel();
       if (nowPlaying === audio) nowPlaying = startLater = undefined;
       URL.revokeObjectURL(url);
       onPlaying(false);
@@ -45,7 +76,7 @@ function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean
     function start() {
       startLater = undefined;
       try {
-        void audio.play().then(() => { if (!finished) onPlaying(true); }, abort);
+        void audio.play().then(() => { if (!finished) { tapLevel(audio); onPlaying(true); } }, abort);
       } catch {
         abort();
       }
@@ -80,7 +111,7 @@ async function browserVoice(text: string, signal: AbortSignal, onPlaying: (playi
   await new Promise<void>(resolve => {
     function finish() {
       signal.removeEventListener("abort", abort);
-      utterance.onstart = utterance.onend = utterance.onerror = null;
+      utterance.onstart = utterance.onend = utterance.onerror = utterance.onboundary = null;
       onPlaying(false);
       resolve();
     }
@@ -90,6 +121,7 @@ async function browserVoice(text: string, signal: AbortSignal, onPlaying: (playi
     }
     signal.addEventListener("abort", abort, { once: true });
     utterance.onstart = () => onPlaying(true);
+    utterance.onboundary = () => { wordAt = performance.now(); };
     utterance.onend = utterance.onerror = finish;
     try { synth.speak(utterance); }
     catch { finish(); }

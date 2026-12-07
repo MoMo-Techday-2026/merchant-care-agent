@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import VoiceOrb from './VoiceOrb';
 import { Grid3x3, MessageCircle, Mic, MicOff, MoreHorizontal, Phone, Video, Voicemail, Volume2 } from 'lucide-react';
 
 /** Who the merchant sees calling: MoMo's care line, whichever side dialled. */
@@ -87,6 +88,7 @@ export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, sp
         <p>{CALLER.number}</p>
         {state === 'active' && status && <span className={`iphone-live ${speaking ? 'speaking' : ''}`}>{speaking ? <span className="eq" aria-hidden="true"><i/><i/><i/><i/></span> : <span className="live-dot" aria-hidden="true"/>}{status}</span>}
       </div>
+      {state === 'active' && <VoiceOrb speaking={!!speaking}/>}
       <div className="iphone-bottom">
         {state === 'ringing' || state === 'idle' ? <>
           <div className="iphone-pair"><div className="iphone-mini"><span><MessageCircle size={18}/></span>Tin nhắn</div><div className="iphone-mini"><span><Voicemail size={18}/></span>Thư thoại</div></div>

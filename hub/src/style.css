@@ -640,3 +640,16 @@ strong>.iris-icon{margin-right:6px;vertical-align:-4px}
 .call-side.on-call>.call-live{order:-1}
 .iphone-key button.end svg{transform:rotate(135deg)}
 .iphone-key button.on:disabled{opacity:1;cursor:default}
+
+/* ── Quả cầu giọng AI trên điện thoại: --lvl 0..1 do VoiceOrb ghi mỗi khung hình ── */
+.voice-orb{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;pointer-events:none}
+.voice-orb-float{--lvl:0;position:relative;width:104px;height:104px;animation:orb-float 3.2s ease-in-out infinite}
+.voice-orb-core,.voice-orb-glow{position:absolute;inset:0;border-radius:50%}
+.voice-orb-core{background:radial-gradient(circle at 34% 30%,#FFE3F1 0%,#FF7AB8 26%,#FF0077 58%,#B0005A 100%);
+  box-shadow:inset -10px -14px 24px #7A003F66,inset 8px 10px 18px #FFFFFF55,0 0 calc(18px + var(--lvl) * 46px) calc(var(--lvl) * 14px) #FF2D8FAA;
+  transform:scale(calc(.78 + var(--lvl) * .3));opacity:calc(.72 + var(--lvl) * .28)}
+.voice-orb-glow{background:radial-gradient(circle,#FF4FA3 0%,#FF007700 68%);transform:scale(calc(1.15 + var(--lvl) * .9));opacity:calc(.18 + var(--lvl) * .62);filter:blur(10px)}
+.voice-orb:not(.speaking) .voice-orb-core{animation:orb-breathe 3.6s ease-in-out infinite}
+@keyframes orb-float{0%,100%{translate:0 -6px}50%{translate:0 6px}}
+@keyframes orb-breathe{0%,100%{filter:brightness(.92)}50%{filter:brightness(1.08)}}
+@media(prefers-reduced-motion:reduce){.voice-orb-float,.voice-orb:not(.speaking) .voice-orb-core{animation:none}}
