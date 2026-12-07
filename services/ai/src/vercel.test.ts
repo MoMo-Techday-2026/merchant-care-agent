@@ -3,7 +3,8 @@ import request from "supertest";
 import { readdirSync, readFileSync } from "node:fs";
 import handler, { createHandler } from "../../../api/index.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { Llm } from "./llm.js";
+import type { Llm, TurnMsg } from "./llm.js";
+import { CALIBRATION_IDS } from "../../data/seed/heroes.js";
 
 const llm: Llm = {
   async streamTurn(_p, onText) { onText("Dạ em chào chị."); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em chào chị." }], toolUses: [] }; },
@@ -12,6 +13,9 @@ const llm: Llm = {
   async text() { return "Dạ ổn em"; },
 };
 const H = { "x-access-code": "judge" };
+type Stats = { cua_so_ngay: number; dai_quyet_dinh: { do_tin_cay: string; ti_le: string; can_duoi_95: string }; bat_buoc_co: string[] };
+const rationaleFrom = (s: Stats) => { const d = s.dai_quyet_dinh, [ratio, from, to] = s.bat_buoc_co;
+  return `Trong ${s.cua_so_ngay} ngày gần đây, ở độ tin cậy ${d.do_tin_cay} Ops giữ nguyên nhóm AI ${ratio} lượt duyệt (${d.ti_le}, cận dưới 95% là ${d.can_duoi_95}). Hạ ngưỡng từ ${from} xuống ${to} thì merchant có độ tin cậy ${d.do_tin_cay} không cần Ops duyệt nhóm nữa.`; };
 let app: Awaited<ReturnType<typeof createHandler>>;
 const DEMO_HOUR = new Date("2026-11-27T07:00:00Z");
 
@@ -25,12 +29,12 @@ describe("Vercel function (api/index.ts)", () => {
 
   it("/api/v1/merchants cần mã truy cập", async () => {
     await request(app).get("/api/v1/merchants").expect(401);
-    expect((await request(app).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(63);
+    expect((await request(app).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(66);
   });
   it("khởi động lỗi không bị cache: request sau khởi động lại", async () => {
     vi.stubEnv("ACCESS_CODE", "");
     try { await expect(handler({ url: "/api/v1/merchants" } as IncomingMessage, {} as ServerResponse)).rejects.toThrow("ACCESS_CODE is required"); } finally { vi.stubEnv("ACCESS_CODE", "judge"); }
-    expect((await request(handler).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(63);
+    expect((await request(handler).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(66);
   });
   it("/internal/v1 và /healthz không lộ ra công khai, kể cả có token", async () => {
     await request(app).get("/internal/v1/calls/x").set("x-internal-token", "tok").expect(404, { error: "not_found" });
@@ -115,6 +119,27 @@ describe("Vercel function (api/index.ts)", () => {
       row = (await request(fn).get("/api/v1/merchants").set(H)).body.items.find((r: { id: string }) => r.id === id);
     }
     expect(row).toMatchObject({ group: "B", orchestration: { status: "done", note: "Nhóm B, độ tin cậy Thấp, mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." } });
+  });
+  it("Ops tự chọn nhóm trong hàng chờ → đề xuất ngưỡng chạy ngầm; Agent Điều phối đọc thống kê qua route nội bộ rồi viết lý do; không mã hay tên nào tới model", async () => {
+    const sent: TurnMsg[][] = [];
+    /** the threshold agent writes from the stats it was given (a different wording from the template, still exact) */
+    const agent: Llm = { ...llm, async streamTurn(p, onText) {
+      if (!(p.tools as { name: string }[]).some(t => t.name === "thong_ke_nhan")) return llm.streamTurn(p, onText);
+      sent.push(structuredClone(p.messages));
+      const last = p.messages.at(-1)!.content, read = Array.isArray(last) ? JSON.parse((last[0] as { content: string }).content) : null;
+      const u = !read ? { id: "s", name: "thong_ke_nhan", input: {} } : { id: "p", name: "de_xuat_nguong", input: { value: 0.65, rationale: rationaleFrom(read) } };
+      return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] };
+    } };
+    const fn = await createHandler({ llm: agent, dbPath: ":memory:" });
+    await request(fn).patch(`/api/v1/merchants/${CALIBRATION_IDS[0]}/group`).set(H).send({ group: "B", reason: "Đồng ý nhóm AI đề xuất", by: "ĐINH QUỐC BẢO", explicit: true }).expect(200);
+    let v: { pending: { from: number; to: number; rationale: string; rationaleBy: string; agentStatus: string } | null } | undefined;
+    for (let i = 0; i < 100 && v?.pending?.agentStatus !== "done"; i++) {
+      await new Promise(r => setTimeout(r, 20));
+      v = (await request(fn).get("/api/v1/threshold").set(H).expect(200)).body;
+    }
+    expect(v!.pending).toMatchObject({ from: 0.7, to: 0.65, rationaleBy: "agent", agentStatus: "done", rationale: expect.stringMatching(/^Trong 90 ngày gần đây, ở độ tin cậy 65–69% Ops giữ nguyên nhóm AI \d+\/\d+ lượt duyệt/) });
+    expect(sent).toHaveLength(2);
+    expect(JSON.stringify(sent)).not.toMatch(/M4B-|M-H|Bún|ĐINH|Đồng ý|storeName/);
   });
   it("hết DAILY_CAP: merchant vẫn tạo được, ghi chú báo hết lượt AI, nhãn engine giữ nguyên", async () => {
     vi.stubEnv("DAILY_CAP", "1");

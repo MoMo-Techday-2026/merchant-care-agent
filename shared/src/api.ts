@@ -2,6 +2,7 @@ import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Hand
 import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 import type { CallJudge, CallOutcome, CallQuality, CallReview, CallTopic, JudgeAgreement } from "./quality.js";
+import type { Calibration, ThresholdAgentInput } from "./calibrate.js";
 
 /** Hub names (`types/domain.ts`). REPEATED_ISSUE is never emitted (dropped: derived in the Hub, not a domain flag). */
 export type MerchantFlag = "INCIDENT_AFFECTED" | "CHURN_INTENT" | "OPEN_COMPLAINT" | "DO_NOT_CALL" | "HIGH_VALUE" | "HOLDOUT" | "REPEATED_ISSUE" | "SUSPENDED";
@@ -10,6 +11,8 @@ export type HandoffTeam = Handoff["to"] | "INCIDENT_P1";
 export interface MerchantRow {
   id: string; storeName: string; ownerName: string; salutation: string; phoneMasked: string; industry: string; province: string; district: string;
   stage: Stage; group: Group; lean: SegmentResult["lean"] | null; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; needsReview: boolean; overridden: boolean; careOverride: Group | null; flags: MerchantFlag[];
+  /** In the review queue only because of today's random sample ("Kiểm ngẫu nhiên"); `needsReview` stays "in the queue". */
+  reviewAudit?: true;
   sentiment: Sentiment; touch: Touch | null; skipped?: string; lastTouchAt: string | null; stats: { txn7d: number; txnAvg28d: number; lastTxnAt: string | null };
   openIncidentId: string | null; openHandoffs: number; orchestration: OrchestrationView | null; aiNote: AiNote | null;
   /** Teams holding an unfinished ticket for this merchant, earliest deadline first (team = business name, dueAt = that team's nearest SLA). */
@@ -64,7 +67,7 @@ export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: 
   verifyLock: { until: string; fails: number } | null }
 
 export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
-export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked";
+export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked" | "threshold_rejected";
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
 export interface DncRow { id: string; storeName: string; doNotCall: boolean; reason: string; at: string | null; by: string | null; unverified?: boolean } // by: who set it (null = before the system kept a log); unverified: an unverified inbound caller asked
@@ -98,6 +101,25 @@ export interface InsightsView { quality: QualityStats; topics: { topic: CallTopi
   recent: { merchantId: string; storeName: string; callId: string; at: string; insight: string; topic: CallTopic; outcome: CallOutcome; sentiment: Sentiment | null; rating: number }[] }
 export interface User { id: string; name: string; email: string; role: "OPS_TEAM" | "TELESALE" | "FIELD_SALE" | "ADMIN"; team: string | null; region: string | null; active: boolean }
 export interface SettingsView { rules: RuleConfig; updatedAt: string | null; updatedBy: string | null }
+/** A review-threshold proposal ("Hệ thống đề xuất"); the agent only writes `rationale`. `illustrative`: its numbers included seeded labels. */
+export interface ThresholdProposalView {
+  id: number; status: "pending" | "approved" | "rejected" | "superseded" | "reverted";
+  from: number; to: number; direction: "lower" | "raise"; deciding: ThresholdAgentInput["deciding"];
+  rationale: string; rationaleBy: "template" | "agent"; agentStatus: "pending" | "done" | "fallback";
+  illustrative: boolean;
+  createdAt: string; decidedAt: string | null; decidedBy: string | null; note: string | null; revertedAt: string | null; revertedBy: string | null;
+}
+/** GET /threshold: the live calibration (sources ops + seed), the pending proposal with its live queue impact, history (no superseded rows), today's audit sample. */
+export interface ThresholdView {
+  current: number; updatedAt: string | null;
+  calibration: Calibration;
+  illustrative: boolean;                                                                  // calibration.seeded > 0
+  pending: ThresholdProposalView | null;
+  impact: { now: number; after: number; moved: number; changePct: number | null } | null; // queue size now vs under pending.to
+  history: ThresholdProposalView[];                                                       // approved / rejected / reverted, newest first, ≤ 10
+  revertableId: number | null;                                                            // latest approved whose `to` is the current value
+  audit: { ratePct: number; today: number };
+}
 
 export interface MasterRow {
   id: string; storeName: string; source: "Minh họa" | "Đăng ký từ form" | null; group: Group; lean: SegmentResult["lean"] | null; confidence: SegmentResult["confidence"] | null; phoneMasked: string;

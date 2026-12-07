@@ -6,6 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { migrate } from "./migrate.js";
 import { clearAll, seed } from "../seed/seed.js";
 import { LATE_HEROES } from "../seed/heroes.js";
+import { seedReviewLabels } from "../seed/reviewLabels.js";
 import { auditRepo } from "./repos/audit.js";
 import { callsRepo } from "./repos/calls.js";
 import type { Ctx } from "./repos/ctx.js";
@@ -24,6 +25,7 @@ import { viewsRepo } from "./repos/views.js";
 import { notiRepo } from "./repos/noti.js";
 import { speakerRepo } from "./repos/speakerConfig.js";
 import { qualityRepo } from "./repos/quality.js";
+import { thresholdsRepo } from "./repos/thresholds.js";
 
 // vitest 2 (vite 5) strips the node: prefix of a static import → "Failed to load url sqlite"; getBuiltinModule bypasses the bundler.
 const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
@@ -79,6 +81,7 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight);
   const orchestrations = orchestrationsRepo(ctx, profile, schedules, audit, settings.get), spend = spendRepo(ctx);
   const noti = notiRepo(ctx, profile, audit, insight, settings.get);
+  const thresholds = thresholdsRepo(ctx, { profile, settings, audit, merchants });
   const speaker = speakerRepo(ctx, audit);
 
   const day = () => now().toISOString().slice(0, 10);
@@ -92,8 +95,10 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
     if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) { reset(); return; }
     const missing = (db.prepare("SELECT value AS id FROM json_each(?) WHERE value NOT IN (SELECT id FROM merchants)").all(JSON.stringify(LATE_HEROES)) as { id: string }[]).map(r => r.id);
     if (missing.length) seed(db, now(), undefined, new Set(missing));
+    // the illustrative review history arrived after the first seed: inserted once (1 read per cold start, 1 insert the first time)
+    if (!db.prepare("SELECT 1 FROM review_labels WHERE source = 'seed' LIMIT 1").get()) seedReviewLabels(db, now());
   });
 
-  return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality }, close: () => db.close() };
+  return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality, thresholds }, close: () => db.close() };
 }
 export type Db = ReturnType<typeof openDb>;

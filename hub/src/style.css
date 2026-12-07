@@ -237,6 +237,7 @@ button.card.branch:hover,.card.branch.active{border-color:#F1C4E0}
 /* Merchant: thanh tìm + lọc riêng, sắp xếp ở đầu bảng */
 .list-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
 .search-box{flex:1 1 340px;display:flex;align-items:center;gap:10px;height:42px;padding:0 14px;border:1px solid #E6E6EA;border-radius:12px;background:#fff;color:#8A8D99;cursor:text}
+.stack>.search-box{flex:none} /* in a column the 340px basis would become its height */
 .search-box:focus-within{border-color:#D82C8B;box-shadow:0 0 0 3px #FBEAF3}
 .search-box input{flex:1;width:auto;min-height:0;height:100%;border:0;border-radius:0;padding:0;background:transparent;outline:0;font-size:14px;color:#1F1F24}
 .search-box input:focus-visible{outline:0}
@@ -548,6 +549,21 @@ button.field-select:disabled{background:#F6F6F8;color:#8A8D99;cursor:not-allowed
 .guide-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.guide-step{display:flex;gap:16px;align-items:flex-start;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(135deg,#fff 0%,#fff6fb 100%);line-height:1.6}.guide-step-num{flex:none;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;font-weight:800;line-height:1;color:#fff;background:linear-gradient(135deg,#FF5AA8 0%,var(--brand) 100%);box-shadow:0 6px 16px rgba(255,0,119,.22)}.guide-step h3{margin:2px 0 6px;font-size:15px;font-weight:700}.guide-step h3 .muted{font-weight:500;font-size:13px}.guide-step p{margin:0 0 6px}.guide-ids{margin:4px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}.guide-ids li{padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:13px}.guide-ids b{color:var(--brand);letter-spacing:.06em}@media (max-width:760px){.guide-steps,.guide-ids{grid-template-columns:1fr}}
 .argus-icon{border-radius:50%;flex:none;vertical-align:middle;object-fit:cover}
 strong>.argus-icon{margin-right:6px;vertical-align:-4px}
+/* Ngưỡng duyệt nhóm (Cấu hình chung › Phân nhóm A/B/C) */
+#nguong-duyet{scroll-margin-top:96px}
+.nguong-card .card-body{gap:12px}
+.nguong-card p{margin:0}
+.nguong-card .kv-head{margin:8px 0 0}
+.nguong-proposal{gap:10px;padding:14px 16px;border:1px solid #FFC2DF;background:#FFF9FC;border-radius:12px}
+.nguong-proposal .stack{gap:10px}
+.nguong-table tr.deciding-row td{background:#FFF3F9;font-weight:650}
+.nguong-history{list-style:none;margin:0;padding:0}
+.nguong-history li{padding:10px 0;border-bottom:1px solid #ECECF0}
+.nguong-history li:last-child{border-bottom:0}
+.nguong-history li>.stack{gap:4px}
+.review-hint .link{font-size:13px}
+/* "Kiểm ngẫu nhiên" on the merchant cell's second line (the action cell keeps only its button) */
+.ai-tag.compact{font-size:11px;line-height:14px;padding:0 6px;margin-right:6px}
 
 /* ── Nhóm chăm sóc: A xanh lá · B vàng · C đỏ (badge, pill, ô nhóm, thanh xác suất) ── */
 .badge.yellow{background:#FFF6D1;color:#7A5A00}

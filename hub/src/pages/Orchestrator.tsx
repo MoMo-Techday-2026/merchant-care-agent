@@ -11,6 +11,7 @@ import { Button, DataTable, ErrorState, PageTitle, Skeleton } from '../component
 import { SettingsTabs } from '../components/SectionTabs';
 import CareRouting from '../components/CareRouting';
 import GroupReview, { ReviewBanner } from '../components/GroupReview';
+import { ThresholdHint } from '../components/ThresholdCard';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { merchantColumns, NextStep } from './Merchants';
 import { PillSelect, SortSelect } from '../components/Filters';
@@ -103,7 +104,7 @@ export default function Orchestrator() {
           <PillSelect label="Điều phối" value={status} options={STATUS} onChange={v => filter('status', v)}/>
         </div>
       </div>
-      {status === 'review' && <ReviewBanner count={items.filter(m => m.needsReview).length} onStart={() => startReview()}/>}
+      {status === 'review' && <ReviewBanner count={items.filter(m => m.needsReview).length} auditCount={items.filter(m => m.needsReview && m.reviewAudit).length} hint={<ThresholdHint/>} onStart={() => startReview()}/>}
       <div className="list-head"><span><b>{num(items.length)}</b> merchant{range.text && <span className="muted"> · chăm sóc {range.text}</span>}</span>
         <SortSelect value={oldest ? 'old' : ''} options={SORTS} onChange={v => filter('sort', v)}/>
       </div>

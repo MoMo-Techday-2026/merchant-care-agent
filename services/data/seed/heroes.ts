@@ -40,8 +40,10 @@ export const HEROES: SeedMerchant[] = [
     receipts: receipts(44, 7, 0, 30),
     touchpoints: [] }, // outbound SIM expiring, group B. No seeded touchpoint: one more row would shift the ids seed/noti.ts picks its sample taps by
 ];
+/** The 3 merchants of the review-threshold story (seed/calibration.ts): Trung bình 66/67/69%, so lowering the threshold 0,70 → 0,65 visibly moves 2 of them out of the review queue. */
+export const CALIBRATION_IDS = ["M4B-5B1E7C20A4", "M4B-7D3F92B61C", "M4B-C40A8E5D27"] as const;
 /** Heroes added after a database was first seeded: openDb inserts the missing ones into an existing database (seed runs once per DB). */
-export const LATE_HEROES: readonly string[] = ["M-H00004"];
+export const LATE_HEROES: readonly string[] = ["M-H00004", ...CALIBRATION_IDS];
 /** SIM stories, days until the SIM expires: M4B-000014 lapsed (it never renews) and its speaker went silent with it; A and B renewal outreach next to H3 (C). */
 export const SIM_STORY: Readonly<Record<string, number>> = { "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 };
-export const HERO_IDS: ReadonlySet<string> = new Set([...HEROES.map(h => h.id), ...Object.keys(SIM_STORY)]); // merchants kept for hands-on calls: background and replayed traffic never touch them
+export const HERO_IDS: ReadonlySet<string> = new Set([...HEROES.map(h => h.id), ...Object.keys(SIM_STORY), ...CALIBRATION_IDS]); // merchants kept for hands-on calls and stories: background and replayed traffic never touch them, the random review sample never picks them

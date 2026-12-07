@@ -2,13 +2,14 @@ import { actionKb, mockKb } from "./kb/mock.js";
 import express, { type Response, type Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import type { ThresholdAgentInput } from "@mca/shared";
 import { createLlm, dailyBudget, DailyCapError, limitLlm, type Budget, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { backgroundPersona, inboundIssue, type Persona } from "./agents/merchantSim.js";
 import { explainSegment } from "./agents/segmentExplain.js";
 import { draftIncident } from "./agents/incidentDraft.js";
-import { orchestrate } from "./agents/orchestrator.js";
+import { orchestrate, orchestrateThreshold, OrchestratorError } from "./agents/orchestrator.js";
 import { synthesize, warmTts } from "./tts.js";
 import { OPENING } from "./agents/call.js";
 import { TTS_RATES } from "./voiceCard.js";
@@ -20,12 +21,22 @@ const readJson = <T>(rel: string, fallback: T): T => { try { return JSON.parse(r
 
 const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]), utterance: z.string().trim().min(1).max(1000).nullable(), seq: z.number().int().min(0).max(200) });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
+const pct = z.number().int().min(0).max(100), count = z.number().int().min(0).max(1_000_000);
+/** CONTRACT (threshold mode): numbers and one direction word only; an unknown key anywhere is refused, so no id, name or Ops reason can ride along. */
+const ThresholdInput: z.ZodType<ThresholdAgentInput> = z.object({
+  current: z.number().min(0).max(1), proposed: z.number().min(0).max(1), direction: z.enum(["lower", "raise"]),
+  deciding: z.object({ from: pct, to: pct, n: count, kept: count, ratePct: pct, lowPct: pct }).strict(),
+  bands: z.array(z.object({ from: pct, to: pct, n: count, kept: count }).strict()).max(20),
+  windowDays: z.number().int().min(1).max(365), minLabels: count, lowerLowPct: pct, raiseTargetPct: pct,
+}).strict();
+const ThresholdBody = z.object({ mode: z.literal("threshold"), input: ThresholdInput }).strict();
 const DEFAULT_PERSONA: Persona = { style: "Chủ cửa hàng bình thường, trả lời ngắn.", facts: [], goal: "Được hỗ trợ nhanh." };
 const SCHEDULE_RUN_MS = 240_000; // leave time for cleanup within the 300 s function
 const ENRICH_RESERVE_MS = 30_000; // pacing never eats into the last 30 s of a run: Enrich still fits
 /** Background and scheduled runs speak at listening speed unless SIM_PACE=off (tests). */
 const paceUntil = () => process.env.SIM_PACE === "off" ? 0 : Date.now() + SCHEDULE_RUN_MS - ENRICH_RESERVE_MS;
 const AUTO_CAP_NOTE = "Hết hạn mức gọi tự động hôm nay";
+const AUTO_RESERVE = 10; // background traffic stops this many calls before the auto cap, so a threshold rationale (2–4 calls) still runs on a busy day
 /** Routes that spend Claude or Google per request (call start + turns, call end/Enrich, unattended runs, voice out, voice in, one-shot AI text): the guard's per-IP cost window. */
 export const COSTLY_ROUTES = /^\/(calls\/turn|calls\/[^/]+\/end|schedules\/run-due|tts|stt|segment\/explain|incidents\/draft)$/;
 const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
@@ -103,7 +114,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   };
   /** Background traffic, when the data-service says it is time (SIM_TRAFFIC / SIM_MAX_ACTIVE / SIM_INTERVAL_SEC). Budget exhausted → nothing starts. */
   async function traffic() {
-    const t = await port.claimTraffic(await auto.exhausted()); if (!t) return null;
+    const t = await port.claimTraffic((await autoBudget.left()) <= AUTO_RESERVE); if (!t) return null;
     try {
       const ctx = await port.context(t.merchantId, t.direction); if (!ctx) throw new CallError(404, "not_found");
       // inbound: the merchant raises an issue that fits their own data; every background merchant declines paid actions
@@ -146,6 +157,15 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   });
   // AI 2: the data-service asks right after a registration (internal route + token only). Spends the live budget; never 5xx so the create path just records a fallback.
   deps.internal?.post("/orchestrate", async (req, res) => {
+    // threshold mode: the data service asks after a new review-threshold proposal; automation lane (AUTO_MODEL, auto budget), same never-5xx contract
+    if (req.body?.mode === "threshold") {
+      const t = ThresholdBody.safeParse(req.body); if (!t.success) return bad(res);
+      try { return res.json({ status: "done", ...(await orchestrateThreshold(auto.llm, t.data.input, AbortSignal.timeout(60_000))) }); }
+      catch (e) {
+        if (!(e instanceof DailyCapError)) console.error("threshold_agent_failed", e);
+        return res.json({ status: "fallback", reason: e instanceof DailyCapError ? "cap" : e instanceof OrchestratorError ? "invalid" : "error" });
+      }
+    }
     const p = MerchantRef.safeParse(req.body); if (!p.success) return bad(res);
     try {
       const ctx = await port.context(p.data.merchantId, "outbound"); if (!ctx) return res.status(404).json({ error: "not_found" });

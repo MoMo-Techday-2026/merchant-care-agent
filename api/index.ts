@@ -8,8 +8,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import express from "express";
 import { waitUntil } from "@vercel/functions";
 import { createApp } from "@mca/http";
-import { envNum } from "@mca/shared";
-import { aiOrchestrator, createDataApp } from "../services/data/src/app.js";
+import { envNum, type ThresholdAgentInput } from "@mca/shared";
+import { aiOrchestrator, aiThreshold, createDataApp } from "../services/data/src/app.js";
 import { openDb } from "../services/data/src/db.js";
 import { COSTLY_ROUTES, registerRoutes } from "../services/ai/src/routes.js";
 import { httpPort } from "../services/ai/src/dataPort.js";
@@ -27,7 +27,9 @@ export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Pro
   const limits = { accessCode, dailyCap: envNum(env.DAILY_CAP, 1000), perMinute: envNum(env.PER_MINUTE, 60) };
   let aiUrl = ""; // bound below, once the ai app listens
   const orchestrate = (id: string) => aiOrchestrator(aiUrl, internalToken)(id);
-  const data = createDataApp({ db: openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db"), internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, ...limits });
+  // kill switches: THRESHOLD_TRIGGER=off stops new review-threshold proposals, THRESHOLD_AGENT=off keeps their template rationale
+  const threshold = { trigger: env.THRESHOLD_TRIGGER !== "off", agent: env.THRESHOLD_AGENT === "off" ? undefined : (input: ThresholdAgentInput) => aiThreshold(aiUrl, internalToken)(input) };
+  const data = createDataApp({ db: openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db"), internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, ...limits });
   const server = data.listen(0, "127.0.0.1");
   await once(server, "listening");
   server.unref();

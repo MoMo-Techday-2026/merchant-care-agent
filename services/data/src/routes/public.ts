@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, callWindowOff, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome } from "@mca/shared";
+import { CALL_OUTCOMES, callWindowOff, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, type ThresholdAgentInput } from "@mca/shared";
 import { ADDRESS_OPTIONS } from "@mca/shared";
 type Province = keyof typeof ADDRESS_OPTIONS;
 import type { Db } from "../db.js";
@@ -24,7 +24,7 @@ const CareList = CareRange.extend({ status: z.enum(["done", "inProgress", "waiti
   reason: z.enum(["incident", "device", "txn", "onboarding", "nurturing", "other"]).optional(), team: z.string().max(30).optional(),
   calledIn: z.literal("1").optional(), sort: z.enum(["recent", "oldest", "name"]).optional(),
   page: z.coerce.number().int().min(1).max(100_000).optional(), size: z.coerce.number().int().min(10).max(200).optional(), all: z.literal("1").optional() });
-const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: Reason, by: By });
+const GroupBody = z.object({ group: z.enum(["A", "B", "C"]).nullable(), reason: Reason, by: By, explicit: z.boolean().optional() }); // explicit: the person picked the group themselves (no preselection)
 const DncBody = z.object({ doNotCall: z.boolean(), reason: Reason, by: By });
 const UnlockBody = z.object({ reason: Reason, by: By });
 const ScopeList = z.array(z.string().trim().min(1).max(100)).max(20).optional();
@@ -49,7 +49,8 @@ const StatusBody = z.object({ status:z.enum(["MITIGATED","RESOLVED","FOLLOWING_U
 const IdempotencyKey=z.string().trim().min(1).max(100);
 const TakeBody = z.object({ by: By });
 const DoneBody = z.object({ by: By, note: Reason, result: z.enum(HANDOFF_RESULTS) }); // the result is required (it is written back)
-const SettingsBody = z.object({ rules: RuleConfigSchema, reason: Reason, by: By });
+const SettingsBody = z.object({ rules: RuleConfigSchema, reason: Reason, by: By, expectedUpdatedAt: z.string().nullable().optional() }); // expectedUpdatedAt: the version the form was opened on
+const ThresholdBody = z.object({ by: By, note: z.string().trim().max(300).optional() });
 const Merchants = z.object({ review: z.literal("1").optional(), group: z.enum(["A", "B", "C"]).optional(), q: z.string().max(100).optional() });
 const MasterQuery = z.object({ q: z.string().max(100).optional(), source: z.enum(["Minh họa", "Đăng ký từ form"]).optional(), group: z.enum(["A", "B", "C"]).optional(),
   page: z.coerce.number().int().min(1).default(1), size: z.coerce.number().int().min(1).max(50).default(20) });
@@ -84,15 +85,25 @@ const REASON_MSG = "Lý do cần từ 3 đến 300 ký tự";
 
 /** Asks the ai-service's orchestrator agent about a just-registered merchant (internal route + token). */
 export type Orchestrate = (merchantId: string) => Promise<AgentAnswer>;
+/** Background step after a counted review label. `trigger` false (THRESHOLD_TRIGGER=off) → no proposals; no `agent` (THRESHOLD_AGENT=off, no AI URL) → template rationale only.
+ * `agent` answers the CONTRACT shape ({status:"done",value,rationale} | {status:"fallback",…}); finishAgent validates it. */
+export interface ThresholdHooks { trigger: boolean; agent?: (input: ThresholdAgentInput) => Promise<unknown> }
+const ADMIN_ONLY = { threshold: "Chỉ Admin được duyệt đề xuất ngưỡng.", settings: "Chỉ Admin được đổi cấu hình chung." };
 
-export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrate?: Orchestrate, waitUntil?: (p: Promise<unknown>) => void) {
-  const { master, merchants, calls, handoffs, incidents, settings, views, schedules, replay, orchestrations, quality } = db.repos;
+export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrate?: Orchestrate, waitUntil?: (p: Promise<unknown>) => void, threshold: ThresholdHooks = { trigger: true }) {
+  const { master, merchants, calls, handoffs, incidents, settings, views, schedules, replay, orchestrations, quality, thresholds } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
   const badReason = (res: Response, e: z.ZodError) => e.issues.some(i => i.path[0] === "reason")
     ? res.status(400).json({ error: "bad_request", message: REASON_MSG, fields: { reason: REASON_MSG } }) : bad(res);
   /** `by` = a user's name (Hub useActor) or a role code. shortcut: the role comes from the shared-access-code client, so this is a guard against the Hub's read-only roles, not authentication. */
   const roleOf = (by: string) => (ROLES as readonly string[]).includes(by) ? by : rows<{ role: string }>(db.raw, "SELECT role FROM users WHERE name = ? AND active = 1", by)[0]?.role;
+  /** Admin-only writes check the role before anything else (403 before 400/404/409), so `by` is read leniently first. */
+  const adminOr403 = (req: { body?: { by?: unknown } }, res: Response, message: string) => {
+    const by = typeof req.body?.by === "string" ? req.body.by.trim() : "";
+    if (roleOf(by) === "ADMIN") return by;
+    res.status(403).json({ error: "forbidden", message }); return undefined;
+  };
   const last4 = (ids: string[]) => new Map(rows<{ id: string; s: string }>(db.raw, "SELECT id, id_last4 AS s FROM merchants WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)).map(r => [r.id, r.s]));
 
   r.get("/master-data/catalog", (_q, res) => res.json({ groups: MASTER_GROUPS, fields: MASTER_FIELDS }));
@@ -121,11 +132,21 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/merchants/:id", (req, res) => { const d = merchants.detail(req.params.id); return d ? res.json(d) : notFound(res); });
   r.get("/merchants/:id/timeline", (req, res) => { const t = views.timeline(req.params.id); return t ? res.json(t) : notFound(res); });
 
-  r.patch("/merchants/:id/group", (req, res) => { // override needs a reason; the reason is kept as a learning label
+  r.patch("/merchants/:id/group", (req, res) => { // every decision is stored as a review label; an explicit Ops/Admin pick in the queue also feeds the threshold calibration
     const b = GroupBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
-    if (!merchants.exists(req.params.id)) return notFound(res);
-    merchants.setGroup(req.params.id, b.data.group, b.data.reason, b.data.by);
-    res.json(merchants.detail(req.params.id));
+    const explicit = !!b.data.explicit && b.data.group !== null && ["OPS_TEAM", "ADMIN"].includes(roleOf(b.data.by) ?? "");
+    const r = merchants.setGroup(req.params.id, b.data.group, b.data.reason, b.data.by, explicit);
+    if (!r) return notFound(res);
+    res.json(merchants.detail(req.params.id, r.pre)); // response first: the background step never delays Ops
+    if (r.counted && threshold.trigger) {
+      const work = new Promise(ok => setImmediate(ok))
+        .then(() => thresholds.afterLabel(r.pre.cfg.lowConfidence))
+        .then(out => out && (out.ask && threshold.agent ? threshold.agent(out.input) : Promise.resolve({ status: "fallback" }))
+          .then(a => a, (e: unknown) => { console.error("threshold_agent_failed", e); return { status: "fallback" }; })
+          .then(a => thresholds.finishAgent(out.id, out.input, a))) // always runs, also when the agent throws
+        .catch(e => console.error("threshold_after_label", e));
+      if (waitUntil) waitUntil(work); else void work;
+    }
   });
   r.patch("/merchants/:id/dnc", (req, res) => { // Ops remove / restore with a reason
     const b = DncBody.safeParse(req.body); if (!b.success) return badReason(res, b.error);
@@ -173,7 +194,16 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   });
 
   r.get("/settings", (_q, res) => res.json(settings.view()));
-  r.put("/settings", (req, res) => { const b = SettingsBody.safeParse(req.body); if (!b.success) return bad(res); res.json(settings.put(b.data.rules, b.data.by, b.data.reason)); });
+  r.put("/settings", (req, res) => {
+    const by = adminOr403(req, res, ADMIN_ONLY.settings); if (!by) return;
+    const b = SettingsBody.safeParse(req.body); if (!b.success) return bad(res);
+    const before = settings.view();
+    // a tab opened before an approval must not write the old threshold back
+    if (b.data.expectedUpdatedAt !== undefined && b.data.expectedUpdatedAt !== before.updatedAt) return res.status(409).json({ error: "stale_settings", message: "Cấu hình vừa được đổi ở nơi khác. Tải lại trang rồi sửa lại." });
+    const after = settings.put(b.data.rules, by, b.data.reason);
+    if (after.rules.lowConfidence !== before.rules.lowConfidence) thresholds.supersedePending("Ngưỡng đã được đổi trực tiếp trong Cấu hình chung");
+    res.json(after);
+  });
   r.get("/users", (_q, res) => res.json({ items: merchants.users() }));
 
   r.get("/incidents", (_q, res) => res.json({ items: incidents.list(), serverNow: db.now().toISOString() }));
@@ -212,6 +242,15 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.post("/incidents/:id/status", (req,res)=>{
     const b=StatusBody.safeParse(req.body);
     return b.success?write(res,()=>incidents.status(req.params.id,b.data.status,b.data.expectedVersion,b.data.by)):bad(res);
+  });
+  r.get("/threshold", (_q, res) => res.json(thresholds.view()));
+  for (const action of ["approve", "reject", "revert"] as const) r.post(`/threshold/proposals/:id/${action}`, (req, res) => {
+    const by = adminOr403(req, res, ADMIN_ONLY.threshold); if (!by) return;
+    const b = ThresholdBody.safeParse(req.body), id = Number(req.params.id);
+    if (!b.success || !Number.isInteger(id) || id < 1) return bad(res);
+    const note = b.data.note ?? "";
+    if (action === "reject" && note.length < 3) return res.status(400).json({ error: "bad_request", message: "Lý do từ chối cần từ 3 đến 300 ký tự", fields: { note: "Lý do từ chối cần từ 3 đến 300 ký tự" } });
+    return write(res, () => action === "approve" ? thresholds.approve(id, by) : action === "reject" ? thresholds.reject(id, by, note) : thresholds.revert(id, by));
   });
   // no dueAt = "Gọi ngay" (due now, runs on the Hub's next tick)
   r.get("/schedules", (_q, res) => {

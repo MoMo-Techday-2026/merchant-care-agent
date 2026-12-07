@@ -77,7 +77,7 @@ it("catalog dùng dữ liệu seed, create kiểm tra scope và reason", async (
     const app=request(createDataApp({db,accessCode:"demo",internalToken:"token"}));
     const path="/api/v1/incidents";
     const {body:catalog}=await app.get(path+"/catalog").set(access).expect(200);
-    expect(catalog.merchants).toHaveLength(63);
+    expect(catalog.merchants).toHaveLength(66);
     expect(catalog.actors.length).toBeGreaterThan(1);
     expect(catalog.merchants.find((m:{id:string})=>m.id==="M-H00001").models).toContain("MD711");
     // the seeded P1 waiting for approval (scope Hà Nội) counts the Hà Nội merchants, not 0
