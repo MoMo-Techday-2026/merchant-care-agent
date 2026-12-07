@@ -88,16 +88,32 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
   return <div className="section-gap stack">
-    <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi với trợ lý AI">
+    <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi với trợ lý AI" wide>
       <div className="stack">
-        <p className="muted">Trên màn hình này, bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo bằng giọng nói. Cuộc gọi chạy trên trình duyệt, không gọi vào điện thoại thật, và toàn bộ dữ liệu merchant là dữ liệu minh họa.</p>
-        <ol className="call-guide">
-          <li>Chọn <b>Merchant gọi đến</b> rồi tìm merchant, ví dụ nhập <b>802</b> để chọn Tạp Hóa Minh Anh. Hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant trong danh sách.</li>
-          <li>Trên điện thoại giả lập, <b>trượt để trả lời</b> (MoMo gọi ra) hoặc bấm <b>Gọi</b> (merchant gọi đến), rồi cho phép trình duyệt dùng micro. Nên dùng Chrome. Muốn ngắt lời AI thì cứ nói rõ, AI sẽ dừng để nghe.</li>
-          <li>Khi thấy <b>Đang nghe</b>, hãy nói như một chủ quán, ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>. Bạn có thể nói chen khi AI đang nói.</li>
-          <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
+        <p className="muted">Bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo qua cuộc gọi.</p>
+        <ol className="guide-steps">
+          <li className="guide-step"><span className="guide-step-num" aria-hidden="true">1</span><div>
+            <h3>Chọn chiều gọi và merchant</h3>
+            <p>Chọn <b>Merchant gọi đến</b> rồi tìm quán (ví dụ: nhập <b>802</b> để chọn Tạp Hóa Minh Anh), hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant có sẵn trong danh sách.</p>
+          </div></li>
+          <li className="guide-step"><span className="guide-step-num" aria-hidden="true">2</span><div>
+            <h3>Kết nối cuộc gọi <span className="muted">(nên dùng Chrome)</span></h3>
+            <p>Trên điện thoại giả lập, bấm <b>Gọi</b> (Merchant gọi đến) hoặc <b>trượt để trả lời</b> (MoMo gọi ra), sau đó cấp quyền truy cập micro cho trình duyệt.</p>
+          </div></li>
+          <li className="guide-step"><span className="guide-step-num" aria-hidden="true">3</span><div>
+            <h3>Trò chuyện và xác minh với AI</h3>
+            <p>Khi thấy trạng thái <b>Đang nghe</b>, hãy nói như một chủ quán (ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i>, hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>). Bạn có thể nói chen bất cứ lúc nào, AI sẽ tự dừng để nghe.</p>
+            <p>Khi AI yêu cầu xác minh, đọc 4 số cuối CCCD giả tương ứng:</p>
+            <ul className="guide-ids">
+              <li>Tạp Hóa Minh Anh: <b>1074</b></li><li>Cơm Tấm Cô Ba: <b>1037</b></li>
+              <li>Trà Sữa Mây: <b>1111</b></li><li>Trà sữa Nhà Mình: <b>3014</b></li>
+            </ul>
+          </div></li>
+          <li className="guide-step"><span className="guide-step-num" aria-hidden="true">4</span><div>
+            <h3>Xem kết quả</h3>
+            <p>Sau khi kết thúc, mở tab <b>Lịch sử cuộc gọi</b> để xem lại toàn bộ lời thoại, các thao tác AI đã thực hiện và điểm đánh giá chất lượng.</p>
+          </div></li>
         </ol>
-        <p className="muted tiny">Sau cuộc gọi, lời thoại, các thao tác AI đã làm và điểm đánh giá chất lượng nằm ở tab Lịch sử cuộc gọi.</p>
         <div className="modal-actions"><Button variant="primary" onClick={()=>setGuide(false)}>Đã hiểu, bắt đầu thử</Button></div>
       </div>
     </Modal>
