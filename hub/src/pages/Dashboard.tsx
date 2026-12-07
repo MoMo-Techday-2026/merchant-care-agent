@@ -9,12 +9,12 @@ import { date, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
 import { DateRangeInput, PillSelect, SortSelect } from '../components/Filters';
+import { RANGE_PRESETS } from '../components/DateRange';
 
 /** Thống kê: bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
  * Mọi số do GET /views/care tính từ cơ sở dữ liệu; không tính nhóm đối chứng. */
 const DAY = 86_400_000;
 const vnDay = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);
-const PRESETS: [string, string, number | null][] = [['all', 'Tất cả', null], ['7', '7 ngày', 7], ['30', '30 ngày', 30], ['90', '90 ngày', 90], ['custom', 'Tùy chọn', null]];
 const dmy = (d: string) => d.split('-').reverse().join('/');
 const pct = (part: number, total: number) => total ? `${Math.round(100 * part / total)}%` : '—';
 const REASON_LABEL: Record<CareReason, string> = { incident: 'Sự cố hệ thống', device: 'Loa gặp vấn đề', txn: 'Giao dịch giảm bất thường', onboarding: 'Merchant mới', nurturing: 'Chăm sóc định kỳ', other: 'Khác' };
@@ -36,7 +36,7 @@ export default function Dashboard() {
     setParams(next, { replace: true });
   };
   const pick = (key: string) => {
-    const days = PRESETS.find(p => p[0] === key)?.[2] ?? null, today = vnDay(now().getTime());
+    const days = RANGE_PRESETS.find(p => p[0] === key)?.[2] ?? null, today = vnDay(now().getTime());
     if (key === 'all') set({ range: undefined, from: undefined, to: undefined });
     else if (key === 'custom') set({ range: 'custom', from: from ?? vnDay(now().getTime() - 29 * DAY), to: to ?? today });
     else if (days) set({ range: key, from: vnDay(now().getTime() - (days - 1) * DAY), to: today });
@@ -46,7 +46,7 @@ export default function Dashboard() {
     <TodayStrip/>
     <section className="care-filter section-gap" aria-label="Lọc theo ngày onboard">
       <strong className="tiny">Ngày onboard merchant</strong>
-      <Tabs items={PRESETS.map(([k, t]) => [k, t])} value={preset} onChange={pick}/>
+      <Tabs items={RANGE_PRESETS.map(([k, t]) => [k, t])} value={preset} onChange={pick}/>
       {preset === 'custom' && <DateRangeInput from={from} to={to} max={vnDay(now().getTime())} onChange={(f, t) => set({ range: 'custom', from: f, to: t })}/>}
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>

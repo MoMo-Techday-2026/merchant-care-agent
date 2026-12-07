@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { DateRangeFilter, RANGE_PRESETS, useDateRange } from '../components/DateRange';
 import { useUrlState } from '../lib/urlState';
 import { PillSelect } from '../components/Filters';
 import { ChevronRight, TrendingDown, TrendingUp } from 'lucide-react';
@@ -14,8 +15,9 @@ import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } 
 const pct = (part: number, total: number) => total ? `${Math.round(100 * part / total)}%` : '—';
 /** 61.234 → 61,2K; 1.250.000 → 1,3 tr: số lớn đọc nhanh. */
 const big = (n: number) => n >= 1e6 ? `${num(Math.round(n / 1e5) / 10)} tr` : n >= 1e4 ? `${num(Math.round(n / 100) / 10)}K` : num(n);
-const PERIODS = [['today', 'Hôm nay'], ['7', '7 ngày'], ['30', '30 ngày']];
-const since = (period: string) => period === 'today' ? 'cùng giờ hôm qua' : `${period} ngày trước`;
+/** Kỳ so sánh: hôm nay ↔ cùng giờ hôm qua; 7/30 ngày ↔ N ngày trước đó; tùy chọn ↔ khoảng liền trước; Tất cả thì không so. */
+const since = (period: string) => period === 'today' ? 'cùng giờ hôm qua' : period === 'custom' ? 'khoảng liền trước' : `${period} ngày trước`;
+type Filters = { period: string; from?: string; to?: string; group: string; province: string };
 /** Vấn đề → nhóm nên nhận việc và việc nên làm. */
 const OWNER: Record<CallTopic, [string, string]> = {
   speaker_offline: ['Kỹ thuật loa · Sale/FO', 'Kiểm tra theo vùng và dòng loa; reset từ xa không được thì cử FO'],
@@ -40,8 +42,11 @@ type Open = { kind: 'problem' | 'churn'; key: string } | null;
 
 export default function Insights() {
   const [params, setParams] = useSearchParams();
-  const period = params.get('period') === 'today' || params.get('period') === '30' ? params.get('period')! : '7', group = params.get('group') ?? '', province = params.get('province') ?? '';
-  const { data, isPending, refetch } = useMerchantInsights({ period, group: group || undefined, province: province || undefined });
+  // Cùng bộ lọc ngày với các trang khác (Tất cả · Hôm nay · 7 ngày · 30 ngày · Tùy chọn); chưa chọn thì 7 ngày như trước
+  const range = useDateRange(RANGE_PRESETS, '7'), period = range.preset, group = params.get('group') ?? '', province = params.get('province') ?? '';
+  const filters: Filters = { period, from: period === 'custom' ? range.from : undefined, to: period === 'custom' ? range.to : undefined, group, province };
+  const { data, isPending, refetch } = useMerchantInsights({ period, from: filters.from, to: filters.to, group: group || undefined, province: province || undefined });
+  const span = period === 'all' ? 'toàn bộ thời gian' : period === 'today' ? 'từ 0 giờ hôm nay' : period === 'custom' ? range.text || 'khoảng đã chọn' : `${period} ngày gần nhất`;
   // Ngăn chi tiết lưu trên URL (?xem=problem:speaker_offline): mở merchant rồi bấm "←" thì ngăn vẫn mở đúng chỗ
   const view = params.get('xem') ?? '', cut = view.indexOf(':');
   const open: Open = cut > 0 && /^(problem|churn)$/.test(view.slice(0, cut)) ? { kind: view.slice(0, cut) as 'problem' | 'churn', key: view.slice(cut + 1) } : null;
@@ -49,20 +54,20 @@ export default function Insights() {
   const set = (k: string, v: string) => { const next = new URLSearchParams(params); if (v) next.set(k, v); else next.delete(k); setParams(next, { replace: true }); };
   return <>
     <PageTitle title="Insight khách hàng"/>
-    <section className="care-filter section-gap" aria-label="Bộ lọc">
-      <Tabs items={PERIODS} value={period} onChange={v => set('period', v === '7' ? '' : v)}/>
+    <DateRangeFilter label="Khoảng thời gian" range={range}/>
+    <section className="care-filter" aria-label="Bộ lọc">
       <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} onChange={v => set('group', v)}/>
       <PillSelect label="Khu vực" value={province} options={[['', 'Tất cả'], ...(data?.provinces ?? []).map(p => [p, p] as [string, string])]} onChange={v => set('province', v)}/>
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
-      <p className="care-meta">Cập nhật {date(data.asOf)} · {big(data.merchants)} merchant · {period === 'today' ? 'từ 0 giờ hôm nay' : `${period} ngày gần nhất`}, so với {since(period)} · đếm theo merchant · dữ liệu minh họa</p>
+      <p className="care-meta">Cập nhật {date(data.asOf)} · {big(data.merchants)} merchant · {span}{period === 'all' ? '' : `, so với ${since(period)}`} · đếm theo merchant · dữ liệu minh họa</p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant khớp bộ lọc.</p></div></Card> : <>
         <Health v={data} period={period}/>
         <div className="grid2 care-tier">
           <Problems v={data} onOpen={key => setOpen({ kind: 'problem', key })}/>
           <Churn v={data} onOpen={key => setOpen({ kind: 'churn', key })}/>
         </div>
-        {open && <Detail v={data} open={open} filters={{ period, group, province }} onClose={() => setOpen(null)}/>}
+        {open && <Detail v={data} open={open} filters={{ ...filters, span }} onClose={() => setOpen(null)}/>}
       </>}
     </>}
   </>;
@@ -70,6 +75,7 @@ export default function Insights() {
 
 /** Thay đổi so với kỳ trước theo số merchant; `upIsBad` tô đỏ khi tăng. */
 function Delta({ now, before, upIsBad, period }: { now: number; before: number | null; upIsBad: boolean; period: string }) {
+  if (period === 'all') return null; // Tất cả: không có kỳ trước để so
   if (before === null) return <small className="muted">Chưa có dữ liệu {since(period)} để so</small>;
   const d = now - before;
   if (!d) return <small className="muted">Không đổi so với {since(period)}</small>;
@@ -131,14 +137,14 @@ function Churn({ v, onOpen }: { v: MerchantInsightsView; onOpen: (reason: string
 }
 
 /** Chi tiết một vấn đề hoặc một lý do rời bỏ: số liệu, nên giao cho ai, câu insight mẫu, rồi danh sách merchant theo trang (bấm vào hồ sơ). */
-function Detail({ v, open, filters, onClose }: { v: MerchantInsightsView; open: NonNullable<Open>; filters: { period: string; group: string; province: string }; onClose: () => void }) {
+function Detail({ v, open, filters, onClose }: { v: MerchantInsightsView; open: NonNullable<Open>; filters: Filters & { span: string }; onClose: () => void }) {
   const [pageS, setPageS] = useUrlState('trang', '1'), page = Math.max(1, Number(pageS) || 1), setPage = (f: (x: number) => number) => setPageS(String(f(page)));
-  const { data, isFetching } = useMerchantInsightsList({ period: filters.period, group: filters.group || undefined, province: filters.province || undefined, kind: open.kind, key: open.key, page }, true);
+  const { data, isFetching } = useMerchantInsightsList({ period: filters.period, from: filters.from, to: filters.to, group: filters.group || undefined, province: filters.province || undefined, kind: open.kind, key: open.key, page }, true);
   const p = open.kind === 'problem' ? v.problems.find(x => x.topic === open.key) : undefined, c = open.kind === 'churn' ? v.churn.find(x => x.reason === open.key) : undefined;
   const row = p ?? c; if (!row) return null;
   const title = p ? topicLabel[p.topic] : CHURN[c!.reason][0], [owner, action] = p ? OWNER[p.topic] : [CHURN[c!.reason][1], CHURN[c!.reason][2]];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
-  return <Modal open drawer onClose={onClose} title={`${title} · ${big(row.merchants)} merchant`} description={`${pct(row.merchants, v.merchants)} tổng merchant · ${filters.period === 'today' ? 'hôm nay' : `${filters.period} ngày gần nhất`}`}>
+  return <Modal open drawer onClose={onClose} title={`${title} · ${big(row.merchants)} merchant`} description={`${pct(row.merchants, v.merchants)} tổng merchant · ${filters.span}`}>
     <div className="stack" style={{ gap: 16 }}>
       <div className="item-stats">
         <div><span className="branch-value">{big(row.merchants)}</span><Delta now={row.merchants} before={row.before} upIsBad period={filters.period}/></div>

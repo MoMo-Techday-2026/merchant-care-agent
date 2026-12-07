@@ -211,7 +211,8 @@ export interface CareView {
 /** Trang Insight khách hàng: tiếng nói của merchant trong kỳ, đếm theo merchant, so với kỳ trước.
  * today = từ 0 giờ hôm nay (giờ Việt Nam) đến hiện tại, so với cùng khoảng giờ hôm qua; 7/30 = cửa sổ trượt, so với cửa sổ liền trước.
  * Chạy được ở quy mô lớn: trang chỉ có số tổng và danh sách vấn đề; danh sách merchant lấy theo trang khi bấm vào. before = null khi kỳ trước chưa có dữ liệu. */
-export type InsightPeriod = "today" | "7" | "30";
+/** all = toàn bộ thời gian (không có kỳ để so); custom = khoảng from–to (ngày VN), so với khoảng liền trước cùng độ dài. */
+export type InsightPeriod = "all" | "today" | "7" | "30" | "custom";
 export interface InsightPair { now: number; base: number; before: number | null; beforeBase: number }
 export type ChurnReason = "leave" | "complaint" | "revenue";
 export interface MerchantInsightsView {

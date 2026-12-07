@@ -639,3 +639,4 @@ strong>.iris-icon{margin-right:6px;vertical-align:-4px}
 .call-phone{position:sticky;top:16px}@media(max-width:900px){.call-phone{position:static}.call-stage>.stack{width:100%}}
 .call-side.on-call>.call-live{order:-1}
 .iphone-key button.end svg{transform:rotate(135deg)}
+.iphone-key button.on:disabled{opacity:1;cursor:default}

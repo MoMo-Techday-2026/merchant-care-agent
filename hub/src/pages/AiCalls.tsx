@@ -17,9 +17,9 @@ import { useRoleStore } from '../stores';
 
 export default function AiCalls() {
   const [params,setParams]=useSearchParams();
-  const tabs=[['board','Đang diễn ra'],['live','Gọi trực tiếp'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
+  const tabs=[['live','Gọi trực tiếp'],['board','Đang diễn ra'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
   if(params.get('tab')==='handoffs')return <Navigate to="/queues/telesale" replace/>; // ca chuyển người nay ở trang CS và Sale/FO
-  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??(params.has('merchantId')?'live':'board'); // Merchant 360 links open a call
+  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??'live'; // Gọi trực tiếp là tab đầu và mặc định (Merchant 360 cũng mở thẳng cuộc gọi)
   return <>
     <PageTitle title="AI Call Center"/>
     <Tabs items={tabs} value={tab}/>

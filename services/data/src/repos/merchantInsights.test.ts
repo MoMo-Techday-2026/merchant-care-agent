@@ -25,6 +25,20 @@ describe("views.merchantInsights (Insight khách hàng)", () => {
     for (const p of today.problems) expect(p.merchants).toBeLessThanOrEqual(week.problems.find(w => w.topic === p.topic)?.merchants ?? 0);
   });
 
+  it("tất cả: không ít hơn 30 ngày và không so kỳ trước; tùy chọn 7 ngày khớp lựa chọn 7 ngày", () => {
+    const db = openDb(":memory:", demoNow), v = db.repos.views, all = v.merchantInsights({ period: "all" }), month = v.merchantInsights({ period: "30" }), week = v.merchantInsights();
+    expect(all.period).toBe("all");
+    expect(all.hasBefore).toBe(false);
+    expect(all.health.spoke.now).toBeGreaterThanOrEqual(month.health.spoke.now);
+    const vn = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10), now = demoNow().getTime();
+    const custom = v.merchantInsights({ period: "custom", from: vn(now - 6 * 86_400_000), to: vn(now) });
+    expect(custom.period).toBe("custom");
+    expect(custom.health.spoke.now).toBeGreaterThanOrEqual(week.health.spoke.now); // từ 0 giờ ngày đầu: không ít hơn 7×24 giờ tính lùi
+    expect(custom.health.spoke.now).toBeLessThanOrEqual(month.health.spoke.now);
+    const list = v.merchantInsightsList({ period: "all", kind: "problem", key: all.problems[0]!.topic });
+    expect(list.total).toBe(all.problems[0]!.merchants);
+  });
+
   it("lọc nhóm và khu vực thu hẹp tập merchant; kỳ trước không có dữ liệu thì không so", () => {
     const db = openDb(":memory:", demoNow), all = db.repos.views.merchantInsights();
     const a = db.repos.views.merchantInsights({ group: "A" });

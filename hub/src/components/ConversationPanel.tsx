@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { CallFinished, MerchantRow, ToolAction } from '@mca/shared';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
 import { MAX_UTTERANCE_LENGTH, useCall, type Direction } from '../services/call';
-import { bargeInSupported, sttSupported, type AudioOutput } from '../services/voice';
+import { bargeInSupported, sttSupported } from '../services/voice';
 import { date, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
@@ -72,6 +72,8 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   }
 
   // Tắt tiếng on the phone = stop the mic until pressed again; the call turns it back on by itself when it starts listening again
+  // Demo luôn dùng loa ngoài (bỏ chọn Tai nghe): AI chỉ dừng khi nghe rõ người nói, không vì tiếng của chính nó
+  useEffect(()=>{if(call.audioOutput!=='speaker')call.changeAudioOutput('speaker');},[call.audioOutput]); // eslint-disable-line react-hooks/exhaustive-deps
   const [muted,setMuted]=useState(false);
   useEffect(()=>{if(call.listening)setMuted(false);},[call.listening]);
   const toggleMute=()=>{if(muted){setMuted(false);if(canReply&&sttSupported())call.mic();}else{setMuted(true);if(call.listening)call.stopListening();}};
@@ -85,7 +87,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         <p className="muted">Trên màn hình này, bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo bằng giọng nói. Cuộc gọi chạy trên trình duyệt, không gọi vào điện thoại thật, và toàn bộ dữ liệu merchant là dữ liệu minh họa.</p>
         <ol className="call-guide">
           <li>Chọn <b>Merchant gọi đến</b> rồi tìm merchant, ví dụ nhập <b>802</b> để chọn Tạp Hóa Minh Anh. Hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant trong danh sách.</li>
-          <li>Trên điện thoại giả lập, <b>trượt để trả lời</b> (MoMo gọi ra) hoặc bấm <b>Gọi</b> (merchant gọi đến), rồi cho phép trình duyệt dùng micro. Nên dùng Chrome và đeo tai nghe để AI không nghe lại tiếng của chính nó.</li>
+          <li>Trên điện thoại giả lập, <b>trượt để trả lời</b> (MoMo gọi ra) hoặc bấm <b>Gọi</b> (merchant gọi đến), rồi cho phép trình duyệt dùng micro. Nên dùng Chrome. Muốn ngắt lời AI thì cứ nói rõ, AI sẽ dừng để nghe.</li>
           <li>Khi thấy <b>Đang nghe</b>, hãy nói như một chủ quán, ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>. Bạn có thể nói chen khi AI đang nói.</li>
           <li>Khi AI hỏi xác minh, đọc 4 số cuối căn cước công dân giả: Tạp Hóa Minh Anh <b>1074</b>, Cơm Tấm Cô Ba <b>1037</b>, Trà Sữa Mây <b>1111</b>, Trà sữa Nhà Mình <b>3014</b>.</li>
         </ol>
@@ -96,15 +98,15 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
     <div className="call-stage">
       <div className="call-phone"><PhoneCall state={phone} status={call.status} speaking={call.speaking} canStart={!!m&&!blocked&&!call.busy&&call.retry===undefined&&!call.call?.quotaExhausted}
         onAnswer={start} onEnd={()=>{if(!call.call?.ending)void call.stop();}}
-        speaker={call.audioOutput==='speaker'} onSpeaker={bargeInSupported()&&call.bargeIn?()=>call.changeAudioOutput(call.audioOutput==='speaker'?'headset':'speaker'):undefined}
+        speaker
         muted={muted} onMute={inProgress&&sttSupported()?toggleMute:undefined}/></div>
       <div className={`stack call-side ${call.call?'on-call':''}`}>{/* during and after a call the transcript sits right beside the phone, setup below */}
       <Card title="AI Call Center" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
         <div className="card-body stack">
-          <Field label="Hướng gọi"><Select value={direction} disabled={locked}
+          <Field label="Chọn loại cuộc gọi demo"><Select value={direction} disabled={locked}
             options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
             onChange={e=>{call.reset();setDirection(e.target.value as Direction);setMerchantId('');setMatches(undefined);setError('');}}/></Field>
-          {outbound ? <Field label="Merchant gọi ra"><Select value={merchantId} disabled={locked}
+          {outbound ? <Field label="Chọn case demo"><Select value={merchantId} disabled={locked}
             options={[[ '', 'Chọn merchant'],...options.map(row=>[row.id,row.storeName+' · '+row.id] as const)]}
             onChange={e=>{call.reset();setMerchantId(e.target.value);}}/></Field> :
             <><form className="inline wrap" onSubmit={search}>
@@ -124,14 +126,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           </div>}
           {error&&<p className="error-text" role="alert">{error}</p>}
           {call.voiceError&&<p className="error-text" role="alert">{call.voiceError}</p>}
-          {bargeInSupported()&&<div className="inline wrap">
-            <label className="inline"><input type="checkbox" checked={call.bargeIn} onChange={e=>call.changeBargeIn(e.target.checked)}/> Cho phép ngắt lời bằng giọng</label>
-            {call.bargeIn&&<Select aria-label="Thiết bị nghe" value={call.audioOutput} options={[['speaker','Loa ngoài'],['headset','Tai nghe']]}
-              onChange={e=>call.changeAudioOutput(e.target.value as AudioOutput)}/>}
-            {call.bargeIn&&<small className="muted">{call.audioOutput==='speaker'
-              ?'AI chỉ dừng khi nghe rõ bạn nói, không dừng vì tiếng của chính nó qua loa.'
-              :'Tai nghe giúp micro không bắt tiếng AI, ngắt lời nhạy hơn.'}</small>}
-          </div>}
+          {bargeInSupported()&&<label className="inline"><input type="checkbox" checked={call.bargeIn} onChange={e=>call.changeBargeIn(e.target.checked)}/> Nói để ngắt lời AI</label>}
         </div>
       </Card>
       {call.finished&&<EnrichCard result={call.finished}/>}

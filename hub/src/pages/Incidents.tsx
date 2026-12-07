@@ -6,7 +6,9 @@ import type { IncidentNextStatus, IncidentStatus, IncidentView } from '@mca/shar
 import { approveIncident, changeIncident, draftIncident, useActor, useIncident, useIncidentCatalog, useIncidents, useMerchants } from '../services/api';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
-import { date, num, plain } from '../lib/format';
+import { date, now, num, plain } from '../lib/format';
+import { RECUR_DAYS, RECUR_MIN, splitIncidents } from '../lib/incidentKind';
+import type { ColumnDef } from '@tanstack/react-table';
 import { label } from '../lib/labels';
 import { groupText } from '../lib/careLabels';
 import { backTo, RETURNING } from '../lib/backTo';
@@ -23,26 +25,32 @@ const statusLabel: Record<IncidentNextStatus,string> = {
   MITIGATED:'Đánh dấu đã giảm ảnh hưởng',RESOLVED:'Đánh dấu đã xử lý',FOLLOWING_UP:'Bắt đầu theo dõi',CLOSED:'Đóng sự cố',
 };
 
+/** Sự cố: không còn tab; 2 bảng theo loại. Thường xuyên = cùng hệ thống có từ 2 sự cố trong 90 ngày (lib/incidentKind), còn lại là adhoc. Mỗi bảng có cả sự cố đã đóng. */
 export default function Incidents() {
   const {data,isPending,refetch}=useIncidents();
-  const [params]=useSearchParams();
   const role=useRoleStore(s=>s.role);
   const edit=can(role,'incidents','edit');
-  const tab=params.get('tab')==='all'?'all':'active';
-  const items=data?.items.filter(i=>tab==='all'||!['CLOSED','REJECTED'].includes(i.status))??[];
+  const split=data?splitIncidents(data.items,now().getTime()):null;
+  const columns=(recurring:boolean):ColumnDef<IncidentView>[]=>[
+    {accessorKey:'title',header:'Sự cố',cell:({row:{original:i}})=><Link className="link" to={'/incidents/'+i.id}>{i.title}</Link>},
+    {accessorKey:'severity',header:'Mức độ',cell:({row})=><Badge value={row.original.severity}/>},
+    {accessorKey:'system',header:'Hệ thống',cell:({row})=>label(row.original.system)},
+    ...(recurring?[{id:'repeat',header:`Số lần / ${RECUR_DAYS} ngày`,accessorFn:(i:IncidentView)=>split!.count(i.system),cell:({row}:{row:{original:IncidentView}})=><Badge tone="orange">{split!.count(row.original.system)} lần</Badge>} as ColumnDef<IncidentView>]:[]),
+    {accessorKey:'status',header:'Trạng thái',cell:({row})=><Badge value={row.original.status}/>},
+    {accessorKey:'affectedCount',header:'Merchant ảnh hưởng',cell:({row:{original:i}})=>i.affectedCount||i.status!=='PENDING_APPROVAL'?i.affectedCount:<span className="muted">Gắn khi duyệt</span>},
+    {accessorKey:'createdAt',header:'Ghi nhận',cell:({row})=>date(row.original.createdAt)},
+    {id:'approve',header:'Duyệt',cell:({row:{original:i}})=>edit&&i.status==='PENDING_APPROVAL'&&<Link className="link" to={'/incidents/'+i.id+'/approve'}>Duyệt</Link>},
+  ];
   return <>
     <PageTitle title="Sự cố" actions={edit&&<Link className="btn btn-primary" to="/incidents/new"><Plus size={15}/> Tạo sự cố</Link>}/>
-    <Tabs items={[[ 'active','Đang theo dõi'],['all','Tất cả']]} value={tab}/>
-    <div className="section-gap">{isPending?<Skeleton/>: !data?<ErrorState onRetry={()=>void refetch()}/>:
-      <DataTable data={items} columns={[
-        {accessorKey:'title',header:'Sự cố',cell:({row:{original:i}})=><Link className="link" to={'/incidents/'+i.id}>{i.title}</Link>},
-        {accessorKey:'severity',header:'Mức độ',cell:({row})=><Badge value={row.original.severity}/>},
-        {accessorKey:'system',header:'Hệ thống',cell:({row})=>label(row.original.system)},
-        {accessorKey:'status',header:'Trạng thái',cell:({row})=><Badge value={row.original.status}/>},
-        {accessorKey:'affectedCount',header:'Merchant ảnh hưởng',cell:({row:{original:i}})=>i.affectedCount||i.status!=='PENDING_APPROVAL'?i.affectedCount:<span className="muted">Gắn khi duyệt</span>},
-        {accessorKey:'createdAt',header:'Ghi nhận',cell:({row})=>date(row.original.createdAt)},
-        {id:'approve',header:'Duyệt',cell:({row:{original:i}})=>edit&&i.status==='PENDING_APPROVAL'&&<Link className="link" to={'/incidents/'+i.id+'/approve'}>Duyệt</Link>},
-      ]}/>}</div>
+    {isPending?<Skeleton/>:!split?<ErrorState onRetry={()=>void refetch()}/>:<div className="stack">
+      <Card title={`Sự cố adhoc · ${num(split.adhoc.length)}`} description="Sự cố xảy ra lẻ tẻ: hệ thống đó chưa lặp lại sự cố trong 90 ngày gần nhất.">
+        <DataTable data={split.adhoc} columns={columns(false)} pageSize={10} empty={{title:'Chưa có sự cố adhoc',text:'Sự cố mới tạo hiện ở đây nếu hệ thống đó chưa gặp sự cố trong 90 ngày.'}}/>
+      </Card>
+      <Card title={`Sự cố thường xuyên · ${num(split.recurring.length)}`} description={`Cùng hệ thống gặp sự cố từ ${RECUR_MIN} lần trở lên trong ${RECUR_DAYS} ngày gần nhất. Nên xử lý nguyên nhân gốc thay vì chỉ báo merchant.`}>
+        <DataTable data={split.recurring} columns={columns(true)} pageSize={10} empty={{title:'Chưa có sự cố lặp lại',text:`Khi một hệ thống gặp sự cố từ ${RECUR_MIN} lần trong ${RECUR_DAYS} ngày, các sự cố đó hiện ở đây.`}}/>
+      </Card>
+    </div>}
   </>;
 }
 
