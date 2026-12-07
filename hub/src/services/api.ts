@@ -117,7 +117,9 @@ export function useScheduleTicker(){
 }
 
 // Kênh tiếp cận › Thông báo + Cấu hình › Tin nhắn chăm sóc (data-service repos/noti.ts): the page only shows what was sent and what merchants tapped.
-import type {NotiConfigView,NotiLogView,NotiWaveInput} from '@mca/shared';
+import type {NotiConfigView,NotiLogView,NotiWaveInput,SpeakerConfigView,SpeakerMessageInput} from '@mca/shared';
 export const useNotiLog=()=>useQuery({queryKey:['noti-log'],queryFn:()=>get<NotiLogView>('/api/v1/noti/log').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)}); // same list cadence as the other pages (polling budget, poll.test.ts)
 export const useNotiConfig=()=>useQuery({queryKey:['noti-config'],queryFn:()=>get<NotiConfigView>('/api/v1/noti/config')});
 export const saveNotiConfig=(waves:NotiWaveInput[],reason:string,by:string)=>send<NotiConfigView>('PUT','/api/v1/noti/config',{waves,reason,by});
+export const useSpeakerConfig=()=>useQuery({queryKey:['speaker-config'],queryFn:()=>get<SpeakerConfigView>('/api/v1/noti/speaker')});
+export const saveSpeakerConfig=(messages:SpeakerMessageInput[],reason:string,by:string)=>send<SpeakerConfigView>('PUT','/api/v1/noti/speaker',{messages,reason,by});

@@ -60,6 +60,7 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 | GET | `/notifications` | Thông báo đã gửi | `limit` (1–200) |
 | GET | `/noti/log` | Nhật ký thông báo kèm thống kê | `days` (1–30, mặc định 14) |
 | GET / PUT | `/noti/config` | Đọc / sửa mẫu thông báo | PUT: `{ waves[], reason, by }` |
+| GET / PUT | `/noti/speaker` | Đọc / sửa loa thông báo: câu loa đọc và thứ tự ưu tiên phát | PUT (chỉ Admin): `{ messages: [{ key, selected }], reason, by }`, mảng theo thứ tự phát, báo nhận tiền luôn đứng đầu |
 | GET | `/schedules` | Lịch gọi | — |
 | POST | `/schedules` | Hẹn giờ gọi cho một nhóm merchant | `{ merchantIds[1..20], dueAt?, reason?, by }` |
 | POST | `/schedules/:id/cancel` | Huỷ một lịch đang chờ | — |

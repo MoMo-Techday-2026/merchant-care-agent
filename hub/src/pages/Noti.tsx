@@ -1,7 +1,7 @@
 import { useUrlState } from '../lib/urlState';
 import { PillSelect } from '../components/Filters';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bell, CheckCircle2, MousePointerClick, PhoneCall, Search, ThumbsUp, Wrench } from 'lucide-react';
+import { Bell, CheckCircle2, MousePointerClick, PhoneCall, Search, Smartphone, ThumbsUp, Volume2, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NotiLogRow, NotiLogView } from '@mca/shared';
 import { useNotiConfig, useNotiLog } from '../services/api';
@@ -10,19 +10,39 @@ import { date, minutes, num, pct, shortDate } from '../lib/format';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Kpi, PageTitle, Skeleton, Tabs } from '../components/ui';
+import SpeakerSettings from '../components/SpeakerSettings';
 
 const KIND_COLOR: Record<string, string> = { 'Kích hoạt': '#3F8FED', 'Chăm sóc định kỳ': '#FF0077', 'Thiết bị': '#7759D2', 'Sự cố': '#C8553D', 'Trong cuộc gọi': '#007F6F' };
 const rate = (part: number, all: number) => all ? pct(Math.round(part / all * 1000) / 10) : '—';
 const outcomeTone = (o: string | null) => o === 'self_done' || o === 'done_by_agent' || o === 'checked_ok' ? 'green' : o === 'call_booked' || o === 'not_done' ? 'purple' : o === 'not_done_no_call' ? 'orange' : 'gray';
 
 /** Kênh tiếp cận › Thông báo: first rung of the ladder. What the AI sent (in-app with 2 buttons, speaker), what merchants tapped and what happened next. */
+const PARTS = [
+  { key: 'inapp', title: 'Thông báo trong ứng dụng', text: 'Tin có câu hỏi và 2 nút trong ứng dụng MoMo', icon: Smartphone },
+  { key: 'speaker', title: 'Loa thông báo', text: 'Câu loa đọc và thứ tự ưu tiên phát', icon: Volume2 },
+] as const;
+
+/** Trang chia 2 phần: thông báo trong ứng dụng (nhật ký, hiệu quả, mẫu) và loa thông báo (chọn câu, thứ tự phát). Phần đang xem lưu trên URL (?phan=loa). */
 export default function Noti() {
+  const [params, setParams] = useSearchParams();
+  const part = params.get('phan') === 'loa' ? 'speaker' : 'inapp';
+  const open = (key: string) => { const next = new URLSearchParams(); if (key === 'speaker') next.set('phan', 'loa'); setParams(next, { replace: true }); };
+  return <>
+    <PageTitle title="Thông báo"/>
+    <div className="part-switch mb16" role="tablist" aria-label="Loại thông báo">{PARTS.map(({ key, title, text, icon: Icon }) =>
+      <button key={key} type="button" role="tab" aria-selected={part === key} className={part === key ? 'active' : ''} onClick={() => open(key)}>
+        <Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span>
+      </button>)}</div>
+    {part === 'inapp' ? <InApp/> : <SpeakerSettings/>}
+  </>;
+}
+
+function InApp() {
   const [params] = useSearchParams();
   const tabs = [['log', 'Nhật ký đã gửi'], ['stats', 'Hiệu quả theo loại'], ['templates', 'Mẫu nội dung']];
   const tab = tabs.find(t => t[0] === params.get('tab'))?.[0] ?? 'log';
   const { data, isPending, refetch } = useNotiLog();
   return <>
-    <PageTitle title="Thông báo"/>
     <p className="muted mb16">Thông báo AI gửi tới merchant trong ứng dụng MoMo và qua loa: kích hoạt, chăm sóc định kỳ, nhắc thiết bị, báo sự cố. Merchant bấm nút để hệ thống làm giúp hoặc hẹn AI gọi; chưa xử lý được thì chuyển tiếp AI Call Center → CS → Sale/FO.</p>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <Kpis v={data}/>

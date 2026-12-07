@@ -548,3 +548,94 @@ button.field-select:disabled{background:#F6F6F8;color:#8A8D99;cursor:not-allowed
 .call-guide{margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.6}
 .iris-icon{border-radius:50%;flex:none;vertical-align:middle;object-fit:cover}
 strong>.iris-icon{margin-right:6px;vertical-align:-4px}
+
+/* ── Nhóm chăm sóc: A xanh lá · B vàng · C đỏ (badge, pill, ô nhóm, thanh xác suất) ── */
+.badge.yellow{background:#FFF6D1;color:#7A5A00}
+.group-pill.g-A,.group-tile.g-A{background:#E3F5EA;color:#17733F}
+.group-pill.g-B,.group-tile.g-B{background:#FFF1BF;color:#7A5A00}
+.group-pill.g-C,.group-tile.g-C{background:#FDE3E5;color:#B4232F}
+.scale-bar>span.g-A.on{background:#3DBE76}.scale-bar>span.g-B.on{background:#F5C518}.scale-bar>span.g-C.on{background:#E5484D}
+.prob-legend b.g-A.on{color:#17733F}.prob-legend b.g-B.on{color:#8A6100}.prob-legend b.g-C.on{color:#B4232F}
+
+/* ── Thông báo: 2 phần (trong ứng dụng / loa) ── */
+.part-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.part-switch button{display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:#494D59}
+.part-switch button span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.part-switch button strong{font-size:15px;color:#1F1F24}
+.part-switch button small{color:var(--muted)}
+.part-switch button:hover{border-color:#FFB3D6}
+.part-switch button.active{border-color:#FF0077;background:#FFF0F7;color:#D6006A;box-shadow:0 0 0 3px #FF007714}
+@media(max-width:640px){.part-switch{grid-template-columns:1fr}}
+
+/* ── Loa thông báo: chọn câu + thứ tự ưu tiên ── */
+.speaker-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr);gap:16px;align-items:start}
+.speaker-layout>.card:last-child{position:sticky;top:16px}
+@media(max-width:980px){.speaker-layout{grid-template-columns:1fr}.speaker-layout>.card:last-child{position:static}}
+.speaker-choice{border:0;margin:0;padding:0 0 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;min-width:0}
+.speaker-choice:last-child{border-bottom:0;padding-bottom:0}
+.speaker-choice legend{padding:0;margin-bottom:2px;display:flex;align-items:center;gap:6px}
+.speaker-option{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.speaker-option.on{border-color:#FF0077;background:#FFF5FA}
+.speaker-option label{flex:1;min-width:0;cursor:pointer;line-height:1.5}
+.speaker-option label input{flex-shrink:0}
+.priority-list{display:flex;flex-direction:column;gap:8px;margin:0;list-style:none}
+.priority-list li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.priority-list li.locked{background:#FFF5FA;border-color:#FFC2DF}
+.priority-rank{width:26px;height:26px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#F2F3F6;font-weight:700;font-size:13px}
+.priority-list li.locked .priority-rank{background:#FF0077;color:#fff}
+.priority-text{flex:1;display:flex;flex-direction:column;min-width:0}
+.priority-lock{color:#D6006A;display:inline-flex}
+
+/* ── Gọi trực tiếp: điện thoại giả lập + lời thoại bên cạnh ── */
+.call-stage{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.call-stage{grid-template-columns:1fr;justify-items:center}.call-stage>.call-live{width:100%}}
+.call-live .listen-transcript{max-height:560px}
+.call-live-empty{padding:24px 4px;text-align:center}
+.iphone{width:320px;aspect-ratio:9/19.3;padding:11px;border-radius:54px;background:linear-gradient(145deg,#E9EAEE,#B9BCC4);box-shadow:0 0 0 2px #9A9DA6 inset,0 24px 50px -18px #2a1e3a66;flex-shrink:0}
+.iphone-screen{position:relative;height:100%;border-radius:44px;overflow:hidden;color:#fff;display:flex;flex-direction:column;padding:14px 22px 26px;
+  background:radial-gradient(120% 70% at 0% 40%,#3E8C8A 0,transparent 60%),radial-gradient(120% 80% at 100% 0%,#1C3F8F 0,transparent 60%),linear-gradient(180deg,#2C5F8C 0%,#2F7680 55%,#0E5A87 100%)}
+.iphone-status{display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;height:34px}
+.iphone-island{width:96px;height:28px;border-radius:20px;background:#000;display:flex;align-items:center;justify-content:flex-end;padding-right:12px}
+.iphone-island i{width:6px;height:6px;border-radius:50%;background:#FF9F0A}
+.iphone-icons{display:flex;align-items:center;gap:5px}
+.iphone-icons .sig{display:flex;align-items:flex-end;gap:1.5px;height:11px}
+.iphone-icons .sig i{width:3px;background:#fff;border-radius:1px}
+.iphone-icons .sig i:nth-child(1){height:4px}.iphone-icons .sig i:nth-child(2){height:6px}.iphone-icons .sig i:nth-child(3){height:8px}.iphone-icons .sig i:nth-child(4){height:11px}
+.iphone-icons .bat{width:22px;height:11px;border-radius:3px;background:#fff;box-shadow:0 0 0 1px #ffffff88}
+.iphone-caller{text-align:center;margin-top:40px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.iphone-caller small{font-size:15px;color:#ffffffa8;font-variant-numeric:tabular-nums}
+.iphone-caller small.ended{color:#FF8A80}
+.iphone-caller h2{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",var(--font-display);font-size:30px;font-weight:600;letter-spacing:-.01em;color:#fff;line-height:1.2}
+.iphone-caller p{font-size:17px;color:#ffffffd9;font-variant-numeric:tabular-nums}
+.iphone-live{margin-top:10px;display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:20px;background:#ffffff1f;color:#fff}
+.iphone-live .eq i{background:#fff}
+.iphone-bottom{margin-top:auto;display:flex;flex-direction:column;gap:22px}
+.iphone-pair{display:flex;justify-content:space-between;padding:0 6px}
+.iphone-mini{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;color:#ffffffd0}
+.iphone-mini span{width:40px;height:40px;border-radius:50%;background:#ffffff26;display:flex;align-items:center;justify-content:center}
+.iphone-slider{position:relative;height:64px;border-radius:34px;background:#ffffff26;border:1px solid #ffffff38;display:flex;align-items:center;padding:4px;backdrop-filter:blur(8px)}
+.iphone-slider-knob{position:relative;z-index:1;width:56px;height:56px;border-radius:50%;border:0;background:#fff;color:#2FB24C;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;transition:none}
+.iphone-slider:not(.dragging) .iphone-slider-knob{transition:transform .25s ease}
+.iphone-slider-knob:active{cursor:grabbing;transform:none}
+.iphone-slider-knob:disabled{opacity:1;color:#B7BAC2;cursor:not-allowed}
+.iphone-slider-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:56px;font-size:16px;pointer-events:none;
+  background:linear-gradient(90deg,#ffffff70 0%,#fff 45%,#ffffff70 90%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:iphone-shine 2.6s linear infinite}
+@keyframes iphone-shine{from{background-position:200% 0}to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){.iphone-slider-text{animation:none}}
+.iphone-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 10px;justify-items:center}
+.iphone-grid.single{grid-template-columns:1fr}
+.iphone-key{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:#fff}
+.iphone-key button{width:62px;height:62px;border-radius:50%;border:1px solid #ffffff38;background:#ffffff26;color:#fff;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
+.iphone-key button:hover:not(:disabled){background:#ffffff3d}
+.iphone-key button.on{background:#fff;color:#1F2D3D}
+.iphone-key button:disabled{opacity:.45}
+.iphone-key button.end{background:#EB4545;border-color:#EB4545}
+.iphone-key button.end:hover:not(:disabled){background:#D63131}
+.iphone-key button.answer{background:#2FB24C;border-color:#2FB24C}
+.iphone-key button.answer:hover:not(:disabled){background:#27A042}
+.iphone-ended{text-align:center;color:#ffffffc0;padding-bottom:30px}
+.iphone-home{position:absolute;left:50%;bottom:8px;width:110px;height:4px;border-radius:3px;background:#ffffffd9;transform:translateX(-50%)}
+.speaker-option input[type=radio]{width:16px;height:16px;min-height:0;padding:0;margin:0;flex:0 0 auto;accent-color:var(--brand);cursor:pointer}
+.call-phone{position:sticky;top:16px}@media(max-width:900px){.call-phone{position:static}.call-stage>.stack{width:100%}}
+.call-side.on-call>.call-live{order:-1}
+.iphone-key button.end svg{transform:rotate(135deg)}

@@ -150,6 +150,13 @@ export interface NotiWave { trigger: string; kind: string; title: string; when: 
 export interface IncidentNotiTemplate { system: string; systemLabel: string; title: string; body: string; speaker: string; yes: string; no: string }
 export interface NotiConfigView { waves: NotiWave[]; incidents: IncidentNotiTemplate[]; defaultWaitMinutes: number; updatedAt: string | null; updatedBy: string | null }
 export interface NotiWaveInput { trigger: string; enabled: boolean; waitMinutes: number | null; text: string; ask: string; yes: string; no: string }
+/** Kênh tiếp cận › Thông báo › Loa thông báo: one kind of sentence the speaker reads. `options` = the approved sentences to pick from, `selected` = index of the one in use.
+ * `locked` = stays first in the play order (the payment announcement is never queued behind a reminder). */
+export interface SpeakerMessage { key: string; kind: string; title: string; when: string; options: string[]; selected: number; locked: boolean }
+/** `messages` arrive in play priority order: when several sentences wait at once, the speaker plays them top to bottom. */
+export interface SpeakerConfigView { messages: SpeakerMessage[]; updatedAt: string | null; updatedBy: string | null }
+/** PUT body item; the array order is the new priority order. */
+export interface SpeakerMessageInput { key: string; selected: number }
 
 /** Trang Thống kê: chăm sóc của nhóm merchant onboard trong khoảng ngày lọc, tính đến hiện tại. Không tính nhóm đối chứng.
  * Chủ động = MoMo liên hệ trước (mọi trigger trừ `inbound`); bị động = merchant tự liên hệ (`inbound`). */
