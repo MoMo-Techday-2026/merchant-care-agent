@@ -32,7 +32,16 @@ export const HEROES: SeedMerchant[] = [
     devices: [{ id: "DEV-H3", serial: "MM2600000803", model: "Y6G", connection: "SIM", online: true, batteryPct: 30, simProvider: "Mobifone", simExpiresAt: d(-5), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
     receipts: receipts(33, 8, 0, 30),
     touchpoints: [{ at: d(9), channel: "ai_call", trigger: "nurturing", proactive: true, outcome: "completed", sentiment: "negative", summary: "Chị bực vì loa hay mất kết nối" }] }, // outbound SIM expiring, group C, elderly owner
+  { ...base(4), id: "M-H00004", idLast4: "6784", storeName: "Quán Bún Chị Trang", ownerName: "Đặng Thị Trang", salutation: "chị Trang", phoneMasked: "09xx xxx 804", industry: "FNB", district: "Phú Nhuận", address: "27 Phan Xích Long, Phú Nhuận, TP.HCM",
+    purchaseChannel: "sale", appOpenDays30: 8,
+    careEvents: [{ at: d(60), kind: "self_success" }, { at: d(25), kind: "guidance_failed" }],
+    // SIM 71 hours out when it is inserted (seed, or openDb adding it to an older DB): days left round down, so "còn 2 ngày" for the first 23 hours, then 1 (the renewal call)
+    devices: [{ id: "DEV-H4", serial: "MM2600000804", model: "Y6G", connection: "SIM", online: true, batteryPct: 80, simProvider: "Viettel", simExpiresAt: d(-71 / 24), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
+    receipts: receipts(44, 7, 0, 30),
+    touchpoints: [] }, // outbound SIM expiring, group B. No seeded touchpoint: one more row would shift the ids seed/noti.ts picks its sample taps by
 ];
+/** Heroes added after a database was first seeded: openDb inserts the missing ones into an existing database (seed runs once per DB). */
+export const LATE_HEROES: readonly string[] = ["M-H00004"];
 /** SIM stories, days until the SIM expires: M4B-000014 lapsed (it never renews) and its speaker went silent with it; A and B renewal outreach next to H3 (C). */
 export const SIM_STORY: Readonly<Record<string, number>> = { "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 };
 export const HERO_IDS: ReadonlySet<string> = new Set([...HEROES.map(h => h.id), ...Object.keys(SIM_STORY)]); // merchants kept for hands-on calls: background and replayed traffic never touch them

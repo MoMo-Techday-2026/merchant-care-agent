@@ -25,12 +25,12 @@ describe("Vercel function (api/index.ts)", () => {
 
   it("/api/v1/merchants cần mã truy cập", async () => {
     await request(app).get("/api/v1/merchants").expect(401);
-    expect((await request(app).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(62);
+    expect((await request(app).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(63);
   });
   it("khởi động lỗi không bị cache: request sau khởi động lại", async () => {
     vi.stubEnv("ACCESS_CODE", "");
     try { await expect(handler({ url: "/api/v1/merchants" } as IncomingMessage, {} as ServerResponse)).rejects.toThrow("ACCESS_CODE is required"); } finally { vi.stubEnv("ACCESS_CODE", "judge"); }
-    expect((await request(handler).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(62);
+    expect((await request(handler).get("/api/v1/merchants").set(H).expect(200)).body.items).toHaveLength(63);
   });
   it("/internal/v1 và /healthz không lộ ra công khai, kể cả có token", async () => {
     await request(app).get("/internal/v1/calls/x").set("x-internal-token", "tok").expect(404, { error: "not_found" });

@@ -8,10 +8,10 @@ import { HERO_IDS, SIM_STORY } from "../seed/heroes.js";
 const NOW = new Date("2026-11-27T05:00:00Z");
 const db = openDb(":memory:", () => NOW), { profile, merchants } = db.repos;
 
-describe("seed: 29 base + 3 heroes + v13 30", () => {
-  it("62 merchant, hero trước; FK đủ; ledger không có giao dịch tương lai; ai cũng có master data", () => {
+describe("seed: 29 base + 4 heroes + v13 30", () => {
+  it("63 merchant, hero trước; FK đủ; ledger không có giao dịch tương lai; ai cũng có master data", () => {
     const ps = profile.list();
-    expect(ps).toHaveLength(62); expect(ps.slice(0, 3).map(p => p.id)).toEqual(["M-H00001", "M-H00002", "M-H00003"]);
+    expect(ps).toHaveLength(63); expect(ps.slice(0, 4).map(p => p.id)).toEqual(["M-H00001", "M-H00002", "M-H00003", "M-H00004"]);
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.raw.prepare("SELECT count(*) n FROM transactions WHERE at > ?").get(NOW.toISOString())).toMatchObject({ n: 0 });
     expect(ps.every(p => p.master)).toBe(true);
@@ -26,10 +26,10 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
     expect(open.find(h => h.to === "FO" && h.merchantId === "M4B-000003")!.slaDueAt).toBe(at(2880 - 95).toISOString()); // a long SLA keeps created + SLA
     expect(db.raw.prepare("SELECT count(*) AS n FROM handoffs WHERE status = 'done' AND sla_due_at < ?").get(NOW.toISOString())).not.toEqual({ n: 0 }); // history keeps its real deadlines
   });
-  it("32 merchant cũ: nhóm v13 = archetype; hero B/A/C", () => {
-    expect(Object.keys(ARCHETYPE_OF)).toHaveLength(32);
+  it("33 merchant cũ: nhóm v13 = archetype; hero B/A/C/B", () => {
+    expect(Object.keys(ARCHETYPE_OF)).toHaveLength(33);
     for (const [id, g] of Object.entries(ARCHETYPE_OF)) expect([id, profile.get(id)!.segment!.group]).toEqual([id, g]);
-    expect(["M-H00001", "M-H00002", "M-H00003"].map(id => profile.get(id)!.segment!.group)).toEqual(["B", "A", "C"]);
+    expect(["M-H00001", "M-H00002", "M-H00003", "M-H00004"].map(id => profile.get(id)!.segment!.group)).toEqual(["B", "A", "C", "B"]);
   });
   it("hàng chờ duyệt có 2 hồ sơ form: B nghiêng A, độ tin cậy Thấp 53%", () => {
     const form = m4b30().filter(r => r.source === "Đăng ký từ form").map(r => r.id), review = merchants.rows({ review: true });
@@ -50,7 +50,7 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
   it("master data đúng danh tính của chính merchant, không có chữ đánh dấu dữ liệu mẫu", () => {
     const rows = db.raw.prepare("SELECT id, store_name, owner_name, phone, address, master_data FROM merchants").all() as
       { id: string; store_name: string; owner_name: string; phone: string; address: string; master_data: string }[];
-    expect(rows).toHaveLength(62);
+    expect(rows).toHaveLength(63);
     for (const r of rows) {
       const m = JSON.parse(r.master_data) as MasterData, s = m.stores[0].data;
       expect([r.id, m.profile.ownerName, m.profile.phone, s.storeName, s.address]).toEqual([r.id, r.owner_name, r.phone, r.store_name, r.address]);
@@ -62,7 +62,7 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
     expect(ps.filter(p => (p.master!.profile.doNotContact === "Có") !== p.flags.doNotCall).map(p => p.id)).toEqual([]); // master guardrail = live flag
     expect(profile.get("M-000012")!.master!.profile.doNotContact).toBe("Có");
     const loc = new Map(loc29().merchants.map(m => [m.id, m.birthYear]));
-    expect(ps.slice(0, 32).map(p => [p.id, p.master!.profile.ownerAge])).toEqual(ps.slice(0, 32).map(p => {
+    expect(ps.slice(0, 33).map(p => [p.id, p.master!.profile.ownerAge])).toEqual(ps.slice(0, 33).map(p => {
       const y = loc.get(p.id) ?? (p.id === "M-H00003" ? 1958 : undefined); return [p.id, y && 2026 - y];
     }));
     for (const id of Object.keys(ARCHETYPE_OF)) {
@@ -129,10 +129,17 @@ describe("seed: 29 base + 3 heroes + v13 30", () => {
     expect(h3.segment!.group).toBe("C"); expect(planTouch(h3, NOW, db.repos.settings.get()).touch).toMatchObject({ trigger: "sim_expiring", channel: "ai_call" }); // C is called proactively too
     expect(db.repos.calls.startOutbound("seed-h3", "M-H00003")).toMatchObject({ trigger: "sim_expiring", direction: "outbound" }); // the planned AI call about the SIM
   });
+  it("M-H00004 Quán Bún Chị Trang: nhóm B, 4 số 6784, SIM còn 2 ngày → AI gọi gia hạn SIM; không bị gọi nền", () => {
+    const h4 = profile.get("M-H00004")!;
+    expect([h4.storeName, h4.salutation, h4.idLast4, h4.segment!.group, h4.device.simExpiresInDays]).toEqual(["Quán Bún Chị Trang", "chị Trang", "6784", "B", 2]);
+    expect(planTouch(h4, NOW, db.repos.settings.get()).touch).toMatchObject({ trigger: "sim_expiring", channel: "ai_call", reason: "SIM hết hạn sau 2 ngày" });
+    expect(db.repos.calls.startOutbound("seed-h4", "M-H00004")).toMatchObject({ trigger: "sim_expiring", direction: "outbound" });
+    expect(HERO_IDS.has("M-H00004")).toBe(true); // background and replayed traffic never spend its call or renew its SIM
+  });
   it("reset: dựng lại sạch, settings (và audit settings) sống sót", () => {
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 1 }, "ops", "thử nghiệm reset");
     merchants.setDnc("M-H00001", true, "lý do thử", "ops");
-    expect(db.reset()).toBe(62);
+    expect(db.reset()).toBe(63);
     expect(profile.get("M-H00001")!.flags.doNotCall).toBe(false);
     expect(db.repos.settings.get().maxProactiveCalls30d).toBe(1);
     expect(db.repos.audit.list("settings")).toHaveLength(1); expect(db.repos.audit.list("merchant")).toHaveLength(0);
