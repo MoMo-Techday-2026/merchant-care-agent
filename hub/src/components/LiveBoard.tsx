@@ -5,7 +5,7 @@ import { useActiveCalls, useCallView, useMerchant } from '../services/api';
 import { HttpError } from '../services/http';
 import { boardColumns, catchUp, createListenPlayer, listenStatus, newestFirst, type ListenLine } from '../services/listen';
 import { createSpeechQueue } from '../services/voice';
-import { duration, now } from '../lib/format';
+import { duration, noShout, now } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Equalizer, ErrorState, Skeleton } from './ui';
 import { ActionCards, EnrichCard } from './ConversationPanel';
 import { Speaker, TranscriptBox } from './Transcript';
@@ -49,7 +49,7 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
               <Badge key={col.live} tone={col.direction === 'inbound' ? 'blue' : 'purple'}><span className="tabular">{col.live}</span></Badge></h4>
             {!col.cards.length ? <p className="muted tiny">Không có cuộc gọi</p> :
             <div className="live-board">{col.cards.map(({ call: c, leaving }) => <article key={c.id} className={`live-card${leaving ? ' leaving' : ''}${listen?.id === c.id ? ' selected' : ''}`}>
-              <div className="spread"><span className="inline"><span className="live-dot" aria-hidden="true"/><strong>{c.storeName}</strong></span>{c.group && <Badge value={c.group}/>}</div>
+              <div className="spread"><span className="inline"><span className="live-dot" aria-hidden="true"/><strong>{noShout(c.storeName)}</strong></span>{c.group && <Badge value={c.group}/>}</div>
               <div className="inline wrap"><Badge tone={c.direction === 'inbound' ? 'blue' : 'purple'}>{direction(c)}</Badge><span className="muted tiny">{c.reason}</span></div>
               <div className="spread tiny">
                 <span key={c.state} className={`live-state ${c.state}`}>{c.state === 'agent' && <Equalizer/>}{STATE[c.state]}</span>
@@ -95,7 +95,7 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
   }
   const { text: status, done } = listenStatus({ call: c, notFound: query.error instanceof HttpError && query.error.status === 404, typing, busy, shown: shown.length });
   return <div className="stack listen-panel">
-    <Card title={<span className="inline"><Headphones size={18}/>{call.storeName}</span>} description={`${direction(call)} · ${call.reason}`}
+    <Card title={<span className="inline"><Headphones size={18}/>{noShout(call.storeName)}</span>} description={`${direction(call)} · ${call.reason}`}
       action={<div className="inline"><Button small aria-pressed={muted} onClick={toggleMute}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>}{muted ? 'Bật tiếng' : 'Tắt tiếng'}</Button>
         <Button small onClick={onClose}>Dừng nghe</Button></div>}>
       <div className="card-body stack">

@@ -4,7 +4,7 @@ import type { CallFinished, MerchantRow, ToolAction } from '@mca/shared';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
 import { MAX_UTTERANCE_LENGTH, useCall, type Direction } from '../services/call';
 import { bargeInSupported, sttSupported } from '../services/voice';
-import { date, num } from '../lib/format';
+import { date, noShout, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
 import { Badge, Button, Card, Equalizer, Field, Modal, Select } from './ui';
@@ -30,7 +30,7 @@ export function ActionCards({ actions }: { actions: ToolAction[] }) {
 }
 
 export default function ConversationPanel({ initialMerchant }: { initialMerchant?: string }) {
-  const [direction,setDirection]=useState<Direction>('outbound'); // demo mở sẵn MoMo gọi ra, chọn sẵn một merchant (xem effect bên dưới)
+  const [direction,setDirection]=useState<Direction>('outbound'); // mở sẵn MoMo gọi ra; merchant chỉ được chọn sẵn khi URL có merchantId (initialMerchant), để không ai gọi nhầm
   const [merchantId,setMerchantId]=useState(initialMerchant??'');
   const [query,setQuery]=useState('');
   const [matches,setMatches]=useState<Awaited<ReturnType<typeof lookupMerchant>>['items']>();
@@ -55,9 +55,6 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const planned=(row: MerchantRow)=>row.touch?.channel==='ai_call';
   const all=m && !merchants.some(x=>x.id===m.row.id) ? [m.row,...merchants] : merchants;
   const options: MerchantRow[]=[...all.filter(planned),...all.filter(row=>!planned(row))];
-  // MoMo gọi ra mà chưa chọn ai: chọn sẵn merchant đầu danh sách gọi được (bỏ merchant không gọi / tạm khóa)
-  const firstCallable=options.find(row=>!row.flags.some(f=>f==='DO_NOT_CALL'||f==='SUSPENDED'))?.id;
-  useEffect(()=>{if(outbound&&!merchantId&&firstCallable&&!call.call)setMerchantId(firstCallable);},[outbound,merchantId,firstCallable,call.call]);
 
   async function search(e: FormEvent) {
     e.preventDefault();
@@ -76,7 +73,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   }
 
   // Tắt tiếng on the phone = stop the mic until pressed again; the call turns it back on by itself when it starts listening again
-  // Demo luôn dùng loa ngoài (bỏ chọn Tai nghe): AI chỉ dừng khi nghe rõ người nói, không vì tiếng của chính nó
+  // Luôn dùng loa ngoài (bỏ chọn Tai nghe): AI chỉ dừng khi nghe rõ người nói, không vì tiếng của chính nó
   useEffect(()=>{if(call.audioOutput!=='speaker')call.changeAudioOutput('speaker');},[call.audioOutput]); // eslint-disable-line react-hooks/exhaustive-deps
   const [muted,setMuted]=useState(false);
   useEffect(()=>{if(call.listening)setMuted(false);},[call.listening]);
@@ -93,17 +90,17 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         <p className="muted">Bạn đóng vai chủ quán và nói chuyện trực tiếp với AI Call center của MoMo.</p>
         <ol className="guide-steps">
           <li className="guide-step"><span className="guide-step-num" aria-hidden="true">1</span><div>
-            <h3>Chọn chiều gọi và hồ sơ merchant demo</h3>
+            <h3>Chọn hướng gọi và merchant</h3>
             <p>Chọn <b>Merchant gọi đến</b> rồi tìm quán (ví dụ: nhập <b>802</b> để chọn Tạp Hóa Minh Anh), hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant có sẵn trong danh sách.</p>
           </div></li>
           <li className="guide-step"><span className="guide-step-num" aria-hidden="true">2</span><div>
             <h3>Kết nối cuộc gọi <span className="muted">(nên dùng Chrome)</span></h3>
-            <p>Trên điện thoại giả lập, bấm <b>Gọi</b> (Merchant gọi đến) hoặc <b>trượt để trả lời</b> (MoMo gọi ra), sau đó cấp quyền truy cập micro cho trình duyệt.</p>
+            <p>Trên điện thoại của chủ quán, bấm <b>Gọi</b> (Merchant gọi đến) hoặc kéo nút <b>trượt để trả lời</b> sang phải (MoMo gọi ra), sau đó cho phép trình duyệt dùng micro.</p>
           </div></li>
           <li className="guide-step"><span className="guide-step-num" aria-hidden="true">3</span><div>
             <h3>Trò chuyện và thử thách với AI</h3>
             <p>Nói chuyện tự nhiên và chia sẻ vấn đề, vd: <i>"loa không kêu"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>.</p>
-            <p>Khi AI yêu cầu xác minh, đọc 4 số cuối CCCD demo:</p>
+            <p>Khi AI yêu cầu xác minh, đọc 4 số cuối căn cước công dân của chủ quán:</p>
             <ul className="guide-ids">
               <li>Tạp Hóa Minh Anh: <b>1074</b></li><li>Cơm Tấm Cô Ba: <b>1037</b></li>
               <li>Trà Sữa Mây: <b>1111</b></li><li>Trà sữa Nhà Mình: <b>3014</b></li>
@@ -125,20 +122,20 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
       <div className={`stack call-side ${call.call?'on-call':''}`}>{/* during and after a call the transcript sits right beside the phone, setup below */}
       <Card title="AI Call Center" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
         <div className="card-body stack">
-          <Field label="Chọn loại cuộc gọi demo"><Select value={direction} disabled={locked}
+          <Field label="Hướng gọi"><Select value={direction} disabled={locked}
             options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}
             onChange={e=>{call.reset();setDirection(e.target.value as Direction);setMerchantId('');setMatches(undefined);setError('');}}/></Field>
-          {outbound ? <Field label="Chọn case demo"><Select value={merchantId} disabled={locked}
-            options={[[ '', 'Chọn merchant'],...options.map(row=>[row.id,row.storeName+' · '+row.id] as const)]}
+          {outbound ? <Field label="Merchant gọi ra"><Select value={merchantId} disabled={locked}
+            options={[[ '', 'Chọn merchant'],...options.map(row=>[row.id,noShout(row.storeName)+' · '+row.id] as const)]}
             onChange={e=>{call.reset();setMerchantId(e.target.value);}}/></Field> :
             <><form className="inline wrap" onSubmit={search}>
               <Field label="Mã hoặc số điện thoại merchant"><input value={query} maxLength={40} disabled={locked||lookupBusy} onChange={e=>setQuery(e.target.value)} placeholder="Ví dụ: 802"/></Field>
               <Button type="submit" disabled={locked||lookupBusy||!query.trim()}>Tìm merchant</Button>
             </form>
             {matches && (matches.length?<div className="inline wrap">{matches.map(hit=><Button key={hit.id} small
-              variant={merchantId===hit.id?'primary':'secondary'} disabled={locked} onClick={()=>{call.reset();setMerchantId(hit.id);}}>{hit.storeName} · {hit.phoneMasked}</Button>)}</div>:<p className="muted">Không tìm thấy merchant.</p>)}</>}
+              variant={merchantId===hit.id?'primary':'secondary'} disabled={locked} onClick={()=>{call.reset();setMerchantId(hit.id);}}>{noShout(hit.storeName)} · {hit.phoneMasked}</Button>)}</div>:<p className="muted">Không tìm thấy merchant.</p>)}</>}
           {m && <div className="context-block stack">
-            <div className="inline wrap"><strong>{m.row.storeName}</strong><Badge value={m.row.group}/><Badge>{label(m.row.rule)}</Badge>
+            <div className="inline wrap"><strong>{noShout(m.row.storeName)}</strong><Badge value={m.row.group}/><Badge>{label(m.row.rule)}</Badge>
               {call.verified&&<Badge tone="green">Đã xác thực</Badge>}</div>
             {hasCall&&<div><Badge tone="purple">Kịch bản · {scriptChip({group:m.row.group,reason:view?.reason??m.row.touch?.reason,salutation:m.row.salutation})}</Badge></div>}
             {m.devices.map(d=><p key={d.id}>{d.model} · {d.online?'Đang kết nối':'Mất kết nối'} · {d.connection} {d.simProvider} · Hạn SIM {date(d.simExpiresAt)}</p>)}

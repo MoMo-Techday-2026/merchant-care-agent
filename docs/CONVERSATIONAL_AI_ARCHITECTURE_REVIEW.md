@@ -1,4 +1,4 @@
-# Review kiến trúc Conversational AI — IRIS (voicebot)
+# Review kiến trúc Conversational AI — Argus (voicebot)
 
 Phạm vi: đường giọng nói của tab **Gọi trực tiếp** (Hub) và lượt gọi của AI service · Bản code: `e0f964a` (bản đang chạy Production), nhánh `wip/voice`.
 

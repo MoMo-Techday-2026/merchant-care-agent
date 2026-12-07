@@ -69,8 +69,9 @@ export function useData(){
  return{data,isLoading:all.some(q=>q.isLoading),isError:all.some(q=>q.isError),error:all.find(q=>q.error)?.error??null};
 }
 export function useInvalidate(){const qc=useQueryClient();return()=>qc.invalidateQueries();}
-/** Identity without login: the first active user holding the selected role; sent as `by` on every write. */
-export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return data?.items.find(u=>u.role===role&&u.active)?.name??role;}
+/** Identity without login: the first active user holding the selected role; sent as `by` on every write exactly as stored (the server finds the role with WHERE name = ?), so never reformat it here; tidy it only where it is shown. */
+export const actorOf=(users:readonly User[]|undefined,role:User['role'])=>users?.find(u=>u.role===role&&u.active)?.name??role;
+export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();return actorOf(data?.items,role);}
 
 export const overrideCareType=(id:string,group:Group|null,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by});
 export const unlockVerify=(id:string,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/verify-lock`,{reason,by});

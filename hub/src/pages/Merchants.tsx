@@ -5,7 +5,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { useMerchant, useMerchants, useMerchantTimeline } from '../services/api';
 import { careTypes, confidenceText, groupText } from '../lib/careLabels';
 import GroupPill from '../components/GroupPill';
-import { auditValue, date, num, pct, plain, relative } from '../lib/format';
+import { auditValue, date, noShout, num, pct, plain, relative } from '../lib/format';
 import { label, MERCHANT_TAB_ALIAS, merchantTabs, stages } from '../lib/labels';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
 import { closedNote, deviceNote, MISMATCH_TEXT } from '../lib/deviceConfirm';
@@ -22,9 +22,9 @@ import { useState } from 'react';
 /** Danh sách Merchant: mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
 function MerchantCell({ m }: { m: MerchantRow }) {
   const area = [m.district, m.province].filter(Boolean).join(', ');
-  return <Link title={`${m.storeName} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
+  return <Link title={`${noShout(m.storeName)} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
     <span className={`store-avatar ${m.industry.toLowerCase()}`}>{m.storeName.split(' ').slice(0, 2).map(s => s[0]).join('')}</span>
-    <span className="cell-2l"><strong className="ellipsis">{m.storeName}</strong><small className="ellipsis">{m.id} · {area}</small></span>
+    <span className="cell-2l"><strong className="ellipsis">{noShout(m.storeName)}</strong><small className="ellipsis">{m.id} · {area}</small></span>
   </Link>;
 }
 /** Những điều cần để ý, ưu tiên từ trên xuống; hiện điều đầu tiên, phần còn lại ở số +n. */
@@ -133,7 +133,7 @@ function Journey({ v, onCall }: { v: Merchant360; onCall: (id: string) => void }
       <div className="card-body stack">{isPending ? <Skeleton/> : !data?.cases.length ? <EmptyState title="Chưa có lần chăm sóc nào"/> : data.cases.map(c => <section key={c.key} className="care-case">
         <div className="care-case-head"><strong>{c.title}</strong><span className="inline"><span className={`status-dot ${STATUS_TEXT[c.status][1]}`}/>{STATUS_TEXT[c.status][0]}<small className="muted">· {date(c.from).split(' ').at(-1)}{c.to.slice(0, 10) !== c.from.slice(0, 10) && ` – ${date(c.to).split(' ').at(-1)}`}</small></span></div>
         <ol className="care-steps">{c.steps.map((s, i) => <li key={i}>
-          <time>{shortTime(s.at)}</time><span className="step-actor">{s.actor}</span><span className="step-text" title={plain(s.text)}>{plain(s.text) || '—'}</span>
+          <time>{shortTime(s.at)}</time><span className="step-actor">{noShout(s.actor)}</span><span className="step-text" title={plain(s.text)}>{plain(s.text) || '—'}</span>
           <span className="step-result">{s.result && <><span className={`status-dot ${s.tone}`}/>{s.result}</>}</span>
           <span>{s.callId && <button type="button" className="link tiny" onClick={() => onCall(s.callId!)}>Xem cuộc gọi</button>}</span>
         </li>)}</ol>
@@ -162,7 +162,7 @@ export function Merchant360() {
   const self = merchant.selfServe;
   const profile = <Card title="Hồ sơ merchant"><div className="card-body">
     <dl className="kv-list">
-      <div><dt>Chủ cửa hàng</dt><dd>{row.ownerName}</dd></div>
+      <div><dt>Chủ cửa hàng</dt><dd>{noShout(row.ownerName)}</dd></div>
       <div><dt>Điện thoại</dt><dd>{row.phoneMasked}</dd></div>
       <div><dt>Khu vực</dt><dd>{[row.district,row.province].filter(Boolean).join(', ') || '—'}</dd></div>
       <div><dt>Mở app (30 ngày)</dt><dd>{merchant.appOpenDays30} ngày</dd></div>
@@ -186,7 +186,7 @@ export function Merchant360() {
   const summary = <CareSummary view={v}/>;
   return <>
     <Link className="link" to={back.to} state={RETURNING}>← {back.label}</Link>
-    <PageTitle title={row.storeName} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
+    <PageTitle title={noShout(row.storeName)} actions={<><ScheduleCall merchantId={row.id}/><CareRouting key={row.id} row={row} dnc/></>}/>
     <div className="inline wrap mb16"><strong>{row.id}</strong><Badge value={row.stage}/><Badge value={row.group}/><span className="muted">{label(row.industry)}</span>{closed && <Badge tone="orange">{closed.text}</Badge>}{closed?.reason && <small className="muted">{closed.reason}</small>}<VerifyLock key={v.verifyLock?.until} id={row.id} lock={v.verifyLock}/></div>
     {row.needsReview && <div className="review-banner"><div><strong>Nhóm của merchant này chờ duyệt</strong>
       <p>AI tạm xếp nhóm {groupText(row)} nhưng chưa chắc ({confidenceText(row.confidence).toLowerCase()}). Chốt nhóm để MoMo chăm sóc đúng cách.</p></div>

@@ -546,8 +546,8 @@ button.field-select:disabled{background:#F6F6F8;color:#8A8D99;cursor:not-allowed
 @media (max-width:1100px){.rule-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wave-grid{grid-template-columns:1fr}}
 @media (max-width:700px){.rule-grid,.wave-edit{grid-template-columns:1fr}.save-bar{flex-wrap:wrap}}
 .guide-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.guide-step{display:flex;gap:16px;align-items:flex-start;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(135deg,#fff 0%,#fff6fb 100%);line-height:1.6}.guide-step-num{flex:none;width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;font-weight:800;line-height:1;color:#fff;background:linear-gradient(135deg,#FF5AA8 0%,var(--brand) 100%);box-shadow:0 6px 16px rgba(255,0,119,.22)}.guide-step h3{margin:2px 0 6px;font-size:15px;font-weight:700}.guide-step h3 .muted{font-weight:500;font-size:13px}.guide-step p{margin:0 0 6px}.guide-ids{margin:4px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}.guide-ids li{padding:4px 10px;border-radius:8px;background:#fff;border:1px solid var(--line);font-size:13px}.guide-ids b{color:var(--brand);letter-spacing:.06em}@media (max-width:760px){.guide-steps,.guide-ids{grid-template-columns:1fr}}
-.iris-icon{border-radius:50%;flex:none;vertical-align:middle;object-fit:cover}
-strong>.iris-icon{margin-right:6px;vertical-align:-4px}
+.argus-icon{border-radius:50%;flex:none;vertical-align:middle;object-fit:cover}
+strong>.argus-icon{margin-right:6px;vertical-align:-4px}
 
 /* ── Nhóm chăm sóc: A xanh lá · B vàng · C đỏ (badge, pill, ô nhóm, thanh xác suất) ── */
 .badge.yellow{background:#FFF6D1;color:#7A5A00}
@@ -617,7 +617,8 @@ strong>.iris-icon{margin-right:6px;vertical-align:-4px}
 .iphone-slider-knob{position:relative;z-index:1;width:56px;height:56px;border-radius:50%;border:0;background:#fff;color:#2FB24C;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab;transition:none}
 .iphone-slider:not(.dragging) .iphone-slider-knob{transition:transform .25s ease}
 .iphone-slider-knob:active{cursor:grabbing;transform:none}
-.iphone-slider-knob:disabled{opacity:1;color:#B7BAC2;cursor:not-allowed}
+.iphone-slider-knob[aria-disabled=true]{opacity:1;color:#B7BAC2;cursor:not-allowed}
+.iphone-slider-knob:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .iphone-slider-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:56px;font-size:16px;pointer-events:none;
   background:linear-gradient(90deg,#ffffff70 0%,#fff 45%,#ffffff70 90%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:iphone-shine 2.6s linear infinite}
 @keyframes iphone-shine{from{background-position:200% 0}to{background-position:-200% 0}}
@@ -659,7 +660,7 @@ strong>.iris-icon{margin-right:6px;vertical-align:-4px}
 
 /* ==========================================================================
    Thinkr / Momo Agent design system (07/12/2026) — lớp cuối, thắng các lớp trên.
-   Nguồn: bộ rule 00–08. Primary #D82C8B · chữ #2B333B · viền #D9D9D9 · SF Pro Text (nội dung), MoMoTrustDisplay (tiêu đề).
+   Nguồn: bộ rule 00–08. Primary #D82C8B · chữ #2B333B · viền #D9D9D9 · font hệ thống -apple-system / system-ui (nội dung), MoMoTrustDisplay (tiêu đề).
    Radius: 6 nút/input · 8 nav/chip · 12 card/dialog · 16 glass/dropdown · full badge.
    ========================================================================== */
 :root{
@@ -673,7 +674,7 @@ strong>.iris-icon{margin-right:6px;vertical-align:-4px}
   --ds-shadow-xl:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);
   --ds-ease:cubic-bezier(.4,0,.2,1);
   --ds-header:59px;
-  --font-body:'SF Pro Text',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--font-display:'SF Pro Text',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --font-body:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--font-display:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
   --muted:#6B7280;--txt-hint:#6B7280;--line:#E5E7EB;--brand:#D82C8B;--action-bg:#D82C8B;--sidebar:256px;
   font-family:var(--font-body);color:var(--ds-fg);
 }
@@ -982,17 +983,10 @@ tbody tr{animation:ds-fade-in .25s ease-out backwards}
 /* Thanh đầu không còn ô tìm kiếm: cụm thông báo + người dùng dồn sang phải */
 .topbar-right{margin-left:auto}
 
-/* Font MoMo cho tiêu đề (MoMoTrustDisplay); nội dung dùng SF Pro Text.
-   SF Pro Text đã cắt còn Latin + tiếng Việt, dạng woff2 (gốc: SFProText (1)/*.otf).
-   Độ đậm 550 lấy Semibold, 650 lấy Bold, 750 lấy Heavy theo luật chọn font của trình duyệt. */
+/* Font MoMo cho tiêu đề (MoMoTrustDisplay); nội dung dùng font hệ thống (-apple-system là SF trên máy Apple, system-ui ở máy khác).
+   Không nhúng file SF Pro: giấy phép của Apple không cho phân phối lại. */
 @font-face{font-family:'MoMoTrustDisplay';src:url('/assets/fonts/MoMoTrustDisplay.otf') format('opentype');font-weight:400 800;font-style:normal;font-display:swap}
-@font-face{font-family:'SF Pro Text';src:url('/assets/fonts/SF-Pro-Text-Regular.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap}
-@font-face{font-family:'SF Pro Text';src:url('/assets/fonts/SF-Pro-Text-Medium.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
-@font-face{font-family:'SF Pro Text';src:url('/assets/fonts/SF-Pro-Text-Semibold.woff2') format('woff2');font-weight:600;font-style:normal;font-display:swap}
-@font-face{font-family:'SF Pro Text';src:url('/assets/fonts/SF-Pro-Text-Bold.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
-@font-face{font-family:'SF Pro Text';src:url('/assets/fonts/SF-Pro-Text-Heavy.woff2') format('woff2');font-weight:800;font-style:normal;font-display:swap}
-@font-face{font-family:'SF Pro Text';src:url('/assets/fonts/SF-Pro-Text-RegularItalic.woff2') format('woff2');font-weight:400;font-style:italic;font-display:swap}
-:root{--font-display:'MoMoTrustDisplay','SF Pro Text',-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+:root{--font-display:'MoMoTrustDisplay',-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 h1,h2,h3,h4,.page-title h1,.card-head h3,.modal-title,.brand-name,.login-brand h1,.login-role-name strong,.empty h3,.kpi-value,.hero-value{font-family:var(--font-display)}
 .card-head h3,.login-role-name strong,.kpi-value,.hero-value{letter-spacing:normal}
 

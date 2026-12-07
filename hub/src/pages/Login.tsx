@@ -38,8 +38,8 @@ export default function Login({ needsCode, onEntered }: { needsCode: boolean; on
   return <main className="login-page">
     <div className="login-box">
       <header className="login-brand">
-        <img src="/assets/iris-logo.png" alt="IRIS"/>
-        <h1>Merchant Care Hub</h1>
+        <img src="/assets/argus-logo.png" alt="Argus"/>
+        <h1>Argus - Merchant Care Loop E2E</h1>
         <p className="muted">Hệ thống chăm sóc merchant MoMo</p>
       </header>
       {needsCode && <div className="login-code"><Field label="Mã truy cập">

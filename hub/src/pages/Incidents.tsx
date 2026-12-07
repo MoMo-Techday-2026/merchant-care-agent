@@ -6,7 +6,7 @@ import type { IncidentNextStatus, IncidentStatus, IncidentView } from '@mca/shar
 import { approveIncident, changeIncident, draftIncident, useActor, useIncident, useIncidentCatalog, useIncidents, useMerchants } from '../services/api';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
-import { date, now, num, plain } from '../lib/format';
+import { date, noShout, now, num, plain } from '../lib/format';
 import { RECUR_DAYS, RECUR_MIN, splitIncidents } from '../lib/incidentKind';
 import type { ColumnDef } from '@tanstack/react-table';
 import { label } from '../lib/labels';
@@ -83,7 +83,7 @@ function ScopeCard({ incident, s }: { incident: IncidentView; s: ReturnType<type
       {p.merchants.length?<div>
         <button type="button" className="branch-more" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?<>Ẩn danh sách <ChevronUp size={14}/></>:<>Xem {num(p.merchants.length)} merchant <ChevronDown size={14}/></>}</button>
         {open&&<div className="scope-merchants">{p.merchants.slice(0,SHOW).map(m=>{const r=s.rows.get(m.id);
-          return <Link key={m.id} to={'/merchants/'+m.id} title={r?`${r.storeName} · ${[r.district,r.province].filter(Boolean).join(', ')}`:m.storeName}><span>{r?.storeName??m.storeName}</span><small>{m.id}{r?.group?' · nhóm '+groupText(r):''}</small></Link>;})}
+          return <Link key={m.id} to={'/merchants/'+m.id} title={noShout(r?`${r.storeName} · ${[r.district,r.province].filter(Boolean).join(', ')}`:m.storeName)}><span>{noShout(r?.storeName??m.storeName)}</span><small>{m.id}{r?.group?' · nhóm '+groupText(r):''}</small></Link>;})}
           {p.merchants.length>SHOW&&<small className="muted">và {num(p.merchants.length-SHOW)} merchant khác</small>}</div>}
       </div>:<p className="muted">Không có merchant nào khớp phạm vi. Chọn "Yêu cầu sửa" để người tạo sửa lại.</p>}
     </>}
@@ -149,7 +149,7 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
       </div>
       <aside className="approve-side"><Card title="Quyết định"><div className="card-body stack">
         {incident.version!==version&&<div className="notice warning">Sự cố vừa thay đổi. <Button type="button" small onClick={()=>{setVersion(incident.version);setMessage(incident);}}>Tải bản mới</Button></div>}
-        <Field label="Người duyệt"><FieldSelect label="Người duyệt" value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).filter(a=>a.name.toLocaleLowerCase('vi')!==incident.createdBy.toLocaleLowerCase('vi')).map(a=>[a.name,a.name] as [string,string])]} onChange={setActor}/></Field>
+        <Field label="Người duyệt"><FieldSelect label="Người duyệt" value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).filter(a=>a.name.toLocaleLowerCase('vi')!==incident.createdBy.toLocaleLowerCase('vi')).map(a=>[a.name,noShout(a.name)] as [string,string])]} onChange={setActor}/></Field>
         <div className="field"><span>Quyết định</span><div className="seg" role="radiogroup" aria-label="Quyết định">{DECISIONS.map(([k,t])=>
           <button key={k} type="button" role="radio" aria-checked={action===k} className={action===k?'on':''} onClick={()=>setAction(k)}>{t}</button>)}</div></div>
         {action!=='approve'&&<Field label="Lý do"><textarea rows={3} value={reason} minLength={3} maxLength={300} onChange={e=>setReason(e.target.value)} placeholder={action==='changes'?'Ví dụ: phạm vi thiếu Hải Phòng':'Ví dụ: báo nhầm, hệ thống vẫn chạy bình thường'}/></Field>}

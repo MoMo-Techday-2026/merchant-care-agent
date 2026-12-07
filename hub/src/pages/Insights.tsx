@@ -8,7 +8,7 @@ import type { CallTopic, ChurnReason, InsightPair, MerchantInsightsView } from '
 import { useMerchantInsights, useMerchantInsightsList } from '../services/api';
 import { StatsTabs } from '../components/SectionTabs';
 import { Badge, Button, Card, ErrorState, Modal, PageTitle, Skeleton, Tabs } from '../components/ui';
-import { date, num } from '../lib/format';
+import { date, noShout, num } from '../lib/format';
 import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } from '../lib/quality';
 
 /** Insight khách hàng: merchant đang nói gì, cảm thấy thế nào, có ai sắp rời đi.
@@ -157,7 +157,7 @@ function Detail({ v, open, filters, onClose }: { v: MerchantInsightsView; open: 
       <div>
         <div className="spread mb8"><strong>Merchant</strong>{data && <small className="muted">{num((page - 1) * data.size + Math.min(1, data.items.length))}–{num((page - 1) * data.size + data.items.length)} / {num(data.total)} · mới nhất trước</small>}</div>
         <div className={`mlist ${isFetching ? 'loading' : ''}`}>{data?.items.map(m => <Link key={m.merchantId} className="mrow" to={'/merchants/' + m.merchantId}>
-          <div className="spread"><strong>{m.storeName}</strong><span className="inline">{m.outcome && <Badge tone={outcomeTone[m.outcome]}>{outcomeLabel[m.outcome]}</Badge>}{m.sentiment && <Badge tone={sentimentTone[m.sentiment]}>{sentimentLabel[m.sentiment]}</Badge>}<ChevronRight size={15} className="muted"/></span></div>
+          <div className="spread"><strong>{noShout(m.storeName)}</strong><span className="inline">{m.outcome && <Badge tone={outcomeTone[m.outcome]}>{outcomeLabel[m.outcome]}</Badge>}{m.sentiment && <Badge tone={sentimentTone[m.sentiment]}>{sentimentLabel[m.sentiment]}</Badge>}<ChevronRight size={15} className="muted"/></span></div>
           <small className="muted">{m.province} · Nhóm {m.group} · {date(m.at)}</small>
           {m.insight && <p>{m.insight}</p>}
         </Link>)}</div>

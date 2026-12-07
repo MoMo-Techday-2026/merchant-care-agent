@@ -6,7 +6,7 @@ import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup,
 import { fetchCareListAll, useCare, useCareList, useDashboard, useHandoffs, useIncidents, type CareListFilter } from '../services/api';
 import { StatsTabs } from '../components/SectionTabs';
 import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
-import { date, num, now } from '../lib/format';
+import { date, noShout, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
 import { PillSelect, SortSelect } from '../components/Filters';
@@ -178,7 +178,7 @@ function CareListDrawer({ status, total, from, to, onClose }: { status: CareStat
           {status === 'inProgress' && <th>Còn chờ</th>}{status === 'waitingHuman' && <th>Đang ở</th>}
           <th>{contact}</th>{status === 'notContacted' && <th></th>}</tr></thead>
         <tbody>{data.items.map(m => <tr key={m.id}>
-          <td><Link className="link" to={'/merchants/' + m.id}>{m.storeName}</Link><br/><small className="muted">{m.id} · {m.phoneMasked}</small></td>
+          <td><Link className="link" to={'/merchants/' + m.id}>{noShout(m.storeName)}</Link><br/><small className="muted">{m.id} · {m.phoneMasked}</small></td>
           <td>{stages[m.stage] ?? m.stage}</td>
           {status === 'inProgress' && <td>{m.openReasons.map(r => REASON_LABEL[r]).join(', ')}</td>}
           {status === 'waitingHuman' && <td>{m.teams.map(t => teams[t] ?? t).join(', ')}</td>}
@@ -321,7 +321,7 @@ function PassiveItemCard({ it, onOpen }: { it: CarePassiveItem; onOpen: (callId:
     </div>
     <ul className="split-legend inline-legend">{parts.map(k => <li key={k}><i style={{ background: PASSIVE_OUT[k][1] }}/>{PASSIVE_OUT[k][0]} <b>{num(it.split[k])}</b></li>)}</ul>
     <ul className="call-list">{it.recent.map(c => <li key={c.callId}>
-      <div className="spread"><span><Link className="link" to={'/merchants/' + c.merchantId}>{c.storeName}</Link> <small className="muted">· {date(c.at)}</small></span>
+      <div className="spread"><span><Link className="link" to={'/merchants/' + c.merchantId}>{noShout(c.storeName)}</Link> <small className="muted">· {date(c.at)}</small></span>
         <span className="inline"><span className="out-dot" style={{ background: PASSIVE_OUT[c.outcome][1] }}/>{PASSIVE_OUT[c.outcome][0]}</span></div>
       {c.summary && <p>{c.summary}</p>}
       <button type="button" className="link tiny" onClick={() => onOpen(c.callId)}>Xem cuộc gọi →</button>

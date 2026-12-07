@@ -10,12 +10,15 @@ import {useRoleStore} from '../stores';
 import {can} from '../lib/permissions';
 import {FieldSelect,PillSelect} from '../components/Filters';
 import {useUrlState} from '../lib/urlState';
+import {noShout} from '../lib/format';
 import '../master-data.css';
 
 // Read-only: rows arrive formatted and masked; search, filters and paging are server query params.
 const SIZE=20,NONE='Chưa có dữ liệu',SOURCES=['Minh họa','Đăng ký từ form'];
 const tagTone=(use:string)=>use==='Phân nhóm'?'purple':use==='Guardrail'?'red':use==='Cần duyệt'?'orange':use==='Khóa nối'?'blue':use==='Onboarding'||use==='Không sử dụng'?'gray':'green';
-const at=(values:Record<string,string>,key:string)=>values[key]??NONE;
+/** Names stay as stored; only how they are shown drops all-caps ("BÀ BA BÁN BÁNH" → "Bà Ba Bán Bánh"). */
+const NAME_FIELDS=new Set(['storeName','ownerName']);
+const at=(values:Record<string,string>,key:string)=>{const v=values[key];return v===undefined?NONE:NAME_FIELDS.has(key)?noShout(v):v;};
 const GroupTag=({row}:{row:MasterRow})=><><Badge value={row.group}>{groupText(row)}</Badge>{row.confidence&&<Badge tone={confidenceTone(row.confidence.level)}>{confidenceText(row.confidence)}</Badge>}</>;
 
 /** Dữ liệu merchant: tab Thông tin merchant (danh sách merchant, trước là trang Merchant riêng) + Bảng raw dữ liệu + Danh mục nhóm dữ liệu.
@@ -66,9 +69,9 @@ function RawData({tab}:{tab:'master'|'catalog'}){
       <tr className="m4b-master-group-row"><th rowSpan={2} className="m4b-frozen-column">Merchant / MID<small>Định danh duy nhất của mỗi hàng</small></th>{cat.groups.map(g=><th key={g.id} colSpan={fieldsOf(g.id).length} ref={el=>{groupRefs.current[g.id]=el;}} className="m4b-master-group"><div><span>NHÓM {g.id}</span>{g.name}<small>{fieldsOf(g.id).length} trường</small></div></th>)}<th rowSpan={2}>Hồ sơ chi tiết</th></tr>
       <tr className="m4b-master-field-row">{cat.fields.map(f=><th key={f.key} title={f.rule}><div>{f.label}<Info size={12}/></div><small>{f.unit||f.use}</small></th>)}</tr>
      </thead><tbody>{data.data.items.map(r=><tr key={r.id} data-mid={r.id}>
-      <td className="m4b-frozen-column"><button className="m4b-merchant-cell" onClick={()=>setSelected(r)}><span className="m4b-table-avatar"><Store size={18}/></span><span><strong>{r.storeName}</strong><small className="m4b-cell-meta"><code>{r.id}</code><GroupTag row={r}/></small></span></button></td>
+      <td className="m4b-frozen-column"><button className="m4b-merchant-cell" onClick={()=>setSelected(r)}><span className="m4b-table-avatar"><Store size={18}/></span><span><strong>{noShout(r.storeName)}</strong><small className="m4b-cell-meta"><code>{r.id}</code><GroupTag row={r}/></small></span></button></td>
       {cat.fields.map(f=><td key={f.key} className={at(r.values,f.key)===NONE?'m4b-missing':''}>{at(r.values,f.key)}</td>)}
-      <td><button className="m4b-outline" aria-label={'Xem '+r.storeName} onClick={()=>setSelected(r)}>Xem hồ sơ</button></td></tr>)}</tbody></table></div>
+      <td><button className="m4b-outline" aria-label={'Xem '+noShout(r.storeName)} onClick={()=>setSelected(r)}>Xem hồ sơ</button></td></tr>)}</tbody></table></div>
      <div className="m4b-table-footer"><span>Hiển thị {(page-1)*SIZE+1}–{(page-1)*SIZE+data.data.items.length} / {total} merchant</span><div><button disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Trước</button><b>{page} / {pages}</b><button disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>Tiếp</button></div></div>
     </>:<EmptyState title="Chưa có merchant phù hợp" text="Thử đổi từ khóa hoặc bộ lọc." action={<Button onClick={clear}>Xóa bộ lọc</Button>}/>}
    </section>
@@ -81,7 +84,7 @@ function RawData({tab}:{tab:'master'|'catalog'}){
 function MerchantDrawer({row,catalog,initialGroup,onClose}:{row:MasterRow;catalog:MasterCatalogView;initialGroup:number;onClose:()=>void}){
  const [groupId,setGroupId]=useState(initialGroup),[code,setCode]=useState(row.stores[0]?.code??'');
  const group=catalog.groups.find(g=>g.id===groupId)??catalog.groups[0],values=row.stores.find(s=>s.code===code)?.values??row.values;
- return <Modal open drawer onClose={onClose} title={row.storeName} description={row.id}><div className="m4b-drawer-body">
+ return <Modal open drawer onClose={onClose} title={noShout(row.storeName)} description={row.id}><div className="m4b-drawer-body">
   <div className="m4b-drawer-meta">{row.source&&<Badge tone={row.source==='Minh họa'?'gray':'green'}>{row.source}</Badge>}<GroupTag row={row}/><Badge tone="gray">{row.stores.length} cửa hàng</Badge></div>
   <div className="m4b-drawer-selects"><div className="field"><span>Nhóm dữ liệu</span><FieldSelect label="Nhóm trong hồ sơ" value={String(group.id)} options={catalog.groups.map(g=>[String(g.id),`${g.id}. ${g.name}`] as [string,string])} onChange={v=>setGroupId(Number(v))}/></div>
    {row.stores.length>0&&<div className="field"><span>Cửa hàng</span><FieldSelect label="Cửa hàng trong hồ sơ" value={code} options={row.stores.map(s=>[s.code,`${s.code} · ${at(s.values,'storeName')}`] as [string,string])} onChange={setCode}/></div>}</div>

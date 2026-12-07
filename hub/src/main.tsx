@@ -57,7 +57,7 @@ function Root() {
   if (path !== '/m4b/register') return !allowed || !signedIn || path === '/login'
     ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <App/>;
   if (!allowed) return <main className="section-gap" style={{maxWidth: 440, margin: '10vh auto'}}>
-    <Card title="Merchant Care Hub"><form className="card-body stack" onSubmit={enter}>
+    <Card title="Argus - Merchant Care Loop E2E"><form className="card-body stack" onSubmit={enter}>
       <p className="muted">Hệ thống chăm sóc merchant MoMo. Nhập mã được cấp để xem.</p>
       <Field label="Mã truy cập"><input type="password" autoFocus required value={value} onChange={e => setValue(e.target.value)}/></Field>
       {error && <p className="error-text" role="alert">{error}</p>}

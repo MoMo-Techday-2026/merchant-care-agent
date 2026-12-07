@@ -1,10 +1,10 @@
-# IRIS — Integration Guide
+# Argus — Integration Guide
 
-Tài liệu này dành cho **đội và dịch vụ bên ngoài** muốn gọi API của IRIS. Hiện có hai nhóm API cho bên gọi: **data-service** (`/api/v1`) và **ai-service** (`/api/ai`). Bên gọi duy nhất ở bản MVP là Merchant Care Hub.
+Tài liệu này dành cho **đội và dịch vụ bên ngoài** muốn gọi API của Argus. Hiện có hai nhóm API cho bên gọi: **data-service** (`/api/v1`) và **ai-service** (`/api/ai`). Bên gọi duy nhất ở bản MVP là Merchant Care Hub.
 
 Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/api.ts`; lược đồ kiểm tra body và query nằm ngay trong file route. Khi tài liệu này lệch với mã, mã là chuẩn.
 
-**Liên hệ:** đội phát triển IRIS.
+**Liên hệ:** đội phát triển Argus.
 
 ---
 
@@ -234,11 +234,11 @@ Bản MVP không nối hệ thống nào của MoMo: dữ liệu merchant là fi
 
 | Chiều | Sự kiện | Dùng cho |
 |-------|---------|----------|
-| M4B → IRIS | Merchant mới, đổi trạng thái map loa, đổi thông tin cửa hàng | Thay `POST /api/v1/merchants`; kích hoạt các việc `welcome`, `map_reminder` |
-| Hệ thống thiết bị → IRIS | Loa mất kết nối, pin, hạn SIM | Thay trạng thái thiết bị tĩnh; kích hoạt `soundbox_offline_while_selling`, `sim_expiring`, `battery_low` |
-| Giao dịch → IRIS | Giao dịch của merchant | Trả lời "tiền về chưa"; phát hiện `txn_drop` |
-| IRIS → kênh thông báo | Tin trong ứng dụng, câu loa đọc | Thay thông báo giả lập trong Hub |
-| IRIS → hệ thống ticket | Ca chuyển người kèm hồ sơ | Thay hàng chờ trong Hub cho CS, Rủi ro, Giữ chân, FO |
+| M4B → Argus | Merchant mới, đổi trạng thái map loa, đổi thông tin cửa hàng | Thay `POST /api/v1/merchants`; kích hoạt các việc `welcome`, `map_reminder` |
+| Hệ thống thiết bị → Argus | Loa mất kết nối, pin, hạn SIM | Thay trạng thái thiết bị tĩnh; kích hoạt `soundbox_offline_while_selling`, `sim_expiring`, `battery_low` |
+| Giao dịch → Argus | Giao dịch của merchant | Trả lời "tiền về chưa"; phát hiện `txn_drop` |
+| Argus → kênh thông báo | Tin trong ứng dụng, câu loa đọc | Thay thông báo giả lập trong Hub |
+| Argus → hệ thống ticket | Ca chuyển người kèm hồ sơ | Thay hàng chờ trong Hub cho CS, Rủi ro, Giữ chân, FO |
 
 ### Sync (APIs)
 
@@ -249,4 +249,4 @@ Bản MVP không nối hệ thống nào của MoMo: dữ liệu merchant là fi
 | gRPC | Quản lý thiết bị, SIM | Các công cụ `get_device_status`, `remote_reset_device`, `renew_sim`, `play_test_sound` |
 | gRPC | Đối soát thanh toán | Công cụ `get_recent_transactions` |
 
-Hợp đồng của chính IRIS khi đó nên chuyển sang **proto-first** (các kiểu trong `shared/src/api.ts` là điểm xuất phát), xem [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).
+Hợp đồng của chính Argus khi đó nên chuyển sang **proto-first** (các kiểu trong `shared/src/api.ts` là điểm xuất phát), xem [`ARCHITECTURE.md`](ARCHITECTURE.md#triển-khai-trên-nền-tảng-nội-bộ-momo).

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import type { HandoffResult, HandoffRow, HandoffTeam } from '@mca/shared';
 import { label } from '../lib/labels';
 import { acceptHandoff, completeHandoff, useActor } from '../services/api';
-import { date, plain } from '../lib/format';
+import { date, noShout, plain } from '../lib/format';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { Badge, Button, Card, EmptyState, Field, Modal, Select, Sla, useAction } from './ui';
@@ -14,7 +14,7 @@ function Dossier({ h }: { h: HandoffRow }) {
   const d = h.dossier;
   if (!d) return null;
   return <div className="notice info stack" data-testid="dossier">
-    <strong>Hồ sơ từ cuộc gọi AI · {d.storeName} · Nhóm {d.label || '—'}{d.contact && ` · ${d.contact}`}</strong>
+    <strong>Hồ sơ từ cuộc gọi AI · {noShout(d.storeName)} · Nhóm {d.label || '—'}{d.contact && ` · ${d.contact}`}</strong>
     <div><small className="muted">Vấn đề</small><p>{plain(d.issue)}</p></div>
     {!!d.tried.length && <div><small className="muted">AI đã thử</small><ul>{d.tried.map((t,i)=><li key={i}>{plain(t)}</li>)}</ul></div>}
     <div><small className="muted">Vì sao chưa xong</small><p>{plain(d.whyFailed)}</p></div>
@@ -58,13 +58,13 @@ export default function Handoffs({ items, bare = false }: { items: HandoffRow[];
     {!bare && !items.length && <EmptyState title="Chưa có ca trong hàng đợi" text="Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi."/>}
     {items.map(h=><article className={bare ? 'stack' : 'context-block stack'} key={h.id}>
       {!bare && <div className="spread wrap">
-        <span className="inline wrap">{h.priority==='urgent' && !h.doneAt && <Badge tone="red">Khẩn</Badge>}<Link className="link" to={'/merchants/'+h.merchantId}>{h.storeName}</Link></span>
+        <span className="inline wrap">{h.priority==='urgent' && !h.doneAt && <Badge tone="red">Khẩn</Badge>}<Link className="link" to={'/merchants/'+h.merchantId}>{noShout(h.storeName)}</Link></span>
         <div className="inline wrap"><Badge>{h.team}</Badge>
           {h.doneAt ? <Badge tone="gray">Đã đóng</Badge> : h.takenAt ? <Badge tone="blue">Đã nhận</Badge> : <Sla due={h.slaDueAt}/>}
           {h.overdue && h.takenAt && <Badge tone="red">Quá SLA</Badge>}{/* not taken: the countdown already reads "Quá SLA …" */}
         </div>
       </div>}
-      <div><strong>{plain(h.reason)}</strong><p>{plain(h.summary)}</p><small className="muted">Tạo {date(h.createdAt)} · Hạn {date(h.slaDueAt)} · Báo {plain(h.escalateTo)}{h.takenBy && ' · Đã nhận: '+h.takenBy}</small></div>
+      <div><strong>{plain(h.reason)}</strong><p>{plain(h.summary)}</p><small className="muted">Tạo {date(h.createdAt)} · Hạn {date(h.slaDueAt)} · Báo {plain(h.escalateTo)}{h.takenBy && ' · Đã nhận: '+noShout(h.takenBy)}</small></div>
       <Dossier h={h}/>
       <TicketInsight h={h}/>
       {h.doneAt && <p className="inline wrap"><Badge tone={h.doneResult==='not_done' ? 'orange' : 'green'}>{h.doneResult ? resultLabel(h.doneResult) : 'Đã đóng'}</Badge>{h.doneNote && <span>{plain(h.doneNote)}</span>}<small className="muted">{date(h.doneAt)}</small></p>}

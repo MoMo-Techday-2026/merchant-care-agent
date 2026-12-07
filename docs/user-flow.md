@@ -1,4 +1,4 @@
-# User Flow — IRIS
+# User Flow — Argus
 
 > Luồng dưới đây mô tả đúng bản đang chạy. Tên màn hình là tên trên menu của Merchant Care Hub, kèm đường dẫn.
 > Yêu cầu chi tiết và tiêu chí nghiệm thu: [PRD](PRD.md) · tóm tắt sản phẩm: [brief](brief.md) · kiến trúc: [ARCHITECTURE](../ARCHITECTURE.md) · cách chạy: [runbook](runbook.md).

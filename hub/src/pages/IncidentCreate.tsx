@@ -8,7 +8,7 @@ import { previewMerchants, validateIncidentInput } from '../types/incident-contr
 import { scopePreview } from '../lib/scopePreview';
 import { MAX_CSV_ROWS, parseMerchantCsv, sampleCsv, type MerchantCsv } from '../lib/merchantCsv';
 import { RETURNING } from '../lib/backTo';
-import { now, num } from '../lib/format';
+import { noShout, now, num } from '../lib/format';
 import { label } from '../lib/labels';
 import IncidentMessageFields, { emptyMessage, messageTooLong } from '../components/IncidentMessage';
 import { FieldSelect } from '../components/Filters';
@@ -96,7 +96,7 @@ function CreateForm({ catalog, rows, me, templates }: { catalog: NonNullable<Ret
             <Field label="Hệ thống ảnh hưởng"><FieldSelect label="Hệ thống ảnh hưởng" value={system} options={catalog.systems.map(s => [s, label(s)] as [string, string])} onChange={v => setSystem(v as IncidentSystem)}/></Field>
             <Field label="Bắt đầu"><FieldSelect label="Bắt đầu" value={start} options={STARTS} onChange={setStart}/></Field>
             <Field label="Dự kiến khắc phục"><input maxLength={100} value={etaText} onChange={e => setEtaText(e.target.value)} placeholder="Ví dụ: trước 14:00 hôm nay"/></Field>
-            <Field label="Người ghi nhận"><FieldSelect label="Người ghi nhận" value={creator} options={catalog.actors.map(a => [a.id, a.name] as [string, string])} onChange={setCreator}/></Field>
+            <Field label="Người ghi nhận"><FieldSelect label="Người ghi nhận" value={creator} options={catalog.actors.map(a => [a.id, noShout(a.name)] as [string, string])} onChange={setCreator}/></Field>
           </div>
         </div></Card>
 
@@ -182,7 +182,7 @@ function MerchantPreview({ list }: { list: ReturnType<typeof previewMerchants> }
   const [open, setOpen] = useState(false), shown = list.slice(0, open ? 60 : 6);
   if (!list.length) return null;
   return <div>
-    <div className="scope-merchants">{shown.map(m => <span key={m.id} title={`${m.storeName} · ${[m.area, m.province].filter(Boolean).join(', ')}`}><span>{m.storeName}</span><small>{m.id} · {m.province}</small></span>)}</div>
+    <div className="scope-merchants">{shown.map(m => <span key={m.id} title={`${noShout(m.storeName)} · ${[m.area, m.province].filter(Boolean).join(', ')}`}><span>{noShout(m.storeName)}</span><small>{m.id} · {m.province}</small></span>)}</div>
     {list.length > 6 && <button type="button" className="branch-more" aria-expanded={open} onClick={() => setOpen(!open)}>
       {open ? <>Thu gọn <ChevronUp size={14}/></> : <>Xem thêm {num(Math.min(list.length, 60) - 6)} merchant{list.length > 60 ? ` (trong ${num(list.length)})` : ''} <ChevronDown size={14}/></>}</button>}
   </div>;

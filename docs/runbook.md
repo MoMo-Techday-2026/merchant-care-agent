@@ -1,4 +1,4 @@
-# IRIS — Runbook
+# Argus — Runbook
 
 > Tổng quan hệ thống: [`../ARCHITECTURE.md`](../ARCHITECTURE.md). Hợp đồng API: [`../INTEGRATION.md`](../INTEGRATION.md).
 

@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { HandoffRow } from '@mca/shared';
 import { acceptHandoff, useActor, useHandoffs } from '../services/api';
-import { date, now, num, plain, relative } from '../lib/format';
+import { date, noShout, now, num, plain, relative } from '../lib/format';
 import { useRoleStore } from '../stores';
 import { Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, useAction } from '../components/ui';
 import Handoffs, { canEditHandoff, resultLabel } from '../components/Handoffs';
@@ -62,15 +62,15 @@ export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
   const caId = Number(params.get('ca')) || null, selected = caId ? (data?.items ?? []).find(h => h.id === caId) : undefined;
   const open = (h: HandoffRow) => filter('ca', String(h.id));
   const columns: ColumnDef<HandoffRow>[] = [
-    { id: 'merchant', accessorKey: 'storeName', header: 'Merchant', size: fo ? 24 : 21, cell: ({ row: { original: h } }) => <Link className="merchant-link" to={'/merchants/' + h.merchantId} title={h.storeName}>
-      <span className="store-avatar">{initials(h.storeName)}</span><span className="cell-2l"><strong className="ellipsis">{h.storeName}</strong><small className="ellipsis">{h.merchantId}</small></span></Link> },
+    { id: 'merchant', accessorKey: 'storeName', header: 'Merchant', size: fo ? 24 : 21, cell: ({ row: { original: h } }) => <Link className="merchant-link" to={'/merchants/' + h.merchantId} title={noShout(h.storeName)}>
+      <span className="store-avatar">{initials(h.storeName)}</span><span className="cell-2l"><strong className="ellipsis">{noShout(h.storeName)}</strong><small className="ellipsis">{h.merchantId}</small></span></Link> },
     { id: 'issue', header: 'Vấn đề', size: fo ? 38 : 30, cell: ({ row: { original: h } }) => <button type="button" className="cell-btn" title={plain(h.summary)} onClick={() => open(h)}>
       <span className="cell-2l"><strong className="cell-main ellipsis">{h.priority === 'urgent' && !h.doneAt && <span className="urgent-tag">Khẩn</span>}{plain(h.reason)}</strong><small className="muted ellipsis">{plain(h.summary)}</small></span></button> },
     ...(fo ? [] : [{ id: 'team', accessorKey: 'team', header: 'Đội', size: 11, cell: ({ row }) => <span className="ellipsis">{row.original.team}</span> } as ColumnDef<HandoffRow>]),
     { id: 'created', accessorKey: 'createdAt', header: 'Tạo ca', size: 12, cell: ({ row: { original: h } }) => <span className="cell-2l"><span>{date(h.createdAt).split(' ').at(-1)}</span><small className="muted">{relative(h.createdAt)}</small></span> },
     { id: 'status', header: 'Trạng thái', size: 15, cell: ({ row }) => <Status h={row.original}/> },
     { id: 'action', header: '', size: 11, cell: ({ row: { original: h } }) => !h.doneAt && !h.takenAt && canEditHandoff(role, h)
-      ? <Button small variant="primary" disabled={pending} onClick={() => void run(() => acceptHandoff(h.id, by), `Đã nhận ca · ${h.storeName}`)}>Nhận ca</Button>
+      ? <Button small variant="primary" disabled={pending} onClick={() => void run(() => acceptHandoff(h.id, by), `Đã nhận ca · ${noShout(h.storeName)}`)}>Nhận ca</Button>
       : <Button small onClick={() => open(h)}>Xem</Button> },
   ];
   return <>
@@ -95,7 +95,7 @@ export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
       </div>
       <DataTable key={view + sort} className="merchant-table" data={items} columns={columns} pageParam="trang"
         empty={view === 'done' ? { title: 'Chưa có ca đã đóng', text: 'Thử chọn khoảng ngày khác.' } : { title: 'Không có ca đang chờ', text: 'Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi.' }}/>
-      {selected && <Modal open drawer onClose={() => filter('ca', '')} title={selected.storeName} description={`${selected.team} · tạo ${date(selected.createdAt)}`}>
+      {selected && <Modal open drawer onClose={() => filter('ca', '')} title={noShout(selected.storeName)} description={`${selected.team} · tạo ${date(selected.createdAt)}`}>
         <div className="stack">
           <div className="spread"><Status h={selected}/><Link className="link" to={'/merchants/' + selected.merchantId}>Mở hồ sơ merchant →</Link></div>
           <Handoffs items={[selected]} bare/>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Grid3x3, MessageCircle, Mic, MicOff, MoreHorizontal, Phone, Video, Voicemail, Volume2 } from 'lucide-react';
 
 /** Who the merchant sees calling: MoMo's care line, whichever side dialled. */
@@ -30,33 +30,53 @@ function useClock() {
   return t;
 }
 
-/** iOS "trượt để trả lời": drag the knob to the end (or press it / Enter) to answer. */
+/** Keyboard on the answer slider: each separate → / ↑ press moves the knob a quarter and the 4th press answers.
+ *  A held key (auto-repeat), Enter and Space do nothing, so no single key press places a call; ← / ↓ go back a step, Esc / Home back to the start. */
+export const SLIDE_STEPS = 4;
+export function slideKey(step: number, key: string, repeat = false): { step: number; answer: boolean } | undefined {
+  if (key === 'ArrowRight' || key === 'ArrowUp') return repeat ? { step, answer: false } : step + 1 >= SLIDE_STEPS ? { step: 0, answer: true } : { step: step + 1, answer: false };
+  if (key === 'ArrowLeft' || key === 'ArrowDown') return { step: Math.max(0, step - 1), answer: false };
+  if (key === 'Escape' || key === 'Home') return { step: 0, answer: false };
+  return undefined; // not ours (Tab, Enter, Space…)
+}
+/** A pointer drag answers only when let go past 85% of the track. */
+export const slideDone = (x: number, max: number) => max > 0 && x >= max * 0.85;
+
+/** iOS "trượt để trả lời": only dragging the knob to the end answers. A tap, a click or Enter does nothing: a stray click must not place a real call.
+ *  Keyboard: the knob is a slider (see slideKey). */
 function SlideToAnswer({ onAnswer, disabled }: { onAnswer: () => void; disabled?: boolean }) {
-  const track = useRef<HTMLDivElement>(null), [x, setX] = useState(0), drag = useRef<{ from: number; max: number } | null>(null), moved = useRef(false);
-  const down = (e: ReactPointerEvent<HTMLButtonElement>) => {
+  const track = useRef<HTMLDivElement>(null), [x, setX] = useState(0), [step, setStep] = useState(0), drag = useRef<{ from: number; max: number } | null>(null), hint = useId();
+  const maxOf = (knob: HTMLElement) => (track.current?.clientWidth ?? 0) - knob.offsetWidth - 8;
+  const reset = () => { drag.current = null; setX(0); setStep(0); };
+  const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled || !track.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { from: e.clientX - x, max: track.current.clientWidth - e.currentTarget.offsetWidth - 8 };
-    moved.current = false;
+    drag.current = { from: e.clientX - x, max: maxOf(e.currentTarget) };
   };
-  const move = (e: ReactPointerEvent<HTMLButtonElement>) => {
+  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
-    const nx = Math.max(0, Math.min(drag.current.max, e.clientX - drag.current.from));
-    if (nx > 4) moved.current = true;
-    setX(nx);
+    setX(Math.max(0, Math.min(drag.current.max, e.clientX - drag.current.from)));
   };
   const up = () => {
     if (!drag.current) return;
-    const done = x >= drag.current.max * 0.85;
-    drag.current = null;
-    setX(0);
+    const done = slideDone(x, drag.current.max);
+    reset();
     if (done) onAnswer();
   };
-  return <div ref={track} className={`iphone-slider ${x ? 'dragging' : ''}`}>
-    <button type="button" className="iphone-slider-knob" style={{ transform: `translateX(${x}px)` }} disabled={disabled} aria-label="Trượt để trả lời"
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; setX(0); }}
-      onClick={() => { if (!moved.current) onAnswer(); moved.current = false; }}><Phone size={24} fill="currentColor"/></button>
+  const key = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const r = disabled ? undefined : slideKey(step, e.key, e.repeat);
+    if (!r) return;
+    e.preventDefault();
+    setStep(r.step); setX(r.answer ? 0 : maxOf(e.currentTarget) * r.step / SLIDE_STEPS);
+    if (r.answer) onAnswer();
+  };
+  return <div ref={track} className={`iphone-slider ${x && !step ? 'dragging' : ''}`}>
+    <div role="slider" tabIndex={disabled ? -1 : 0} aria-disabled={disabled || undefined} className="iphone-slider-knob" style={{ transform: `translateX(${x}px)` }}
+      aria-label="Trượt để trả lời" aria-valuemin={0} aria-valuemax={SLIDE_STEPS} aria-valuenow={step} aria-valuetext={`${step}/${SLIDE_STEPS}`} aria-describedby={hint}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={reset} onKeyDown={key} onBlur={() => { if (!drag.current) reset(); }}>
+      <Phone size={24} fill="currentColor"/></div>
     <span className="iphone-slider-text" style={{ opacity: Math.max(0, 1 - x / 120) }}>trượt để trả lời</span>
+    <span id={hint} hidden>Kéo nút sang phải hết cỡ để trả lời. Bàn phím: bấm phím mũi tên phải {SLIDE_STEPS} lần.</span>
   </div>;
 }
 

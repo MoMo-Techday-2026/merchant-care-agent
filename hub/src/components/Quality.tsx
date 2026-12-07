@@ -3,7 +3,7 @@ import type { CallOutcome, CallView, JudgeCriterion, Sentiment } from '@mca/shar
 import { reviewCall, useActor } from '../services/api';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
-import { date } from '../lib/format';
+import { date, noShout } from '../lib/format';
 import { outcomeLabel, outcomes, outcomeTone, sentimentColor, sentimentLabel, sentimentTone } from '../lib/quality';
 import { Badge, Button, Card, Field, Select, useAction } from './ui';
 
@@ -63,7 +63,7 @@ export function QualityCard({ callId, call }: { callId: string; call: CallView }
       </table></div></div>
       {!j && q && <small className="muted">AI chấm độc lập chưa có cho cuộc gọi này: điểm AI lấy từ bước ghi nhận kết quả (chỉ có xử lý và cách nói chuyện).</small>}
       {q && <div className="notice info"><small className="muted">Insight</small><p>{q.insight}</p></div>}
-      {r && <p><small className="muted">Người chấm lại: {r.by} · {date(r.at)}</small>{r.note && <><br/>{r.note}</>}</p>}
+      {r && <p><small className="muted">Người chấm lại: {noShout(r.by)} · {date(r.at)}</small>{r.note && <><br/>{r.note}</>}</p>}
     </>}
     {editable && !open && <div><Button small onClick={start}>{r ? 'Sửa điểm chấm lại' : 'Chấm lại'}</Button></div>}
     {open && <form className="stack" onSubmit={submit} aria-label="Chấm lại cuộc gọi">

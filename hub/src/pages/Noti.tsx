@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import type { NotiLogRow, NotiLogView } from '@mca/shared';
 import { useNotiConfig, useNotiLog } from '../services/api';
 import { label } from '../lib/labels';
-import { date, minutes, num, pct, shortDate } from '../lib/format';
+import { date, minutes, noShout, num, pct, shortDate } from '../lib/format';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Kpi, PageTitle, Skeleton, Tabs } from '../components/ui';
@@ -82,7 +82,7 @@ function Log({ v }: { v: NotiLogView }) {
     </div>
     {items.length ? <DataTable data={items} pageParam="trang" columns={[
       { accessorKey: 'at', header: 'Lúc gửi', cell: ({ row }) => date(row.original.at) },
-      { accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: r } }) => <Link className="link" to={'/merchants/' + encodeURIComponent(r.merchantId)}><strong>{r.storeName}</strong><br/><small className="muted">{r.merchantId}</small></Link> },
+      { accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: r } }) => <Link className="link" to={'/merchants/' + encodeURIComponent(r.merchantId)}><strong>{noShout(r.storeName)}</strong><br/><small className="muted">{r.merchantId}</small></Link> },
       { accessorKey: 'kind', header: 'Loại', cell: ({ row: { original: r } }) => <span><Badge tone="gray">{r.kind}</Badge><br/><small className="muted">{r.title}</small></span> },
       { accessorKey: 'channel', header: 'Kênh', cell: ({ row: { original: r } }) => <Badge tone={r.channel === 'in_app' ? 'blue' : 'yellow'}>{r.channel === 'in_app' ? 'Trong ứng dụng' : 'Loa'}</Badge> },
       { id: 'content', header: 'Nội dung', cell: ({ row: { original: r } }) => <Content r={r}/> },
