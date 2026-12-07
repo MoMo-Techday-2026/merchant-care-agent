@@ -605,7 +605,7 @@ strong>.iris-icon{margin-right:6px;vertical-align:-4px}
 .iphone-caller{text-align:center;margin-top:40px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .iphone-caller small{font-size:15px;color:#ffffffa8;font-variant-numeric:tabular-nums}
 .iphone-caller small.ended{color:#FF8A80}
-.iphone-caller h2{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",var(--font-display);font-size:30px;font-weight:600;letter-spacing:-.01em;color:#fff;line-height:1.2}
+.iphone-caller h2{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",var(--font-display);font-size:27px;font-weight:600;letter-spacing:-.01em;color:#fff;line-height:1.2;text-wrap:balance}
 .iphone-caller p{font-size:17px;color:#ffffffd9;font-variant-numeric:tabular-nums}
 .iphone-live{margin-top:10px;display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:20px;background:#ffffff1f;color:#fff}
 .iphone-live .eq i{background:#fff}

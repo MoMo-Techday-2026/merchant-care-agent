@@ -8,7 +8,7 @@ import { navs } from './nav';
 export interface Back { to: string; label: string }
 const KEY = 'mca.back:';
 const PROFILE = /^\/merchants\/[^/]+$/, INCIDENT = /^\/incidents\/(?!new$)[^/]+$/, APPROVE = /^\/incidents\/[^/]+\/approve$/;
-const LABEL: Record<string, string> = { '/merchants': 'Danh sách merchant', '/incidents/new': 'Tạo sự cố' };
+const LABEL: Record<string, string> = { '/merchants': 'Danh sách merchant', '/master-data': 'Dữ liệu merchant', '/incidents/new': 'Tạo sự cố' };
 const labelOf = (path: string) => PROFILE.test(path) ? 'Hồ sơ merchant' : APPROVE.test(path) ? 'Duyệt sự cố' : INCIDENT.test(path) ? 'Chi tiết sự cố'
   : LABEL[path] ?? navs.find(n => path === n.path || path.startsWith(n.path + '/'))?.title ?? 'Trang trước';
 const isDetail = (path: string) => PROFILE.test(path) || INCIDENT.test(path) || APPROVE.test(path);

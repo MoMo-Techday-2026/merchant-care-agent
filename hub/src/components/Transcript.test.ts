@@ -15,7 +15,7 @@ describe('TranscriptBox', () => {
     const at = (s: string) => html.indexOf(s);
     expect([at('Merchant đang trả lời'), at('Dạ em nghe'), at('alo em'), at('Dạ em chào chị')].every((n, i, a) => n >= 0 && (i === 0 || a[i - 1]! < n))).toBe(true);
     expect(html).toMatch(/Merchant<small class="muted tabular"> · <time datetime="2026-11-29T03:00:07Z">10:00:07<\/time><\/small>/i);
-    expect(html).toContain('Cuộc gọi AI</strong><p>Dạ em nghe</p>'); // no stored time: no time shown
+    expect(html).toContain('AI Call Center</strong><p>Dạ em nghe</p>'); // no stored time: no time shown
     expect(html).toMatch(/role="log"[^>]*aria-label="Nội dung cuộc gọi"|aria-label="Nội dung cuộc gọi"[^>]*role="log"/);
     expect(lines.map(l => l.text)).toEqual(['Dạ em chào chị', 'alo em', 'Dạ em nghe']); // display only: the stored order is untouched
   });

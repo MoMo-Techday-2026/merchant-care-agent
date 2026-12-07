@@ -64,8 +64,11 @@ export const merchantColumns: ColumnDef<MerchantRow>[] = [
 ];
 
 
+/** Danh sách merchant nay là tab Thông tin merchant trong Dữ liệu merchant; /merchants chuyển về đây. */
+export const MERCHANT_LIST = '/master-data?tab=merchants';
 const SORTS: [string, string][] = [['updated', 'Cập nhật gần nhất'], ['created', 'Tạo gần nhất']];
-export default function Merchants() {
+/** Danh sách merchant; `embedded` = nằm trong tab Thông tin merchant của Dữ liệu merchant (trang đó có tiêu đề riêng). */
+export default function Merchants({ embedded = false }: { embedded?: boolean }) {
   const [params, setParams] = useSearchParams();
   const group = careTypes.find(g=>g===params.get('careType'));
   const review = params.get('review') === '1';
@@ -86,7 +89,7 @@ export default function Merchants() {
   const columns = review ? merchantColumns.map(c => c.id === 'attention' ? { id: 'review', header: '', size: 13, cell: ({ row }: { row: { original: MerchantRow } }) => row.original.needsReview
     ? <Button small variant="primary" onClick={() => startReview(row.original.id)}>Duyệt nhóm</Button> : <span className="muted">Đã duyệt</span> } as ColumnDef<MerchantRow> : c) : merchantColumns;
   return <>
-    <PageTitle title="Merchant"/>
+    {!embedded && <PageTitle title="Merchant"/>}
     {/* Tìm và lọc ở thanh công cụ; sắp xếp đặt ngay trên bảng */}
     <div className="list-toolbar">
       <label className="search-box"><Search size={16}/><input value={q} onChange={e=>filter('q',e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc số điện thoại" aria-label="Tìm merchant"/></label>
@@ -154,7 +157,7 @@ export function Merchant360() {
   if (!v) return error && 'status' in error && error.status === 404 ? <EmptyState title="Không tìm thấy merchant" text="Mã merchant không đúng hoặc hồ sơ không còn."/> : <ErrorState onRetry={()=>void refetch()}/>;
   const { row, merchant, devices, txnDaily, audit, incidents } = v;
   const openCall = (id:string) => { const next = new URLSearchParams(params); next.set('callId',id); setParams(next); };
-  const note = deviceNote(row), closed = closedNote(row), back = backTo(`/merchants/${merchantId}`, { to: '/merchants', label: 'Danh sách merchant' });
+  const note = deviceNote(row), closed = closedNote(row), back = backTo(`/merchants/${merchantId}`, { to: MERCHANT_LIST, label: 'Danh sách merchant' });
   const sentiment = row.sentiment ? [label(row.sentiment), row.sentiment === 'negative' ? 'red' : row.sentiment === 'positive' ? 'green' : 'gray'] : null;
   const self = merchant.selfServe;
   const profile = <Card title="Hồ sơ merchant"><div className="card-body">

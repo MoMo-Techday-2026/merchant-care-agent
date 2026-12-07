@@ -99,7 +99,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         speaker={call.audioOutput==='speaker'} onSpeaker={bargeInSupported()&&call.bargeIn?()=>call.changeAudioOutput(call.audioOutput==='speaker'?'headset':'speaker'):undefined}
         muted={muted} onMute={inProgress&&sttSupported()?toggleMute:undefined}/></div>
       <div className={`stack call-side ${call.call?'on-call':''}`}>{/* during and after a call the transcript sits right beside the phone, setup below */}
-      <Card title="Cuộc gọi AI" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
+      <Card title="AI Call Center" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
         <div className="card-body stack">
           <Field label="Hướng gọi"><Select value={direction} disabled={locked}
             options={[[ 'inbound','Merchant gọi đến'],['outbound','MoMo gọi ra']]}

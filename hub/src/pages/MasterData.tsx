@@ -5,6 +5,9 @@ import type {Group,MasterCatalogView,MasterRow} from '@mca/shared';
 import {useMasterCatalog,useMasterData} from '../services/api';
 import {careLabels,careTypes,confidenceText,confidenceTone,groupText} from '../lib/careLabels';
 import {Badge,Button,EmptyState,ErrorState,Modal,PageTitle,Skeleton,Tabs} from '../components/ui';
+import Merchants from './Merchants';
+import {useRoleStore} from '../stores';
+import {can} from '../lib/permissions';
 import {FieldSelect,PillSelect} from '../components/Filters';
 import {useUrlState} from '../lib/urlState';
 import '../master-data.css';
@@ -15,9 +18,22 @@ const tagTone=(use:string)=>use==='Phân nhóm'?'purple':use==='Guardrail'?'red'
 const at=(values:Record<string,string>,key:string)=>values[key]??NONE;
 const GroupTag=({row}:{row:MasterRow})=><><Badge value={row.group}>{groupText(row)}</Badge>{row.confidence&&<Badge tone={confidenceTone(row.confidence.level)}>{confidenceText(row.confidence)}</Badge>}</>;
 
+/** Dữ liệu merchant: tab Thông tin merchant (danh sách merchant, trước là trang Merchant riêng) + Bảng raw dữ liệu + Danh mục nhóm dữ liệu.
+ * Mỗi tab giữ quyền cũ của nó: CS, Sale/FO chỉ thấy Thông tin merchant; bảng raw và danh mục chỉ Ops, Admin. Tab nằm trên URL (?tab=merchants|master|catalog). */
 export default function MasterData(){
+ const role=useRoleStore(s=>s.role),[params]=useSearchParams(),raw=can(role,'master-data');
+ const tabs=[...(can(role,'merchants')?[['merchants','Thông tin merchant']]:[]),...(raw?[['master','Bảng raw dữ liệu'],['catalog','Danh mục nhóm dữ liệu']]:[])];
+ const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??tabs[0]?.[0]??'merchants';
+ return <>
+  <PageTitle title="Dữ liệu merchant" actions={raw?<a className="btn btn-primary" href="/m4b/register"><Plus size={15}/> Đăng ký cửa hàng</a>:undefined}/>
+  <Tabs items={tabs} value={tab}/>
+  {tab==='merchants'?<div className="section-gap"><Merchants embedded/></div>:<RawData tab={tab==='catalog'?'catalog':'master'}/>}
+ </>;
+}
+
+function RawData({tab}:{tab:'master'|'catalog'}){
  // Bộ lọc, trang và tab nằm trên URL: mở trang khác rồi quay lại vẫn giữ nguyên
- const [params,setParams]=useSearchParams(),tab=params.get('tab')==='catalog'?'catalog':'master';
+ const [,setParams]=useSearchParams();
  const [q]=useUrlState('q'),[source]=useUrlState('nguon'),[groupUrl]=useUrlState('nhom'),[pageUrl,setPageUrl]=useUrlState('trang','1');
  const [input,setInput]=useState(q),group=(['A','B','C'].includes(groupUrl)?groupUrl:'') as Group|'',page=Math.max(1,Number(pageUrl)||1);
  const setPage=(n:number|((p:number)=>number))=>setPageUrl(String(typeof n==='function'?n(page):n));
@@ -33,8 +49,6 @@ export default function MasterData(){
  if(!cat)return <ErrorState onRetry={()=>void catalog.refetch()}/>;
  const fieldsOf=(id:number)=>cat.fields.filter(f=>f.group===id),total=data.data?.total??0,pages=Math.max(1,Math.ceil(total/SIZE));
  return <div className="m4b-ops-main m4b-master-main">
-  <PageTitle title="Dữ liệu merchant" actions={<a className="btn btn-primary" href="/m4b/register"><Plus size={15}/> Đăng ký cửa hàng</a>}/>
-  <Tabs items={[['master','Bảng dữ liệu merchant'],['catalog','Danh mục nhóm dữ liệu']]} value={tab}/>
   {tab==='catalog'?<div className="m4b-catalog">
    <div className="m4b-catalog-toolbar"><div><h2>{cat.groups.length} nhóm · {cat.fields.length} trường dữ liệu</h2><p>Định nghĩa dữ liệu, nguồn phụ thuộc và mục đích sử dụng.</p></div></div>
    <div className="m4b-catalog-layout"><nav className="m4b-catalog-index" aria-label="Danh mục nhóm dữ liệu">{cat.groups.map(g=><a key={g.id} href={'#catalog-group-'+g.id}><span>{g.id}</span>{g.short}<small>{fieldsOf(g.id).length}</small></a>)}</nav>

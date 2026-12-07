@@ -73,7 +73,7 @@ function TodayStrip() {
   return <section className="today-strip section-gap" aria-label="Việc cần làm hôm nay">
     <strong><Clock size={17}/>Việc cần làm hôm nay</strong>
     <Link to={p1[0] ? '/incidents/' + p1[0].id + '/approve' : '/incidents'}><Badge tone="red">{p1.length}</Badge> sự cố P1 chờ duyệt</Link>
-    <Link to="/merchants?review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
+    <Link to="/master-data?tab=merchants&review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
     <Link to="/queues/telesale?view=waiting"><Badge tone="orange">{cs}</Badge> ca CS chờ nhận</Link>
     <Link to="/queues/field?view=waiting"><Badge tone="orange">{fo}</Badge> ca Sale/FO chờ nhận</Link>
     {!!late.length && <Link to={lateFo > late.length - lateFo ? '/queues/field?view=late' : '/queues/telesale?view=late'}><Badge tone="red">{late.length}</Badge> ca quá hạn</Link>}

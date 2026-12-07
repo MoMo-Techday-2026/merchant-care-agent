@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Grid3x3, MessageCircle, Mic, MicOff, MoreHorizontal, Phone, Video, Voicemail, Volume2 } from 'lucide-react';
 
 /** Who the merchant sees calling: MoMo's care line, whichever side dialled. */
-export const CALLER = { name: 'Chăm sóc MoMo', number: '1900 5454 41' };
+export const CALLER = { name: 'Chăm sóc chủ quán MoMo', number: '1900 5454 41' };
 
 export type PhoneState = 'idle' | 'ringing' | 'dialing' | 'connecting' | 'active' | 'ended';
 
