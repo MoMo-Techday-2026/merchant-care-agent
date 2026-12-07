@@ -38,6 +38,8 @@ describe("Loa thông báo", () => {
     await put(next.map(m => m.key === "welcome" ? { ...m, selected: 9 } : m)).expect(400); // câu không có
     await put(next.map((m, i) => i === 1 ? { ...m, key: "unknown" } : m)).expect(400);
     await put(next, "OPS_TEAM").expect(403); // Ops chỉ xem
+    const bad = (await put(next.map(m => m.key === "payment" ? { ...m, selected: 1 } : m)).expect(400)).body; // câu báo nhận tiền cố định
+    expect(bad.error).toBe("locked_message");
     await request(app).put("/api/v1/noti/speaker").set(H).send({ messages: next, by: "ADMIN" }).expect(400); // cần lý do
   });
 });

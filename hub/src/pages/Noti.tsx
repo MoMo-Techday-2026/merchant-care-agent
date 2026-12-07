@@ -12,7 +12,7 @@ import { useRoleStore } from '../stores';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Kpi, PageTitle, Skeleton, Tabs } from '../components/ui';
 import SpeakerSettings from '../components/SpeakerSettings';
 
-const KIND_COLOR: Record<string, string> = { 'Kích hoạt': '#3F8FED', 'Chăm sóc định kỳ': '#FF0077', 'Thiết bị': '#7759D2', 'Sự cố': '#C8553D', 'Trong cuộc gọi': '#007F6F' };
+const KIND_COLOR: Record<string, string> = { 'Kích hoạt': '#3F8FED', 'Chăm sóc định kỳ': '#D82C8B', 'Thiết bị': '#7759D2', 'Sự cố': '#C8553D', 'Trong cuộc gọi': '#007F6F' };
 const rate = (part: number, all: number) => all ? pct(Math.round(part / all * 1000) / 10) : '—';
 const outcomeTone = (o: string | null) => o === 'self_done' || o === 'done_by_agent' || o === 'checked_ok' ? 'green' : o === 'call_booked' || o === 'not_done' ? 'purple' : o === 'not_done_no_call' ? 'orange' : 'gray';
 

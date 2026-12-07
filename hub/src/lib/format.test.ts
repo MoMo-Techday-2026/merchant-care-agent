@@ -50,3 +50,14 @@ it("personName: tên in hoa thành viết hoa chữ đầu, giữ dấu tiếng 
   expect(personName("ĐINH QUỐC BẢO")).toBe("Đinh Quốc Bảo");
   expect(personName("vũ thanh hà")).toBe("Vũ Thanh Hà");
 });
+
+it("noShout: bỏ cụm in hoa toàn bộ, giữ chữ viết tắt", async () => {
+  const { noShout, plain } = await import("./format");
+  expect(noShout("BÀ BA BÁN BÁNH")).toBe("Bà Ba Bán Bánh");
+  expect(noShout("VŨ THANH HÀ")).toBe("Vũ Thanh Hà");
+  expect(noShout("Ca chuyển CS, AI gọi lại")).toBe("Ca chuyển CS, AI gọi lại");
+  expect(noShout("GIA HẠN SIM cho NHÓM A")).toBe("Gia Hạn SIM cho Nhóm A");
+  expect(noShout("M4B-000001 · Q.3, TP.HCM")).toBe("M4B-000001 · Q.3, TP.HCM");
+  expect(noShout("AI CS")).toBe("AI CS");
+  expect(plain("tạo bởi ĐINH QUỐC BẢO")).toBe("Tạo bởi Đinh Quốc Bảo");
+});

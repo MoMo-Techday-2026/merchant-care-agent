@@ -1,10 +1,11 @@
+import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { now } from '../lib/format';
 import { Tabs } from './ui';
 import { DateRangeInput } from './Filters';
 
 /** Bộ lọc khoảng ngày dùng chung (cùng giao diện với bộ lọc ngày onboard ở Thống kê).
- * Lựa chọn giống nhau ở mọi trang: Tất cả · Hôm nay · 7 ngày · 30 ngày · Tùy chọn (bấm Tùy chọn mới hiện ô chọn khoảng ngày).
+ * Lựa chọn giống nhau ở mọi trang: Tất cả · Hôm nay · Tùy chọn. Bấm Tùy chọn mới hiện lịch chọn khoảng ngày; 7 ngày, 30 ngày là nhãn chọn nhanh trong lịch.
  * URL: ?range=today|7|30 tính lại theo ngày hiện tại mỗi lần mở; ?range=custom&from=YYYY-MM-DD&to=YYYY-MM-DD giữ nguyên ngày đã chọn. */
 const DAY = 86_400_000;
 export const vnDay = (t: number) => new Date(t + 7 * 3_600_000).toISOString().slice(0, 10);
@@ -40,11 +41,31 @@ export function useDateRange(presets: readonly RangePreset[] = RANGE_PRESETS, in
   return { presets, preset, from, to, pick, set, inRange, text };
 }
 
-export function DateRangeFilter({ label, range: r, hint }: { label: string; range: ReturnType<typeof useDateRange>; hint?: string }) {
+/** Nhãn chọn nhanh trong lịch: vẫn ghi ?range=7|30 lên URL để tính lại theo ngày hiện tại mỗi lần mở. */
+const QUICK = RANGE_PRESETS.filter(p => p[0] === '7' || p[0] === '30').map(([k, t]) => [k, t] as [string, string]);
+const TABS = [['all', 'Tất cả'], ['today', 'Hôm nay'], ['custom', 'Tùy chọn']];
+
+/** Tab Tất cả · Hôm nay · Tùy chọn + lịch. 7 ngày / 30 ngày hiển thị dưới tab Tùy chọn. */
+export function RangeControl({ preset, from, to, pick, onCustom }: { preset: string; from?: string; to?: string; pick: (key: string) => void; onCustom: (from: string, to: string) => void }) {
+  const [openKey, setOpenKey] = useState(0);
+  const custom = preset === 'custom' || QUICK.some(q => q[0] === preset);
+  const choose = (key: string) => {
+    if (key !== 'custom') { pick(key); return; }
+    if (!custom) pick('custom');
+    setOpenKey(n => n + 1); // bấm Tùy chọn (kể cả khi đang chọn) thì mở lịch
+  };
+  return <>
+    <Tabs items={TABS} value={custom ? 'custom' : preset} onChange={choose}/>
+    {custom && <DateRangeInput from={from} to={to} max={vnDay(now().getTime())} openKey={openKey} quick={QUICK} quickValue={preset} onQuick={pick} onChange={onCustom}/>}
+  </>;
+}
+
+/** children: bộ lọc khác (nhóm, khu vực…) nằm cùng hàng, ngay sau bộ lọc ngày. */
+export function DateRangeFilter({ label, range: r, hint, children }: { label: string; range: ReturnType<typeof useDateRange>; hint?: string; children?: ReactNode }) {
   return <section className="care-filter" aria-label={`Lọc theo ${label.toLowerCase()}`}>
     <strong className="tiny" title={hint}>{label}</strong>
-    <Tabs items={r.presets.map(([k, t]) => [k, t])} value={r.preset} onChange={r.pick}/>
-    {r.preset === 'custom' && <DateRangeInput from={r.from} to={r.to} max={vnDay(now().getTime())} onChange={(from, to) => r.set({ range: 'custom', from, to })}/>}
+    <RangeControl preset={r.preset} from={r.from} to={r.to} pick={r.pick} onCustom={(from, to) => r.set({ range: 'custom', from, to })}/>
+    {children && <div className="range-extra">{children}</div>}
     {hint && <small className="muted range-hint">{hint}</small>}
   </section>;
 }

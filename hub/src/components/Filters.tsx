@@ -43,12 +43,15 @@ const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); retur
 const dmy = (s?: string) => s ? s.split('-').reverse().join('/') : '…';
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-/** Chọn khoảng ngày: bấm ngày bắt đầu rồi ngày kết thúc trên lịch hai tháng; ngày sau `max` (hôm nay) không chọn được. */
-export function DateRangeInput({ from, to, max, onChange }: { from?: string; to?: string; max: string; onChange: (from: string, to: string) => void }) {
+/** Chọn khoảng ngày: bấm ngày bắt đầu rồi ngày kết thúc trên lịch hai tháng; ngày sau `max` (hôm nay) không chọn được.
+ * `quick`: nhãn chọn nhanh ở đầu lịch (vd 7 ngày, 30 ngày); `quickValue` là nhãn đang chọn. `openKey` đổi (khác 0) thì mở lịch. */
+export function DateRangeInput({ from, to, max, onChange, quick = [], quickValue, onQuick, openKey = 0 }: { from?: string; to?: string; max: string; onChange: (from: string, to: string) => void; quick?: [string, string][]; quickValue?: string; onQuick?: (key: string) => void; openKey?: number }) {
   const [open, setOpen] = useState(false), [right, setRight] = useState(false), ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
   const [start, setStart] = useState<string | null>(null), [hover, setHover] = useState<string | null>(null);
   const [month, setMonth] = useState(() => startOfMonth(parse(to ?? max)));
   const show = () => { const r = ref.current?.getBoundingClientRect(); setRight(!!r && r.left + 580 > window.innerWidth); setStart(null); setHover(null); setMonth(startOfMonth(parse(to ?? max))); setOpen(true); };
+  useEffect(() => { if (openKey) show(); }, [openKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quickLabel = quick.find(q => q[0] === quickValue)?.[1];
   const lo = start ? (hover && hover < start ? hover : start) : from, hi = start ? (hover && hover > start ? hover : start) : to;
   function pick(day: string) {
     if (!start) { setStart(day); return; }
@@ -69,14 +72,18 @@ export function DateRangeInput({ from, to, max, onChange }: { from?: string; to?
   };
   return <div className="dd" ref={ref}>
     <button type="button" className={`date-btn ${open ? 'open' : ''}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => open ? setOpen(false) : show()}>
-      <CalendarDays size={16}/><span>{dmy(from)}</span><span className="muted">→</span><span>{dmy(to)}</span>
+      <CalendarDays size={16}/>{quickLabel && <span className="date-quick">{quickLabel}</span>}<span>{dmy(from)}</span><span className="muted">→</span><span>{dmy(to)}</span>
     </button>
     {open && <div className={`cal-pop ${right ? 'right' : ''}`} role="dialog" aria-label="Chọn khoảng ngày" onMouseLeave={() => setHover(null)}>
-      <div className="cal-nav">
+      {quick.length > 0 && onQuick && <div className="cal-quick" role="group" aria-label="Chọn nhanh">
+        <span className="muted">Chọn nhanh</span>
+        {quick.map(([k, t]) => <button key={k} type="button" className={k === quickValue ? 'on' : ''} aria-pressed={k === quickValue} onClick={() => { onQuick(k); setOpen(false); }}>{t}</button>)}
+      </div>}
+      <div className="cal-body"><div className="cal-nav">
         <button type="button" className="icon-btn" aria-label="Tháng trước" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18}/></button>
         <button type="button" className="icon-btn" aria-label="Tháng sau" disabled={iso(addMonths(month, 1)) > max} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight size={18}/></button>
       </div>
-      <div className="cal-months">{renderMonth(addMonths(month, -1))}{renderMonth(month)}</div>
+      <div className="cal-months">{renderMonth(addMonths(month, -1))}{renderMonth(month)}</div></div>
       <div className="cal-foot"><span className="muted">{start ? `Từ ${dmy(start)} · chọn ngày kết thúc` : 'Chọn ngày bắt đầu'}</span>
         <button type="button" className="link" onClick={() => setOpen(false)}>Đóng</button></div>
     </div>}

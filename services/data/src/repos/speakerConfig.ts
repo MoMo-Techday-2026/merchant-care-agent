@@ -63,6 +63,9 @@ export function speakerRepo({ db, now, tx }: Ctx, audit: AuditRepo) {
       if (list.some(m => !Number.isInteger(m.selected) || m.selected < 0 || m.selected >= DEF.get(m.key)!.options.length)) throw new HttpErr(400, "bad_option");
       const locked = SPEAKER_MESSAGES.filter(d => d.locked).length;
       if (list.some((m, i) => !!DEF.get(m.key)!.locked !== i < locked)) throw new HttpErr(400, "locked_first");
+      // Câu báo nhận tiền cố định: không đổi được câu đã chọn
+      const current = view(readSpeaker(db)).messages;
+      if (list.some(m => DEF.get(m.key)!.locked && m.selected !== current.find(c => c.key === m.key)?.selected)) throw new HttpErr(400, "locked_message");
       tx(() => {
         const before = readSpeaker(db), next = { order: keys, selected: Object.fromEntries(list.map(m => [m.key, m.selected])) };
         run(db, "INSERT INTO settings(key, value, updated_at, updated_by) VALUES(?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by",

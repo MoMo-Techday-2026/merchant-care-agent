@@ -88,12 +88,12 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
   return <div className="section-gap stack">
-    <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi với trợ lý AI" wide>
+    <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi và được chăm sóc bởi AI Call center" wide>
       <div className="stack">
-        <p className="muted">Bạn đóng vai chủ quán và nói chuyện trực tiếp với trợ lý AI của MoMo qua cuộc gọi.</p>
+        <p className="muted">Bạn đóng vai chủ quán và nói chuyện trực tiếp với AI Call center của MoMo.</p>
         <ol className="guide-steps">
           <li className="guide-step"><span className="guide-step-num" aria-hidden="true">1</span><div>
-            <h3>Chọn chiều gọi và merchant</h3>
+            <h3>Chọn chiều gọi và hồ sơ merchant demo</h3>
             <p>Chọn <b>Merchant gọi đến</b> rồi tìm quán (ví dụ: nhập <b>802</b> để chọn Tạp Hóa Minh Anh), hoặc chọn <b>MoMo gọi ra</b> rồi chọn một merchant có sẵn trong danh sách.</p>
           </div></li>
           <li className="guide-step"><span className="guide-step-num" aria-hidden="true">2</span><div>
@@ -101,9 +101,9 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
             <p>Trên điện thoại giả lập, bấm <b>Gọi</b> (Merchant gọi đến) hoặc <b>trượt để trả lời</b> (MoMo gọi ra), sau đó cấp quyền truy cập micro cho trình duyệt.</p>
           </div></li>
           <li className="guide-step"><span className="guide-step-num" aria-hidden="true">3</span><div>
-            <h3>Trò chuyện và xác minh với AI</h3>
-            <p>Khi thấy trạng thái <b>Đang nghe</b>, hãy nói như một chủ quán (ví dụ: <i>"loa không kêu"</i>, <i>"tiền khách chuyển về chưa em"</i>, hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>). Bạn có thể nói chen bất cứ lúc nào, AI sẽ tự dừng để nghe.</p>
-            <p>Khi AI yêu cầu xác minh, đọc 4 số cuối CCCD giả tương ứng:</p>
+            <h3>Trò chuyện và thử thách với AI</h3>
+            <p>Nói chuyện tự nhiên và chia sẻ vấn đề, vd: <i>"loa không kêu"</i> hoặc <i>"khách chuyển 2 triệu mà chưa thấy tiền về"</i>.</p>
+            <p>Khi AI yêu cầu xác minh, đọc 4 số cuối CCCD demo:</p>
             <ul className="guide-ids">
               <li>Tạp Hóa Minh Anh: <b>1074</b></li><li>Cơm Tấm Cô Ba: <b>1037</b></li>
               <li>Trà Sữa Mây: <b>1111</b></li><li>Trà sữa Nhà Mình: <b>3014</b></li>

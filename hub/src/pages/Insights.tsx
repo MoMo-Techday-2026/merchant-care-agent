@@ -6,6 +6,7 @@ import { PillSelect } from '../components/Filters';
 import { ChevronRight, TrendingDown, TrendingUp } from 'lucide-react';
 import type { CallTopic, ChurnReason, InsightPair, MerchantInsightsView } from '@mca/shared';
 import { useMerchantInsights, useMerchantInsightsList } from '../services/api';
+import { StatsTabs } from '../components/SectionTabs';
 import { Badge, Button, Card, ErrorState, Modal, PageTitle, Skeleton, Tabs } from '../components/ui';
 import { date, num } from '../lib/format';
 import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } from '../lib/quality';
@@ -42,7 +43,7 @@ type Open = { kind: 'problem' | 'churn'; key: string } | null;
 
 export default function Insights() {
   const [params, setParams] = useSearchParams();
-  // Cùng bộ lọc ngày với các trang khác (Tất cả · Hôm nay · 7 ngày · 30 ngày · Tùy chọn); chưa chọn thì 7 ngày như trước
+  // Cùng bộ lọc ngày với các trang khác (Tất cả · Hôm nay · Tùy chọn, 7/30 ngày chọn nhanh trong lịch); chưa chọn thì 7 ngày như trước
   const range = useDateRange(RANGE_PRESETS, '7'), period = range.preset, group = params.get('group') ?? '', province = params.get('province') ?? '';
   const filters: Filters = { period, from: period === 'custom' ? range.from : undefined, to: period === 'custom' ? range.to : undefined, group, province };
   const { data, isPending, refetch } = useMerchantInsights({ period, from: filters.from, to: filters.to, group: group || undefined, province: province || undefined });
@@ -53,14 +54,14 @@ export default function Insights() {
   const setOpen = (o: Open) => setParams(prev => { const next = new URLSearchParams(prev); next.delete('trang'); if (o) next.set('xem', `${o.kind}:${o.key}`); else next.delete('xem'); return next; }, { replace: true });
   const set = (k: string, v: string) => { const next = new URLSearchParams(params); if (v) next.set(k, v); else next.delete(k); setParams(next, { replace: true }); };
   return <>
-    <PageTitle title="Insight khách hàng"/>
-    <DateRangeFilter label="Khoảng thời gian" range={range}/>
-    <section className="care-filter" aria-label="Bộ lọc">
+    <PageTitle title="Thống kê"/>
+    <StatsTabs value="insights"/>
+    {/* Nhóm A/B/C và khu vực nằm cùng hàng với bộ lọc ngày */}
+    <DateRangeFilter label="Khoảng thời gian" range={range}>
       <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} onChange={v => set('group', v)}/>
       <PillSelect label="Khu vực" value={province} options={[['', 'Tất cả'], ...(data?.provinces ?? []).map(p => [p, p] as [string, string])]} onChange={v => set('province', v)}/>
-    </section>
+    </DateRangeFilter>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
-      <p className="care-meta">Cập nhật {date(data.asOf)} · {big(data.merchants)} merchant · {span}{period === 'all' ? '' : `, so với ${since(period)}`} · đếm theo merchant · dữ liệu minh họa</p>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant khớp bộ lọc.</p></div></Card> : <>
         <Health v={data} period={period}/>
         <div className="grid2 care-tier">

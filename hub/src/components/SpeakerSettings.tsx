@@ -48,7 +48,7 @@ function Form({ config }: { config: SpeakerConfigView }) {
       {config.updatedAt && <> Cập nhật {date(config.updatedAt)}{config.updatedBy ? ' · ' + plain(config.updatedBy) : ''}.</>}</p>
     <div className="speaker-layout">
       <Card title="Chọn câu cho loa thông báo" description="Mỗi loại thông báo có vài câu đã duyệt. Phần trong {…} được điền theo từng merchant lúc gửi.">
-        <div className="card-body stack">{list.map(m => <Choice key={m.key} m={m} disabled={!edit || pending} onPick={i => pick(m.key, i)}/>)}</div>
+        <div className="card-body stack">{list.map(m => <Choice key={m.key} m={m} disabled={!edit || pending || m.locked} onPick={i => pick(m.key, i)}/>)}</div>
       </Card>
       <Card title="Thứ tự ưu tiên phát trên loa" description="Khi nhiều thông báo cùng chờ, loa phát từ trên xuống. Báo nhận tiền luôn phát trước.">
         <ol className="card-body priority-list">{list.map((m, i) => {
@@ -72,6 +72,7 @@ function Choice({ m, disabled, onPick }: { m: SpeakerMessage; disabled: boolean;
   return <fieldset className="speaker-choice">
     <legend><strong>{m.title}</strong> <Badge tone="gray">{m.kind}</Badge></legend>
     <small className="muted">{m.when}</small>
+    {m.locked && <small className="muted inline"><Lock size={13}/> Câu cố định, không chỉnh sửa</small>}
     {m.options.map((o, i) => <div key={i} className={`speaker-option ${m.selected === i ? 'on' : ''}`}>
       <label className="inline"><input type="radio" name={'speaker-' + m.key} checked={m.selected === i} disabled={disabled} onChange={() => onPick(i)}/><span>{o}</span></label>
       <button type="button" className="icon-btn" aria-label={`Nghe thử: ${o}`} title="Nghe thử" onClick={() => preview(o)}><Volume2 size={15}/></button>

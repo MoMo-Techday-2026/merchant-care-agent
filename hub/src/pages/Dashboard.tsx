@@ -4,12 +4,13 @@ import { ChevronDown, ChevronRight, ChevronUp, Clock, Download, PhoneIncoming, S
 import { toast } from 'sonner';
 import type { CareChannel, CareChannelRow, CareItem, CareMode, CarePassiveGroup, CarePassiveItem, CarePassiveOutcome, CareListSort, CareReason, CareStatus, CareView, Stage } from '@mca/shared';
 import { fetchCareListAll, useCare, useCareList, useDashboard, useHandoffs, useIncidents, type CareListFilter } from '../services/api';
+import { StatsTabs } from '../components/SectionTabs';
 import { Badge, Button, Card, EmptyState, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
 import { date, num, now } from '../lib/format';
 import { stages, teams } from '../lib/labels';
 import { topicLabel } from '../lib/quality';
-import { DateRangeInput, PillSelect, SortSelect } from '../components/Filters';
-import { RANGE_PRESETS } from '../components/DateRange';
+import { PillSelect, SortSelect } from '../components/Filters';
+import { RANGE_PRESETS, RangeControl } from '../components/DateRange';
 
 /** Thống kê: bộ lọc ngày onboard → Tầng 1 chỉ số chính → Tầng 2 chủ động / bị động → Tầng 3 chất lượng từng kênh.
  * Mọi số do GET /views/care tính từ cơ sở dữ liệu; không tính nhóm đối chứng. */
@@ -43,11 +44,11 @@ export default function Dashboard() {
   };
   return <>
     <PageTitle title="Thống kê"/>
+    <StatsTabs value="dashboard"/>
     <TodayStrip/>
     <section className="care-filter section-gap" aria-label="Lọc theo ngày onboard">
       <strong className="tiny">Ngày onboard merchant</strong>
-      <Tabs items={RANGE_PRESETS.map(([k, t]) => [k, t])} value={preset} onChange={pick}/>
-      {preset === 'custom' && <DateRangeInput from={from} to={to} max={vnDay(now().getTime())} onChange={(f, t) => set({ range: 'custom', from: f, to: t })}/>}
+      <RangeControl preset={preset} from={from} to={to} pick={pick} onCustom={(f, t) => set({ range: 'custom', from: f, to: t })}/>
     </section>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <p className="care-meta">

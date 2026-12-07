@@ -7,7 +7,8 @@ import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { roles } from '../lib/labels';
 import { date, plain } from '../lib/format';
-import { Badge, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
+import { Badge, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, useAction } from '../components/ui';
+import { SettingsTabs } from '../components/SectionTabs';
 import NotiSettings from '../components/NotiSettings';
 import SaveBar from '../components/SaveBar';
 
@@ -92,7 +93,7 @@ export default function SettingsPage() {
   const tab = params.get('tab')==='users'?'users':params.get('tab')==='noti'?'noti':'rules';
   return <>
     <PageTitle title="Cấu hình chung"/>
-    <Tabs items={[[ 'rules','Luật chăm sóc'],['noti','Tin nhắn chăm sóc'],['users','Người dùng']]} value={tab}/>
+    <SettingsTabs value={tab}/>
     {tab==='noti' ? <NotiSettings/> : tab==='rules' ? (isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> :
       <RulesForm key={JSON.stringify(data)} settings={data} edit={can(role,'settings','edit')}/>) :
       <div className="section-gap"><DataTable data={users?.items??[]} columns={[
