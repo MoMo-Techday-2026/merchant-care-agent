@@ -77,7 +77,9 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const [muted,setMuted]=useState(false);
   useEffect(()=>{if(call.listening)setMuted(false);},[call.listening]);
   const toggleMute=()=>{if(muted){setMuted(false);if(canReply&&sttSupported())call.mic();}else{setMuted(true);if(call.listening)call.stopListening();}};
-  const phone: PhoneState=call.call?.ended?'ended':inProgress?'active':call.busy&&call.call?'connecting':!m?'idle':outbound?'ringing':'dialing';
+  // Đã kết nối ngay khi AI bắt đầu nói câu chào (lượt đầu chưa xong nên seq còn 0): đồng hồ chạy, quả cầu hiện từ câu đầu tiên
+  const connected=inProgress||(!!call.call&&!call.call.ended&&(call.speaking||call.lines.length>0));
+  const phone: PhoneState=call.call?.ended?'ended':connected?'active':call.busy&&call.call?'connecting':!m?'idle':outbound?'ringing':'dialing';
   const start=()=>{if(m&&!blocked&&!call.busy&&!hasCall&&!call.call?.quotaExhausted&&call.retry===undefined)void call.start(merchantId,direction,m.row.salutation);};
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
