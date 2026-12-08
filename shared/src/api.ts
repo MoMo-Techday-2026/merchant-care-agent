@@ -1,4 +1,5 @@
-import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision, TouchTrigger } from "./types.js";
+import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Prediction, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision, TouchTrigger, UrgencyCause, UrgencyChange } from "./types.js";
+import type { UrgencyCode, UrgencyResult } from "./urgency.js";
 import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 import type { CallJudge, CallOutcome, CallQuality, CallReview, CallTopic, JudgeAgreement } from "./quality.js";
@@ -22,6 +23,8 @@ export interface MerchantRow {
   onboardedAt?: string | null; // Điều phối: when the merchant bought / registered the speaker ("Mới onboard trước")
   /** Danh sách Merchant: lúc tạo hồ sơ và lần cập nhật gần nhất (lượt chăm sóc, việc AI làm, hoặc lúc tạo) để sắp xếp. */
   createdAt?: string | null; updatedAt?: string | null;
+  /** Urgency pill (lane A fills from profile.urgency; null = kill switch off). */
+  urgency?: UrgencyPill | null;
 }
 /** Merchant list "AI đã xử lý": the newest agent action and its outcome in plain words; `agent` is the step's name in the care flow as shown in the Hub (e.g. Lên kế hoạch chăm sóc, cuộc gọi AI, Giao Sale/FO; rows written before the four-agent names may carry the old labels). `at` empty = nothing done yet. */
 export interface AiNote { agent: string; text: string; at: string }
@@ -74,9 +77,20 @@ export interface IncidentPlan {
 export interface Merchant360 { merchant: Omit<MerchantProfile, "idLast4">; row: MerchantRow; segment: SegmentResult; decision: TouchDecision; nextNurtureAt: string | null;
   devices: DeviceView[]; txnDaily: { date: string; count: number; amount: number }[]; touchpoints: TouchpointView[]; calls: CallSummary[]; handoffs: HandoffRow[]; incidents: IncidentView[]; audit: AuditRow[];
   /** Owner-check lock: present only while locked; `fails` = the wrong 4-digit answers that set it. */
-  verifyLock: { until: string; fails: number } | null }
+  verifyLock: { until: string; fails: number } | null;
+  /** Newest prediction per model (lane A fills; absent until then). The score itself is merchant.urgency. */
+  predictions?: Prediction[];
+  /** Every prediction of the last 30 days, oldest first (the "Mức khẩn" chart); `now` = a "Chấm lại ngay" press, else the daily run. */
+  predictionHistory?: { model: Prediction["model"]; p: number; scoredAt: string; now: boolean }[];
+  /** Urgency score over the last 30 days, oldest first. `day`: rebuilt at 02:00 VN from that day's predictions, incidents and tickets (illustrative: device and onboarding as of today, no mutes);
+   * a cause: a stored change (urgency_change) at its time, `before` = the score before it; `now`: the score now. */
+  urgencyHistory?: { at: string; display: number; group: Group; kind: "day" | "now" | UrgencyCause; before?: number }[] }
 
-export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string }
+export interface MerchantSummary { id: string; storeName: string; district: string; group: Group; rule: SegmentResult["rule"]; confidence: SegmentResult["confidence"]; overridden: boolean; doNotCall: boolean; touch: Touch | null; skipped?: string;
+  /** Urgency pill for list pages (lane A fills from profile.urgency; absent = not filled / kill switch off). */
+  urgency?: UrgencyPill | null }
+/** The urgency fields a list row needs. */
+export type UrgencyPill = Pick<UrgencyResult, "display" | "group" | "lead">;
 export type AuditKind = "group_override" | "group_auto" | "dnc_on" | "dnc_off" | "settings_update" | "handoff_done" | "device_reset" | "sim_renewed" | "inapp_sent" | "ticket_created" | "merchant_created" | "orchestrated" | "insight_written" | "device_test_sound" | "device_confirmed" | "shop_closed" | "verify_locked" | "verify_unlocked" | "threshold_rejected" | "regroup_note";
 export interface AuditRow { id: number; at: string; actor: string; entity: "merchant" | "settings" | "incident" | "handoff"; entityId: string; kind: AuditKind; before: string | null; after: string | null; reason: string }
 export interface MerchantDetail { merchant: MerchantProfile; decision: TouchDecision; audit: AuditRow[] }
@@ -89,9 +103,15 @@ export interface HandoffRow { id: number; merchantId: string; storeName: string;
   createdAt: string; slaDueAt: string; escalateTo: string; overdue: boolean; escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null;
   notifications: { at: string; recipients: string[]; message: string }[]; priority: HandoffPriority; dossier: Dossier | null; doneResult: HandoffResult | null; doneNote: string | null;
   insight?: TicketInsight | null; // insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)
-  forwardedToFo?: "created" | "already_open" } // only on the close response of a CS ca "Chưa xong": a new Sale/FO ca, or one was already open
+  forwardedToFo?: "created" | "already_open"; // only on the close response of a CS ca "Chưa xong": a new Sale/FO ca, or one was already open
+  /** Signals recorded on the ticket when it was created (handoffs.urgency_signals): what a successful close withdraws. */
+  urgencySignals?: UrgencyCode[];
+  /** What closing this ticket did to the urgency score (handoffs.urgency_change), note filled in later by Điều phối. Absent = not closed / kill switch off. */
+  urgencyChange?: UrgencyChange | null } // only on the close response of a CS ca "Chưa xong": a new Sale/FO ca, or one was already open
 export interface TicketInsight { callId: string; at: string; text: string; outcome: CallOutcome; sentiment: Sentiment | null; rating: number; own: boolean } // own: the call that opened / joined this ticket
 export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupAfter: Group;
+  /** What this call did to the urgency score (calls.urgency_change); stored, so a repeat finish returns it too. Absent = kill switch off / no profile. */
+  urgency?: UrgencyChange;
   regroup?: CallRegroup } // only on the first finish response, only when the rules changed something that matters: the orchestrator's call_regrouped signal
 /** `closed`: the call is over and no Enrich will come (closed incomplete: deadline, failure or budget; or abandoned open past the call time limit). */
 export interface CallView { seq: number; ended: boolean; closed: boolean; transcript: CallRecord["transcript"]; finished?: CallFinished; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; actions: CallRecord["actions"]; enrich?: EnrichResult;
@@ -287,3 +307,7 @@ export const CALL_SCENARIOS = {
 } as const satisfies Record<string, { kind: "nurture"; label: string; trigger: TouchTrigger; note: string }>;
 export type CallScenario = keyof typeof CALL_SCENARIOS;
 export const CALL_SCENARIO_KEYS = Object.keys(CALL_SCENARIOS) as CallScenario[];
+
+/** POST /api/v1/merchants/:id/rescore ("Chấm lại ngay"): runs the illustrative scorer, stores both predictions, recomputes. */
+export interface RescoreBody { by: string }
+export interface RescoreResult { predictions: Prediction[]; change: UrgencyChange | null; urgency: UrgencyResult | null }

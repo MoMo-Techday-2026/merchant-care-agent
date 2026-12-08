@@ -3,7 +3,7 @@ import request from "supertest";
 import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { createApp } from "@mca/http";
-import { CONFIG, demoNow, thresholdRationale, type ThresholdAgentInput } from "@mca/shared";
+import { CONFIG, demoNow, thresholdRationale, urgencyChangeTemplate, type ThresholdAgentInput, type UrgencyChange } from "@mca/shared";
 import { openTurn, paceMs, runTurn } from "./callService.js";
 import { registerRoutes } from "./routes.js";
 import { OPENING } from "./agents/call.js";
@@ -635,9 +635,9 @@ describe("POST /incidents/draft: Điều phối, tín hiệu incident_created", 
 });
 
 describe("Điều phối sau cuộc gọi (tín hiệu call_regrouped)", { timeout: 20_000 }, () => {
-  const G = { before: { label: "B nghiêng A", level: "Cao", pct: 88, queued: false, route: "call" }, after: { label: "A", level: "Trung bình", pct: 74, queued: false, route: "notify" },
-    changed: ["group", "band", "route"], threshold: 70, signals: [], template: "Sau cuộc gọi, luật chấm lại: B nghiêng A (Cao 88%) → A (Trung bình 74%)." } as const;
-  const NOTE = "Merchant chuyển từ B nghiêng A sang A, độ tin cậy 74%. Kênh mới là gửi thông báo hướng dẫn trước.";
+  const G = { before: { label: "Cần hướng dẫn, nghiêng tự làm được", level: "Cao", pct: 88, queued: false, route: "call" }, after: { label: "Tự làm được", level: "Trung bình", pct: 74, queued: false, route: "notify" },
+    changed: ["group", "band", "route"], threshold: 70, signals: [], template: "Sau cuộc gọi, luật chấm lại: Cần hướng dẫn, nghiêng tự làm được (Cao 88%) → Tự làm được (Trung bình 74%)." } as const;
+  const NOTE = "Merchant chuyển từ Cần hướng dẫn, nghiêng tự làm được sang Tự làm được, độ tin cậy 74%. Kênh mới là gửi thông báo hướng dẫn trước.";
   const writer = () => { let n = 0; const llmR: Llm = { ...llm, async streamTurn(p) { n++;
     const uses = p.messages.length === 1 ? [{ id: "a", name: "phan_loai", input: {} }, { id: "b", name: "dieu_phoi", input: {} }] : [{ id: "c", name: "ghi_ly_do", input: { note: NOTE } }];
     return { stopReason: "tool_use", content: uses.map(u => ({ type: "tool_use", ...u })), toolUses: uses }; } }; return { llmR, calls: () => n }; };
@@ -656,7 +656,7 @@ describe("Điều phối sau cuộc gọi (tín hiệu call_regrouped)", { timeo
     expect(ev(r.text, "enriched")[0]).not.toHaveProperty("regroup");
     await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200);
     await settle();
-    expect(saved).toEqual([{ id: callId, b: { note: NOTE, by: "agent", before: "B nghiêng A · Cao 88%", after: "A · Trung bình 74%" } }]);
+    expect(saved).toEqual([{ id: callId, b: { note: NOTE, by: "agent", before: "Cần hướng dẫn, nghiêng tự làm được · Cao 88%", after: "Tự làm được · Trung bình 74%" } }]);
     expect(w.calls()).toBe(2);
   });
   it("không có thay đổi (như Bình Minh B → B): không gọi model, không ghi gì", async () => {
@@ -669,13 +669,70 @@ describe("Điều phối sau cuộc gọi (tín hiệu call_regrouped)", { timeo
     try {
       const w = writer(), low = await setup({ regroup: true, regroupLlm: w.llmR, scheduleCap: 8 });
       await turn(low.app, { callId: uuid() }).expect(200); await low.settle();
-      expect(low.saved.map(s => s.b)).toEqual([{ note: G.template, by: "system", before: "B nghiêng A · Cao 88%", after: "A · Trung bình 74%" }]);
+      expect(low.saved.map(s => s.b)).toEqual([{ note: G.template, by: "system", before: "Cần hướng dẫn, nghiêng tự làm được · Cao 88%", after: "Tự làm được · Trung bình 74%" }]);
       expect(w.calls()).toBe(0);
       expect(err.mock.calls.some(c => c[0] === "orchestrator_failed" && c[1] === "call_regrouped" && c[3] === "auto_reserve")).toBe(true);
       const none = await setup({ regroup: true });
       await turn(none.app, { callId: uuid() }).expect(200); await none.settle();
       expect(none.saved.map(s => (s.b as { by: string }).by)).toEqual(["system"]);
     } finally { err.mockRestore(); }
+  });
+});
+
+/** 70 A → 35 B after a call that withdrew churn (plan "Ví dụ", anh Tân); parts left out: the job reads the sides and the withdrawn signal. */
+const UCHANGE: UrgencyChange = { cause: "call", merchantId: "M-H00001", before: { score: 69.75, display: 70, group: "A", lead: "M1" }, after: { score: 35, display: 35, group: "B", lead: null },
+  withdrawn: ["M1"], parts: [], at: NOW.toISOString() };
+const UNOTE = "Điểm khẩn 70 → 35, nhóm A → B vì Rời bỏ trong 30 ngày vừa tạm rút khỏi phép tính. Quán chờ model chấm lại.";
+const urgencyWriter = () => { let n = 0; const llmU: Llm = { ...llm, async streamTurn(p) { n++;
+  const u = p.messages.length === 1 ? { id: "a", name: "diem_khan", input: {} } : { id: "b", name: "ghi_ly_do", input: { note: UNOTE } };
+  return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] }; } }; return { llmU, calls: () => n }; };
+
+describe("Điều phối sau cuộc gọi (tín hiệu urgency_changed)", { timeout: 20_000 }, () => {
+  const setup = async (o: { urgency?: UrgencyChange; regroupLlm?: Llm }) => {
+    const kit = await startData(() => NOW); kits.push(kit);
+    const saved: unknown[] = [], jobs: Promise<unknown>[] = [];
+    const port = { ...kit.port, finish: async (id: string, f: Parameters<typeof kit.port.finish>[1]) => ({ ...(await kit.port.finish(id, f)), ...(o.urgency ? { urgency: o.urgency } : {}) }),
+      saveUrgencyNote: async (ref: unknown, b: unknown) => { saved.push({ ref, b }); } };
+    const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: endTurn, kb: [], tts: async () => null, port: port as never,
+      regroupLlm: o.regroupLlm, waitUntil: p => { jobs.push(p); } }) });
+    return { app, saved, settle: () => Promise.all(jobs) };
+  };
+  it("đổi nhóm, rút tín hiệu: Điều phối viết đúng một lời giải thích (2 lượt model) gắn vào cuộc gọi; /end lần hai không chạy lại", async () => {
+    const w = urgencyWriter(), { app, saved, settle } = await setup({ urgency: UCHANGE, regroupLlm: w.llmU }), callId = uuid();
+    await turn(app, { callId }).expect(200);
+    await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200);
+    await settle();
+    expect(saved).toEqual([{ ref: { cause: "call", callId }, b: { note: UNOTE, by: "agent" } }]);
+    expect(w.calls()).toBe(2);
+  });
+  it("không đổi nhóm và không rút gì (11 → 18, C → C): không gọi model, không ghi; không có model thì lưu câu mẫu (Hệ thống)", async () => {
+    const w = urgencyWriter(), same = await setup({ urgency: { ...UCHANGE, before: { score: 11, display: 11, group: "C", lead: "M1" }, after: { score: 18, display: 18, group: "C", lead: "M1" }, withdrawn: [] }, regroupLlm: w.llmU });
+    await turn(same.app, { callId: uuid() }).expect(200); await same.settle();
+    expect([w.calls(), same.saved.length]).toEqual([0, 0]);
+    const none = await setup({ urgency: UCHANGE }), callId = uuid();
+    await turn(none.app, { callId }).expect(200); await none.settle();
+    expect(none.saved).toEqual([{ ref: { cause: "call", callId }, b: { note: urgencyChangeTemplate(UCHANGE), by: "system" } }]);
+  });
+});
+
+describe("Agent Điều phối, chế độ urgency (route nội bộ, ticket đóng và chấm lại)", () => {
+  const ai = (l: Llm, scheduleCap?: number) => {
+    const internal = express.Router();
+    return createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", internalToken: "t", internal: r => r.use(internal),
+      routes: r => registerRoutes(r, { llm: l, kb: [], tts: async () => null, port: {} as never, internal, scheduleCap }) });
+  };
+  const body = { mode: "urgency", ref: { cause: "ticket", handoffId: 3 }, change: { ...UCHANGE, cause: "ticket" } };
+  const ask = (app: unknown, b: unknown = body) => request(app as never).post("/internal/v1/orchestrate").set("x-internal-token", "t").send(b as object);
+  it("trả lời của agent; làn tự động còn ≤ 10 lượt → fallback cap không gọi model; model lỗi → fallback error; thân sai → 400 (không bao giờ 5xx)", async () => {
+    const w = urgencyWriter();
+    expect((await ask(ai(w.llmU)).expect(200)).body).toEqual({ status: "done", note: UNOTE });
+    const low = urgencyWriter();
+    expect((await ask(ai(low.llmU, 8)).expect(200)).body).toEqual({ status: "fallback", reason: "cap" });
+    expect(low.calls()).toBe(0);
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try { expect((await ask(ai({ ...llm, async streamTurn() { throw new Error("boom"); } })).expect(200)).body).toEqual({ status: "fallback", reason: "error" }); }
+    finally { err.mockRestore(); }
+    await ask(ai(w.llmU), { ...body, extra: 1 }).expect(400);
   });
 });
 
@@ -717,6 +774,22 @@ describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout
     incidents.status(inc.id, "RESOLVED", incidents.get(inc.id)!.version, "PIC B");
     prompts.length = 0;
     expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: r.ran.merchantId, purpose: { trigger: "recovery", incidentId: inc.id } });
+    expect(prompts.length).toBeGreaterThan(0); expect(prompts.every(p => p.includes(DECLINE_PAID))).toBe(true);
+  });
+  it("lịch gọi khẩn của quán khác (mô phỏng): Callbot mở đầu theo tín hiệu, merchant mô phỏng từ chối việc mất tiền", async () => {
+    const prompts: string[] = [], system: string[] = [];
+    const sim: Llm = { ...llm, async text(p) { prompts.push(p.system); return "Dạ ổn em"; } };
+    const agentSpy: Llm = { ...llm, async streamTurn(p, t) { system.push(JSON.stringify(p.system)); return llm.streamTurn(p, t); } };
+    const kit = await startData(() => NOW); kits.push(kit);
+    const plain = (kit.db.raw.prepare("SELECT id FROM merchants WHERE id LIKE 'M-0%' AND id NOT IN (SELECT merchant_id FROM incident_merchants) AND id NOT IN (SELECT merchant_id FROM merchant_flags) AND id NOT IN (SELECT merchant_id FROM handoffs WHERE status != 'done') ORDER BY id LIMIT 1").get() as { id: string }).id;
+    kit.db.raw.exec("DELETE FROM schedules");
+    // an urgent row rings only while the merchant is at A: a ticket closed "Chưa xong" keeps it there (S2) without being an open case
+    kit.db.raw.prepare("INSERT INTO handoffs(merchant_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, status, done_at, done_result) VALUES(?2, 'CS', 'Đổi số điện thoại', 's', ?1, ?1, 'x', 'done', ?1, 'not_done')").run(NOW.toISOString(), plain);
+    const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: agentSpy, simLlm: sim, kb: [], tts: async () => null, port: kit.port }) });
+    expect(kit.db.repos.schedules.createUrgentSchedule(plain, { score: 70, uncapped: 70, code: "M1", reason: "Điểm khẩn 70" }, "Điều phối")).toHaveProperty("schedule");
+    const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
+    expect(r.ran).toMatchObject({ status: "done", merchantId: plain, purpose: { trigger: "txn_drop", urgent: { code: "M1", score: 70 } } });
+    expect(system[0]).toContain("giao dịch qua MoMo của quán giảm");
     expect(prompts.length).toBeGreaterThan(0); expect(prompts.every(p => p.includes(DECLINE_PAID))).toBe(true);
   });
 });

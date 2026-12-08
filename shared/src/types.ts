@@ -1,6 +1,7 @@
 import type { AbcRule, AskNext, Confidence, SignalNote, StoreLabel } from "./abc.js";
 import type { MasterData } from "./master.js";
 import type { CallQuality } from "./quality.js";
+import type { UrgencyCode, UrgencyPart, UrgencyResult } from "./urgency.js";
 
 export type Group = "A" | "B" | "C";
 export type Sentiment = "positive" | "neutral" | "negative";
@@ -38,6 +39,8 @@ export interface MerchantProfile {
   groupOverride?: { group: Group; reason: string; at: string }; // Care-lead decision, wins over rules until cleared
   groupReview?: { group: Group; pct: number; at: string; by: string }; // Ops reviewed and kept the AI group (no pin); void once the engine group differs
   segment?: SegmentResult;
+  /** Điểm khẩn, computed on every profile read next to `segment` (services/data profile.ts, lane A). null = kill switch off (URGENCY_CONFIG.enabled); absent = not computed. */
+  urgency?: UrgencyResult | null;
   callLog: CallRecord[];
   master?: MasterData;                     // v13 master data; absent = none yet
   deviceConfirmation?: DeviceConfirmation; // the latest thing the merchant (or a test sound) confirmed about the speaker
@@ -56,7 +59,7 @@ export interface ShopClosed { reason: string; until: string }
 
 /** A merchant's self-handling label (model v2: shared/src/abc.ts, doc "Nhãn A/B/C"). The one contract the Hub, the data service and the AI agents read.
  * Every merchant has a label; little data only lowers the confidence (no "tạm tính", no "chưa phân nhóm", no B+ / B−).
- * - `group`: the label (A tự xử lý được · B tự xử lý được nếu được hỗ trợ · C không tự xử lý được). A Care-lead override wins.
+ * - `group`: the label (A tự làm được · B cần hướng dẫn · C cần làm giúp). A Care-lead override wins.
  * - `rule`: what decided the model label: "C1" | "C2" | "C3" hard rule, "SCORE" highest group score, "CAP30" an A held at B by a C event in the last 30 days.
  * - `probs`: the model's P(A), P(B), P(C), summing to 1 (unchanged by an override).
  * - `confidence`: of `group` = its probability, `pct` 0–100; level "Cao" ≥ 85 · "Trung bình" 60–84 · "Thấp" < 60. Override → { "Cao", 100 }.
@@ -141,7 +144,9 @@ type Answer<K extends keyof typeof SIGNAL_ANSWERS> = (typeof SIGNAL_ANSWERS)[K][
 export interface SignalAnswers { mapping?: Answer<"mapping">; operator?: Answer<"operator">; wifiSelf?: Answer<"wifiSelf">; simRenewal?: Answer<"simRenewal">; moneySelf?: Answer<"moneySelf">[]; hkdLink?: Answer<"hkdLink"> }
 
 /** Why an outbound call happens, for the opening line (call.trigger is "scheduled" for reminder/Ops calls). null on inbound calls. */
-export interface CallPurpose { source: "plan" | "reminder" | "ops" | "manual"; trigger: TouchTrigger; reason: string; incidentId?: string }
+export interface CallPurpose { source: "plan" | "reminder" | "ops" | "manual"; trigger: TouchTrigger; reason: string; incidentId?: string;
+  /** An urgent call (group A): the lead signal the opening line is built from and the score it was scheduled at (lane B). */
+  urgent?: { code: UrgencyCode; score: number } }
 
 export const TOUCH_TRIGGERS = ["incident", "recovery", "soundbox_offline_while_selling", "sim_expiring", "battery_low", "txn_drop",
   "welcome", "map_reminder", "first_txn_check", "nurturing", "first_txn_followup", "win_back"] as const; // win_back: a churned merchant gets a retention call, not a check-in
@@ -154,3 +159,21 @@ export const randomTraffic = (noCharge: unknown, c: { direction: string; trigger
 
 export interface Touch { trigger: TouchTrigger; channel: Channel; reason: string; countsTowardCap: boolean }
 export interface TouchDecision { touch: Touch | null; skipped?: string }
+
+// ── Urgency seams (URGENCY-CONTRACT.md). Pure types; the scorer is shared/src/urgency.ts. ──
+/** The two illustrative models: churn → signal M1, battery → signal M2. */
+export type PredictionModel = "churn" | "battery";
+/** One model score as stored in `predictions`. `reasons`: the 3 inputs shown under "Chấm lại ngay"; `scoredAt` ISO. */
+export interface Prediction { model: PredictionModel; p: number; reasons: string[]; version: string; scoredAt: string }
+export type UrgencyCause = "rescore" | "call" | "ticket";
+/** One side of an urgency change. `score` unrounded (compare thresholds on it), `display` = Math.round(score). */
+export interface UrgencySide { score: number; display: number; group: Group; lead: UrgencyCode | null }
+/** Điều phối's explanation of a change (agent) or the rule template (system, urgencyChangeTemplate). */
+export interface UrgencyNote { text: string; by: "agent" | "system"; at: string }
+/** What one event did to the urgency score. Stored as JSON on calls.urgency_change, handoffs.urgency_change, urgency_rescores.urgency_change.
+ * `withdrawn`: signal codes taken out of the sum by this event (data-confirmed rules drop by themselves and are listed too when they were present before).
+ * `parts`: the after formula, heaviest first (what the Hub prints). `scheduleId`: the urgent call schedule created in the same write, if any. */
+export interface UrgencyChange { cause: UrgencyCause; merchantId: string; before: UrgencySide; after: UrgencySide; withdrawn: UrgencyCode[]; parts: UrgencyPart[];
+  at: string; scheduleId?: number | null; note?: UrgencyNote | null }
+/** Where an UrgencyChange lives, so its note can be written back (first write wins). */
+export type UrgencyChangeRef = { cause: "call"; callId: string } | { cause: "ticket"; handoffId: number } | { cause: "rescore"; rescoreId: number };

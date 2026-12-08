@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, isLiveDemo, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger } from "@mca/shared";
+import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, isLiveDemo, LIVE_DEMO_ID, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, URGENCY_CONFIG, URGENT_TRIGGER, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger, type UrgencyCode } from "@mca/shared";
 import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { CallsRepo } from "./calls.js";
@@ -27,6 +27,10 @@ const NO_SPEAKER_TEXT: Record<string, string> = {
   welcome: "Chào mừng anh/chị đến với MoMo: hướng dẫn đặt loa báo tiền cho cửa hàng", map_reminder: "Gợi ý đặt loa báo tiền trong app MoMo, kèm hướng dẫn từng bước",
 };
 const IN_APP_PER_TICK = 5; // shortcut: 5 in-app sends per tick; a queue when volume grows
+/** Plan "Hàng đợi gọi": at most 5 urgent auto calls an hour (the demo phone not counted) and 2 urgent calls per merchant per signal in 7 days. */
+const URGENT_PER_HOUR = 5, URGENT_PER_SIGNAL_7D = 2;
+/** The demo phone's urgent row rings at any hour and whatever the auto budget: it rings a phone in hand on the live lane (plan "Hàng đợi gọi"). */
+const demoUrgent = (s: { merchantId: string; urgency: number | null }) => isLiveDemo(s.merchantId) && s.urgency !== null;
 export interface TrafficClaim { callId: string; merchantId: string; direction: "outbound" | "inbound" }
 export const FOLLOW_UP_ACTOR = "Lên kế hoạch chăm sóc";
 const FOLLOW_UP_PER_READ = 20;
@@ -59,6 +63,11 @@ const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleCon
   return t ? dispatchSignal({ type: t, merchantId: m.id }, { rule: purpose }) : purpose(); // journey signal: rule path, no model
 };
 /** What claim() hands the runner: `purpose` lets it run an incident call with the decline-paid persona (the simulated merchant never agrees to pay). */
+/** Why an urgent call was not scheduled. off = feature/stub; open_case = an open incident or ticket; cap_7d = 2 urgent calls for this signal in 7 days;
+ * hourly_cap = 5 urgent auto calls this hour (the row is not created; the merchant just shows at A); do_not_call / outside_window = cannot call → the caller opens a ticket. */
+export type UrgentSkip = "off" | "already_scheduled" | "open_case" | "cap_7d" | "hourly_cap" | "do_not_call" | "outside_window";
+export type UrgentScheduleResult = { schedule: ScheduleRow } | { skipped: UrgentSkip; note: string };
+export interface UrgentRequest { score: number; uncapped: number; code: UrgencyCode; reason: string }
 export interface ScheduleClaim { id: number; callId: string; merchantId: string; purpose: CallPurpose; ring?: true } // ring: the live phone rings; nobody is simulated
 
 /** Ops-scheduled outbound calls. The ai-service claims one due row per tick and runs it as a simulated call. */
@@ -67,8 +76,9 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   const setMany = (ids: number[], status: ScheduleRow["status"], note: string | null, callId?: string) =>
     run(db, `UPDATE schedules SET status = ?, note = ?, call_id = coalesce(?, call_id), updated_at = ? WHERE id ${IN}`, status, note, callId ?? null, now().toISOString(), JSON.stringify(ids));
   const set = (id: number, status: ScheduleRow["status"], note: string | null, callId?: string) => setMany([id], status, note, callId);
-  const dueRows = () => rows<{ id: number; merchantId: string; reason: string; purpose: string | null }>(db,
-    "SELECT id, merchant_id AS merchantId, reason, purpose FROM schedules WHERE status = 'pending' AND due_at <= ? ORDER BY due_at, id", now().toISOString());
+  // claim order: the demo phone first, then the urgency score (NULL = not urgent sorts last), then the oldest
+  const dueRows = () => rows<{ id: number; merchantId: string; reason: string; purpose: string | null; urgency: number | null }>(db,
+    "SELECT id, merchant_id AS merchantId, reason, purpose, urgency FROM schedules WHERE status = 'pending' AND due_at <= ? ORDER BY merchant_id = ? DESC, urgency DESC, due_at, id", now().toISOString(), LIVE_DEMO_ID);
   const failRun = (ids: number[], callIds: string[], note: string) => {
     setMany(ids, "failed", note);
     if (callIds.length) calls.closeIncomplete(callIds, note);
@@ -222,12 +232,12 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
      * `only`: this merchant's due rows only (the live phone's own poll claims its ring at once, without waiting for a Hub tab or the care-tick). */
     claim(hold?: string, only?: string): ScheduleClaim | null {
       return tx(() => {
-        const at = now(), rules = cfg();
+        const at = now(), rules = cfg(), open = inCallWindow(at, rules);
         recoverExpired();
         rings?.expire(); // an unanswered ring closes its schedule ("Không nghe máy")
-        if (!inCallWindow(at, rules)) return null; // stays pending until the window opens
-        if (!hold) run(db, "UPDATE schedules SET note = NULL WHERE status = 'pending' AND note IS NOT NULL"); // budget is back: drop old hold notes
-        const due = dueRows().filter(s => !only || s.merchantId === only); if (!due.length) return null;
+        if (open && !hold) run(db, "UPDATE schedules SET note = NULL WHERE status = 'pending' AND note IS NOT NULL"); // budget is back: drop old hold notes
+        // outside the window only the demo phone's urgent row runs; the rest stays pending until the window opens
+        const due = dueRows().filter(s => (!only || s.merchantId === only) && (open || demoUrgent(s))); if (!due.length) return null;
         const mids = [...new Set(due.map(s => s.merchantId))], ps = new Map(profile.many(mids).map(p => [p.id, p]));
         const busy = onCall(mids, new Date(at.getTime() - rules.maxCallMinutes * 60_000).toISOString());
         // the schedule's own incident still open? (the profile's openIncident is the newest one: a merchant in a later incident still gets the earlier incident's call)
@@ -244,13 +254,15 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           const skip = exclusion ? EXCLUSION_LABEL[exclusion]
             : incident ? (!incidentOpen(m, purpose!.incidentId) ? "Sự cố đã xử lý xong" : m.openIncident?.id === purpose!.incidentId && m.openIncident?.notified ? "Merchant đã nghe báo sự cố" : null) // heard meanwhile (e.g. a Hub call): no repeat
             : recovery ? (m.lastRecoveryAt && m.lastIncidentClosedAt && m.lastRecoveryAt >= m.lastIncidentClosedAt ? "Đã hỏi lại sau sự cố" : null) // checked in meanwhile (e.g. a Hub call)
+            // an urgent row rings only while the merchant is still urgent: an open incident takes its own route; a call or ticket meanwhile may have fixed it
+            : purpose?.urgent && m.openIncident ? "Đang có sự cố mở" : purpose?.urgent && m.urgency?.group !== "A" ? "Quán đã hết khẩn"
             : !isLiveDemo(m.id) && proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
           if (skip) { mark(s.id, "skipped", skip); continue; }
           // merchant busy on another live call: leave pending, retry next tick
           if (busy.has(m.id)) continue;
           // a system check-in (stored purpose) keeps its own window and waits for the next morning; an Ops callback keeps the wider window
-          if (purpose && !inCallWindow(at, rules, purpose.trigger)) continue;
-          if (hold) { mark(s.id, "pending", hold); continue; }
+          if (purpose && !demoUrgent(s) && !inCallWindow(at, rules, purpose.trigger)) continue;
+          if (hold && !demoUrgent(s)) { mark(s.id, "pending", hold); continue; }
           flush();
           const callId = randomUUID(), why = purpose ?? opsPurpose(m, s.reason, at, rules);
           calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, !incident && !recovery, why); // an incident or recovery call holds no cap slot
@@ -305,6 +317,36 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           }
         }
         return null;
+      });
+    },
+    /** An urgent call schedule for a merchant that just reached A, due now; called by urgency.recompute INSIDE its tx (the nested tx joins it).
+     * Writes schedules.urgency = u.uncapped and urgent_code = u.code, purpose.urgent = { code, score }. One read decides every skip, first match wins:
+     * off · already_scheduled (an urgent row pending / running) · open_case (open incident or ticket) · do_not_call (any outbound exclusion) · cap_7d · outside_window · hourly_cap.
+     * The demo phone skips the last two: it rings at any hour and its calls do not count toward the hourly cap. */
+    createUrgentSchedule(merchantId: string, u: UrgentRequest, by: string): UrgentScheduleResult {
+      return tx(() => {
+        const at = now(), iso = at.toISOString(), demo = isLiveDemo(merchantId), trigger = URGENT_TRIGGER[u.code];
+        const skip = (skipped: UrgentSkip, note: string): UrgentScheduleResult => ({ skipped, note });
+        if (!URGENCY_CONFIG.enabled) return skip("off", "Điểm khẩn đang tắt");
+        const f = row<{ queued: number; incident: number; ticket: number; flags: string | null; same7d: number; hour: number }>(db, `SELECT
+          EXISTS(SELECT 1 FROM schedules WHERE merchant_id = ?1 AND urgent_code IS NOT NULL AND status IN ('pending','running')) AS queued,
+          EXISTS(SELECT 1 FROM incident_merchants im JOIN incidents i ON i.id = im.incident_id WHERE im.merchant_id = ?1 AND i.status IN ('NOTIFYING','MITIGATED')) AS incident,
+          EXISTS(SELECT 1 FROM handoffs WHERE merchant_id = ?1 AND status != 'done') AS ticket,
+          (SELECT group_concat(flag) FROM merchant_flags WHERE merchant_id = ?1) AS flags,
+          (SELECT count(*) FROM schedules WHERE merchant_id = ?1 AND urgent_code = ?2 AND created_at >= ?3 AND status NOT IN ('skipped','cancelled')) AS same7d,
+          (SELECT count(*) FROM schedules WHERE urgent_code IS NOT NULL AND merchant_id != ?4 AND created_at >= ?5 AND status NOT IN ('skipped','cancelled')) AS hour`,
+          merchantId, u.code, new Date(at.getTime() - 7 * DAY).toISOString(), LIVE_DEMO_ID, new Date(at.getTime() - 3_600_000).toISOString())!;
+        if (f.queued) return skip("already_scheduled", "Đã có lịch gọi khẩn đang chờ");
+        if (f.incident || f.ticket) return skip("open_case", f.incident ? "Đang có sự cố mở" : "Đang có ticket mở");
+        const flags = new Set(f.flags?.split(",")), ex = (["suspected_fraud", "do_not_call", "holdout"] as const).find(x => flags.has(x)); // outboundExclusion's order, from the flags row
+        if (ex) return skip("do_not_call", EXCLUSION_LABEL[ex]);
+        if (f.same7d >= URGENT_PER_SIGNAL_7D) return skip("cap_7d", `Đã gọi khẩn ${URGENT_PER_SIGNAL_7D} lần trong 7 ngày cho cùng tín hiệu`);
+        if (!demo && !inCallWindow(at, cfg(), trigger)) return skip("outside_window", "Ngoài khung giờ gọi");
+        if (!demo && f.hour >= URGENT_PER_HOUR) return skip("hourly_cap", `Đã đủ ${URGENT_PER_HOUR} cuộc gọi khẩn trong giờ, quán chờ ở nhóm A`);
+        const reason = u.reason.slice(0, 300), purpose: CallPurpose = { source: "plan", trigger, reason, urgent: { code: u.code, score: u.score } };
+        const r = run(db, `INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose, urgency, urgent_code)
+          VALUES(?1, ?2, ?3, ?4, ?2, ?2, ?5, ?6, ?7)`, merchantId, iso, reason, by, JSON.stringify(purpose), u.uncapped, u.code);
+        return { schedule: get(Number(r.lastInsertRowid))! };
       });
     },
     result(id: number, callId: string, status: "done" | "failed", note: string | null): ScheduleRow | undefined {

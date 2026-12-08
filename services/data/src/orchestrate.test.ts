@@ -29,7 +29,7 @@ const settle = async (app: ReturnType<typeof mk>["app"], id: string) => {
 describe("orchestrator on create", () => {
   it("Sale đăng ký hộ (B): agent trả ghi chú → in-app chào ngay + Cuộc gọi AI xếp lịch gọi + Cập nhật hồ sơ; bảng Merchant hiện nhãn và lượt tiếp", async () => {
     let release!: () => void;
-    const orchestrate = vi.fn<Orchestrate>(() => new Promise(r => { release = () => r({ status: "done", note: "Nhóm B vì mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." }); }));
+    const orchestrate = vi.fn<Orchestrate>(() => new Promise(r => { release = () => r({ status: "done", note: "Cần hướng dẫn vì mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." }); }));
     const { db, app } = mk(orchestrate);
     const { id } = (await request(app).post("/api/v1/merchants").set(H).send(SALE).expect(201)).body;
     expect(orchestrate).toHaveBeenCalledWith(id);
@@ -37,12 +37,12 @@ describe("orchestrator on create", () => {
     expect(pending).toMatchObject({ group: "B", lean: "C", orchestration: { status: "pending", steps: [] } }); // label is there before the agent answers
     release();
     const row = await settle(app, id);
-    expect(row.orchestration).toMatchObject({ status: "done", headline: "AI gọi hướng dẫn · đã xếp lịch", note: "Nhóm B vì mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." });
-    expect(row.orchestration.steps.map((s: { agent: string }) => s.agent)).toEqual(["Phân nhóm tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Cuộc gọi AI", "Cập nhật hồ sơ"]);
-    expect(row.orchestration.steps[0].text).toBe("Nhóm B nghiêng C · Tự xử lý được nếu được hỗ trợ · độ tin cậy Thấp 57%");
+    expect(row.orchestration).toMatchObject({ status: "done", headline: "AI gọi hướng dẫn · đã xếp lịch", note: "Cần hướng dẫn vì mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." });
+    expect(row.orchestration.steps.map((s: { agent: string }) => s.agent)).toEqual(["Khả năng tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Cuộc gọi AI", "Cập nhật hồ sơ"]);
+    expect(row.orchestration.steps[0].text).toBe("Cần hướng dẫn, nghiêng cần làm giúp · độ tin cậy Thấp 57%");
     expect(touches(db, id)).toEqual([{ channel: "in_app", trigger: "welcome" }]);
     expect(db.repos.schedules.list()).toMatchObject([{ merchantId: id, reason: "Gọi hướng dẫn merchant mới", status: "pending", createdBy: "Lên kế hoạch chăm sóc" }]);
-    expect(db.repos.audit.list("merchant", id)[0]).toMatchObject({ kind: "orchestrated", actor: "Lên kế hoạch chăm sóc", after: "B nghiêng C · AI gọi hướng dẫn · đã xếp lịch" });
+    expect(db.repos.audit.list("merchant", id)[0]).toMatchObject({ kind: "orchestrated", actor: "Lên kế hoạch chăm sóc", after: "Cần hướng dẫn, nghiêng cần làm giúp · AI gọi hướng dẫn · đã xếp lịch" });
     // a late second answer changes nothing (actions run once)
     db.repos.orchestrations.finish(id, { status: "fallback", reason: "error" });
     expect(db.repos.schedules.list()).toHaveLength(1);
@@ -50,7 +50,7 @@ describe("orchestrator on create", () => {
   });
 
   it("tự đăng ký qua form có loa, ít dữ liệu (B nghiêng A, độ tin cậy Thấp): thông báo hướng dẫn qua app và loa, không xếp cuộc gọi", async () => {
-    const { db, app } = mk(async () => ({ status: "done", note: "Nhóm B nghiêng A." }));
+    const { db, app } = mk(async () => ({ status: "done", note: "Cần hướng dẫn, nghiêng tự làm được." }));
     const { id } = (await request(app).post("/api/v1/merchants").set(H).send(SELF).expect(201)).body;
     const row = await settle(app, id);
     expect(row).toMatchObject({ lean: "A", confidence: { level: "Thấp" }, orchestration: { status: "done", headline: "Đã gửi thông báo hướng dẫn" } });
@@ -64,7 +64,7 @@ describe("orchestrator on create", () => {
     const { id } = (await request(app).post("/api/v1/merchants").set(H).send(SALE).expect(201)).body;
     const row = await settle(app, id);
     err.mockRestore();
-    expect(row).toMatchObject({ group: "B", orchestration: { status: "fallback", note: "Lên kế hoạch chăm sóc chưa phản hồi. Hành động đã chạy theo nhóm." } });
+    expect(row).toMatchObject({ group: "B", orchestration: { status: "fallback", note: "Lên kế hoạch chăm sóc chưa phản hồi. Hành động đã chạy theo khả năng tự xử lý." } });
     expect(db.repos.schedules.list()).toHaveLength(1);
   });
 
@@ -84,7 +84,7 @@ describe("orchestrator on create", () => {
     };
     const c = run(SALE, "C"), b = run({ ...SALE, phone: "0987000111", storeName: "Tạp Hóa B" }), a = run({ ...SALE, phone: "0987000222", storeName: "Tạp Hóa A" }, "A");
     expect(c.o).toMatchObject({ headline: "AI gọi hướng dẫn · đã xếp lịch" });
-    expect(c.o.steps.map(s => s.agent)).toEqual(["Phân nhóm tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Cuộc gọi AI", "Cập nhật hồ sơ"]);
+    expect(c.o.steps.map(s => s.agent)).toEqual(["Khả năng tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Cuộc gọi AI", "Cập nhật hồ sơ"]);
     expect(c.o.steps[3]!.text).toContain("hỗ trợ từ xa");
     expect(db.raw.prepare("SELECT follow_up AS f FROM touchpoints WHERE merchant_id = ? AND channel = 'in_app'").get(c.id)).toEqual({ f: 0 }); // the call follows up, not an A-loop reminder
     expect(schedules.list().map(s => [s.merchantId, s.reason])).toEqual([[b.id, "Gọi hướng dẫn merchant mới"], [c.id, "Gọi hỗ trợ từ xa merchant mới"]]); // newest first; A gets no call

@@ -1,7 +1,8 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, callWindowOff, INCIDENT_TEXT_LIMIT as LIM, isLiveDemo, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, type ThresholdAgentInput } from "@mca/shared";
+import { CALL_OUTCOMES, callWindowOff, INCIDENT_TEXT_LIMIT as LIM, isLiveDemo, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, urgencyChangeTemplate,
+  type ThresholdAgentInput, type UrgencyChange, type UrgencyChangeRef, type UrgencyNote } from "@mca/shared";
 import { ADDRESS_OPTIONS } from "@mca/shared";
 type Province = keyof typeof ADDRESS_OPTIONS;
 import type { Db } from "../db.js";
@@ -94,9 +95,13 @@ export type Orchestrate = (merchantId: string) => Promise<AgentAnswer>;
 /** Background step after a counted review label. `trigger` false (THRESHOLD_TRIGGER=off) → no proposals; no `agent` (THRESHOLD_AGENT=off, no AI URL) → template rationale only.
  * `agent` answers the CONTRACT shape ({status:"done",value,rationale} | {status:"fallback",…}); finishAgent validates it. */
 export interface ThresholdHooks { trigger: boolean; agent?: (input: ThresholdAgentInput) => Promise<unknown> }
+/** Điều phối's explanation of an urgency change (signal urgency_changed, ai service /orchestrate mode "urgency"): never throws, `fallback` on any failure. */
+export type UrgencyAgent = (ref: UrgencyChangeRef, change: UrgencyChange) => Promise<AgentAnswer>;
+/** How long "Chấm lại ngay" waits for Điều phối's two sentences before answering with the rule template. */
+export const RESCORE_NOTE_MS = 15_000;
 const ADMIN_ONLY = { threshold: "Chỉ Admin được duyệt đề xuất ngưỡng.", settings: "Chỉ Admin được đổi cấu hình chung." };
 
-export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrate?: Orchestrate, waitUntil?: (p: Promise<unknown>) => void, threshold: ThresholdHooks = { trigger: true }) {
+export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrate?: Orchestrate, waitUntil?: (p: Promise<unknown>) => void, threshold: ThresholdHooks = { trigger: true }, urgencyAgent?: UrgencyAgent) {
   const { master, merchants, calls, handoffs, incidents, settings, views, schedules, replay, orchestrations, quality, thresholds } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
@@ -109,6 +114,20 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     const by = typeof req.body?.by === "string" ? req.body.by.trim() : "";
     if (roleOf(by) === "ADMIN") return by;
     res.status(403).json({ error: "forbidden", message }); return undefined;
+  };
+  /** Điều phối explains an urgency change, after the tx that made it: the agent when the group moved or a signal was withdrawn (otherwise, off, failed or slower than `ms`:
+   * the rule template), stored first-write-wins. Resolves to the stored note's content; never rejects. */
+  const explainUrgency = async (ref: UrgencyChangeRef, change: UrgencyChange, ms: number): Promise<UrgencyNote | null> => {
+    try {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const ask = urgencyAgent && (change.before.group !== change.after.group || change.withdrawn.length)
+        ? dispatchSignal({ type: "urgency_changed", ref, change }, { agent: () => urgencyAgent(ref, change) }).catch((e): AgentAnswer => { console.error("urgency_agent_failed", e); return { status: "fallback", reason: "error" }; })
+        : undefined;
+      const a = ask && await Promise.race([ask, new Promise<undefined>(ok => { timer = setTimeout(() => ok(undefined), ms); })]).finally(() => clearTimeout(timer));
+      const note: UrgencyNote = a?.status === "done" ? { text: a.note, by: "agent", at: db.now().toISOString() } : { text: urgencyChangeTemplate(change), by: "system", at: db.now().toISOString() };
+      db.repos.urgency.saveNote(ref, note);
+      return note;
+    } catch (e) { console.error("urgency_note_failed", e); return null; }
   };
   const last4 = (ids: string[]) => new Map(rows<{ id: string; s: string }>(db.raw, "SELECT id, id_last4 AS s FROM merchants WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)).map(r => [r.id, r.s]));
 
@@ -186,7 +205,8 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.post("/handoffs/:id/take", (req, res) => {
     const b = TakeBody.safeParse(req.body); if (!b.success) return bad(res);
     const t = handoffs.get(Number(req.params.id)); if (!t) return notFound(res);
-    if (roleOf(b.data.by) !== (QUEUE_EDITOR[t.to] ?? "OPS_TEAM")) return res.status(403).json({ error: "forbidden", message: "Vai trò của bạn chỉ được xem ca này, không nhận ca được" });
+    const role = roleOf(b.data.by); // Admin may claim any queue (demo: Admin takes the CS / Sale / FO ticket the AI could not close)
+    if (role !== "ADMIN" && role !== (QUEUE_EDITOR[t.to] ?? "OPS_TEAM")) return res.status(403).json({ error: "forbidden", message: "Vai trò của bạn chỉ được xem ca này, không nhận ca được" });
     const h = handoffs.take(Number(req.params.id), b.data.by);
     if (h === undefined) return notFound(res);
     if (h === "taken") return res.status(409).json({ error: "already_taken" });
@@ -194,13 +214,24 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   });
   r.post("/handoffs/:id/done", (req, res) => {
     const b = DoneBody.safeParse(req.body); if (!b.success) return bad(res);
-    const t = handoffs.get(Number(req.params.id)); if (!t) return notFound(res);
+    const t = rows<{ takenBy: string | null }>(db.raw, "SELECT taken_by AS takenBy FROM handoffs WHERE id = ?", Number(req.params.id))[0]; if (!t) return notFound(res); // done() reads the full row
     // a claimed ticket is closed by whoever claimed it, or an Admin
     if (t.takenBy && t.takenBy !== b.data.by && roleOf(b.data.by) !== "ADMIN") return res.status(403).json({ error: "not_claimer", message: "Chỉ người đã nhận ca (hoặc Admin) được đóng ca này" });
     const h = handoffs.done(Number(req.params.id), b.data.by, b.data.note, b.data.result);
     if (h === undefined) return notFound(res);
     if (h === "not_taken") return res.status(409).json({ error: "not_taken" });
     res.json(h);
+    if (h.urgencyChange) { const work = explainUrgency({ cause: "ticket", handoffId: h.id }, h.urgencyChange, 60_000); if (waitUntil) waitUntil(work); else void work; } // the Hub re-reads the ticket for the note
+  });
+  // "Chấm lại ngay" (URGENCY-CONTRACT.md): lane A implements urgency.rescore and fires the Điều phối explanation (signal urgency_changed) in the background
+  r.post("/merchants/:id/rescore", (req, res) => {
+    const b = z.object({ by: z.string().trim().min(1).max(120) }).strict().safeParse(req.body); if (!b.success) return bad(res);
+    let out: ReturnType<typeof db.repos.urgency.rescore>;
+    try { out = db.repos.urgency.rescore(req.params.id!, b.data.by); } catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code }); throw e; }
+    const { rescoreId, ...result } = out, change = result.change;
+    if (!change) return res.json(result);
+    // the urgent schedule is already committed; the answer waits for Điều phối's two sentences (the demo shows them at once), the template after RESCORE_NOTE_MS
+    void explainUrgency({ cause: "rescore", rescoreId }, change, RESCORE_NOTE_MS).then(note => res.json({ ...result, change: { ...change, note } }));
   });
 
   r.get("/settings", (_q, res) => res.json(settings.view()));

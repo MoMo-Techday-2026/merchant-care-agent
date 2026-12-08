@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { CONFIG, demoNow, thresholdRationale, type CallRegroup, type IncidentPlan, type ThresholdAgentInput } from "@mca/shared";
+import { CONFIG, demoNow, scoreUrgency, thresholdRationale, type CallRegroup, type IncidentPlan, type ThresholdAgentInput, type UrgencyChange } from "@mca/shared";
 import { makeMerchant } from "../../../../shared/src/testing.js";
-import { checkRegroupNote, handleSignal, IncidentDraftLimits, incidentTools, orchestrate, orchestrateAfterCall, orchestrateIncident, orchestrateThreshold, OrchestratorError, regroupTools, ROLE, thresholdStats } from "./orchestrator.js";
+import { checkRegroupNote, handleSignal, IncidentDraftLimits, incidentTools, orchestrate, orchestrateAfterCall, orchestrateIncident, orchestrateThreshold, orchestrateUrgency, OrchestratorError, regroupTools, ROLE, thresholdStats, urgencyTools } from "./orchestrator.js";
 import type { AgentContext } from "../dataPort.js";
 import type { Llm, TurnMsg } from "../llm.js";
 
@@ -28,17 +28,17 @@ const results = (msgs: TurnMsg[]) => (msgs.at(-1)!.content as { tool_use_id: str
 
 describe("Agent Điều phối, tín hiệu merchant_registered", () => {
   it("gọi engine chấm điểm và quy tắc điều phối làm công cụ, rồi trả ghi chú cho nhân viên", async () => {
-    const { llm, seen } = scripted([["phan_loai"], ["dieu_phoi"], "**Nhóm B nghiêng C**, độ tin cậy Thấp vì mới đăng ký.\nLượt đầu: AI gọi hướng dẫn."]);
-    expect(await orchestrate(llm, ctx)).toBe("Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
-    expect(results(seen[1]!)).toMatchObject([{ id: "tu-phan_loai", group: "B", lean: "C", confidence: { level: "Thấp", pct: 50 }, careLabel: "Tự xử lý được nếu được hỗ trợ" }]);
+    const { llm, seen } = scripted([["phan_loai"], ["dieu_phoi"], "**Cần hướng dẫn, nghiêng cần làm giúp**, độ tin cậy Thấp vì mới đăng ký.\nLượt đầu: AI gọi hướng dẫn."]);
+    expect(await orchestrate(llm, ctx)).toBe("Cần hướng dẫn, nghiêng cần làm giúp, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
+    expect(results(seen[1]!)).toMatchObject([{ id: "tu-phan_loai", group: "B", lean: "C", confidence: { level: "Thấp", pct: 50 }, careLabel: "Cần hướng dẫn", nhan: "Cần hướng dẫn, nghiêng cần làm giúp" }]);
     expect(results(seen[2]!)).toMatchObject([{ id: "tu-dieu_phoi", route: "call", action: expect.stringContaining("cuộc gọi hướng dẫn") }]);
   });
 
   it("tối đa 2 câu, không mã merchant hay khu vực trong đầu vào lẫn ghi chú; tín hiệu kèm giá trị thật", async () => {
     const sale = { ...ctx, profile: makeMerchant({ id: "M4B-2EC3C9134B", lifecycle: { purchasedAt: NOW.toISOString(), deliveredAt: NOW.toISOString() },
       master: { source: "Đăng ký từ form" as const, profile: {}, stores: [{ code: "X", data: { purchaseChannel: "Qua Sale" } }] } }) };
-    const { llm, seen } = scripted([["phan_loai", "dieu_phoi"], "Merchant Tiệm QC (M4B-2EC3C9134B, Q.1, TP.HCM) nhóm B nghiêng C vì mua loa qua Sale. Lượt đầu: AI gọi hướng dẫn. Gọi trong khung 8:00–21:00. Nếu chưa xong chuyển Sale/FO."]);
-    expect(await orchestrate(llm, sale)).toBe("Merchant Tiệm QC nhóm B nghiêng C vì mua loa qua Sale. Lượt đầu: AI gọi hướng dẫn.");
+    const { llm, seen } = scripted([["phan_loai", "dieu_phoi"], "Merchant Tiệm QC (M4B-2EC3C9134B, Q.1, TP.HCM) cần hướng dẫn, nghiêng cần làm giúp vì mua loa qua Sale. Lượt đầu: AI gọi hướng dẫn. Gọi trong khung 8:00–21:00. Nếu chưa xong chuyển Sale/FO."]);
+    expect(await orchestrate(llm, sale)).toBe("Merchant Tiệm QC cần hướng dẫn, nghiêng cần làm giúp vì mua loa qua Sale. Lượt đầu: AI gọi hướng dẫn.");
     expect(JSON.stringify(seen[0])).not.toMatch(/M4B-|Q\.1|TP\.HCM/);
     expect(results(seen[1]!)[0]).toMatchObject({ signals: ["Mua loa: Qua Sale (điểm trừ)"], hasSpeaker: true });
   });
@@ -49,10 +49,10 @@ describe("Agent Điều phối, tín hiệu merchant_registered", () => {
   it("ghi chú nêu nhóm khác engine → loại", async () => {
     await expect(orchestrate(scripted([["phan_loai", "dieu_phoi"], "Merchant thuộc nhóm A, gửi in-app."]).llm, ctx)).rejects.toThrow("bad_note");
   });
-  it("model v2: ghi chú nêu sai nghiêng, hoặc dùng cách gọi cũ B+ / B− / tạm tính → loại", async () => {
-    for (const note of ["Merchant nhóm B nghiêng A vì mới đăng ký.", "Merchant nhóm B+ vì mới đăng ký.", "Merchant nhóm B− vì mới đăng ký.", "Merchant nhóm B, tạm tính vì mới đăng ký."])
+  it("model v2: ghi chú nêu sai nghiêng, viết nhãn bằng chữ cái A/B/C (nay là mức khẩn), hoặc dùng cách gọi cũ B+ / B− / tạm tính → loại", async () => {
+    for (const note of ["Merchant nhóm B nghiêng A vì mới đăng ký.", "Merchant nhóm B nghiêng C vì mới đăng ký.", "Merchant cần hướng dẫn, nghiêng tự làm được vì mới đăng ký.", "Merchant nhóm B+ vì mới đăng ký.", "Merchant nhóm B− vì mới đăng ký.", "Merchant nhóm B, tạm tính vì mới đăng ký."])
       await expect(orchestrate(scripted([["phan_loai", "dieu_phoi"], note]).llm, ctx), note).rejects.toThrow("bad_note");
-    expect(await orchestrate(scripted([["phan_loai", "dieu_phoi"], "Merchant nhóm B nghiêng C, độ tin cậy Thấp vì chưa có dữ liệu."]).llm, ctx)).toBe("Merchant nhóm B nghiêng C, độ tin cậy Thấp vì chưa có dữ liệu.");
+    expect(await orchestrate(scripted([["phan_loai", "dieu_phoi"], "Merchant cần hướng dẫn, nghiêng cần làm giúp, độ tin cậy Thấp vì chưa có dữ liệu."]).llm, ctx)).toBe("Merchant cần hướng dẫn, nghiêng cần làm giúp, độ tin cậy Thấp vì chưa có dữ liệu.");
   });
 
   it("vòng công cụ không dừng → loại sau 4 lượt", async () => {
@@ -64,7 +64,7 @@ describe("Agent Điều phối, tín hiệu merchant_registered", () => {
 const THRESHOLD_INPUT: ThresholdAgentInput = { current: 0.7, proposed: 0.65, direction: "lower", deciding: { from: 65, to: 69, n: 51, kept: 49, ratePct: 96, lowPct: 87 },
   bands: [[0, 54, 18, 12], [55, 59, 14, 10], [60, 64, 33, 28], [65, 69, 51, 49], [70, 74, 31, 30], [75, 79, 18, 18], [80, 84, 6, 6], [85, 100, 4, 4]].map(([from, to, n, kept]) => ({ from: from!, to: to!, n: n!, kept: kept! })),
   windowDays: 90, minLabels: 30, lowerLowPct: 80, raiseTargetPct: 90 };
-const GOOD = "Trong 90 ngày gần đây, ở độ tin cậy 65–69% Ops giữ nguyên nhóm AI 49/51 lượt duyệt (96%, cận dưới 95% là 87%). Hạ ngưỡng từ 70% xuống 65% thì merchant có độ tin cậy 65–69% không cần Ops duyệt nhóm nữa.";
+const GOOD = "Trong 90 ngày gần đây, ở độ tin cậy 65–69% Ops giữ nguyên nhãn AI 49/51 lượt duyệt (96%, cận dưới 95% là 87%). Hạ ngưỡng từ 70% xuống 65% thì merchant có độ tin cậy 65–69% không cần Ops duyệt khả năng tự xử lý nữa.";
 type Call = { name: string; input?: unknown };
 const stats: Call = { name: "thong_ke_nhan" }, propose = (rationale = GOOD, value: unknown = 65): Call => ({ name: "de_xuat_nguong", input: { value, rationale } });
 /** Scripted model for threshold mode: each step is the tool calls of one round, or a final text. */
@@ -158,7 +158,7 @@ describe("Agent Điều phối, tín hiệu incident_created (vòng công cụ)"
     expect(await orchestrateIncident(llm, INC, PLAN, 14)).toEqual({ ...TEXTS, note: NOTE });
     expect(seen).toHaveLength(2);
     const [r1, r2] = replies(seen[1]!).map(r => JSON.parse(r.content));
-    expect(r1).toEqual({ muc_do: "P1", he_thong: "Thanh toán QR", tong_merchant: 14, theo_nhom: { A: 6, B: 4, C: 4 }, co_loa_dang_ket_noi: 12, loa_mat_ket_noi: 2, khong_lien_he: 0 });
+    expect(r1).toEqual({ muc_do: "P1", he_thong: "Thanh toán QR", tong_merchant: 14, theo_kha_nang_tu_xu_ly: { "Tự làm được": 6, "Cần hướng dẫn": 4, "Cần làm giúp": 4 }, co_loa_dang_ket_noi: 12, loa_mat_ket_noi: 2, khong_lien_he: 0 });
     expect(r2).toMatchObject({ thong_bao_trong_ung_dung: 14, loa_doc: 12, ai_goi: { de_xuat: 5, du_dieu_kien: 7, giu_lai: 1, tran: 5 }, mo_ca_truc_P1: true, bat_buoc_co: ["14 merchant", "5 merchant"] });
   });
   it("kết quả công cụ và tin nhắn đầu tiên không có mã merchant, mã sự cố hay tên quán", async () => {
@@ -214,8 +214,8 @@ describe("Agent Điều phối nhận tín hiệu: một lối vào, mỗi loạ
   it("merchant_registered, threshold_proposal, incident_created: mỗi việc chỉ thấy công cụ của mình; đoạn vai trò chung đứng đầu system của cả ba", async () => {
     const tools: string[][] = [], systems: unknown[][] = [];
     const spy = (base: Llm): Llm => ({ ...base, async streamTurn(p, t) { tools.push((p.tools as { name: string }[]).map(x => x.name)); systems.push(p.system); return base.streamTurn(p, t); } });
-    expect(await handleSignal(spy(scripted([["phan_loai", "dieu_phoi"], "Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn."]).llm), { type: "merchant_registered", ctx }))
-      .toBe("Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
+    expect(await handleSignal(spy(scripted([["phan_loai", "dieu_phoi"], "Cần hướng dẫn, nghiêng cần làm giúp, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn."]).llm), { type: "merchant_registered", ctx }))
+      .toBe("Cần hướng dẫn, nghiêng cần làm giúp, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
     expect(await handleSignal(spy(scriptedT([[stats], [propose()]]).llm), { type: "threshold_proposal", input: THRESHOLD_INPUT })).toEqual({ value: 0.65, rationale: GOOD });
     expect(await handleSignal(spy(scriptedT([[scope, chan], [submit()]]).llm), { type: "incident_created", incident: INC, plan: PLAN, affectedCount: 14 })).toEqual({ ...TEXTS, note: NOTE });
     expect(new Set(tools.map(t => t.join()))).toEqual(new Set(["phan_loai,dieu_phoi", "thong_ke_nhan,de_xuat_nguong", "pham_vi_su_co,ke_hoach_kenh,soan_noi_dung"]));
@@ -224,15 +224,15 @@ describe("Agent Điều phối nhận tín hiệu: một lối vào, mỗi loạ
   });
 });
 
-const REGROUP: CallRegroup = { before: { label: "B nghiêng A", level: "Cao", pct: 88, queued: false, route: "call" }, after: { label: "A", level: "Trung bình", pct: 74, queued: false, route: "notify" },
-  changed: ["group", "band", "route"], threshold: 70, signals: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"], template: "Sau cuộc gọi, luật chấm lại: B nghiêng A (Cao 88%) → A (Trung bình 74%)." };
-const RNOTE = "Sau cuộc gọi merchant chuyển từ B nghiêng A sang A, độ tin cậy 74%, vì tự gia hạn SIM trước hạn. Kênh chăm sóc mới là gửi thông báo hướng dẫn trước, chưa xong mới gọi.";
+const REGROUP: CallRegroup = { before: { label: "Cần hướng dẫn, nghiêng tự làm được", level: "Cao", pct: 88, queued: false, route: "call" }, after: { label: "Tự làm được", level: "Trung bình", pct: 74, queued: false, route: "notify" },
+  changed: ["group", "band", "route"], threshold: 70, signals: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"], template: "Sau cuộc gọi, luật chấm lại: Cần hướng dẫn, nghiêng tự làm được (Cao 88%) → Tự làm được (Trung bình 74%)." };
+const RNOTE = "Sau cuộc gọi merchant chuyển từ Cần hướng dẫn, nghiêng tự làm được sang Tự làm được, độ tin cậy 74%, vì tự gia hạn SIM trước hạn. Kênh chăm sóc mới là gửi thông báo hướng dẫn trước, chưa xong mới gọi.";
 const score: Call = { name: "phan_loai" }, route: Call = { name: "dieu_phoi" }, write = (note = RNOTE): Call => ({ name: "ghi_ly_do", input: { note } });
 
 describe("Agent Điều phối, tín hiệu call_regrouped (sau cuộc gọi)", () => {
   it("ghi chú được nêu số có trong tín hiệu (vd 12 phút), không được bịa số khác", () => {
     const g: CallRegroup = { ...REGROUP, signals: ["Thời gian xử lý sự cố: 12 phút (điểm cộng)"] }, t = regroupTools(g);
-    const note = (n: number) => `Sau cuộc gọi merchant chuyển từ B nghiêng A sang A, độ tin cậy 74%, vì sự cố được xử lý trong ${n} phút.`;
+    const note = (n: number) => `Sau cuộc gọi merchant chuyển từ Cần hướng dẫn, nghiêng tự làm được sang Tự làm được, độ tin cậy 74%, vì sự cố được xử lý trong ${n} phút.`;
     expect(checkRegroupNote(note(12), g, t)).toBeNull();
     expect(checkRegroupNote(note(15), g, t)?.problem).toBe("number");
   });
@@ -241,13 +241,13 @@ describe("Agent Điều phối, tín hiệu call_regrouped (sau cuộc gọi)", 
     expect(await orchestrateAfterCall(llm, REGROUP)).toBe(RNOTE);
     expect(seen).toHaveLength(2);
     expect(replies(seen[1]!).map(r => JSON.parse(r.content))).toEqual([
-      { truoc: { nhom: "B nghiêng A", do_tin_cay: "Cao 88%", cho_duyet: false }, sau: { nhom: "A", do_tin_cay: "Trung bình 74%", cho_duyet: false }, nguong_duyet: "70%", tin_hieu_doi: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"] },
-      { truoc: "AI gọi hướng dẫn", sau: "gửi thông báo hướng dẫn trước, chưa xong mới gọi", da_doi: ["nhóm", "độ tin cậy", "kênh"], bat_buoc_co: ["B nghiêng A", "A"] }]);
+      { truoc: { kha_nang_tu_xu_ly: "Cần hướng dẫn, nghiêng tự làm được", do_tin_cay: "Cao 88%", cho_duyet: false }, sau: { kha_nang_tu_xu_ly: "Tự làm được", do_tin_cay: "Trung bình 74%", cho_duyet: false }, nguong_duyet: "70%", tin_hieu_doi: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"] },
+      { truoc: "AI gọi hướng dẫn", sau: "gửi thông báo hướng dẫn trước, chưa xong mới gọi", da_doi: ["khả năng tự xử lý", "độ tin cậy", "kênh"], bat_buoc_co: ["Cần hướng dẫn, nghiêng tự làm được", "Tự làm được"] }]);
     expect(JSON.stringify(seen)).not.toMatch(/M4B-|M-0|storeName|summary/);
   });
   it.each([
-    ["missing", RNOTE.replace("B nghiêng A", "nhóm cũ"), /note phải có: B nghiêng A, A/],
-    ["group", `${RNOTE.slice(0, -1)}, khác nhóm C.`, /Chỉ nêu nhóm trước/],
+    ["missing", RNOTE.replace("Cần hướng dẫn, nghiêng tự làm được", "nhóm cũ"), /note phải có: Cần hướng dẫn, nghiêng tự làm được, Tự làm được/],
+    ["group", `${RNOTE.slice(0, -1)}, khác nhóm C.`, /Nhóm A\/B\/C là mức khẩn/],
     ["number", RNOTE.replace("74%", "75%"), /Chỉ dùng số trong kết quả công cụ: 88, 74, 70/],
     ["leak", `${RNOTE.slice(0, -1)} (M4B-000010).`, /Không nêu mã merchant/],
     ["shape", `${RNOTE} Câu ba.`, /tối đa 2 câu/],
@@ -256,9 +256,9 @@ describe("Agent Điều phối, tín hiệu call_regrouped (sau cuộc gọi)", 
     expect(await orchestrateAfterCall(llm, REGROUP)).toBe(RNOTE);
     expect(replies(seen[2]!)[0]).toMatchObject({ is_error: true, content: expect.stringMatching(hint) });
   });
-  it("nộp trước khi đọc bị trả lại; sai mãi → OrchestratorError sau 3 lượt; vào hàng chờ thì bắt buộc nói 'chờ Ops duyệt nhóm'", async () => {
+  it("nộp trước khi đọc bị trả lại; sai mãi → OrchestratorError sau 3 lượt; vào hàng chờ thì bắt buộc nói 'chờ Ops duyệt khả năng tự xử lý'", async () => {
     await expect(orchestrateAfterCall(scriptedT([[score, route, write()], [write("x")], [write("y")]]).llm, REGROUP)).rejects.toThrow(OrchestratorError);
-    expect(regroupTools({ ...REGROUP, changed: ["queue"], after: { ...REGROUP.after, queued: true } }).required).toEqual(["B nghiêng A", "A", "chờ Ops duyệt nhóm"]);
+    expect(regroupTools({ ...REGROUP, changed: ["queue"], after: { ...REGROUP.after, queued: true } }).required).toEqual(["Cần hướng dẫn, nghiêng tự làm được", "Tự làm được", "chờ Ops duyệt khả năng tự xử lý"]);
   });
   it("qua lối vào chung handleSignal, system có đoạn vai trò chung", async () => {
     const systems: unknown[][] = [];
@@ -269,3 +269,50 @@ describe("Agent Điều phối, tín hiệu call_regrouped (sau cuộc gọi)", 
   });
 });
 
+
+/** Demo numbers (plan "Ví dụ", anh Tân): rescore 11 C → 70 A, then the call withdraws churn: 70 A → 35 B. Parts come from the real formula. */
+const side = (r: ReturnType<typeof scoreUrgency>) => ({ score: r.score, display: r.display, group: r.group, lead: r.lead });
+const sig = (code: "M1" | "M2", p: number, muted = false) => ({ code, p, muted, text: `${code === "M1" ? "Rời bỏ trong 30 ngày" : "Pin cạn trong 48 giờ"}: model ${Math.round(p * 100)}%` });
+const at = NOW.toISOString();
+const S11 = scoreUrgency([sig("M1", 0.12), sig("M2", 0.1)], "B"), S70 = scoreUrgency([sig("M1", 0.85), sig("M2", 0.1)], "B"), S35 = scoreUrgency([sig("M1", 0.85, true), sig("M2", 0.1)], "C");
+const UP: UrgencyChange = { cause: "rescore", merchantId: "M-H00005", before: side(S11), after: side(S70), withdrawn: [], parts: S70.parts, at, scheduleId: 7 };
+const DOWN: UrgencyChange = { cause: "call", merchantId: "M-H00005", before: side(S70), after: side(S35), withdrawn: ["M1"], parts: S35.parts, at };
+const UNOTE = "Điểm khẩn 11 → 70, nhóm C → A, tín hiệu nặng nhất là Rời bỏ trong 30 ngày. Model chấm rời bỏ 85% nên tín hiệu này được 68 điểm, AI gọi khẩn cho quán ngay.";
+const DNOTE = "Điểm khẩn 70 → 35, nhóm A → B, tín hiệu nặng nhất còn lại là Pin cạn trong 48 giờ. Rời bỏ trong 30 ngày tạm rút 24 giờ chờ model chấm lại nên quán giữ mức sàn 35, khả năng tự xử lý nay là Cần làm giúp.";
+const readU: Call = { name: "diem_khan" }, writeU = (note: string): Call => ({ name: "ghi_ly_do", input: { note } });
+
+describe("Agent Điều phối, tín hiệu urgency_changed (điểm khẩn đổi)", () => {
+  it("demo: số đúng bảng ví dụ (11 → 70 → 35); đọc rồi ghi ở lượt sau, 2 lần gọi model; công cụ không có mã merchant", async () => {
+    expect([S11.display, S70.display, S35.display, S70.group, S35.group]).toEqual([11, 70, 35, "A", "B"]);
+    const { llm, seen } = scriptedT([[readU], [writeU(UNOTE)]]);
+    expect(await orchestrateUrgency(llm, UP)).toBe(UNOTE);
+    expect(seen).toHaveLength(2);
+    expect(JSON.parse(replies(seen[1]!)[0]!.content)).toMatchObject({ su_kien: "model vừa chấm lại", truoc: { diem: 11, nhom: "C" }, sau: { diem: 70, nhom: "A" },
+      tin_hieu_nang_nhat: "Rời bỏ trong 30 ngày", viec_tiep_theo: "AI gọi khẩn cho quán ngay", bat_buoc_co: ["11 → 70", "Rời bỏ trong 30 ngày"],
+      phep_tinh: [{ tin_hieu: "Rời bỏ trong 30 ngày", bang_chung: "model rời bỏ chấm 85%", diem: 68 }, { tin_hieu: "Pin cạn trong 48 giờ", bang_chung: "model pin cạn chấm 10%", diem: 7 }] });
+    expect(JSON.stringify(seen)).not.toMatch(/M-H0|merchantId|"M1"|"M2"/);
+  });
+  it("sau cuộc gọi: tín hiệu rút, mức sàn 35 và 24 giờ; khả năng tự xử lý đọc ra từ hệ số k (1,25 → Cần làm giúp)", async () => {
+    const t = urgencyTools(DOWN);
+    expect(t.out).toMatchObject({ rut_khoi_phep_tinh: ["Rời bỏ trong 30 ngày"], muc_san: 35, tam_rut_gio: 24, kha_nang_tu_xu_ly: "Cần làm giúp", tin_hieu_nang_nhat: "Pin cạn trong 48 giờ" });
+    expect(t.out).not.toHaveProperty("viec_tiep_theo");
+    expect(await handleSignal(scriptedT([[readU], [writeU(DNOTE)]]).llm, { type: "urgency_changed", change: DOWN })).toBe(DNOTE);
+  });
+  it.each([
+    ["missing", UNOTE.replace("11 → 70", "từ 11 lên 70"), /note phải có: 11 → 70, Rời bỏ trong 30 ngày/],
+    ["label", `${UNOTE.slice(0, -1)}, quán thuộc nhóm Cần hướng dẫn.`, /gọi là "khả năng tự xử lý"/],
+    ["group", UNOTE.replace("nhóm C → A", "nhóm C → A (nhóm B cũ)"), /chỉ nêu nhóm trước \(C\) và nhóm sau \(A\)/],
+    ["wording", UNOTE.replace("Model chấm rời bỏ 85%", "Model rời bỏ có độ tin cậy 85%"), /xác suất .*không gọi là độ tin cậy/],
+    ["leak", UNOTE.replace("Model chấm rời bỏ", "Model M1 chấm rời bỏ"), /mã tín hiệu/],
+    ["number", UNOTE.replace("85%", "90%"), /Chỉ dùng số trong kết quả công cụ/],
+    ["shape", `${UNOTE} Câu ba.`, /đúng 2 câu/],
+  ] as const)("%s → bị trả lại; sửa ở lượt sau thì nhận", async (_c, bad, hint) => {
+    const { llm, seen } = scriptedT([[readU], [writeU(bad)], [writeU(UNOTE)]]);
+    expect(await orchestrateUrgency(llm, UP)).toBe(UNOTE);
+    expect(replies(seen[2]!)[0]).toMatchObject({ is_error: true, content: expect.stringMatching(hint) });
+  });
+  it("ghi trước khi đọc bị trả lại; sai mãi → OrchestratorError sau 3 lượt (người gọi lưu câu mẫu)", async () => {
+    await expect(orchestrateUrgency(scriptedT([[readU, writeU(UNOTE)], [writeU("x")], [writeU("y")]]).llm, UP)).rejects.toThrow(OrchestratorError);
+    await expect(orchestrateUrgency(scriptedT(["Điểm khẩn tăng."]).llm, UP)).rejects.toThrow("skipped_tools");
+  });
+});

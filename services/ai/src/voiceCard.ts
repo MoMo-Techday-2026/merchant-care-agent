@@ -1,4 +1,4 @@
-import type { ConfidenceLevel, Group, MasterKey, MerchantProfile, SignalCode, TouchTrigger } from "@mca/shared";
+import type { ConfidenceLevel, Group, MasterKey, MerchantProfile, SignalCode, TouchTrigger, UrgencyCode } from "@mca/shared";
 
 /** The label sets the starting voice, on every call (C too: MoMo calls C proactively, the call is how the label is learnt or confirmed). */
 export const VOICE_LEVELS = ["A", "B nghiêng A", "B nghiêng C", "C"] as const;
@@ -61,6 +61,10 @@ const SAFE_REASON: Record<string, string> = {
   first_txn_followup: "hỏi thăm sau giao dịch đầu tiên", nurturing: "hỏi thăm định kỳ", scheduled: "gọi lại theo lịch hẹn",
   win_back: "hỏi thăm quán mình còn dùng loa MoMo không và MoMo hỗ trợ thêm được gì", // prompt "Giữ chân" script (churned merchant)
 } satisfies Record<TouchTrigger | "scheduled", string>;
+/** An urgent call opens with its lead signal (CallPurpose.urgent.code); a code not listed here speaks its URGENT_TRIGGER's reason above. */
+export const URGENT_REASON: Partial<Record<UrgencyCode, string>> = {
+  M1: "dạo này giao dịch qua MoMo của quán giảm, em gọi hỏi thăm vì sao để hỗ trợ quán", S2: "hỏi lại việc quán nhờ MoMo hỗ trợ lần trước, vì việc đó chưa xong",
+};
 /** REGISTERED (no speaker yet): welcome + how to get a speaker instead of "gắn loa". */
 const NO_SPEAKER_REASON: Record<string, string> = {
   welcome: "chào mừng anh/chị đến với MoMo và hướng dẫn đặt loa báo tiền", map_reminder: "hỗ trợ anh/chị đặt loa báo tiền cho cửa hàng",
@@ -98,7 +102,8 @@ export const labelVoice = (group: Group, lean?: "A" | "C"): VoiceLevel => (group
 /** Pace by confidence: "Thấp" starts at B with the lean-C pacing whatever the label; "Cao" and "Trung bình" keep the label's voice. */
 export const startVoice = (group: Group, lean: "A" | "C" | undefined, confidence: ConfidenceLevel): VoiceLevel => (confidence === "Thấp" ? "B nghiêng C" : labelVoice(group, lean));
 
-export function voiceCard(m: MerchantProfile, direction: "outbound" | "inbound", trigger: string, now: Date): VoiceCard {
+/** `urgent`: the lead signal of an urgent call (CallPurpose.urgent.code): the reason it opens with. */
+export function voiceCard(m: MerchantProfile, direction: "outbound" | "inbound", trigger: string, now: Date, urgent?: UrgencyCode): VoiceCard {
   // shortcut: first store; per-store voice when calls carry a store code
   const raw = (k: MasterKey) => m.master?.stores[0]?.data[k] ?? m.master?.profile[k];
   const str = (k: MasterKey) => { const v = raw(k); return typeof v === "string" ? v : undefined; };
@@ -161,7 +166,7 @@ export function voiceCard(m: MerchantProfile, direction: "outbound" | "inbound",
     voiceLevel, ...(ownVoice !== voiceLevel && { labelVoiceLevel: ownVoice }), confidence,
     ...(store && storeVoice !== midVoice && { byIssue: { "loa, SIM": storeVoice!, "ví, tiền về": midVoice } }),
     askNext, memory, ...(hard && { takeResponsibility: true as const }),
-    region, stage, safeReason: safeReason(trigger, noSpeaker), repeatIssue7d, peakNow, overlays,
+    region, stage, safeReason: (urgent && URGENT_REASON[urgent]) || safeReason(trigger, noSpeaker), repeatIssue7d, peakNow, overlays,
     ...(model ? { speakerModel: model } : {}), ...(serial ? { serialLast4: serial.slice(-4) } : {}),
     ...((num("foGuideVisits") ?? 0) >= 1 ? { lastFo: "Lần trước có bạn nhân viên MoMo đến quán hỗ trợ" } : {}),
     // shortcut: the TTS speed is set once per call from the starting voice; a mid-call voice shift changes the wording, not the speed

@@ -40,9 +40,9 @@ async function setup(): Promise<string> {
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     const { handleSignal } = await import("../ai/src/agents/orchestrator.js"), { createLlm } = await import("../ai/src/llm.js");
     // call_regrouped has no public trigger (it follows a call whose result changed the group): run the job itself on the real model
-    local = { regroup: () => handleSignal(createLlm(undefined, HAIKU), { type: "call_regrouped", regroup: { before: { label: "B nghiêng A", level: "Cao", pct: 88, queued: false, route: "call" },
-      after: { label: "A", level: "Trung bình", pct: 74, queued: false, route: "notify" }, changed: ["group", "band", "route"], threshold: 70, signals: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"],
-      template: "Sau cuộc gọi, luật chấm lại: B nghiêng A (Cao 88%) → A (Trung bình 74%)." } }, AbortSignal.timeout(60_000)) };
+    local = { regroup: () => handleSignal(createLlm(undefined, HAIKU), { type: "call_regrouped", regroup: { before: { label: "Cần hướng dẫn, nghiêng tự làm được", level: "Cao", pct: 88, queued: false, route: "call" },
+      after: { label: "Tự làm được", level: "Trung bình", pct: 74, queued: false, route: "notify" }, changed: ["group", "band", "route"], threshold: 70, signals: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"],
+      template: "Sau cuộc gọi, luật chấm lại: Cần hướng dẫn, nghiêng tự làm được (Cao 88%) → Tự làm được (Trung bình 74%) về khả năng tự xử lý." } }, AbortSignal.timeout(60_000)) };
   }
   send = async (method, path, body) => {
     const r = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-access-code": process.env.ACCESS_CODE ?? "" }, body: body === undefined ? undefined : JSON.stringify(body) });

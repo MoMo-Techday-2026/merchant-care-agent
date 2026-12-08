@@ -1,5 +1,7 @@
 import type { ToolAction } from '@mca/shared';
 import { labels, teams } from './labels';
+import { careLabels } from './careLabels';
+import type { CareType } from '../types/domain';
 
 /** "Bot đã làm": one card per successful agent action, read from the call's stored tool results (failed tools carry plain error text, not JSON). */
 export type ActionCard = { icon: string; text: string; to?: string };
@@ -22,9 +24,9 @@ export function actionCards(actions: ToolAction[]): ActionCard[] {
   });
 }
 
-/** "Kịch bản" chip: group · why the call happens · how the bot addresses the merchant (all from server data). */
+/** "Kịch bản" chip: capability label in words · why the call happens · how the bot addresses the merchant (all from server data). */
 export const scriptChip = (o: { group?: string | null; reason?: string; salutation?: string }) =>
-  [o.group && 'Nhóm ' + o.group, o.reason, o.salutation && 'Xưng ' + o.salutation].filter(Boolean).join(' · ');
+  [o.group && (careLabels[o.group as CareType] ?? o.group), o.reason, o.salutation && 'Xưng ' + o.salutation].filter(Boolean).join(' · ');
 
 /** One line per tool the AI used in a live call: business name + real outcome (verify_caller shows whether the CCCD matched). */
 export function toolLine(name: string, isError: boolean, result: unknown): string {

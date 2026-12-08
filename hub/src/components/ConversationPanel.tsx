@@ -19,15 +19,25 @@ import PhoneCall, { CALLER, type PhoneState } from './PhoneCall';
 import MerchantPicker from './MerchantPicker';
 import VoiceOrb from './VoiceOrb';
 import { characteristic, merchantNotes, moodOf, MOODS, type Mood } from '../lib/merchantNotes';
+import { CAPABILITY, careDefinitions, careLabels, confidenceText } from '../lib/careLabels';
+import { UrgencyChangeView, UrgencyPill } from './Urgency';
 
-/** Before the call: what needs attention in the merchant's data, and how the AI should talk to them. Sits under the phone. */
+/** Before the call: what needs attention in the merchant's data, and how the AI should talk to them. Sits under the phone.
+ * Góc thẻ "Cần lưu ý": khả năng tự xử lý (Tự làm được / Cần hướng dẫn / Cần làm giúp, cùng nhãn chữ như cột Khả năng tự xử lý ở Dữ liệu merchant);
+ * B đang nghiêng thì thêm dòng nhỏ bên dưới, tooltip có độ tin cậy và cách chăm sóc của nhóm. */
 export function MerchantNotes({ m }: { m: Merchant360 }) {
   const notes = merchantNotes(m), c = characteristic(m);
+  const g = m.row.group, lean = g === 'B' ? m.row.lean : null;
+  const selfTip = `${CAPABILITY}: ${careLabels[g]}${lean ? ` · đang nghiêng về ${careLabels[lean].toLowerCase()}` : ''} · ${confidenceText(m.row.confidence)}. ${careDefinitions[g]}`;
+  const self = <span className="self-level" title={selfTip} aria-label={selfTip}>
+    <small>{CAPABILITY}</small><span className="group-pill">{careLabels[g]}</span>
+    {lean && <small className="self-lean">nghiêng {careLabels[lean].toLowerCase()}</small>}
+  </span>;
   const dot = { bad: 'red', warn: 'orange', ok: 'green', info: 'blue' } as const;
   const long = (v: string) => v.length > 26, short = notes.filter(n => !long(n.value));
   const lone = short.length % 2 ? short.at(-1) : undefined; // số ô ngắn lẻ: ô cuối trải hết hàng, không để trống
   return <div className="merchant-notes stack" aria-label="Dữ liệu cần lưu ý của merchant">
-    <Card title="Cần lưu ý" description={noShout(m.row.storeName)} className="notes-card">
+    <Card title="Cần lưu ý" description={noShout(m.row.storeName)} className="notes-card" action={self}>
       <div className="card-body"><div className="note-grid">{notes.map(n => <div key={n.key} className={`note-box ${long(n.value) || n === lone ? 'wide' : ''}`}>
         <small><span className={`status-dot ${dot[n.tone]}`} aria-hidden="true"/>{n.title}</small><strong>{n.value}</strong></div>)}</div></div>
     </Card>
@@ -45,14 +55,16 @@ function Scale({ value, steps }: { value: string; steps: readonly string[] }) {
 
 /** The merchant's mood right now, read from what they just said. */
 /** `fromEnrich`: after the call, Cập nhật hồ sơ's sentiment; during the call, an estimate from keywords in what the merchant said. */
-export function MoodBox({ mood, live, fromEnrich }: { mood: Mood; live: boolean; fromEnrich?: boolean }) {
-  return <div className={`mood-box ${live ? 'live' : ''}`} role="status" aria-label={'Trạng thái merchant: ' + MOODS.find(x => x.key === mood)!.label}>
-    <span className="mood-title">{live && <span className="live-dot" aria-hidden="true"/>}Trạng thái merchant <small className="muted">{fromEnrich ? '· theo Cập nhật hồ sơ' : '· ước lượng'}</small></span>
+export function MoodBox({ mood, live, fromEnrich, title = 'Trạng thái merchant' }: { mood: Mood; live: boolean; fromEnrich?: boolean; title?: string }) {
+  return <div className={`mood-box ${live ? 'live' : ''}`} role="status" aria-label={title + ': ' + MOODS.find(x => x.key === mood)!.label}>
+    <span className="mood-title">{live && <span className="live-dot" aria-hidden="true"/>}{title} <small className="muted">{fromEnrich ? '· theo Cập nhật hồ sơ' : '· ước lượng'}</small></span>
     <div className="mood-options">{MOODS.map(x => <span key={x.key} className={`mood ${x.key} ${x.key === mood ? 'on' : ''}`}><span aria-hidden="true">{x.emoji}</span>{x.label}</span>)}</div>
   </div>;
 }
 
-const groupLine = (r: CallFinished, storeName?: string) => `${storeName ? noShout(storeName) + ' · ' : ''}${r.groupBefore !== r.groupAfter ? `Nhóm ${r.groupBefore} → ${r.groupAfter}` : `Giữ nhóm ${r.groupAfter}`}`;
+/** The capability label after the call, named as such (the urgency group is the other A/B/C). */
+const capabilityLine = (r: CallFinished) => `${CAPABILITY}: ${r.groupBefore !== r.groupAfter ? `${careLabels[r.groupBefore]} → ` : ''}${careLabels[r.groupAfter]}`;
+const groupLine = (r: CallFinished, storeName?: string) => `${storeName ? noShout(storeName) + ' · ' : ''}${capabilityLine(r)}`;
 
 /** What the AI learned about the merchant: the body of both the in-page card and the post-call dialog. */
 function KnowledgeBody({ result }: { result: CallFinished }) {
@@ -84,7 +96,7 @@ export function KnowledgeCard({ result, storeName }: { result: CallFinished; sto
 
 /** Call ids whose post-call pop was shown, for the page's lifetime: switching tabs (a remount) or the live board does not show it again. */
 const popped = new Set<string>();
-/** Right after a call ends: a short "đổi nhóm" pop (only when the group changed), then the insight in a dialog. Shown once per call:
+/** Right after a call ends: a short pop when the urgency group (else the capability label) changed, then the urgency change and the insight in a dialog. Shown once per call:
  * `key` is the call id (the polled result object changes on every poll). */
 export function usePostCall(key: string | undefined, finished: CallFinished | undefined) {
   const [shown, setShown] = useState<{ key: string; result: CallFinished }>();
@@ -92,17 +104,22 @@ export function usePostCall(key: string | undefined, finished: CallFinished | un
   return { ...shown, close: () => setShown(undefined) };
 }
 
+/** `result`: pass the live polled result so Điều phối's note shows up once written. */
 export function PostCall({ result, storeName, onClose }: { result: CallFinished; storeName?: string; onClose: () => void }) {
-  const changed = result.groupBefore !== result.groupAfter;
+  const u = result.urgency, moved = !!u && u.before.group !== u.after.group, changed = moved || result.groupBefore !== result.groupAfter;
   const [stage, setStage] = useState<'group' | 'knowledge'>(changed ? 'group' : 'knowledge');
   useEffect(() => { if (stage !== 'group') return; const t = setTimeout(() => setStage('knowledge'), 1200); return () => clearTimeout(t); }, [stage]);
   return <>
-    {stage === 'group' && <div className="group-pop" role="alertdialog" aria-label={`Merchant được đổi từ nhóm ${result.groupBefore} sang ${result.groupAfter}`}>
-      <div className="group-pop-card"><small>Merchant được đổi nhóm</small>
-        <div className="group-pop-flow"><span className={`grp g${result.groupBefore}`}>{result.groupBefore}</span><ArrowRight size={28}/><span className={`grp g${result.groupAfter}`}>{result.groupAfter}</span></div>
-        <p>Từ nhóm {result.groupBefore} &gt; {result.groupAfter}</p></div>
-    </div>}
+    {stage === 'group' && (moved ? <div className="group-pop" role="alertdialog" aria-label={`Điểm khẩn ${u.before.display} → ${u.after.display}, nhóm ${u.before.group} → ${u.after.group}`}>
+      <div className="group-pop-card"><small>Điểm khẩn thay đổi</small>
+        <div className="group-pop-flow"><span className={`grp u${u.before.group}`}>{u.before.display}</span><ArrowRight size={28}/><span className={`grp u${u.after.group}`}>{u.after.display}</span></div>
+        <p>Nhóm {u.before.group} → {u.after.group}</p></div>
+    </div> : <div className="group-pop" role="alertdialog" aria-label={capabilityLine(result)}>
+      <div className="group-pop-card"><small>{CAPABILITY} thay đổi</small>
+        <p>{careLabels[result.groupBefore]} → {careLabels[result.groupAfter]}</p></div>
+    </div>)}
     <Modal open={stage === 'knowledge'} onClose={onClose} title="Kiến thức về merchant được cập nhật" description={groupLine(result, storeName)} wide>
+      {u && <UrgencyChangeView change={u} capability={[result.groupBefore, result.groupAfter]} waitNote/>}
       <KnowledgeBody result={result}/>
       <div className="modal-actions"><Button variant="primary" onClick={onClose}>Đã xem</Button></div>
     </Modal>
@@ -110,10 +127,11 @@ export function PostCall({ result, storeName, onClose }: { result: CallFinished;
 }
 
 export function EnrichCard({ result }: { result: CallFinished }) {
-  const { enrich, groupBefore, groupAfter } = result;
+  const { enrich, urgency: u } = result;
   return <Card title="Cập nhật hồ sơ · kết quả cuộc gọi"><div className="card-body stack">
     <div className="inline wrap"><Badge value={enrich.issue}/><Badge value={enrich.sentiment}/>
-      <Badge>{'Nhóm '+groupBefore+' → '+groupAfter}</Badge></div>
+      {u && <Badge tone={u.after.group === 'A' ? 'red' : 'gray'}>{`Điểm khẩn ${u.before.display} → ${u.after.display} · Nhóm ${u.before.group} → ${u.after.group}`}</Badge>}
+      <Badge>{capabilityLine(result)}</Badge></div>
     <strong>{enrich.summary}</strong><p>{enrich.actionTaken}</p>
     <p>Hài lòng: {enrich.satisfaction1to5===null?'—':enrich.satisfaction1to5+' / 5'}</p>
   </div></Card>;
@@ -182,7 +200,8 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
     :ring.ended?'Cuộc gọi đã kết thúc':'Chủ quán đang nói chuyện với AI';
   const ringPhone=async()=>{setError('');try{setRingId((await send<{callId:string}>('POST','/api/v1/phone/ring',{merchantId,...(scenario?{scenario}:{})})).callId);}catch(e){setError(e instanceof Error?e.message:'Chưa gọi được');}};
   const listen=live&&!!ringId;
-  const lines=listen?ring?.transcript??[]:call.lines, finished=listen?ring?.finished:call.finished, status=listen?ringStatus:call.status;
+  // the polled view carries Điều phối's note once it is written (the call's own result never does)
+  const lines=listen?ring?.transcript??[]:call.lines, finished=listen?ring?.finished:view?.finished??call.finished, status=listen?ringStatus:call.status;
   const post=usePostCall(listen?ringId:call.call?.id,finished);
   const phone: PhoneState=listen?(ringOver?'ended':ring?.ring==='ringing'||!ring?'ringing':'active')
     :call.call?.ended?'ended':connected?'active':call.busy&&call.call?'connecting':!m?'idle':outbound?(dialed?'ringing':'standby'):'dialing';
@@ -193,7 +212,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
   return <div className="section-gap stack">
-    {post.result&&<PostCall key={post.key} result={post.result} storeName={m?.row.storeName} onClose={post.close}/>}
+    {post.result&&<PostCall key={post.key} result={finished??post.result} storeName={m?.row.storeName} onClose={post.close}/>}
     <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi và được chăm sóc bởi AI Call center" wide>
       <div className="stack">
         <p className="muted">Bạn đóng vai chủ quán và nói chuyện trực tiếp với AI Call center của MoMo.</p>
@@ -252,7 +271,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
             {matches && (matches.length?<div className="inline wrap">{matches.map(hit=><Button key={hit.id} small
               variant={merchantId===hit.id?'primary':'secondary'} disabled={locked} onClick={()=>{newCall();setMerchantId(hit.id);}}>{noShout(hit.storeName)} · {hit.phoneMasked}</Button>)}</div>:<p className="muted">Không tìm thấy merchant.</p>)}</>}
           {m && <div className="context-block stack">
-            <div className="inline wrap"><strong>{noShout(m.row.storeName)}</strong><Badge value={m.row.group}/><Badge>{label(m.row.rule)}</Badge>
+            <div className="inline wrap"><strong>{noShout(m.row.storeName)}</strong><UrgencyPill u={m.merchant.urgency}/><Badge tone="gray">{`${CAPABILITY}: ${careLabels[m.row.group]}`}</Badge><Badge>{label(m.row.rule)}</Badge>
               {call.verified&&<Badge tone="green">Đã xác thực</Badge>}</div>
             {hasCall&&<div><Badge tone="purple">Kịch bản · {scriptChip({group:m.row.group,reason:view?.reason??m.row.touch?.reason,salutation:m.row.salutation})}</Badge></div>}
             {m.devices.map(d=><p key={d.id}>{d.model} · {d.online?'Đang kết nối':'Mất kết nối'} · {d.connection} {d.simProvider} · Hạn SIM {date(d.simExpiresAt)}</p>)}

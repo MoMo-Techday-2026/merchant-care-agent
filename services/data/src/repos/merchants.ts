@@ -11,6 +11,7 @@ import { aiNotesFor } from "./aiNote.js";
 import { phoneQuery, publicProfile } from "../pii.js";
 import { confirmationSource } from "./careFacts.js";
 import { HERO_IDS } from "../../seed/heroes.js";
+import { predictionsOf, urgencyHistoryOf } from "./urgency.js";
 
 const DAY = 86400000;
 const INDUSTRY: Record<NewMerchantBody["industry"], string> = { "Ăn uống": "FNB", "Tạp hóa": "GROCERY", "Bán lẻ": "RETAIL", "Nhà thuốc": "RETAIL", "Dịch vụ": "SERVICE" };
@@ -75,7 +76,7 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         updatedAt: [lastTouch.get(p.id), notes.get(p.id)?.at, m.created_at].filter((x): x is string => !!x).sort().at(-1) ?? null,
         stats: { txn7d: s?.n7 ?? 0, txnAvg28d: Math.round((s?.n28 ?? 0) / 4), lastTxnAt: s?.last ?? null }, openIncidentId: p.openIncident?.id ?? null,
         openHandoffs: open.get(p.id)?.n ?? 0, openTeams: open.get(p.id)?.teams ?? [], orchestration: orch.get(p.id) ?? null, aiNote: notes.get(p.id) ?? null,
-        deviceConfirmation: p.deviceConfirmation ?? null, shopClosed: p.shopClosed ?? null };
+        deviceConfirmation: p.deviceConfirmation ?? null, shopClosed: p.shopClosed ?? null, urgency: p.urgency ? { display: p.urgency.display, group: p.urgency.group, lead: p.urgency.lead } : null };
     });
   }
   /** Never writes (the daily sample is only picked by a full list read). */
@@ -188,11 +189,12 @@ export function merchantsRepo(ctx: Ctx, profile: ProfileRepo, audit: AuditRepo, 
         incident_id AS incidentId FROM touchpoints WHERE merchant_id = ? AND "trigger" != 'sentiment_history' ORDER BY at DESC, id DESC LIMIT 50`, id).map(t => ({ ...t, proactive: !!t.proactive, countsTowardCap: !!t.countsTowardCap }));
       const txnDaily = rows<{ date: string; count: number; amount: number }>(db, `SELECT date(at, '+7 hours') AS date, count(*) AS count, sum(amount) AS amount FROM transactions
         WHERE merchant_id = ? AND status = 'success' AND at BETWEEN ? AND ? GROUP BY date ORDER BY date`, id, new Date(at.getTime() - 90 * DAY).toISOString(), at.toISOString());
-      const r = rowOf(p, c, at, pre?.sample);
+      const r = rowOf(p, c, at, pre?.sample), hs = handoffs.forMerchant(id), incs = incidents.forMerchant(id), preds = predictionsOf(db, id, at);
       return { merchant: publicProfile({ ...p, transactions: p.transactions.slice(-50) }, r.phoneMasked), // the 30-day ledger drives the rules; the screen only needs the recent tail (+ txnDaily)
         row: r, segment: p.segment!, decision: planTouch(p, at, c), nextNurtureAt: p.lastProactiveTouchAt ? nextNurtureAt(p, c).toISOString() : null,
-        devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: handoffs.forMerchant(id), incidents: incidents.forMerchant(id), audit: audit.list("merchant", id),
-        verifyLock: p.verifyLockedUntil ? { until: p.verifyLockedUntil, fails: VERIFY_LOCK.fails } : null };
+        devices, txnDaily, touchpoints, calls: calls.list({ merchantId: id, limit: 20 }), handoffs: hs, incidents: incs, audit: audit.list("merchant", id),
+        verifyLock: p.verifyLockedUntil ? { until: p.verifyLockedUntil, fails: VERIFY_LOCK.fails } : null, ...preds,
+        urgencyHistory: urgencyHistoryOf(db, p, [...preds.predictions, ...preds.predictionHistory], hs, incs, txnDaily, devices, at) };
     },
     /** Mock: the speaker plays a test sound when its SIM is valid and it has power; played = system evidence → online + confirmation + audit. undefined = unknown merchant. */
     testSound(id: string): { delivered: boolean; reason: "played" | "no_device" | "sim_expired" | "no_power" } | undefined {

@@ -22,6 +22,7 @@ import { replayRepo } from "./repos/replay.js";
 import { schedulesRepo } from "./repos/schedules.js";
 import { settingsRepo } from "./repos/settings.js";
 import { orchestrationsRepo } from "./repos/orchestrations.js";
+import { ILLUSTRATIVE_VERSION, lastRunAt, urgencyRepo, type Recompute } from "./repos/urgency.js";
 import { spendRepo } from "./repos/spend.js";
 import { viewsRepo } from "./repos/views.js";
 import { notiRepo } from "./repos/noti.js";
@@ -50,7 +51,8 @@ function normalizeRows(db: DatabaseSync) {
 }
 
 // shortcut: one file per instance (Cloud Run /tmp is memory-backed); state lives as long as the instance, move to Cloud SQL for anything durable.
-export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db"), now: () => Date = () => new Date()) {
+/** `openIncidents` false (SEED_OPEN_INCIDENTS=off): every full reset, the first seed included, runs no incident: the open ones wait for approval instead (seed/seed.ts). */
+export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db"), now: () => Date = () => new Date(), o: { openIncidents?: boolean } = {}) {
   // Opt-in only: production already carries TURSO_* vars, so the URL alone must never switch drivers.
   const libsql = process.env.DB_DRIVER === "libsql", url = libsql ? process.env.TURSO_DATABASE_URL : undefined; // libsql + URL → one shared Turso DB, DB_PATH ignored
   // a Vercel instance asked for the shared DB must never fall back to its own file (that is the per-instance bug the shared DB fixes)
@@ -76,8 +78,10 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const ctx: Ctx = { db, now, tx };
   const audit = auditRepo(ctx), settings = settingsRepo(ctx, audit), profile = profileRepo(ctx, settings.get);
   const insight = insightRepo(ctx, profile, audit), quality = qualityRepo(ctx);
-  const handoffs = handoffsRepo(ctx, audit, ids => new Map(profile.many(ids).map(p => [p.id, p.segment?.group ?? null])), settings.get, insight, quality.ticketInsights);
-  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs, profile, settings.get), rings = ringsRepo(ctx, calls, profile, handoffs);
+  // urgency.recompute is bound late: the urgency repo needs schedules, which need calls (a call to it runs only after openDb returns)
+  const recompute: Recompute = (id, before, e) => urgency.recompute(id, before, e);
+  const handoffs = handoffsRepo(ctx, audit, profile.many, settings.get, insight, quality.ticketInsights, recompute);
+  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get, recompute), incidents = incidentsRepo(ctx, handoffs, profile, settings.get), rings = ringsRepo(ctx, calls, profile, handoffs);
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
   const master = masterRepo(ctx, profile.list);
   const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight, rings);
@@ -85,15 +89,20 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const noti = notiRepo(ctx, profile, audit, insight, settings.get);
   const thresholds = thresholdsRepo(ctx, { profile, settings, audit, merchants });
   const speaker = speakerRepo(ctx, audit);
+  const urgency = urgencyRepo(ctx, profile, schedules, audit, handoffs);
 
   const day = () => now().toISOString().slice(0, 10);
   /** Re-seeds merchants and everything under them; settings (and their audit) survive. Returns the merchant count. */
   function reset(): number {
-    return tx(() => { clearAll(db); const n = seed(db, now()); db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?), ('seedAt', ?)").run(day(), now().toISOString()); return n; });
+    return tx(() => {
+      clearAll(db); const n = seed(db, now(), undefined, undefined, o.openIncidents); urgency.seedHistory();
+      // mlRunAt: the last daily run the history already holds (the next one is due at the next 02:00, urgency.daily); mlVersion: the scorer that wrote it
+      db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?), ('seedAt', ?), ('mlRunAt', ?), ('mlVersion', ?)").run(day(), now().toISOString(), lastRunAt(now()).toISOString(), ILLUSTRATIVE_VERSION); return n;
+    });
   }
   /** Between two tries on the live phone: the liveDemo merchant back to its seed (its calls, notices, flags, verify lock and schedules go with it; the cascade deletes them). */
   function resetLive(): void {
-    tx(() => { db.prepare("DELETE FROM merchants WHERE id = ?").run(LIVE_DEMO_ID); seed(db, now(), undefined, new Set([LIVE_DEMO_ID])); });
+    tx(() => { db.prepare("DELETE FROM merchants WHERE id = ?").run(LIVE_DEMO_ID); seed(db, now(), undefined, new Set([LIVE_DEMO_ID])); urgency.seedHistory([LIVE_DEMO_ID]); });
   }
   // Seed once per DB, never again automatically: reopening keeps users' writes, future appointments and DNC flags. Re-checked under the write lock so concurrent cold starts seed once.
   // A hero added to the seed later is inserted on its own into a DB seeded before it existed (one read when nothing is missing).
@@ -101,10 +110,20 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
     if (!db.prepare("SELECT 1 FROM meta WHERE k = 'seedDay'").get()) { reset(); return; }
     const missing = (db.prepare("SELECT value AS id FROM json_each(?) WHERE value NOT IN (SELECT id FROM merchants)").all(JSON.stringify(LATE_HEROES)) as { id: string }[]).map(r => r.id);
     if (missing.length) seed(db, now(), undefined, new Set(missing));
+    // the daily score history arrived after the first seed: once, for every merchant with no daily score yet (anh Tân's seeded scores keep his live state;
+    // his history comes with his next reset). 1 read per cold start; under the write lock, so concurrent cold starts write it once.
+    // A history written by an older scorer (mlVersion) is rewritten once with this one: every daily row but anh Tân's (his series is hand-set, his live state
+    // stays; /phone/reset re-seeds him). "Chấm lại ngay" rows stay. Otherwise a DB already backfilled keeps the rows it has.
+    const stale = (db.prepare("SELECT v FROM meta WHERE k = 'mlVersion'").get() as { v: string } | undefined)?.v !== ILLUSTRATIVE_VERSION;
+    if (stale || !db.prepare("SELECT 1 FROM meta WHERE k = 'mlRunAt'").get()) {
+      if (stale) db.prepare("DELETE FROM predictions WHERE rescore_id IS NULL AND merchant_id <> ?").run(LIVE_DEMO_ID);
+      urgency.seedHistory((db.prepare("SELECT id FROM merchants WHERE id NOT IN (SELECT merchant_id FROM predictions WHERE rescore_id IS NULL)").all() as { id: string }[]).map(r => r.id));
+      db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('mlRunAt', ?), ('mlVersion', ?)").run(lastRunAt(now()).toISOString(), ILLUSTRATIVE_VERSION);
+    } else if (missing.length) urgency.seedHistory(missing);
     // the illustrative review history arrived after the first seed: inserted once (1 read per cold start, 1 insert the first time)
     if (!db.prepare("SELECT 1 FROM review_labels WHERE source = 'seed' LIMIT 1").get()) seedReviewLabels(db, now());
   });
 
-  return { tx, reset, resetLive, now, raw: db, repos: { rings, master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality, thresholds }, close: () => db.close() };
+  return { tx, reset, resetLive, now, raw: db, repos: { rings, master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality, thresholds, urgency }, close: () => db.close() };
 }
 export type Db = ReturnType<typeof openDb>;

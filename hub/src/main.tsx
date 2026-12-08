@@ -12,6 +12,10 @@ import FloatingCall from './components/FloatingCall';
 import { useRoleStore } from './stores';
 import { Button, Card, Field, Skeleton } from './components/ui';
 import { get, HttpError, setCode } from './services/http';
+import '@fontsource/be-vietnam-pro/400.css';
+import '@fontsource/be-vietnam-pro/500.css';
+import '@fontsource/be-vietnam-pro/600.css';
+import '@fontsource/be-vietnam-pro/700.css';
 import './style.css';
 
 const client = new QueryClient({defaultOptions: {queries: {

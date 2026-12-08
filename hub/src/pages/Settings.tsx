@@ -14,12 +14,12 @@ import SaveBar from '../components/SaveBar';
 import ThresholdCard from '../components/ThresholdCard';
 
 const groups: {title: string; fields: [string,string][]}[] = [
-  {title:'Phân nhóm A/B/C (chấm điểm 27 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng duyệt nhóm (%)'],['auditRatePct','Tỉ lệ kiểm ngẫu nhiên (%)']]},
+  {title:'Khả năng tự xử lý (chấm điểm 27 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng duyệt khả năng tự xử lý (%)'],['auditRatePct','Tỉ lệ kiểm ngẫu nhiên (%)']]},
   {title:'Nhịp chăm sóc & giới hạn gọi',fields:[
     ['callWindow.startHour','Giờ bắt đầu'],['callWindow.endHour','Giờ kết thúc gọi sự cố, thiết bị'],['callWindow.careEndHour','Giờ kết thúc gọi hỏi thăm, gợi ý tính năng'],
     ['maxProactiveCalls30d','Số cuộc chủ động / 30 ngày'],['maxCallMinutes','Thời lượng tối đa (phút)'],
     ['cadenceDays.positive','Nhịp tích cực (ngày)'],['cadenceDays.neutral','Nhịp trung tính (ngày)'],['cadenceDays.negative','Nhịp tiêu cực (ngày)'],
-    ['inAppFollowupMinutes','Thời gian chờ trước khi gọi nhắc nhóm A (phút)'],['negativeRetryDays','Chờ sau phản hồi tiêu cực (ngày)'],['recoveryPauseDays','Tạm dừng hỏi thăm sau sự cố (ngày)'],['sentiment.windowDays','Cửa sổ cảm xúc (ngày)'],['sentiment.latest','Số lượt cảm xúc gần nhất'],
+    ['inAppFollowupMinutes','Thời gian chờ trước khi gọi nhắc merchant Tự làm được (phút)'],['negativeRetryDays','Chờ sau phản hồi tiêu cực (ngày)'],['recoveryPauseDays','Tạm dừng hỏi thăm sau sự cố (ngày)'],['sentiment.windowDays','Cửa sổ cảm xúc (ngày)'],['sentiment.latest','Số lượt cảm xúc gần nhất'],
   ]},
   {title:'Kích hoạt, sự cố & bất thường',fields:[
     ['lifecycle.mapReminderDays','Nhắc kết nối loa sau (ngày)'],['lifecycle.firstTxnCheckDays','Kiểm tra GD đầu sau (ngày)'],['lifecycle.firstTxnFollowupDays','Hỏi thăm sau GD đầu (ngày)'],
@@ -28,7 +28,7 @@ const groups: {title: string; fields: [string,string][]}[] = [
   ]},
   {title:'Chuyển người & SLA',fields:[
     ['amountHandoffThreshold','Ngưỡng chuyển CS thanh toán (đ)'],['slaMinutes.CS_PAYMENT','CS thanh toán (phút)'],['slaMinutes.RISK','Rủi ro (phút)'],
-    ['slaMinutes.CS','CS chung (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale / FO (phút)'],
+    ['slaMinutes.CS','CS chung (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale/FO (phút)'],
     ['slaMinutes.TELESALE','CS (phút)'],['slaMinutes.INCIDENT_P1','Sự cố P1 (phút)'],['urgentSlaMinutes','Ca khẩn: mất tiền / gian lận (phút)'],
   ]},
 ];
@@ -48,8 +48,8 @@ const UNIT: Record<string, string> = { 'callWindow.startHour': 'giờ', 'callWin
 const HINT: Record<string, string> = {
   maxProactiveCalls30d: 'Tối đa 2 cuộc / 30 ngày',
   inAppFollowupMinutes: 'Sau thông báo hướng dẫn, merchant chưa làm xong thì AI gọi nhắc · mặc định 1440 (24 giờ)',
-  lowConfidence: 'Merchant có độ tin cậy dưới mức này cần Ops duyệt nhóm',
-  auditRatePct: 'Phần trăm merchant trên ngưỡng được chọn ngẫu nhiên mỗi ngày để Ops kiểm nhóm, từ 0 đến 20 (0 là tắt). Mỗi ngày chọn tối đa 20 merchant.',
+  lowConfidence: 'Merchant có độ tin cậy dưới mức này cần Ops duyệt khả năng tự xử lý',
+  auditRatePct: 'Phần trăm merchant trên ngưỡng được chọn ngẫu nhiên mỗi ngày để Ops kiểm nhãn, từ 0 đến 20 (0 là tắt). Mỗi ngày chọn tối đa 20 merchant.',
 };
 
 /** Name the field the server would reject (400 only says "bad request"). */

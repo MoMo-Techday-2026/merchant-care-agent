@@ -6,10 +6,13 @@ import type { HandoffRow } from '@mca/shared';
 import { acceptHandoff, useActor, useHandoffs, useMerchants } from '../services/api';
 import { date, noShout, now, num, plain, relative } from '../lib/format';
 import { useRoleStore } from '../stores';
-import { Badge, Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, useAction } from '../components/ui';
+import { Badge, Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, StoreAvatar, useAction } from '../components/ui';
 import Handoffs, { canEditHandoff, resultLabel } from '../components/Handoffs';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { PillSelect, SortSelect } from '../components/Filters';
+import { UrgencyPill } from '../components/Urgency';
+import { rowUrgency } from '../lib/urgency';
+import { TERMS } from '../lib/terms';
 
 /** CS và Sale/FO: cùng quy tắc với các trang khác — lọc ngày tạo ca, 4 ô số bấm để lọc, thanh tìm/lọc tách khỏi sắp xếp,
  * bảng gọn 2 dòng mỗi ô; bấm một ca mở ngăn chi tiết (hồ sơ AI, insight, nhận / đóng ca).
@@ -24,7 +27,6 @@ const TILES: [View, string, string][] = [
   ['done', 'Đã đóng', 'Kết quả đã ghi vào hồ sơ merchant'],
 ];
 const SORTS: [string, string][] = [['due', 'Hạn gần nhất'], ['new', 'Mới tạo nhất']];
-const initials = (s: string) => s.split(' ').slice(0, 2).map(w => w[0]).join('');
 /** "còn 3h 20m" / "quá 45m" / "còn 2 ngày" so với hạn xử lý. */
 function left(due: string) {
   const m = Math.round((Date.parse(due) - now().getTime()) / 60000), a = Math.abs(m);
@@ -42,7 +44,7 @@ function Status({ h }: { h: HandoffRow }) {
 }
 
 export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
-  const fo = queue === 'FIELD', title = fo ? 'Sale/FO (offline)' : 'CS/telesale (online)';
+  const fo = queue === 'FIELD', title = fo ? TERMS.fieldNav : TERMS.telesaleNav;
   const [params, setParams] = useSearchParams();
   const range = useDateRange();
   const { data, isPending, refetch } = useHandoffs();
@@ -64,23 +66,25 @@ export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
     .sort((a, b) => sort === 'new' ? b.createdAt.localeCompare(a.createdAt) : a.slaDueAt.localeCompare(b.slaDueAt) || b.createdAt.localeCompare(a.createdAt));
   const caId = Number(params.get('ca')) || null, selected = caId ? (data?.items ?? []).find(h => h.id === caId) : undefined;
   const open = (h: HandoffRow) => filter('ca', String(h.id));
+  const showMap = fo && params.get('map') === '1', merchants = useMerchants().data?.items ?? [], byId = new Map(merchants.map(m => [m.id, m]));
+  const urgencyOf = (h: HandoffRow) => { const m = byId.get(h.merchantId); return m ? rowUrgency(m) : undefined; };
   const columns: ColumnDef<HandoffRow>[] = [
-    { id: 'merchant', accessorKey: 'storeName', header: 'Merchant', size: fo ? 24 : 21, cell: ({ row: { original: h } }) => <Link className="merchant-link" to={'/merchants/' + h.merchantId} title={noShout(h.storeName)}>
-      <span className="store-avatar">{initials(h.storeName)}</span><span className="cell-2l"><strong className="ellipsis">{noShout(h.storeName)}</strong><small className="ellipsis">{h.merchantId}</small></span></Link> },
-    { id: 'issue', header: 'Vấn đề', size: fo ? 38 : 30, cell: ({ row: { original: h } }) => <button type="button" className="cell-btn" title={plain(h.summary)} onClick={() => open(h)}>
+    { id: 'merchant', accessorKey: 'storeName', header: 'Merchant', size: fo ? 22 : 20, cell: ({ row: { original: h } }) => <Link className="merchant-link" to={'/merchants/' + h.merchantId} title={noShout(h.storeName)}>
+      <StoreAvatar name={h.storeName}/><span className="cell-2l"><strong className="ellipsis">{noShout(h.storeName)}</strong><small className="ellipsis">{h.merchantId}</small></span></Link> },
+    { id: 'urgency', accessorFn: h => urgencyOf(h)?.display ?? -1, header: 'Mức khẩn', size: 8, cell: ({ row: { original: h } }) => urgencyOf(h) ? <UrgencyPill u={urgencyOf(h)}/> : <span className="muted">—</span> },
+    { id: 'issue', header: 'Vấn đề', size: fo ? 34 : 26, cell: ({ row: { original: h } }) => <button type="button" className="cell-btn" title={plain(h.summary)} onClick={() => open(h)}>
       <span className="cell-2l"><strong className="cell-main ellipsis">{h.priority === 'urgent' && !h.doneAt && <span className="urgent-tag">Khẩn</span>}{plain(h.reason)}</strong><small className="muted ellipsis">{plain(h.summary)}</small></span></button> },
     ...(fo ? [] : [{ id: 'team', accessorKey: 'team', header: 'Đội', size: 11, cell: ({ row }) => <span className="ellipsis">{row.original.team}</span> } as ColumnDef<HandoffRow>]),
-    { id: 'created', accessorKey: 'createdAt', header: 'Tạo ca', size: 12, cell: ({ row: { original: h } }) => <span className="cell-2l"><span>{date(h.createdAt).split(' ').at(-1)}</span><small className="muted">{relative(h.createdAt)}</small></span> },
-    { id: 'status', header: 'Trạng thái', size: 15, cell: ({ row }) => <Status h={row.original}/> },
-    { id: 'action', header: '', size: 11, cell: ({ row: { original: h } }) => !h.doneAt && !h.takenAt && canEditHandoff(role, h)
+    { id: 'created', accessorKey: 'createdAt', header: 'Tạo ca', size: fo ? 12 : 11, cell: ({ row: { original: h } }) => <span className="cell-2l"><span>{date(h.createdAt).split(' ').at(-1)}</span><small className="muted">{relative(h.createdAt)}</small></span> },
+    { id: 'status', header: 'Trạng thái', size: 14, cell: ({ row }) => <Status h={row.original}/> },
+    { id: 'action', header: '', size: 10, cell: ({ row: { original: h } }) => !h.doneAt && !h.takenAt && canEditHandoff(role, h)
       ? <Button small variant="primary" disabled={pending} onClick={() => void run(() => acceptHandoff(h.id, by), `Đã nhận ca · ${noShout(h.storeName)}`)}>Nhận ca</Button>
       : <Button small onClick={() => open(h)}>Xem</Button> },
   ];
-  const showMap = fo && params.get('map') === '1', merchants = useMerchants().data?.items ?? [];
   const urgentChip = <button type="button" className={`chip-toggle ${urgent ? 'on' : ''}`} aria-pressed={urgent} onClick={() => filter('urgent', urgent ? '' : '1')}>Chỉ ca khẩn</button>;
   return <>
     <PageTitle title={title} actions={fo && <Button variant={showMap ? 'primary' : 'secondary'} aria-pressed={showMap} onClick={() => filter('map', showMap ? '' : '1')}>
-      <MapIcon size={15}/> {showMap ? 'Ẩn bản đồ' : 'Xem case trên bản đồ'}</Button>}/>
+      <MapIcon size={15}/> {showMap ? 'Ẩn bản đồ' : 'Xem ca trên bản đồ'}</Button>}/>
     <div className="queue-toolbar">
       <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc vấn đề" aria-label="Tìm ca"/></label>
       <DateRangeFilter label="Ngày tạo ca" range={range}>

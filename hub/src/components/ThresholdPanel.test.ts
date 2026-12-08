@@ -16,10 +16,10 @@ describe('ThresholdPanel',()=>{
     expect(html).toContain('Hệ thống đề xuất: hạ ngưỡng 70% → 65%');
     expect(html).toContain(RATIONALE);
     expect(html).toMatch(/<span class="ai-tag">AI điều phối<\/span>/);
-    expect(html).toContain('Hàng chờ duyệt nhóm: 7 → 5 merchant');
-    expect(html).toContain('Không còn qua bước duyệt: 2 merchant; dự kiến gần như không có merchant nào bị xếp sai nhóm');
+    expect(html).toContain('Hàng chờ duyệt khả năng tự xử lý: 7 → 5 merchant');
+    expect(html).toContain('Không còn qua bước duyệt: 2 merchant; dự kiến gần như không có merchant nào bị xếp sai nhãn');
     expect(html).toContain('Tạo lúc 09/12 14:05');
-    expect(html).toContain('Ngưỡng hiện tại: <b>70%</b>. Merchant có độ tin cậy dưới ngưỡng này cần Ops duyệt nhóm.');
+    expect(html).toContain('Ngưỡng hiện tại: <b>70%</b>. Merchant có độ tin cậy dưới ngưỡng này cần Ops duyệt khả năng tự xử lý.');
     expect(html).not.toMatch(/\d,\d\d/); // one unit on the card: percent, never 0,70
     const approve=buttons(html).find(b=>b.text==='Duyệt')!;
     expect(approve.tag).not.toMatch(/disabled/);
@@ -53,7 +53,7 @@ describe('ThresholdPanel',()=>{
   it('band table highlights the deciding band',()=>{
     const html=render(view());
     expect(html).toMatch(/<tr class="deciding-row"><td>65–69%<\/td><td>51 \(50 minh họa\)<\/td><td>49 \(96%\)<\/td><td>87%<\/td><\/tr>/);
-    expect(html).toContain('<th>Độ tin cậy</th><th>Số lượt duyệt</th><th>Ops giữ nhóm AI</th><th>Cận dưới 95%</th>');
+    expect(html).toContain('<th>Độ tin cậy</th><th>Số lượt duyệt</th><th>Ops giữ nhãn AI</th><th>Cận dưới 95%</th>');
     expect(render(approved())).not.toContain('deciding-row');
   });
   it('Hoàn tác only on the revertable row, only for Admin',()=>{

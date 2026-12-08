@@ -1,9 +1,11 @@
-import { applyEnrich, CALL_SCENARIOS, type CallScenario, callRegroup, HKD_TICKET, planTouch, type CallPurpose, type CallRegroup, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, CALL_SCENARIOS, type CallScenario, callRegroup, HKD_TICKET, planTouch, type CallPurpose, type CallRegroup, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction, type MutableCode, type UrgencyChange, type UrgencyCode } from "@mca/shared";
+import type { DatabaseSync } from "node:sqlite";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import { VERIFY_LOCK, type RingStatus } from "@mca/shared";
 import type { AuditInput, AuditRepo } from "./audit.js";
 import type { HandoffsRepo } from "./handoffs.js";
 import type { ProfileRepo } from "./profile.js";
+import type { Recompute } from "./urgency.js";
 import { clean, maskSecrets, maskSecretsDeep, redactEnrich } from "../pii.js";
 import { confirmationSource, shopClosedFrom } from "./careFacts.js";
 import { dispatchSignal } from "../signals.js";
@@ -26,7 +28,8 @@ export interface FinishInput { enrich: EnrichResult; enrichFailed: boolean; hand
 
 interface CRow { ended_at: string | null; merchant_id: string; direction: StoredCall["direction"]; trigger: string; reason: string; started_at: string; seq: number; ended: number; agent_state: string; issue: EnrichResult["issue"] | null;
   action_taken: string | null; self_resolved: number | null; self_service_outcome: EnrichResult["selfServiceOutcome"] | null; needs_human: number | null; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; dnc_requested: number | null;
-  group_before: Group | null; group_after: Group | null; purpose: string | null; ring_status: RingStatus | null; enrich_more: string | null; outbound_slot: number; quality: string | null; review: string | null; judge: string | null }
+  group_before: Group | null; group_after: Group | null; purpose: string | null; ring_status: RingStatus | null; enrich_more: string | null; outbound_slot: number; quality: string | null; review: string | null; judge: string | null;
+  urgency_change: string | null }
 const js = (v: unknown): Param => (v === undefined ? null : JSON.stringify(v));
 const IN = "IN (SELECT value FROM json_each(?))"; // one bound JSON array instead of N placeholders
 /** The tool result (a JSON string) gains what the commit decided (ticket id, real SIM expiry); anything else is stored as sent. */
@@ -34,6 +37,20 @@ const withCommit = (result: unknown, extra: object) => { try { return JSON.strin
 const renewedResult = (stored: string | null) => { try { return JSON.parse(JSON.parse(stored!)).renewed === true; } catch { return false; } };
 const vnDate = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" });
 const NOT_COUNTED = ["incident", "recovery"];
+/** The remote reset's data write: the speaker is back online, except a SIM speaker whose SIM has expired (only a renewal brings that back). true = a device changed.
+ * Also a handled ticket close on L1 (handoffs.done). */
+export const resetDevice = (db: DatabaseSync, merchantId: string, at: string) =>
+  Number(run(db, "UPDATE devices SET online = 1, offline_since = NULL, last_heartbeat_at = ?1 WHERE merchant_id = ?2 AND NOT (connection = 'SIM' AND sim_expires_at <= ?1)", at, merchantId).changes) > 0;
+/** The SIM renewal's data write: the earliest SIM runs `months` more from max(expiry, now) and reconnects (mock delay 0). undefined = no SIM. Also a handled ticket close on L2. */
+export function renewSim(db: DatabaseSync, merchantId: string, at: Date, months: number): { before: string; expiresAt: string } | undefined {
+  const d = row<{ id: string; exp: string }>(db, "SELECT id, sim_expires_at AS exp FROM devices WHERE merchant_id = ? AND connection = 'SIM' AND sim_expires_at IS NOT NULL ORDER BY sim_expires_at LIMIT 1", merchantId);
+  if (!d) return undefined;
+  const next = new Date(Math.max(Date.parse(d.exp), at.getTime())); // re-read in the tx: a renewal committed meanwhile is extended, not lost
+  next.setUTCMonth(next.getUTCMonth() + months);
+  const expiresAt = next.toISOString();
+  run(db, "UPDATE devices SET sim_expires_at = ?, online = CASE WHEN coalesce(battery_pct, 1) > 0 THEN 1 ELSE online END, offline_since = CASE WHEN coalesce(battery_pct, 1) > 0 THEN NULL ELSE offline_since END, last_heartbeat_at = ? WHERE id = ?", expiresAt, at.toISOString(), d.id);
+  return { before: d.exp, expiresAt };
+}
 export const INBOUND_REASON = "Merchant gọi tổng đài";
 // Live board estimate of how long a listener hears the newest agent lines (Vietnamese TTS ≈ 14 chars/s), then the merchant's answer.
 const speakMs = (chars: number) => 800 + chars * 70, ANSWER_MS = 3000;
@@ -46,7 +63,8 @@ const CUT_OFF = "Cuộc gọi bị gián đoạn, chưa có kết quả";
 const UNRESOLVED_TEAM: Record<EnrichResult["issue"], "FO" | "TELESALE" | "CS_PAYMENT" | "CS"> = { soundbox: "FO", account_hkd: "TELESALE", payment_status: "CS_PAYMENT", complaint: "CS", none: "CS" };
 const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạng thái loa", remote_reset_device: "Khởi động lại loa từ xa", send_self_service_link: "Gửi link tự xử lý", search_kb: "Tra cứu hướng dẫn", get_recent_transactions: "Tra giao dịch gần đây", verify_caller: "Xác minh chủ cửa hàng", renew_sim: "Báo giá gia hạn SIM" };
 
-export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: HandoffsRepo, audit: AuditRepo, cfg: () => RuleConfig) {
+/** `recompute`: urgency.recompute, bound late (the urgency repo is built after this one). */
+export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: HandoffsRepo, audit: AuditRepo, cfg: () => RuleConfig, recompute?: Recompute) {
   /** The call row and what the ai-service sees of it. */
   function read(id: string): { c: CRow; lines: CallView["transcript"]; call: StoredCall } | undefined {
     const c = row<CRow>(db, "SELECT c.*, r.status AS ring_status FROM calls c LEFT JOIN ring_invites r ON r.id = c.id WHERE c.id = ?", id); if (!c) return undefined;
@@ -55,7 +73,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       .map(({ at, ...l }) => (at ? { ...l, at } : l));
     const finished: CallFinished | undefined = c.group_before && c.group_after && c.issue ? { groupBefore: c.group_before, groupAfter: c.group_after,
       enrich: { issue: c.issue, actionTaken: c.action_taken ?? "", selfResolved: !!c.self_resolved, ...(c.self_service_outcome ? { selfServiceOutcome: c.self_service_outcome } : {}), needsHuman: !!c.needs_human, summary: c.summary ?? "", sentiment: c.sentiment ?? "neutral", satisfaction1to5: c.satisfaction, doNotCallRequested: !!c.dnc_requested,
-        ...(c.enrich_more ? JSON.parse(c.enrich_more) as Pick<EnrichResult, "deviceConfirmation" | "shopClosed"> : {}), ...(c.quality ? { quality: JSON.parse(c.quality) as CallQuality } : {}) } } : undefined;
+        ...(c.enrich_more ? JSON.parse(c.enrich_more) as Pick<EnrichResult, "deviceConfirmation" | "shopClosed"> : {}), ...(c.quality ? { quality: JSON.parse(c.quality) as CallQuality } : {}) }, ...(c.urgency_change ? { urgency: JSON.parse(c.urgency_change) as UrgencyChange } : {}) } : undefined;
     return { c, lines, call: { merchantId: c.merchant_id, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.started_at, seq: c.seq, ended: !!c.ended, agentState: JSON.parse(c.agent_state),
       transcript: lines.map(({ role, text }) => ({ role, text })),
       actions: rows<{ tool: string; input: string | null; result: string | null }>(db, "SELECT tool, input, result FROM call_actions WHERE call_id = ? ORDER BY idx", id)
@@ -168,8 +186,9 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
     commitTurn(id: string, b: TurnInput): { seq: number } {
       return tx(() => {
         // every read the turn needs, in one statement (inside the write lock, so the DNC re-check and counts stay current)
-        const r = row<{ merchant_id: string | null; direction: StoredCall["direction"]; seq: number; ended: number; known: number; last4: string | null; dnc: number; vf: number | null; nLines: number; nActions: number; renews: string }>(db,
-          `SELECT c.merchant_id, c.direction, c.seq, c.ended, EXISTS(SELECT 1 FROM merchants WHERE id = ?2) AS known, (SELECT id_last4 FROM merchants WHERE id = ?2) AS last4, EXISTS(SELECT 1 FROM merchant_flags WHERE merchant_id = ?2 AND flag = 'do_not_call') AS dnc, (SELECT verify_fails FROM merchants WHERE id = ?2) AS vf,
+        const r = row<{ merchant_id: string | null; direction: StoredCall["direction"]; seq: number; ended: number; known: number; last4: string | null; dnc: number; vf: number | null; nLines: number; nActions: number; renews: string;
+          ucode: UrgencyCode | null }>(db,
+          `SELECT c.merchant_id, c.direction, c.seq, c.ended, json_extract(c.purpose, '$.urgent.code') AS ucode, EXISTS(SELECT 1 FROM merchants WHERE id = ?2) AS known, (SELECT id_last4 FROM merchants WHERE id = ?2) AS last4, EXISTS(SELECT 1 FROM merchant_flags WHERE merchant_id = ?2 AND flag = 'do_not_call') AS dnc, (SELECT verify_fails FROM merchants WHERE id = ?2) AS vf,
              (SELECT count(*) FROM call_lines WHERE call_id = ?1) AS nLines, (SELECT count(*) FROM call_actions WHERE call_id = ?1) AS nActions,
              (SELECT json_group_array(result) FROM call_actions WHERE call_id = ?1 AND tool = 'renew_sim') AS renews
            FROM (SELECT 1) LEFT JOIN calls c ON c.id = ?1`, id, b.merchantId)!;
@@ -182,7 +201,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         if (!c) busyCheck(b.merchantId, id); // a portal inbound call starts with its first turn
         const seq = b.expectedSeq + 1, at = now().toISOString();
         // a reset never brings back a speaker whose SIM has expired (only a renewal does)
-        if (b.patch.deviceReset && Number(run(db, "UPDATE devices SET online = 1, offline_since = NULL, last_heartbeat_at = ?1 WHERE merchant_id = ?2 AND NOT (connection = 'SIM' AND sim_expires_at <= ?1)", at, b.merchantId).changes) > 0)
+        if (b.patch.deviceReset && resetDevice(db, b.merchantId, at))
           audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "device_reset", before: "Mất kết nối", after: "Đã kết nối", reason: "Khởi động lại loa từ xa trong cuộc gọi" });
         // re-check inside the tx: the ai-service read the flag before its LLM await (/dnc shows the agent's reason)
         if (b.patch.doNotCall && !r.dnc) audits.push(setDnc(b.merchantId, "agent", `Cuộc gọi AI: ${clean(b.patch.doNotCall.reason, r.last4 ?? undefined)}`)); // model text: no phone / CCCD on the Không gọi tab
@@ -197,21 +216,18 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           if (w.kind === "sim_renewal") {
             if (renewed) throw new HttpErr(409, "already_renewed"); // one charge per call, whatever the ai-service state says
             renewed = true;
-            const d = row<{ id: string; exp: string }>(db, "SELECT id, sim_expires_at AS exp FROM devices WHERE merchant_id = ? AND connection = 'SIM' AND sim_expires_at IS NOT NULL ORDER BY sim_expires_at LIMIT 1", b.merchantId);
-            if (!d) throw new HttpErr(409, "no_sim");
-            const next = new Date(Math.max(Date.parse(d.exp), now().getTime())); // re-read in the tx: a renewal committed meanwhile is extended, not lost
-            next.setUTCMonth(next.getUTCMonth() + w.months);
-            const expiresAt = next.toISOString();
             // the renewed SIM reconnects in this commit (mock delay 0); the AI may promise "khoảng 1 phút", never more
-            run(db, "UPDATE devices SET sim_expires_at = ?, online = CASE WHEN coalesce(battery_pct, 1) > 0 THEN 1 ELSE online END, offline_since = CASE WHEN coalesce(battery_pct, 1) > 0 THEN NULL ELSE offline_since END, last_heartbeat_at = ? WHERE id = ?", expiresAt, at, d.id);
+            const d = renewSim(db, b.merchantId, now(), w.months);
+            if (!d) throw new HttpErr(409, "no_sim");
+            const { expiresAt } = d;
             commits.set(w.action, { expiresAt, newExpiry: vnDate(expiresAt), reconnectMinutes: 1 });
-            audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "sim_renewed", before: d.exp, after: expiresAt, reason: `Gia hạn SIM ${w.months} tháng, ${w.price.toLocaleString("vi-VN")}đ trừ ví MoMo` });
+            audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "sim_renewed", before: d.before, after: expiresAt, reason: `Gia hạn SIM ${w.months} tháng, ${w.price.toLocaleString("vi-VN")}đ trừ ví MoMo` });
           } else if (w.kind === "inapp_link") {
             run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", outcome, summary) VALUES(?,?, 'in_app', 'self_service_link', 'sent', ?)`, b.merchantId, at, `AI gửi link tự xử lý trong cuộc gọi: ${w.screen}`);
             audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "inapp_sent", after: w.screen, reason: "Gửi link tự xử lý trong cuộc gọi" });
           } else {
             // an unfinished (open or taken) ticket for the same merchant, team and reason is linked, and gets this call's details appended
-            const { ticket, existing } = handoffs.addOrLink({ merchantId: b.merchantId, callId: id, to: w.to, reason: w.reason, summary: w.summary, priority: w.priority, dossier: w.dossier,
+            const { ticket, existing } = handoffs.addOrLink({ merchantId: b.merchantId, callId: id, to: w.to, reason: w.reason, summary: w.summary, priority: w.priority, dossier: w.dossier, ...(r.ucode && { signals: [r.ucode] }),
               ...(w.to === "TELESALE" && w.reason === HKD_TICKET.reason && { slaMinutes: HKD_TICKET.slaMinutes }) }); // HKD: the agent promised 3–7 days
             commits.set(w.action, existing ? { ticketId: ticket.id, existing: true } : { ticketId: ticket.id });
             if (!existing) audits.push({ actor: "agent", entity: "handoff", entityId: String(ticket.id), action: "ticket_created", after: w.to, reason: w.reason });
@@ -230,7 +246,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           if (lockedUntil) audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "verify_locked", after: lockedUntil, reason: `Đọc sai 4 số cuối căn cước ${VERIFY_LOCK.fails} lần: tạm khoá xác minh qua điện thoại ${VERIFY_LOCK.minutes} phút` });
         }
         audit.addMany(audits);
-        if (b.ended && b.handoff) handoffs.addOrLink({ ...b.handoff, merchantId: b.merchantId, callId: id, summary: b.handoff.summary || b.handoff.reason }); // a repeat "xin gặp người" joins the open ticket
+        if (b.ended && b.handoff) handoffs.addOrLink({ ...b.handoff, merchantId: b.merchantId, callId: id, summary: b.handoff.summary || b.handoff.reason, ...(r.ucode && { signals: [r.ucode] }) }); // a repeat "xin gặp người" joins the open ticket
         return { seq };
       });
     },
@@ -301,8 +317,10 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           audits.push({ actor: "agent", entity: "merchant", entityId: m.id, action: "group_auto", before: finished.groupBefore, after: finished.groupAfter, reason: `Sau cuộc gọi: ${e.summary}` });
         // the queue gets the Enrich summary, not the raw utterance
         const tried = [...new Set([e.actionTaken, ...c.actions.map(x => TOOL_DONE[x.tool]).filter((t): t is string => !!t)].filter(Boolean))].slice(0, 10).map(x => x.slice(0, 200));
+        // a ticket filed for an urgent call carries the signal the call was for (a money ticket is S2 in handoffs.add)
+        const signals: UrgencyCode[] = c.purpose?.urgent ? [c.purpose.urgent.code] : [];
         const ticket = (to: Handoff["to"], reason: string, issue: string, whyFailed: string) => {
-          const { ticket: t, existing } = handoffs.addOrLink({ merchantId: m.id, callId: id, to, reason, summary: e.summary || c.reason,
+          const { ticket: t, existing } = handoffs.addOrLink({ merchantId: m.id, callId: id, to, reason, summary: e.summary || c.reason, group: after.segment!.group, signals,
             dossier: { issue: issue.slice(0, 300), tried, whyFailed, nextStep: to === "FO" ? "Ghé quán kiểm tra và xử lý tại chỗ" : "Gọi lại merchant, xử lý tiếp theo hồ sơ" } });
           if (!existing) audits.push({ actor: "agent", entity: "handoff", entityId: String(t.id), action: "ticket_created", after: to, reason });
         };
@@ -310,13 +328,28 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         if (speakerDown) ticket("FO", SPEAKER_DOWN_REASON, `${SPEAKER_DOWN_REASON}${e.summary ? `: ${e.summary}` : ""}`, "AI chưa khắc phục được loa qua điện thoại");
         if (h) {
           const summary = (!f.enrichFailed && e.summary) || h.summary || h.reason;
-          if (!handoffs.updateCallSummary(id, h.to, summary)) handoffs.addOrLink({ ...h, merchantId: m.id, callId: id, summary });
+          if (!handoffs.updateCallSummary(id, h.to, summary)) handoffs.addOrLink({ ...h, merchantId: m.id, callId: id, summary, group: after.segment!.group, signals });
         }
         const more = e.deviceConfirmation || e.shopClosed ? JSON.stringify({ deviceConfirmation: e.deviceConfirmation ?? null, shopClosed: e.shopClosed ?? null }) : null;
         run(db, `UPDATE calls SET ended = 1, ended_at = coalesce(ended_at, ?), issue = ?, action_taken = ?, self_resolved = ?, self_service_outcome = ?, needs_human = ?, summary = ?, sentiment = ?, satisfaction = ?, dnc_requested = ?,
           group_before = ?, group_after = ?, finished_at = ?, enrich_more = ?, quality = ? WHERE id = ?`, now().toISOString(), e.issue, e.actionTaken, e.selfResolved ? 1 : 0, e.selfServiceOutcome ?? null, e.needsHuman ? 1 : 0, e.summary, e.sentiment, e.satisfaction1to5,
           e.doNotCallRequested ? 1 : 0, finished.groupBefore, finished.groupAfter, now().toISOString(), more, !f.enrichFailed && e.quality ? JSON.stringify({ ...e.quality, insight: clean(e.quality.insight, m.idLast4) }) : null, id);
         audit.addMany(audits);
+        // Urgency (plan "Việc đã làm nối với tín hiệu nào"): tool-log facts withdraw the data rules (the data already changed in the turn); the two merchant-statement rows
+        // (charged; churn reason handled) read Enrich. A failed or unanswered call withdraws nothing. Random background traffic is not scored.
+        if (!background) {
+          const ok = reached && !f.enrichFailed, about = (code: UrgencyCode) => c.purpose?.urgent?.code === code || m.urgency?.lead === code;
+          const done = (tool: string, re: RegExp) => ok && c.actions.some(a => a.tool === tool && re.test(typeof a.result === "string" ? a.result : JSON.stringify(a.result ?? null)));
+          const reset = done("remote_reset_device", /"ok":\s*true/), renewed = done("renew_sim", /"renewed":\s*true/);
+          // shortcut: Enrich has no "đã cắm sạc" flag yet, so "charged" = a resolved speaker call about the battery; add the flag to Enrich when lane B's prompt can set it
+          const charged = ok && resolved && e.issue === "soundbox" && (about("M2") || about("L3") || (c.purpose?.trigger ?? c.trigger) === "battery_low");
+          const churnFixed = ok && about("M1") && (fixedByAi || renewed) && (resolved || e.deviceConfirmation === "test_sound_heard");
+          const mutes: MutableCode[] = [...(charged ? ["M2", "L3"] as const : []), ...(churnFixed ? ["M1"] as const : [])];
+          // before = the profile frozen at call start: a ticket the call filed in a turn (escalation rule) already counts in m.urgency
+          const u = recompute?.(m.id, startedProfile?.urgency ?? m.urgency ?? null, { ref: { cause: "call", callId: id }, mutes, withdrawn: [...mutes, ...(reset ? ["L1"] as const : []), ...(renewed ? ["L2"] as const : [])],
+            answeredUrgent: reached && !!c.purpose?.urgent });
+          if (u) finished.urgency = u;
+        }
         // Điều phối, signal call_regrouped: the rules just re-scored (applyEnrich above); compare before/after in code, no SQL, no model.
         // Only a reached, measured, unpinned call with Enrich ok; a compare error never fails the call write.
         if (!background && !f.enrichFailed && !m.groupOverride && c.transcript.some(l => l.role === "merchant")) {

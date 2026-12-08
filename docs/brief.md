@@ -19,9 +19,9 @@ Hiện nay, MoMo chỉ biết merchant gặp vấn đề khi chính merchant t�
 
 **Người được hưởng lợi là chủ quán dùng loa thanh toán MoMo.** Argus chia họ thành ba nhóm theo khả năng tự xử lý:
 
-- **Nhóm A (tự xử lý được):** những người này chỉ cần một thông báo có sẵn nút để tự làm.
-- **Nhóm B (tự xử lý được nếu có người hỗ trợ):** những người này cần AI gọi điện và hướng dẫn từng bước.
-- **Nhóm C (không tự xử lý được):** những người này cần AI làm giúp từ xa. Nếu AI không làm được thì cần có nhân viên đến tận quán.
+- **Nhóm A (tự làm được):** những người này chỉ cần một thông báo có sẵn nút để tự làm.
+- **Nhóm B (cần hướng dẫn):** những người này cần AI gọi điện và hướng dẫn từng bước.
+- **Nhóm C (cần làm giúp):** những người này cần AI làm giúp từ xa. Nếu AI không làm được thì cần có nhân viên đến tận quán.
 
 **Người dùng trực tiếp là nhân viên MoMo làm việc trên trang quản trị Merchant Care Hub**, gồm bốn vai trò:
 

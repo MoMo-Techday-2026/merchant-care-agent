@@ -32,8 +32,8 @@ export function callRegroup(before: MerchantProfile, after: MerchantProfile, now
   if (!changed.length) return null;
   const old = new Set(sb.reasons);
   const signals = sa.reasons.filter(r => !old.has(r)).slice(0, 4).map(r => { const t = sa.top.find(x => x.text === r); return t ? `${r} (${t.s >= 0 ? "điểm cộng" : "điểm trừ"})` : r; });
-  const template = [`Sau cuộc gọi, luật chấm lại: ${sideText(b)} → ${sideText(a)}.`,
-    changed.includes("queue") ? (a.queued ? "Merchant vào hàng chờ Ops duyệt nhóm." : "Merchant ra khỏi hàng chờ Ops duyệt nhóm.") : "",
+  const template = [`Sau cuộc gọi, luật chấm lại: ${sideText(b)} → ${sideText(a)} về khả năng tự xử lý.`, // the old label; "nhóm" now means urgency
+    changed.includes("queue") ? (a.queued ? "Merchant vào hàng chờ Ops duyệt khả năng tự xử lý." : "Merchant ra khỏi hàng chờ Ops duyệt khả năng tự xử lý.") : "",
     changed.includes("route") ? `Kênh chăm sóc: ${ROUTE_WORDS[a.route]}.` : ""].filter(Boolean).join(" ");
   return { before: b, after: a, changed, threshold: cut, signals, template };
 }

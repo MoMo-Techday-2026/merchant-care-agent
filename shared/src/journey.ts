@@ -1,8 +1,14 @@
 import { CONFIG, type RuleConfig } from "./config.js";
 import { segment } from "./segment.js";
 import type { MerchantProfile, SegmentResult, Touch, TouchDecision, TouchTrigger, Channel } from "./types.js";
+import type { UrgencyCode } from "./urgency.js";
 
 const DAY = 86400000;
+/** The care step an urgent call (group A) runs for its lead signal: sets the call window and the Callbot's reason (an urgent M1 / S2 call gets its own line, voiceCard URGENT_REASON). */
+export const URGENT_TRIGGER: Record<UrgencyCode, TouchTrigger> = {
+  M1: "txn_drop", M2: "battery_low", L1: "soundbox_offline_while_selling", L2: "sim_expiring", L3: "battery_low", L5: "map_reminder", L6: "first_txn_check",
+  L7: "win_back", S1: "incident", S2: "nurturing", S3: "recovery",
+};
 const NOT_COUNTED: TouchTrigger[] = ["incident", "recovery"];
 /** Lifecycle + nurturing: these wait for the merchant's own hours; urgent triggers call anyway and the call asks for 30 s at peak. */
 const NON_URGENT: TouchTrigger[] = ["welcome", "map_reminder", "first_txn_check", "first_txn_followup", "nurturing", "win_back"];

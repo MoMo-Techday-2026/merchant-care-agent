@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Group, Merchant360, MerchantRow } from '@mca/shared';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
-import { careTypes } from '../lib/careLabels';
+import { CAPABILITY, careLabels, careTypes } from '../lib/careLabels';
 import { overrideCareType, setDoNotCall, unlockVerify, useActor } from '../services/api';
 import { now } from '../lib/format';
 import { Badge, Button, Field, Modal, Select, useAction } from './ui';
@@ -31,14 +31,14 @@ export default function CareRouting({ row, dnc = false }: { row: MerchantRow; dn
 
   return <>
     {/* Merchant đang chờ duyệt nhóm: "Đổi nhóm" mở cùng màn Duyệt nhóm (một luồng duy nhất để chốt nhóm) */}
-    <Button small onClick={() => { if (row.needsReview) { setReview(true); return; } setGroup(row.careOverride ?? row.group); setReason(''); setError(''); setMode('group'); }}>Đổi nhóm</Button>
+    <Button small onClick={() => { if (row.needsReview) { setReview(true); return; } setGroup(row.careOverride ?? row.group); setReason(''); setError(''); setMode('group'); }}>Đổi {CAPABILITY.toLowerCase()}</Button>
     {review && <GroupReview ids={[row.id]} onClose={() => setReview(false)}/>}
     {dnc && <Button small onClick={() => {setReason(''); setError(''); setMode('dnc');}}>{doNotCall ? 'Cho phép gọi lại' : 'Không gọi'}</Button>}
-    <Modal open={!!mode} title={mode === 'group' ? 'Đổi nhóm chăm sóc' : doNotCall ? 'Cho phép gọi lại' : 'Đưa vào danh sách không gọi'}
+    <Modal open={!!mode} title={mode === 'group' ? `Đổi ${CAPABILITY.toLowerCase()}` : doNotCall ? 'Cho phép gọi lại' : 'Đưa vào danh sách không gọi'}
       onClose={() => {if (!pending) setMode(undefined);}}>
       <form className="stack" onSubmit={submit}>
-        {mode === 'group' && <Field label="Nhóm"><Select value={group} onChange={e => setGroup(e.target.value as Group | '')}
-          options={[['', 'Theo luật tự động'], ...careTypes]}/></Field>}
+        {mode === 'group' && <Field label={CAPABILITY}><Select value={group} onChange={e => setGroup(e.target.value as Group | '')}
+          options={[['', 'Theo luật tự động'], ...careTypes.map(g => [g, careLabels[g]] as const)]}/></Field>}
         <Field label="Lý do" hint="Bắt buộc, 3 đến 300 ký tự"><textarea value={reason} onChange={e => {setReason(e.target.value); setError('');}} maxLength={300}/></Field>
         {error && <p className="error-text" role="alert">{error}</p>}
         <Button variant="primary" type="submit" disabled={pending}>Lưu</Button>

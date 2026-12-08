@@ -25,7 +25,7 @@ describe("1 · merchant_registered (Điều phối, việc merchant mới)", { t
     const { id } = (await api(rt).post("/api/v1/merchants").set(H).send(REGISTER).expect(201)).body;
     await vi.waitFor(async () => expect((await api(rt).get(`/api/v1/merchants/${id}`).set(H).expect(200)).body.row.orchestration.status).toBe("done"));
     const row = (await api(rt).get(`/api/v1/merchants/${id}`).set(H).expect(200)).body.row;
-    expect(row).toMatchObject({ group: "B", orchestration: { status: "done", note: expect.stringMatching(/^Nhóm B nghiêng [AC], độ tin cậy (Cao|Trung bình|Thấp) vì merchant mới đăng ký\. Lượt đầu: AI gọi hướng dẫn\.$/) } });
+    expect(row).toMatchObject({ group: "B", orchestration: { status: "done", note: expect.stringMatching(/^Cần hướng dẫn, nghiêng (tự làm được|cần làm giúp), độ tin cậy (Cao|Trung bình|Thấp) vì merchant mới đăng ký\. Lượt đầu: AI gọi hướng dẫn\.$/) } });
     expect(s.of("merchant_registered").map(c => c.tools)).toEqual([["phan_loai", "dieu_phoi"], ["text"]]);
     expect(s.calls.every(c => c.agent === "merchant_registered")).toBe(true);
     expect(rt.db.raw.prepare("SELECT status FROM orchestrations WHERE merchant_id = ?").get(id)).toEqual({ status: "done" });
@@ -39,7 +39,7 @@ describe("1 · merchant_registered (Điều phối, việc merchant mới)", { t
     const { id } = (await api(rt).post("/api/v1/merchants").set(H).send(REGISTER).expect(201)).body;
     await vi.waitFor(async () => expect((await api(rt).get(`/api/v1/merchants/${id}`).set(H).expect(200)).body.row.orchestration.status).toBe("fallback"));
     const row = (await api(rt).get(`/api/v1/merchants/${id}`).set(H).expect(200)).body.row;
-    expect(row).toMatchObject({ group: "B", orchestration: { status: "fallback", note: "Lên kế hoạch chăm sóc chưa phản hồi. Hành động đã chạy theo nhóm." } });
+    expect(row).toMatchObject({ group: "B", orchestration: { status: "fallback", note: "Lên kế hoạch chăm sóc chưa phản hồi. Hành động đã chạy theo khả năng tự xử lý." } });
     expect(rt.db.raw.prepare("SELECT count(*) AS n FROM schedules WHERE merchant_id = ? AND status = 'pending'").get(id)).toEqual({ n: 1 });
     expect(log.names()).toEqual(["orchestrator_failed"]);
   });
@@ -47,7 +47,7 @@ describe("1 · merchant_registered (Điều phối, việc merchant mới)", { t
 
 describe("2 · Callbot gọi ra trực tiếp: câu chuyện gia hạn SIM của Bình Minh", { timeout: 30_000 }, () => {
   const BM = "M4B-000010";
-  it("chưa xác minh thì việc mất tiền bị chặn; sai 4 số; đúng 4 số → báo giá → đồng ý → gia hạn → end_call → Cập nhật hồ sơ (B → B, không gọi Điều phối) → Đánh giá lưu điểm", async () => {
+  it("chưa xác minh thì việc mất tiền bị chặn; sai 4 số; đúng 4 số → báo giá → đồng ý → gia hạn → end_call → Cập nhật hồ sơ (B → B, không giải thích nhóm; điểm khẩn rút tín hiệu SIM thì Điều phối giải thích) → Đánh giá lưu điểm", async () => {
     log = errorLog();
     const enrich = { issue: "soundbox", actionTaken: "Gia hạn SIM 12 tháng", summary: "AI gia hạn SIM 12 tháng cho loa" };
     const s0 = scriptedLlm({ enrich }), rt = await runtime(s0), callId = uuid();
@@ -80,6 +80,9 @@ describe("2 · Callbot gọi ra trực tiếp: câu chuyện gia hạn SIM của
     expect(rt2.db.raw.prepare("SELECT count(*) AS n FROM audit WHERE entity_id = ? AND action = 'sim_renewed'").get(BM)).toEqual({ n: 1 });
     await vi.waitFor(async () => expect((await api(rt2).get(`/api/v1/calls/${callId}`).set(H).expect(200)).body.judge).toMatchObject({ overall: 5, outcome: "resolved" }));
     expect([s.of("enrich").length, s.of("judge").length, s.of("call_regrouped").length]).toEqual([1, 1, 0]); // Bình Minh B → B: no explanation, no model call
+    // the renewal took the SIM signal out of the urgency score: Điều phối explains that change (2 rounds), saved on the call
+    await vi.waitFor(async () => expect((await api(rt2).get(`/api/v1/calls/${callId}`).set(H).expect(200)).body.finished.urgency.note).toMatchObject({ by: "agent" }));
+    expect(s.of("urgency_changed").map(c => c.tools)).toEqual([["diem_khan"], ["ghi_ly_do"]]);
     expect(rt2.db.raw.prepare("SELECT count(*) AS n FROM audit WHERE action = 'regroup_note'").get()).toEqual({ n: 0 });
     expect(log.seen).toEqual([]);
   });
@@ -131,7 +134,7 @@ describe("3 · call_regrouped (Điều phối sau cuộc gọi) khi luật đổ
     await vi.waitFor(() => expect(rt.db.raw.prepare("SELECT count(*) AS n FROM audit WHERE action = 'regroup_note'").get()).toEqual({ n: 1 }));
     expect(s.of("call_regrouped").map(c => c.tools)).toEqual([["phan_loai", "dieu_phoi"], ["ghi_ly_do"]]);
     const note = rt.db.raw.prepare("SELECT actor, before, after, reason FROM audit WHERE action = 'regroup_note'").get() as { actor: string; before: string; after: string; reason: string };
-    expect(note).toMatchObject({ actor: "AI điều phối", after: expect.stringMatching(/^C · /), reason: expect.stringMatching(/^Sau cuộc gọi, luật chấm lại merchant: B nghiêng [AC] → C, độ tin cậy/) });
+    expect(note).toMatchObject({ actor: "AI điều phối", after: expect.stringMatching(/^Cần làm giúp · /), reason: expect.stringMatching(/^Sau cuộc gọi, luật chấm lại merchant: Cần hướng dẫn, nghiêng (tự làm được|cần làm giúp) → Cần làm giúp, độ tin cậy/) });
     expect(rt.db.raw.prepare("SELECT regroup_note AS n FROM calls WHERE id = ?").get(ids[2])).toEqual({ n: note.reason });
     await api(rt).post(`/api/ai/calls/${ids[2]}/end`).set(H).send({}).expect(200); // replay
     await new Promise(r => setTimeout(r, 50));
@@ -145,7 +148,7 @@ describe("3 · call_regrouped (Điều phối sau cuộc gọi) khi luật đổ
     const s = script(), rt = await runtime(s);
     await threeCalls(rt);
     await vi.waitFor(() => expect(rt.db.raw.prepare("SELECT count(*) AS n FROM audit WHERE action = 'regroup_note'").get()).toEqual({ n: 1 }));
-    expect(rt.db.raw.prepare("SELECT actor, reason FROM audit WHERE action = 'regroup_note'").get()).toMatchObject({ actor: "Hệ thống", reason: expect.stringMatching(/^Sau cuộc gọi, luật chấm lại: B nghiêng [AC] \(.+\) → C \(/) });
+    expect(rt.db.raw.prepare("SELECT actor, reason FROM audit WHERE action = 'regroup_note'").get()).toMatchObject({ actor: "Hệ thống", reason: expect.stringMatching(/^Sau cuộc gọi, luật chấm lại: Cần hướng dẫn, nghiêng (tự làm được|cần làm giúp) \(.+\) → Cần làm giúp \(/) });
     expect(s.of("call_regrouped")).toEqual([]);
     expect(log.names()).toEqual(["orchestrator_failed"]);
     expect(log.seen[0]!.slice(1, 2).concat(log.seen[0]!.slice(3))).toEqual(["call_regrouped", "auto_reserve"]);
@@ -204,7 +207,7 @@ describe("4 · incident_created (Điều phối, việc sự cố) → duyệt �
 });
 
 describe("5 · threshold_proposal (Điều phối, lý do ngưỡng) và dãy hàng chờ 8 → 7 → 5 → 7", { timeout: 30_000 }, () => {
-  it("Ops giữ nhóm AI → đề xuất 70% → 65% với lý do do agent viết (máy chủ kiểm) → Admin thật duyệt → cấu hình đổi → hoàn tác", async () => {
+  it("Ops giữ nhãn AI → đề xuất 70% → 65% với lý do do agent viết (máy chủ kiểm) → Admin thật duyệt → cấu hình đổi → hoàn tác", async () => {
     log = errorLog();
     const s = scriptedLlm(), rt = await runtime(s);
     const users = (await api(rt).get("/api/v1/users").set(H).expect(200)).body.items as { name: string; role: string }[];
@@ -212,11 +215,11 @@ describe("5 · threshold_proposal (Điều phối, lý do ngưỡng) và dãy h�
     const queue = async () => ((await api(rt).get("/api/v1/merchants?review=1").set(H).expect(200)).body.items as unknown[]).length;
     const view = async () => (await api(rt).get("/api/v1/threshold").set(H).expect(200)).body;
     expect(await queue()).toBe(8);
-    await api(rt).patch("/api/v1/merchants/M4B-5B1E7C20A4/group").set(H).send({ group: "B", reason: "Đồng ý nhóm AI đề xuất", by: ops, explicit: true }).expect(200); // Bún Riêu Cô Hạnh, 66%
+    await api(rt).patch("/api/v1/merchants/M4B-5B1E7C20A4/group").set(H).send({ group: "B", reason: "Đồng ý nhãn AI đề xuất", by: ops, explicit: true }).expect(200); // Bún Riêu Cô Hạnh, 66%
     expect(await queue()).toBe(7);
     await vi.waitFor(async () => expect((await view()).pending?.agentStatus).toBe("done"));
     let v = await view();
-    expect(v.pending).toMatchObject({ from: 0.7, to: 0.65, rationaleBy: "agent", rationale: expect.stringMatching(/^Trong 90 ngày gần đây, ở độ tin cậy 65–69% Ops giữ nguyên nhóm AI \d+\/\d+ lượt duyệt/) });
+    expect(v.pending).toMatchObject({ from: 0.7, to: 0.65, rationaleBy: "agent", rationale: expect.stringMatching(/^Trong 90 ngày gần đây, ở độ tin cậy 65–69% Ops giữ nguyên nhãn AI \d+\/\d+ lượt duyệt/) });
     expect(v.impact).toMatchObject({ now: 7, after: 5 });
     expect(s.of("threshold_proposal").map(c => c.tools)).toEqual([["thong_ke_nhan"], ["de_xuat_nguong"]]);
     expect(s.of("threshold_proposal")[1]!.results[0]!.content).not.toMatch(/M4B-|Bún|ĐINH|Đồng ý/); // numbers only reach the model

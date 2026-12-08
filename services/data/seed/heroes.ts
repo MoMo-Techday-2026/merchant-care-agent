@@ -12,6 +12,13 @@ function receipts(seed: number, perDay: number, from: number, to: number): { at:
 const base = (i: number) => ({ phone: `0900000${800 + i}`, idLast4: String(1000 + ((i * 37) % 9000)), province: "TP.HCM", careEvents: [], flags: [], ledger: [], calls: [], handoffs: [],
   lifecycle: { purchasedAt: d(210), deliveredAt: d(209), mappedAt: d(208), firstTxnAt: d(208) } });
 
+/** Anh Tân: 7 sales a day for 20 days (7–26 days ago), then one sale on 2 of the last 7 days. One time of day per receipt day, so the day counts the illustrative
+ * churn score reads stay put for a day and a half after a reset. */
+const TAN_RECEIPTS = [1, 4, ...Array.from({ length: 20 }, (_, i) => i + 7)].flatMap(day => {
+  const r = lcg(55 + day);
+  return Array.from({ length: day < 7 ? 1 : 7 }, (_, k) => ({ at: { offsetMin: -day * 1440 - 120 - k }, amount: Math.round((20 + r() * 380) / 5) * 5000 }));
+});
+
 export const HEROES: SeedMerchant[] = [
   { ...base(1), id: "M-H00001", storeName: "Cơm Tấm Cô Ba", ownerName: "Nguyễn Thị Ba", salutation: "chị Ba", phoneMasked: "09xx xxx 801", industry: "FNB", district: "Q.3", address: "12 Võ Văn Tần, Q.3, TP.HCM",
     purchaseChannel: "sale", appOpenDays30: 5,
@@ -40,13 +47,19 @@ export const HEROES: SeedMerchant[] = [
     devices: [{ id: "DEV-H4", serial: "MM2600000804", model: "Y6G", connection: "SIM", online: true, batteryPct: 80, simProvider: "Viettel", simExpiresAt: d(-71 / 24), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
     receipts: receipts(44, 7, 0, 30),
     touchpoints: [] }, // outbound SIM expiring, group B. No seeded touchpoint: one more row would shift the ids seed/noti.ts picks its sample taps by
-  // The live phone (/phone): a real person answers. Neutral on purpose (speaker online, SIM a year out, steady sales): the judges raise the problem, the agents handle it.
+  // The live phone (/phone): a real person answers. Speaker online, SIM a year out; sales fell this week and his last call was unhappy, which last night's daily scores
+  // (churn 0,12, battery 0,10) do not show: urgency C 11 until "Chấm lại ngay" scores churn 0,85 (A 70). The judges raise the rest, the agents handle it.
   { ...base(5), id: LIVE_DEMO_ID, idLast4: "1234", storeName: "Quán Chè Anh Tân", ownerName: "Võ Minh Tân", salutation: "anh Tân", phoneMasked: "09xx xxx 805", industry: "FNB", district: "Q.10", address: "56 Ngô Gia Tự, Q.10, TP.HCM",
     purchaseChannel: "sale", appOpenDays30: 8,
     careEvents: [{ at: d(60), kind: "self_success" }, { at: d(25), kind: "guidance_failed" }],
     devices: [{ id: "DEV-H5", serial: "MM2600000805", model: "Y6G", connection: "SIM", online: true, batteryPct: 85, simProvider: "Viettel", simExpiresAt: d(-300), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
-    receipts: receipts(55, 7, 0, 30),
-    touchpoints: [] },
+    receipts: TAN_RECEIPTS,
+    touchpoints: [],
+    // after every other touchpoint: an earlier row would shift the ids seed/noti.ts picks its sample taps by
+    lateTouchpoints: [{ at: d(3), channel: "ai_call", trigger: "inbound", proactive: false, outcome: "completed", sentiment: "negative", summary: "Anh Tân phàn nàn loa lúc báo tiền lúc không, khách ngại chuyển khoản" }],
+    predictions: [
+      { model: "churn", p: 0.12, reasons: ["Tự rút tiền 28 ngày: 2 lần (+0,03)", "Số tính năng đã dùng: 3 (+0,03)", "Kết quả ticket: Theo hướng dẫn (+0,02)"] },
+      { model: "battery", p: 0.1, reasons: ["Dòng loa: Y6G (+0,04)", "Giờ cao điểm: 4 giờ mỗi ngày (+0,03)", "Mức pin thấp nhất: 85% (+0,00)"] }] },
 ];
 /** The 3 merchants of the review-threshold story (seed/calibration.ts): Trung bình 66/67/69%, so lowering the threshold 0,70 → 0,65 visibly moves 2 of them out of the review queue. */
 export const CALIBRATION_IDS = ["M4B-5B1E7C20A4", "M4B-7D3F92B61C", "M4B-C40A8E5D27"] as const;

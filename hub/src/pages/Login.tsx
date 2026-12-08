@@ -8,6 +8,7 @@ import { useRoleStore } from '../stores';
 import { personName } from '../lib/format';
 import { defaults } from '../lib/permissions';
 import { Field } from '../components/ui';
+import { TERMS } from '../lib/terms';
 
 /** Trang đăng nhập: chỉ còn Admin (vào Hub; màn hình điện thoại của chủ quán ở /phone, ngoài Hub). Tab chưa có mã truy cập (hoặc mã đã đổi) thì nhập mã ngay trên trang này.
  * Đang ở "/" hay "/login" thì về trang mặc định; link sâu (vd hồ sơ merchant) thì mở đúng trang đó. */
@@ -35,7 +36,7 @@ export default function Login({ needsCode, onEntered }: { needsCode: boolean; on
       <header className="login-brand">
         <img src="/assets/argus-logo.png" alt="Argus"/>
         <h1>Argus</h1>
-        <p className="login-tag">Merchant Care Loop E2E</p>
+        <p className="login-tag">{TERMS.product}</p>
         <p className="muted">Chủ động đồng hành từ đầu tới cuối</p>
       </header>
       {needsCode && <div className="login-code"><Field label="Mã truy cập">

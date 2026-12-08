@@ -17,6 +17,10 @@ export function opusChannels(audio: Buffer) {
   return head >= 0 && head + 10 <= audio.length ? audio[head + 9]! : 1;
 }
 
+/** Google hears the English word "ticket" as Vietnamese words ("tạo tích cực giúp tôi"). Only right after a verb that makes one (tạo, mở, lập, làm, gửi),
+ * so "thái độ tích cực" stays. */
+const TICKET_HEARD = /(?<=^|\s)(tạo|mở|lập|làm|gửi)((?:\s+(?:giúp|hộ|cho))?(?:\s+(?:tôi|anh|em|mình|chị|quán))?(?:\s+(?:một|1|cái))?)\s+(?:tích cực|tích kê|tít kê|tích két|tít két|tích kết|ti kê)(?=$|[\s.,!?])/giu;
+export const fixTerms = (text: string) => text.replace(TICKET_HEARD, "$1$2 ticket");
 /** Vietnamese digit words, for a reading Google leaves in words ("ba không không một"). */
 const DIGIT_WORDS: Readonly<Record<string, string>> = { không: "0", một: "1", mốt: "1", hai: "2", ba: "3", bốn: "4", tư: "4", năm: "5", lăm: "5", sáu: "6", bảy: "7", tám: "8", chín: "9" };
 
@@ -90,5 +94,5 @@ export async function transcribe(audio: Buffer, contentType: string, client?: Ab
   const heard = [long, cmd].filter(h => h != null);
   if (!heard.length) return null;
   const text = fromLong ?? (digits ? cmd?.readings.map(fourDigits).find(t => t !== null) : undefined) ?? heard[0]!.readings[0] ?? "";
-  return { text, seconds: heard.reduce((sum, h) => sum + h.seconds, 0) };
+  return { text: fixTerms(text), seconds: heard.reduce((sum, h) => sum + h.seconds, 0) };
 }

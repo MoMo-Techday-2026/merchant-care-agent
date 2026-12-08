@@ -2,7 +2,7 @@ import { actionKb, mockKb } from "./kb/mock.js";
 import express, { type Response, type Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import { CALL_SCENARIO_KEYS, isLiveDemo, type CallScenario, type IncidentPlan, type ThresholdAgentInput } from "@mca/shared";
+import { CALL_SCENARIO_KEYS, isLiveDemo, type CallScenario, type IncidentPlan, type ThresholdAgentInput, type UrgencyChange } from "@mca/shared";
 import { createLlm, dailyBudget, DailyCapError, limitLlm, type Budget, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -29,6 +29,9 @@ const ThresholdInput: z.ZodType<ThresholdAgentInput> = z.object({
   windowDays: z.number().int().min(1).max(365), minLabels: count, lowerLowPct: pct, raiseTargetPct: pct,
 }).strict();
 const ThresholdBody = z.object({ mode: z.literal("threshold"), input: ThresholdInput }).strict();
+/** urgency_changed from the data service: ref + the stored UrgencyChange (lane B may tighten the change schema). */
+const UrgencyBody = z.object({ mode: z.literal("urgency"), ref: z.object({ cause: z.enum(["call", "ticket", "rescore"]) }).passthrough(),
+  change: z.object({ cause: z.enum(["rescore", "call", "ticket"]), merchantId: z.string().min(1).max(100) }).passthrough() }).strict();
 const ScopeList = z.array(z.string().max(100)).max(20).optional();
 const Scope = z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: z.array(z.string().max(40)).max(5000).optional() });
 /** Backward compatible: the old body (incident + affectedCount) still drafts; incidentId (approval page) or scope + severity (create page) adds the rule plan and the approver note. */
@@ -182,8 +185,8 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     try {
       const m = (await port.context(s.merchantId, "outbound"))?.profile;
       if (!m) throw new CallError(404, "not_found");
-      // an approved incident's call (incident plan) or its "fixed" call: the simulated merchant declines paid actions, like background traffic, so no system call charges a wallet
-      const persona = s.purpose?.trigger === "incident" || s.purpose?.trigger === "recovery" ? backgroundPersona(personaFor(m)) : personaFor(m);
+      // an approved incident's call (incident plan), its "fixed" call or an urgent call: the simulated merchant declines paid actions, like background traffic, so no system call charges a wallet
+      const persona = s.purpose?.trigger === "incident" || s.purpose?.trigger === "recovery" || s.purpose?.urgent ? backgroundPersona(personaFor(m)) : personaFor(m);
       await autoPlay({ ...cd, llm: auto.llm }, s.callId, s.merchantId, persona, deadline, { sim: simAuto, paceUntil: paceUntil() });
     } catch (e) {
       console.error("scheduled_call_failed", e);
@@ -219,6 +222,16 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
       catch (e) {
         if (!(e instanceof DailyCapError)) console.error("orchestrator_failed", "threshold_proposal", e);
         return res.json({ status: "fallback", reason: e instanceof DailyCapError ? "cap" : e instanceof OrchestratorError ? "invalid" : "error" });
+      }
+    }
+    // Điều phối, signal urgency_changed (ticket close, rescore; URGENCY-CONTRACT.md): automation lane, same never-5xx contract; a malformed change fails in the job → fallback.
+    if (req.body?.mode === "urgency") {
+      const u = UrgencyBody.safeParse(req.body); if (!u.success) return bad(res);
+      if ((await autoBudget.left()) <= AUTO_RESERVE) return res.json({ status: "fallback", reason: "cap" }); // like the after-call note: the reserve is kept for the threshold rationale
+      try { return res.json({ status: "done", note: await handleSignal(auto.llm, { type: "urgency_changed", change: u.data.change as unknown as UrgencyChange }, AbortSignal.timeout(60_000)) }); }
+      catch (e) {
+        if (!(e instanceof DailyCapError)) console.error("orchestrator_failed", "urgency_changed", e);
+        return res.json({ status: "fallback", reason: e instanceof DailyCapError ? "cap" : "error" });
       }
     }
     const p = MerchantRef.safeParse(req.body); if (!p.success) return bad(res);

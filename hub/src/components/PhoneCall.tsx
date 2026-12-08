@@ -90,6 +90,28 @@ function Key({ icon: Icon, label, onClick, active, disabled, tone }: { icon: typ
   </div>;
 }
 
+/** The phone's status bar: clock, Dynamic Island (orange dot while on a call), signal and battery. */
+function StatusBar({ clock, inCall, battery }: { clock: string; inCall: boolean; battery: number }) {
+  return <div className="iphone-status"><span>{clock}</span><span className="iphone-island" aria-hidden="true">{inCall && <i/>}</span>
+    <span className="iphone-icons" aria-hidden="true"><b className="sig"><i/><i/><i/><i/></b><b className={`bat ${battery <= 20 ? 'low' : ''}`}>{Math.round(battery)}</b></span></div>;
+}
+
+/** An iPhone showing a call as a chat (AI Call Center · Đang diễn ra › nghe một cuộc gọi): title bar, the conversation in bubbles, the call status where the message box would be. */
+export function ChatPhone({ title, sub, live, status, speaking, children }: {
+  title: string; sub: ReactNode; live: boolean; status: string; speaking?: boolean; children: ReactNode;
+}) {
+  const clock = useClock();
+  return <section className="iphone chat-phone" aria-label={title}>
+    <div className="iphone-screen">
+      <StatusBar clock={clock} inCall={live} battery={86}/>
+      <header className="chat-phone-head"><strong>{title}</strong><small>{live && <span className="live-dot" aria-hidden="true"/>}{sub}</small></header>
+      <div className="chat-phone-body">{children}</div>
+      <p role="status" key={status} className="chat-phone-foot state-fade">{speaking ? <span className="eq" aria-hidden="true"><i/><i/><i/><i/></span> : live && <span className="live-dot" aria-hidden="true"/>}{status}</p>
+      <span className="iphone-home" aria-hidden="true"/>
+    </div>
+  </section>;
+}
+
 /** An iPhone showing MoMo's care line calling (or being called), driven by the call in ConversationPanel. Buttons without a matching action in the browser call stay greyed. */
 export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, speaker, onSpeaker, muted, onMute, speaking, battery = 86, lockHint, onDecline, caption, home, banner, className = '' }: {
   state: PhoneState; status?: string; onAnswer: () => void; onEnd: () => void; canStart: boolean;
@@ -106,8 +128,7 @@ export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, sp
   return <div className={`iphone ${className}`} aria-label={`Màn hình điện thoại merchant: ${CALLER.name}, ${top}`}>
     <div className="iphone-screen">
       {banner}
-      <div className="iphone-status"><span>{clock}</span><span className="iphone-island" aria-hidden="true">{inCall && <i/>}</span>
-        <span className="iphone-icons" aria-hidden="true"><b className="sig"><i/><i/><i/><i/></b><b className={`bat ${battery <= 20 ? 'low' : ''}`}>{Math.round(battery)}</b></span></div>
+      <StatusBar clock={clock} inCall={inCall} battery={battery}/>
       {state === 'idle' || state === 'standby' ? <div className="iphone-lock">
         <small>{today()}</small>
         <strong>{clock}</strong>

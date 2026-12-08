@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { CARE_LABEL, confidenceText, labelText, routeFor, type OrchestrationRoute, type OrchestrationView, type RuleConfig } from "@mca/shared";
+import { confidenceText, labelText, routeFor, type OrchestrationRoute, type OrchestrationView, type RuleConfig } from "@mca/shared";
 import { row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { ProfileRepo } from "./profile.js";
@@ -8,7 +8,7 @@ import type { SchedulesRepo } from "./schedules.js";
 /** What the orchestrator agent answered (or why it did not). */
 export type AgentAnswer = { status: "done"; note: string } | { status: "fallback"; reason: "cap" | "error" };
 const ACTOR = "Lên kế hoạch chăm sóc";
-const FALLBACK_NOTE = { cap: "Hôm nay đã dùng hết lượt AI, chưa có ghi chú lên kế hoạch chăm sóc. Hành động đã chạy theo nhóm.", error: "Lên kế hoạch chăm sóc chưa phản hồi. Hành động đã chạy theo nhóm." };
+const FALLBACK_NOTE = { cap: "Hôm nay đã dùng hết lượt AI, chưa có ghi chú lên kế hoạch chăm sóc. Hành động đã chạy theo khả năng tự xử lý.", error: "Lên kế hoạch chăm sóc chưa phản hồi. Hành động đã chạy theo khả năng tự xử lý." };
 const HEADLINE: Record<OrchestrationRoute, string> = { notify: "Đã gửi thông báo hướng dẫn", call: "AI gọi hướng dẫn · đã xếp lịch" };
 const STALE_MS = 2 * 60_000; // the agent call times out at 90 s
 export const CALL_REASON = "Gọi hướng dẫn merchant mới", CALL_REASON_C = "Gọi hỗ trợ từ xa merchant mới";
@@ -37,9 +37,9 @@ export function orchestrationsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, s
       return tx(() => {
         if (orchestrationOf(db, merchantId)?.status !== "pending") return orchestrationOf(db, merchantId);
         const at = now(), rules = cfg(), p = profile.get(merchantId)!, seg = p.segment!, route = routeFor(p, seg);
-        const label = `${labelText(seg)} · ${CARE_LABEL[seg.group]} · ${confidenceText(seg)}`;
+        const label = `${labelText(seg)} · ${confidenceText(seg)}`;
         const note = a.status === "done" ? a.note : FALLBACK_NOTE[a.reason];
-        const steps = [{ agent: "Phân nhóm tự xử lý", text: `Nhóm ${label}` }, { agent: "Lên kế hoạch chăm sóc", text: note }];
+        const steps = [{ agent: "Khả năng tự xử lý", text: label }, { agent: "Lên kế hoạch chăm sóc", text: note }];
         const inApp = schedules.sendInApp(merchantId, at, rules, p);
         // the call route follows up by calling: its welcome is not an A-loop guidance notification (no "gọi nhắc" after the guidance call)
         if (inApp && route === "call") run(db, "UPDATE touchpoints SET follow_up = 0 WHERE merchant_id = ? AND at = ? AND channel = 'in_app' AND follow_up = 1", merchantId, at.toISOString());

@@ -1,7 +1,8 @@
 // Thin HTTP client over /api/v1: every derived field (group, touch, SLA, overdue…) arrives computed in a view DTO.
 import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
-import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,ThresholdView,User} from '@mca/shared';
+import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RescoreResult,RuleConfig,ScheduleRow,SettingsView,ThresholdView,User} from '@mca/shared';
+import {NOTE_POLL_MS,notePollMs} from '../lib/urgency';
 import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus,IncidentPlan,IncidentScope,IncidentSeverity,IncidentSystem} from '@mca/shared';
 import type {CallReview,CallReviewBody,CareListPage,CareListSort,CareReason,CareStatus,CareView,InsightsView,MerchantInsightsList,MerchantInsightsView,Stage,TimelineView} from '@mca/shared';
 import {now,syncClock} from '../lib/format';
@@ -24,13 +25,17 @@ export const useMerchants=(q:{review?:boolean;group?:Group;q?:string}={})=>useQu
 /** Tab Hành trình: các lần chăm sóc của một merchant, tính ở server. */
 export const useMerchantTimeline=(id:string,enabled:boolean)=>useQuery({queryKey:['merchant-timeline',id],queryFn:()=>get<TimelineView>(`/api/v1/merchants/${encodeURIComponent(id)}/timeline`),enabled:!!id&&enabled,staleTime:5_000,refetchInterval:SUMMARY_POLL_MS});
 export const useMerchant=(id:string)=>useQuery({queryKey:['merchant',id],queryFn:()=>get<Merchant360>(`/api/v1/merchants/${encodeURIComponent(id)}`),enabled:!!id,staleTime:5_000,refetchInterval:q=>freshPending(q.state.data?.row.orchestration)?1500:SUMMARY_POLL_MS});
-export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),...poll(LIST_POLL_MS)});
+/** A ticket just closed: re-read every 2 s until Điều phối's note on its urgency change lands. */
+export const useHandoffs=(team?:HandoffTeam)=>useQuery({queryKey:['handoffs',team],queryFn:()=>get<{items:HandoffRow[]}>(`/api/v1/handoffs?status=all${team?`&team=${team}`:''}`),...poll(LIST_POLL_MS),
+ refetchInterval:q=>q.state.data?.items.some(h=>notePollMs(h.urgencyChange))?NOTE_POLL_MS:LIST_POLL_MS});
 export const useIncidents=()=>useQuery({queryKey:['incidents'],queryFn:()=>get<{items:IncidentView[];serverNow:string}>('/api/v1/incidents').then(r=>{syncClock(r.serverNow);return r;}),...poll(LIST_POLL_MS)});
 export const useNotifications=()=>useQuery({queryKey:['notifications'],queryFn:()=>get<{items:NotificationView[]}>('/api/v1/notifications?limit=100'),...poll(LIST_POLL_MS)});
 export const useCalls=(merchantId?:string)=>useQuery({queryKey:['calls',merchantId],queryFn:()=>get<{items:CallSummary[]}>(`/api/v1/calls?${qs({merchantId,limit:'500'})}`),...poll(LIST_POLL_MS)});
 /** `poll`: Lắng nghe re-reads the call every second until it is over (Enrich or closed); a 404 (call on another server instance) keeps polling. */
 export const useCallView=(id:string,poll=false)=>useQuery({queryKey:['call',id],queryFn:()=>get<CallView>(`/api/v1/calls/${encodeURIComponent(id)}`),enabled:!!id,
- refetchInterval:q=>poll&&!callOver(q.state.data)?1000:judgePollMs(q.state.data),refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
+ refetchInterval:q=>poll&&!callOver(q.state.data)?1000:soonest(judgePollMs(q.state.data),notePollMs(q.state.data?.finished?.urgency)),refetchIntervalInBackground:poll,...(poll?{retry:false}:{})});
+/** The shorter of two optional intervals (false = no polling). */
+export const soonest=(a:number|false,b:number|false)=>a===false?b:b===false?a:Math.min(a,b);
 /** The AI score lands a few seconds after the call is stored: re-read every 5 s until it is there, for at most a minute after the last line (it may never come: model limit, no merchant line). */
 export const JUDGE_POLL_MS=5_000,JUDGE_WAIT_MS=60_000;
 export function judgePollMs(c?:Pick<CallView,'finished'|'judge'|'transcript'>,nowMs=now().getTime()):number|false{
@@ -76,6 +81,8 @@ export function useActor(){const role=useRoleStore(s=>s.role),{data}=useUsers();
 /** `explicit`: the person picked the group themselves in Duyệt nhóm (nothing preselected); only those picks calibrate the review threshold. */
 export const overrideCareType=(id:string,group:Group|null,reason:string,by:string,explicit?:boolean)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/group`,{group,reason,by,...(explicit?{explicit:true}:{})});
 export const unlockVerify=(id:string,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/verify-lock`,{reason,by});
+/** "Chấm lại ngay": the two illustrative models score the merchant now; the data service recomputes the urgency score. */
+export const rescore=(id:string,by:string)=>send<RescoreResult>('POST',`/api/v1/merchants/${encodeURIComponent(id)}/rescore`,{by});
 export const setDoNotCall=(id:string,doNotCall:boolean,reason:string,by:string)=>send<Merchant360>('PATCH',`/api/v1/merchants/${encodeURIComponent(id)}/dnc`,{doNotCall,reason,by});
 export const acceptHandoff=(id:number,by:string)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/take`,{by});
 export const completeHandoff=(id:number,by:string,note:string,result:HandoffResult)=>send<HandoffRow>('POST',`/api/v1/handoffs/${id}/done`,{by,note,result});

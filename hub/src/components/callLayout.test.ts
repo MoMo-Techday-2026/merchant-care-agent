@@ -23,6 +23,9 @@ describe('call result cards sit above the transcript', () => {
 });
 
 describe('Gọi trực tiếp tab', () => {
+  it('the post-call popup reads the polled call view, so Điều phối\'s note shows up once written', () => {
+    expect(src('./ConversationPanel.tsx')).toMatch(/finished=listen\?ring\?\.finished:view\?\.finished\?\?call\.finished/);
+  });
   it('opens on the call, not on the demo guide (the "Hướng dẫn" button opens it)', () => {
     expect(src('./ConversationPanel.tsx')).toMatch(/const \[guide,setGuide\]=useState\(false\)/);
   });
