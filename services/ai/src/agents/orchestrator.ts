@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CARE_LABEL, checkThresholdRationale, cutPct, INCIDENT_TEXT_LIMIT as LIM, fmtThreshold, labelText, ROUTE_WORDS, routeFor, routeText, scoreFor, segment, type CallRegroup, type IncidentPlan, type RationaleProblem, type SegmentResult, type ThresholdAgentInput, type UrgencyChange, type UrgencyCode, URGENCY_CONFIG, urgencyFloor } from "@mca/shared";
+import { CARE_LABEL, checkThresholdRationale, cutPct, INCIDENT_TEXT_LIMIT as LIM, fmtThreshold, labelText, ROUTE_WORDS, routeFor, routeText, scoreFor, segment, type CallRegroup, type IncidentPlan, type RationaleProblem, type SegmentResult, type ThresholdAgentInput, type UrgencyChange, type UrgencyCode, URGENCY_CONFIG, urgencyFloorOf } from "@mca/shared";
 import type { AgentContext } from "../dataPort.js";
 import type { Llm, TurnMsg } from "../llm.js";
 import { clip, clipWords } from "../lib/clip.js";
@@ -335,7 +335,7 @@ const ML_WORDS = { M1: "model rời bỏ", M2: "model pin cạn" } as const;
 const CAPABILITY = { A: "Tự làm được", B: "Cần hướng dẫn", C: "Cần làm giúp" } as const;
 
 export function urgencyTools(c: UrgencyChange, cfg = URGENCY_CONFIG) {
-  const name = (code: UrgencyCode) => cfg.signals[code].name, lead = c.after.lead ?? c.before.lead;
+  const name = (code: UrgencyCode) => cfg.signals[code].name, lead = c.after.lead ?? c.before.lead, floor = urgencyFloorOf(c.parts, cfg);
   // the capability label read back from k on a merchant-fixable signal (k is 1 on the others)
   const kPart = c.parts.find(p => cfg.signals[p.code].k), label = kPart && (Object.keys(cfg.k) as (keyof typeof CAPABILITY)[]).find(g => cfg.k[g] === kPart.k);
   const required = [`${c.before.display} → ${c.after.display}`, ...(lead ? [name(lead)] : [])];
@@ -344,7 +344,8 @@ export function urgencyTools(c: UrgencyChange, cfg = URGENCY_CONFIG) {
     tin_hieu_nang_nhat: lead ? name(lead) : null, rut_khoi_phep_tinh: c.withdrawn.map(name),
     // a model score is a probability ("model rời bỏ chấm 85%"), never "độ tin cậy", the capability label's word
     phep_tinh: c.parts.map(p => ({ tin_hieu: name(p.code), bang_chung: p.code in ML_WORDS ? `${ML_WORDS[p.code as keyof typeof ML_WORDS]} chấm ${Math.round(p.p * 100)}%` : p.text, diem: Math.round(p.r), ...(p.k !== 1 && { he_so_kha_nang_tu_xu_ly: p.k }), ...(p.m === 0 && { tam_rut_cho_model_cham_lai: true }) })),
-    ...(c.parts.some(p => p.m === 0) && { muc_san: urgencyFloor(cfg), tam_rut_gio: cfg.muteHours.M1 }),
+    ...(c.parts.some(p => p.m === 0) && { tam_rut_gio: cfg.muteHours.M1 }),
+    ...(floor > 0 && { muc_san: floor }), // a weak muted signal leaves no Sàn
     ...(label ? { kha_nang_tu_xu_ly: CAPABILITY[label] } : {}),
     ...(!!c.scheduleId && { viec_tiep_theo: "AI gọi khẩn cho quán ngay" }),
     bat_buoc_co: required,

@@ -20,6 +20,8 @@ const codes = (i: UrgencyInput) => buildUrgencySignals(i).map(s => s.code).sort(
 const run = (i: Partial<UrgencyInput> & { merchant?: MerchantProfile }) => urgencyOf({ merchant: healthy(), label: "B", now: NOW, ...i })!;
 const MUTABLE = new Set<UrgencyCode>(["M1", "M2", "L3"]);
 const FLOOR = URGENCY_CONFIG.thresholds.B + URGENCY_CONFIG.floorAboveB;
+/** A withdrawn signal holds the Sàn only if, unmuted, it reaches B on its own. */
+const strong = (s: UrgencySignal, label: Group) => scoreUrgency([{ ...s, muted: false }], label).score >= URGENCY_CONFIG.thresholds.B;
 
 describe("Ví dụ (bảng trong kế hoạch)", () => {
   // anh Tân: cần hướng dẫn (B) → after the call the label becomes cần làm giúp (C); the call ends at NOW
@@ -37,6 +39,11 @@ describe("Ví dụ (bảng trong kế hoạch)", () => {
     const u = run({ ...afterCall, now: at(1) });
     expect(u.parts.find(p => p.code === "M2")!.r).toBe(8.75);
     expect([u.score, u.display, u.group, u.floorApplied]).toEqual([35, 35, "B", true]);
+  });
+  it("anh Tân ở C 11 (chưa chấm lại), cuộc gọi sửa xong rút rời bỏ 0,12: tín hiệu yếu không giữ Sàn → 8,75, vẫn C", () => {
+    const u = run({ label: "C", predictions: old, mutes: afterCall.mutes, now: at(1) });
+    expect(u.parts.find(p => p.code === "M1")).toMatchObject({ m: 0, r: 0 });
+    expect(u.score).toBeCloseTo(8.75, 9); expect([u.display, u.group, u.floor, u.floorApplied]).toEqual([9, "C", 0, false]);
   });
   const ticket: UrgencyTicket = { to: "CS_PAYMENT", reason: "Tiền khách chuyển chưa về ví", createdAt: iso(2), doneAt: null, doneResult: null };
   it("anh Tân gọi vào báo tiền chưa về, có ticket: 85 + 0,25 × 8,75 = 87 → A", () => {
@@ -123,6 +130,12 @@ describe("ngưỡng, làm tròn, sàn, thứ tự", () => {
     expect([low.score, low.floorApplied, low.lead]).toEqual([35, true, "M2"]);
     expect([high.score, high.floor, high.floorApplied]).toEqual([85, FLOOR, false]);
     expect(scoreUrgency([sig("M1", 0.85)], "B").floor).toBe(0);
+  });
+  it("sàn chỉ giữ khi tín hiệu bị rút, lúc chưa rút, tự nó đủ lên B: rời bỏ 0,12 (9,6) → không sàn, 8,75, C; rời bỏ 0,87 (69,6) → sàn 35, B", () => {
+    const weak = scoreUrgency([sig("M1", 0.12, true), sig("M2", 0.10)], "C"), strongM1 = scoreUrgency([sig("M1", 0.87, true), sig("M2", 0.10)], "C");
+    expect(weak.score).toBeCloseTo(8.75, 9); expect([weak.floor, weak.floorApplied, weak.group, weak.lead]).toEqual([0, false, "C", "M2"]);
+    expect([strongM1.score, strongM1.floor, strongM1.floorApplied, strongM1.group]).toEqual([35, FLOOR, true, "B"]);
+    expect(scoreUrgency([sig("M1", 0.375, true)], "B").floor).toBe(FLOOR); // exactly 30 reaches B
   });
   it("không có tín hiệu: 0, C", () => {
     const u = scoreUrgency([], "C");
@@ -257,7 +270,7 @@ describe("bất biến: rút tập R → điểm mới = max(Sàn, điểm tính
     for (const set of sets) for (const R of subsets(set.map(s => s.code))) for (const label of ["A", "B", "C"] as Group[]) {
       const r = new Set(R);
       const after = set.filter(s => !r.has(s.code) || MUTABLE.has(s.code)).map(s => (r.has(s.code) ? { ...s, muted: true } : s));
-      const floor = R.some(c => MUTABLE.has(c)) ? FLOOR : 0;
+      const floor = set.some(s => r.has(s.code) && MUTABLE.has(s.code) && strong(s, label)) ? FLOOR : 0;
       const want = Math.max(floor, scoreUrgency(set.filter(s => !r.has(s.code)), label).score), got = scoreUrgency(after, label);
       expect(got.score).toBeCloseTo(want, 9);
       expect(got.parts.filter(p => r.has(p.code)).every(p => p.r === 0)).toBe(true);
@@ -290,9 +303,9 @@ describe("bất biến: rút tập R → điểm mới = max(Sàn, điểm tính
     for (const R of subsets(present)) for (const label of ["A", "B", "C"] as Group[]) {
       const after = withdraw(before, R, label), r = new Set(R);
       const got = urgencyOf(after)!;
-      // score on the profile after the event, without R, no new mute; Sàn when a muted signal of R is still present
+      // score on the profile after the event, without R, no new mute; Sàn when a muted signal of R is still present and, unmuted, reaches B on its own
       const unmuted = buildUrgencySignals({ ...after, mutes: before.mutes });
-      const floor = unmuted.some(s => r.has(s.code) && MUTABLE.has(s.code)) ? FLOOR : 0;
+      const floor = unmuted.some(s => r.has(s.code) && MUTABLE.has(s.code) && strong(s, label)) ? FLOOR : 0;
       const want = Math.max(floor, scoreUrgency(unmuted.filter(s => !r.has(s.code)), label).score);
       expect(got.score, `${R.join("+") || "∅"} → ${label}`).toBeCloseTo(want, 9);
       expect(got.parts.filter(p => r.has(p.code)).every(p => p.r === 0)).toBe(true);

@@ -77,14 +77,14 @@ describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
     expect(log.seen).toEqual([]);
   });
 
-  it("(b) Hub \"MoMo gọi ra\" tới anh Tân: đổ chuông trên điện thoại, Hub chỉ nghe; bắt máy thì cuộc gọi chạy theo luật (giao dịch 7 ngày giảm → gọi hỏi lý do)", async () => {
+  it("(b) Hub \"MoMo gọi ra\" tới anh Tân: đổ chuông trên điện thoại, Hub chỉ nghe; bắt máy thì cuộc gọi chạy theo luật (quán bình thường, đến kỳ → hỏi thăm định kỳ)", async () => {
     log = errorLog();
     const s = scriptedLlm({ callbot: ["Dạ em là trợ lý tự động của MoMo, em gọi hỏi thăm anh Tân ạ."] }), rt = await runtime(s), P = await unlock(rt);
     const { callId } = (await api(rt).post("/api/v1/phone/ring").set(H).send({ merchantId: TAN }).expect(200)).body;
     await api(rt).post("/api/v1/phone/ring").set(H).send({ merchantId: TAN }).expect(409); // already ringing
     await api(rt).post("/api/v1/phone/ring").set(H).send({ merchantId: "M-H00002" }).expect(400); // only the phone's merchant rings a phone
-    const why = "Giao dịch 7 ngày giảm ≥ 40% so với thói quen"; // anh Tân's seed: sales fell this week (the urgency demo)
-    expect((await api(rt).get(`/api/v1/calls/${callId}`).set(H).expect(200)).body).toMatchObject({ ring: "ringing", trigger: "txn_drop", reason: why });
+    const why = "Hỏi thăm định kỳ"; // anh Tân's seed: a calm merchant (steady sales, speaker online, SIM a year out), so the rules pick the routine check-in
+    expect((await api(rt).get(`/api/v1/calls/${callId}`).set(H).expect(200)).body).toMatchObject({ ring: "ringing", trigger: "nurturing", reason: why });
     await api(rt).post(`/api/v1/phone/invites/${callId}/answer`).set(H).send({}).expect(403); // the Hub never answers for the owner
     await api(rt).post(`/api/ai/calls/${callId}/end`).set(P).send({}).expect(409, { error: "not_answered" }); // ringing: declined, never "ended" with an empty transcript
     expect((await state(rt, P)).ring).toMatchObject({ callId, reason: why });

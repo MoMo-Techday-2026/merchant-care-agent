@@ -38,9 +38,8 @@ describe("điểm ML chấm hằng ngày", () => {
       if (bat.length) expect([bat.at(-1)!.p, bat[10]!.p]).toEqual([b!.p, b10!.p]);
     }
     const tan = all.filter(x => x.id === TAN), tc = tan.filter(x => x.model === "churn").map(x => x.p), tb = tan.filter(x => x.model === "battery").map(x => x.p);
-    expect([tc.at(-1), tb.at(-1), tc.length, tb.length]).toEqual([0.12, 0.1, HISTORY_DAYS, HISTORY_DAYS]);
-    expect(tc.every(p => p >= 0.07 && p <= 0.12) && tb.every(p => p === 0.1)).toBe(true);
-    expect(tc.slice(-8).every((p, i, a) => !i || p >= a[i - 1]!) && tc.at(-8)! <= 0.08).toBe(true); // his sales dropped this last week: churn rises to 0,12
+    expect([tc.at(-1), tb.at(-1), tc.length, tb.length]).toEqual([0.22, 0.1, HISTORY_DAYS, HISTORY_DAYS]);
+    expect(tc.every(p => p === 0.22) && tb.every(p => p === 0.1)).toBe(true); // steady data: the same score every day
     expect(new Set(all.filter(x => x.id === "M-000007" && x.model === "battery").map(x => x.p)).size).toBeGreaterThan(2); // battery 12% today: it ran down over the last days
     expect(db.raw.prepare("SELECT v FROM meta WHERE k = 'mlRunAt'").get()).toMatchObject({ v: last.toISOString() });
     db.close();
@@ -52,7 +51,7 @@ describe("điểm ML chấm hằng ngày", () => {
     expect(preds(db, TAN)).toHaveLength(tan.length + 2);
     db.resetLive();
     expect(preds(db, TAN)).toEqual(tan.map(x => ({ ...x }))); // same clock day: same series
-    expect(db.repos.profile.get(TAN)!.urgency).toMatchObject({ display: 11, group: "C" });
+    expect(db.repos.profile.get(TAN)!.urgency).toMatchObject({ display: 19, group: "C" });
     db.reset();
     expect(preds(db)).toEqual(all0); // the same history, battery series included
     db.close();
@@ -120,11 +119,11 @@ describe("điểm ML chấm hằng ngày", () => {
     const v1 = await get("M-H00001");
     expect(v1.predictionHistory.slice(-2).map((x: { now: boolean; scoredAt: string }) => [x.now, x.scoredAt])).toEqual([[true, new Date(clock.t).toISOString()], [true, new Date(clock.t).toISOString()]]);
     expect(v1.predictions.map((x: { scoredAt: string }) => x.scoredAt)).toEqual([new Date(clock.t).toISOString(), new Date(clock.t).toISOString()]);
-    // urgency over time: anh Tân at C 8–11 (his churn 0,07–0,12, rising this last week) for 30 days at 02:00 (rebuilt), then "Chấm lại ngay" → a stored change 11 → 70 (A) and the score now
+    // urgency over time: anh Tân at C 19 (churn 0,22 every day, his data is steady) for 30 days at 02:00 (rebuilt), then "Chấm lại ngay" → a stored change 19 → 19 (C) and the score now
     const t0 = (await get(TAN)).urgencyHistory as { at: string; display: number; group: string; kind: string; before?: number }[];
-    expect([t0.length, t0.filter(x => x.kind === "day").every(x => x.display >= 7 && x.display <= 11 && x.group === "C" && x.at.endsWith("T19:00:00.000Z")), t0.at(-1)]).toEqual([HISTORY_DAYS + 1, true, { at: new Date(clock.t).toISOString(), display: 11, group: "C", kind: "now" }]);
+    expect([t0.length, t0.filter(x => x.kind === "day").every(x => x.display === 19 && x.group === "C" && x.at.endsWith("T19:00:00.000Z")), t0.at(-1)]).toEqual([HISTORY_DAYS + 1, true, { at: new Date(clock.t).toISOString(), display: 19, group: "C", kind: "now" }]);
     clock.t += MIN; db.repos.urgency.rescore(TAN, "Lan");
-    expect((await get(TAN)).urgencyHistory.slice(-2)).toEqual([{ at: new Date(clock.t).toISOString(), display: 70, group: "A", kind: "rescore", before: 11 }, { at: new Date(clock.t).toISOString(), display: 70, group: "A", kind: "now" }]);
+    expect((await get(TAN)).urgencyHistory.slice(-2)).toEqual([{ at: new Date(clock.t).toISOString(), display: 19, group: "C", kind: "rescore", before: 19 }, { at: new Date(clock.t).toISOString(), display: 19, group: "C", kind: "now" }]);
     const id = "M4B-88590026EB"; // as a merchant registered after the last run: no score yet
     db.raw.prepare("DELETE FROM predictions WHERE merchant_id = ?").run(id);
     expect([(await get(id)).predictionHistory, (await get(id)).predictions]).toEqual([[], []]);

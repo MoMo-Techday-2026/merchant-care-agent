@@ -29,6 +29,8 @@ export function nudgeLine(step: number, you: string, lastAgent: string) {
   }
   return step===2 ? `Dạ, ${you} còn nghe máy không ạ?` : `Dạ em xin phép kết thúc cuộc gọi, khi cần ${you} gọi lại MoMo nha.`;
 }
+/** The merchant spoke but nothing usable came back (STT failed, timed out or found no words): asked again, never a silent call. */
+const reaskLine = (you: string) => `Dạ em chưa nghe rõ, ${you} nói lại giúp em nha.`;
 const HEARING = 'Đang nghe…', RECOGNIZING = 'Đang nhận dạng…', GO_AHEAD = 'Chị/anh cứ nói, em đang nghe…';
 const OUTPUT_KEY = 'mca.audioOutput';
 /** An AI line asking for the 4 digits of the merchant's ID: the answer is transcribed for digits. */
@@ -58,6 +60,7 @@ export function useCall(initialVoice = false) {
   const output = useRef(savedOutput());
   const queuedUtterance = useRef<string>();
   const interruptedTurn = useRef(false);
+  const missed = useRef(false); // words heard during the AI's turn were lost (STT): re-ask once the turn ends
   const lastAgent = useRef(''); // the AI's last sentence of the latest turn, for the first nudge
   const askedForId = useRef(false); // the AI's latest turn asked for the 4 digits of the ID (set as its lines stream in)
   const [voice, setVoice] = useState(initialVoice);
@@ -174,6 +177,11 @@ export function useCall(initialVoice = false) {
       pausePlayback(false); // an STT error mid-check: the AI plays on
       if (signal.aborted || active.current!==s) return;
       capture.current=undefined;
+      if (error instanceof VoiceInputError && error.code==='unclear' && voiceFlag('nudge')) {
+        if (running.current) missed.current=true; // the turn still runs: re-asked when it ends
+        else void nudge(s,silenceRetries,true);
+        return;
+      }
       if (error instanceof VoiceInputError && error.code==='silence' && voiceFlag('nudge') && !running.current) {
         void nudge(s,silenceRetries);
         return;
@@ -189,8 +197,8 @@ export function useCall(initialVoice = false) {
 
   /** The merchant stayed silent: the AI speaks a fixed nudge (shown as its line, never a server turn), then listens again; the third ends the call.
    * The merchant may talk over it like over any AI sentence. */
-  async function nudge(s: Session, silenceRetries: number) {
-    const text=nudgeLine(SILENCE_RETRIES-silenceRetries+1,s.salutation||'anh/chị',lastAgent.current);
+  async function nudge(s: Session, silenceRetries: number, reask = false) {
+    const you=s.salutation||'anh/chị', text=reask && silenceRetries>0 ? reaskLine(you) : nudgeLine(SILENCE_RETRIES-silenceRetries+1,you,lastAgent.current); // the last try still says goodbye
     setListening('');
     setCommitted(current=>[...current,{role:'agent',text,at:now().toISOString()}]);
     const audio=speech(s);
@@ -399,6 +407,7 @@ export function useCall(initialVoice = false) {
     if (running.current) return;
     running.current=true;
     interruptedTurn.current=false;
+    missed.current=false;
     setBusy(true);
     stopPlayback(); // a nudge still playing when the merchant types
     stopListening();
@@ -432,19 +441,21 @@ export function useCall(initialVoice = false) {
           const text=queuedUtterance.current;
           queuedUtterance.current=undefined;
           if (text) void say(text);
+          else if (missed.current && !capture.current) void nudge(s,SILENCE_RETRIES,true);
           else if (!interruptedTurn.current) void listen(s,SILENCE_RETRIES);
         } else stopListening();
       }
     }
   }
 
-  function reset() {
+  /** keepMic: start() keeps the mic the call's tap just opened (primeAudio, iOS); an ended call has already released its own. */
+  function reset(keepMic = false) {
     active.current=undefined;
     lastAgent.current='';
     askedForId.current=false;
     stopPlayback();
     stopListening();
-    releaseMic();
+    if (!keepMic) releaseMic();
     setCall(undefined);setCommitted([]);setPending([]);setFinished(undefined);
     setHandoff(undefined);setRetry(undefined);setVerified(false);setStatus('Sẵn sàng');
   }
@@ -454,7 +465,7 @@ export function useCall(initialVoice = false) {
   /** callId: a call the server already opened (the live phone: rung and answered, or dialled from the phone). */
   function start(merchantId: string,direction: Direction,salutation?: string,scenario?: CallScenario,callId?: string) {
     if (running.current || (active.current && !active.current.ended && active.current.seq>0)) return;
-    reset();
+    reset(true);
     const s: Session={id:callId??crypto.randomUUID(),merchantId,direction,seq:0,ended:false,salutation,scenario};
     active.current=s;
     setCall({...s});
@@ -484,7 +495,7 @@ export function useCall(initialVoice = false) {
   }
 
   return {
-    call, start, say, tryAgain, stop, reset, voice, changeVoice, bargeIn, changeBargeIn, audioOutput, changeAudioOutput, speaking, listening: !!listening, stopListening, voiceError,
+    call, start, say, tryAgain, stop, reset: ()=>reset(), voice, changeVoice, bargeIn, changeBargeIn, audioOutput, changeAudioOutput, speaking, listening: !!listening, stopListening, voiceError,
     interrupt: ()=>{ if (active.current) interrupt(active.current); },
     mic: ()=>{ if (active.current && !running.current && retry===undefined) void listen(active.current,voiceFlag('nudge') ? SILENCE_RETRIES : 0); }, // nudge: a silent press starts the nudges, never ends the call at once
     lines:[...committed,...pending],

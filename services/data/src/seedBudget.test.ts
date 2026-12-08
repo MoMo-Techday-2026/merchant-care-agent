@@ -38,7 +38,7 @@ describe("seed round-trip budget", () => {
     expect(migrateTrips).toBeLessThan(15);
     expect(seedTrips).toBeLessThan(60);
     const n = (t: string) => (raw.prepare(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n;
-    expect([n("merchants"), n("transactions"), n("call_lines"), n("touchpoints"), n("handoffs"), n("handoff_notifications")]).toEqual([67, 43264, 438 + EXTRA_LINES, 400, 19 + EXTRA_TICKETS, 4]); // touchpoints: + 14 days of notices and taps (seed/noti.ts); + callHistoryExtra; + 3 threshold-story merchants (35 receipts); anh Tân: 142 receipts (sales fell this week) + his unhappy call
+    expect([n("merchants"), n("transactions"), n("call_lines"), n("touchpoints"), n("handoffs"), n("handoff_notifications")]).toEqual([67, 43332, 438 + EXTRA_LINES, 400, 19 + EXTRA_TICKETS, 4]); // touchpoints: + 14 days of notices and taps (seed/noti.ts); + callHistoryExtra; + 3 threshold-story merchants (35 receipts); anh Tân: 210 receipts (7 a day for 30 days) + his unhappy call
     expect([n("review_labels"), n("threshold_proposals"), n("review_samples")]).toEqual([180, 0, 0]); // the illustrative review history; seeding never proposes nor samples
     // notifications hang off the seeded handoffs' real rowids (computed from each multi-row INSERT's lastInsertRowid)
     expect(raw.prepare("SELECT count(*) AS n FROM handoff_notifications n JOIN handoffs h ON h.id = n.handoff_id WHERE h.dossier IS NULL").get()).toMatchObject({ n: 4 });

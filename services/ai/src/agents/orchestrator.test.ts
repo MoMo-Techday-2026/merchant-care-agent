@@ -296,6 +296,9 @@ describe("Agent Điều phối, tín hiệu urgency_changed (điểm khẩn đ�
     const t = urgencyTools(DOWN);
     expect(t.out).toMatchObject({ rut_khoi_phep_tinh: ["Rời bỏ trong 30 ngày"], muc_san: 35, tam_rut_gio: 24, kha_nang_tu_xu_ly: "Cần làm giúp", tin_hieu_nang_nhat: "Pin cạn trong 48 giờ" });
     expect(t.out).not.toHaveProperty("viec_tiep_theo");
+    const weak = scoreUrgency([sig("M1", 0.12, true), sig("M2", 0.1)], "C"); // a weak withdrawn signal holds no Sàn: no muc_san for the note
+    expect(urgencyTools({ ...DOWN, before: side(S11), after: side(weak), parts: weak.parts }).out).toMatchObject({ tam_rut_gio: 24 });
+    expect(urgencyTools({ ...DOWN, before: side(S11), after: side(weak), parts: weak.parts }).out).not.toHaveProperty("muc_san");
     expect(await handleSignal(scriptedT([[readU], [writeU(DNOTE)]]).llm, { type: "urgency_changed", change: DOWN })).toBe(DNOTE);
   });
   it.each([
