@@ -5,7 +5,7 @@ import { searchKb, type KbEntry } from "./kb/search.js";
 
 /** Per-call guards kept in AgentState across turns. riskHold: a RISK ticket or suspected-fraud flag blocks money/action tools.
  * simQuote: the renewal read back to the merchant (consent only counts in a LATER turn); simRenewed: one renewal per call. */
-export interface CallGuards { riskHold?: boolean; simQuote?: { months: number; price: number; turn: number }; simRenewed?: boolean; noCharge?: boolean; waited?: number } // noCharge: background traffic call; waited: spoken wait lines so far
+export interface CallGuards { riskHold?: boolean; simQuote?: { months: number; price: number; turn: number }; simRenewed?: boolean; noCharge?: boolean; waited?: number; askedMore?: boolean } // noCharge: background traffic call; waited: spoken wait lines so far; askedMore: "còn cần hỗ trợ gì thêm" asked
 /** `now`/`rules`: frozen at call start. `turn`: llmMessages length when the turn started (grows every turn). `guards` is mutated and returned with the turn.
  * `recorded`: a ticket tool succeeded; the call ends with the fixed "đã ghi nhận" line built from what the tool returned. `tried`: tools already run in this call (dossier). */
 export interface CallSession { merchant: MerchantProfile; verified: boolean; handoff?: Handoff; ended: boolean; patch: Partial<MerchantProfile>; verifyFails?: number; now?: Date; rules?: RuleConfig; turn?: number; guards: CallGuards;
@@ -90,7 +90,7 @@ const DESC: Record<ToolName, string> = {
   create_ticket: "Ghi nhận yêu cầu cho đúng team kèm hồ sơ (summary = merchant cần gì, tried, whyFailed, nextSteps), rồi hệ thống tự nói \"Dạ em đã ghi nhận, bên ... sẽ liên hệ ... trong <thời hạn>\" và KẾT THÚC cuộc gọi: nâng cấp hộ kinh doanh → TELESALE (chỉ sau khi đã giải thích các bước và merchant thấy phức tạp hoặc nhờ làm giúp); làm giúp từ xa không xong mà không cần đến quán, merchant nói lần thứ hai \"phức tạp quá\" hay \"thôi để sau\", cuộc gọi gần hết thời gian mà chưa xong → TELESALE (bộ phận chăm sóc khách hàng, category other); bán hàng, đăng ký dịch vụ ngoài phạm vi → TELESALE (out_of_scope); yêu cầu khác ngoài phạm vi → CS (out_of_scope); đổi thông tin tài khoản, khiếu nại → CS; hoàn tiền, trừ sai, tiền chưa về → CS_PAYMENT; nghi gian lận → RISK. priority=urgent CHỈ khi nghi gian lận hoặc merchant mất tiền. Điều cần đọc cho merchant (hồ sơ cần chuẩn bị) phải nói TRƯỚC khi gọi tool này.",
   add_to_do_not_call: "Merchant yêu cầu không gọi nữa.",
   handoff_human: "Giao cho người ngay (merchant xin gặp nhân viên, bực sau hai lần trấn an, mất tiền, tranh chấp, lỗi xác thực, muốn rời, không xác thực được, tool lỗi) kèm hồ sơ (summary, tried, whyFailed, nextStep). Tạo yêu cầu cho team đó; hệ thống tự nói câu ghi nhận + thời hạn rồi KẾT THÚC cuộc gọi. priority=urgent CHỈ khi nghi gian lận hoặc merchant mất tiền.",
-  end_call: "Kết thúc cuộc gọi khi đã xử lý xong (đã hỏi mức yên tâm 1–5 đúng một lần, hoặc merchant xin không gọi nữa).",
+  end_call: "Kết thúc cuộc gọi khi đã xử lý xong (merchant đã nói không cần hỗ trợ gì thêm và đã được hỏi mức yên tâm 1–5 đúng một lần khi cần, hoặc merchant xin không gọi nữa).",
 };
 
 // shortcut: chuyển zod → JSON Schema thủ công cho các kiểu đơn giản dùng ở đây; nếu thêm kiểu phức tạp thì dùng zod-to-json-schema.

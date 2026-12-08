@@ -203,7 +203,7 @@ export const paceMs = (agentChars: number, left: number) => Math.max(0, Math.min
 export async function autoPlay(d: CallDeps, callId: string, merchantId: string, persona: Persona, deadline: AbortSignal,
   o: { direction?: "outbound" | "inbound"; sim?: Llm; paceUntil?: number } = {}): Promise<void> {
   const { direction = "outbound", sim = d.llm, paceUntil = 0 } = o;
-  const maxMerchantTurns = 6;
+  const maxMerchantTurns = 7; // 6 + the answer to "còn cần hỗ trợ gì thêm"
   let seq = 0, utt: string | null = null, retries = 0;
   for (let replies = 0; replies <= maxMerchantTurns;) {
     deadline.throwIfAborted();

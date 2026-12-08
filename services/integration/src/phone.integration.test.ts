@@ -32,7 +32,8 @@ const row = (rt: Rt, sql: string, ...a: string[]) => rt.db.raw.prepare(sql).get(
 describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
   it("(a) sự cố bất kỳ: anh Tân luôn trong phạm vi, đầu danh sách gọi → duyệt → thông báo trên điện thoại + đổ chuông ngay ở lần hỏi kế của điện thoại → bắt máy → cuộc gọi chạy → Cập nhật hồ sơ + Đánh giá", async () => {
     log = errorLog();
-    const rounds: Round[] = ["Dạ em là trợ lý tự động của MoMo, em gọi báo anh về sự cố thanh toán ạ.", "Dạ tiền của anh vẫn an toàn, MoMo đang xử lý ạ.", [{ name: "end_call", input: { outcome: "resolved" } }], "Dạ em chào anh ạ."];
+    const rounds: Round[] = ["Dạ em là trợ lý tự động của MoMo, em gọi báo anh về sự cố thanh toán ạ.", "Dạ tiền của anh vẫn an toàn, MoMo đang xử lý ạ.",
+      [{ name: "end_call", input: { outcome: "resolved" } }], [{ name: "end_call", input: { outcome: "resolved" } }], "Dạ em chào anh ạ."]; // the first end_call becomes "còn cần gì thêm"
     const s = scriptedLlm({ callbot: rounds }), rt = await runtime(s), P = await unlock(rt);
     await clearSchedules(rt);
     const users = (await api(rt).get("/api/v1/users").set(H).expect(200)).body.items as { name: string; role: string }[];
@@ -70,7 +71,11 @@ describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
     const e1 = await turn(rt, { callId: ring.callId, merchantId: TAN, seq: 1, utterance: "Tiền của anh có mất không em?" }, P);
     expect(e1.find(x => x.type === "end")!.data).toMatchObject({ seq: 2, ended: false });
     const e2 = await turn(rt, { callId: ring.callId, merchantId: TAN, seq: 2, utterance: "Ừ anh hiểu rồi, cảm ơn em" }, P);
-    expect(e2.find(x => x.type === "enriched")!.data).toMatchObject({ groupBefore: "B" });
+    expect(e2.filter(x => x.type === "say").map(x => x.data.text)).toEqual(["Dạ anh Tân còn cần em hỗ trợ gì thêm không ạ?"]);
+    expect(e2.find(x => x.type === "end")!.data).toMatchObject({ seq: 3, ended: false });
+    const e3 = await turn(rt, { callId: ring.callId, merchantId: TAN, seq: 3, utterance: "Không em, vậy thôi" }, P);
+    expect(e3.filter(x => x.type === "say").map(x => x.data.text)).toEqual(["Dạ em chào anh ạ."]);
+    expect(e3.find(x => x.type === "enriched")!.data).toMatchObject({ groupBefore: "B" });
     expect(s.simPrompts).toHaveLength(0); // a person answered: no simulated merchant at any point
     await vi.waitFor(() => expect(row(rt, "SELECT judge IS NOT NULL AS j FROM calls WHERE id = ?", ring.callId)).toEqual({ j: 1 }));
     expect(row(rt, "SELECT incident_id AS i FROM touchpoints WHERE call_id = ?", ring.callId)).toEqual({ i: inc.id });
@@ -100,7 +105,7 @@ describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
     log = errorLog();
     const rounds: Round[] = ["Dạ MoMo xin nghe, em là trợ lý tự động ạ.", [{ name: "get_device_status" }], "Dạ loa của anh đang kết nối, pin tám mươi lăm phần trăm ạ.",
       [{ name: "verify_caller", input: { idLast4: "1234" } }], [{ name: "get_recent_transactions", input: { limit: 3 } }], "Dạ em thấy ba giao dịch gần nhất đã về ví ạ.",
-      [{ name: "end_call", input: { outcome: "resolved" } }], "Dạ em chào anh ạ."];
+      [{ name: "end_call", input: { outcome: "resolved" } }], [{ name: "end_call", input: { outcome: "resolved" } }], "Dạ em chào anh ạ."];
     const s = scriptedLlm({ callbot: rounds }), rt = await runtime(s), P = await unlock(rt);
     const { callId } = (await api(rt).post("/api/v1/phone/call").set(P).send({}).expect(200)).body;
     await api(rt).post("/api/v1/phone/call").set(H).send({}).expect(403); // the Hub never dials as the owner
@@ -111,7 +116,9 @@ describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
     await api(rt).post("/api/ai/tts").set(P).send({ text: "Dạ" }).expect(403);
     await call({ seq: 1, utterance: "Loa nhà anh hôm nay có sao không em?" });
     await call({ seq: 2, utterance: "Số căn cước của anh là một hai ba bốn, em xem giúp tiền về chưa" });
-    const last = await call({ seq: 3, utterance: "Vậy được rồi, cảm ơn em" });
+    const asked = await call({ seq: 3, utterance: "Vậy được rồi, cảm ơn em" });
+    expect(asked.filter(x => x.type === "say").map(x => x.data.text)).toEqual(["Dạ anh Tân còn cần em hỗ trợ gì thêm không ạ?"]);
+    const last = await call({ seq: 4, utterance: "Dạ không em" });
     expect(last.find(x => x.type === "enriched")!.data).toMatchObject({ groupBefore: "B" });
     // the goodbye is fetched while its turn commits the end: the ended call's voice OUT still answers the phone (not 403), its mic does not.
     // 31 s later, so the open-call cache of the first TTS above has expired and the stored call (ended) is read.
