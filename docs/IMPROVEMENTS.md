@@ -72,7 +72,7 @@
 
 | | |
 | --- | --- |
-| **Hiện trạng** | `services/ai/eval/run.ts`: mỗi hàng kịch bản chạy nhiều lần với mô hình thật, có ngưỡng riêng, thoát mã khác 0 khi dưới ngưỡng. Mỗi cuộc gọi được một mô hình khác chấm độc lập. 125 file kiểm tra Vitest (1404 bài kiểm tra) chạy với mô hình giả. |
+| **Hiện trạng** | `services/ai/eval/run.ts`: mỗi hàng kịch bản chạy nhiều lần với mô hình thật, có ngưỡng riêng, thoát mã khác 0 khi dưới ngưỡng. Mỗi cuộc gọi được một mô hình khác chấm độc lập. 125 file kiểm tra Vitest (1410 bài kiểm tra) chạy với mô hình giả. |
 | **Giới hạn** | Kịch bản do đội tự viết, chưa có tập vàng từ cuộc gọi thật. Bộ chấm thử chạy tay, chưa là cổng chặn. Không có số liệu vận hành, không có cảnh báo. |
 | **Hướng kỹ thuật** | Tập vàng lấy mẫu từ cuộc gọi thật có người gán nhãn; đo độ đồng thuận giữa mô hình chấm và người chấm. Bộ chấm thử thành cổng chặn trong CI. Bảng theo dõi độ trễ, lỗi, chi phí mỗi ca chăm sóc; cảnh báo khi tỷ lệ chuyển người hoặc xin ngừng gọi tăng. |
 

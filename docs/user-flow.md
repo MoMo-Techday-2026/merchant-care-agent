@@ -139,7 +139,7 @@ sequenceDiagram
   AI->>AI: Luật cố định: lừa đảo, mất tiền, tiền chưa về, muốn rời, khiếu nại, xin gặp người
   alt Khớp luật chuyển người
     AI->>D: Tạo ticket cho đúng đội kèm hồ sơ và hạn xử lý
-    AI-->>H: Câu ghi nhận + hạn liên hệ, kết thúc cuộc gọi
+    AI-->>H: Câu ghi nhận + hạn liên hệ, hỏi "còn cần em hỗ trợ gì thêm không ạ?", rồi kết thúc
   else Không khớp
     AI->>L: Lượt hội thoại + danh sách công cụ (truyền từng đoạn)
     L-->>AI: Gọi công cụ: kiểm tra loa, xác minh, gia hạn SIM, phát âm thanh thử…
@@ -152,6 +152,7 @@ sequenceDiagram
       AI-->>H: Chữ + âm thanh, Hub hiện từng thao tác đã làm
     end
   end
+  Note over AI,H: Trước khi kết thúc, AI hỏi một lần "còn cần em hỗ trợ gì thêm không ạ?"<br/>(bỏ qua khi merchant xin không gọi nữa, đã nói không cần gì, hoặc khi lỗi, hết giờ)
   H->>AI: Kết thúc cuộc gọi
   AI->>L: Cập nhật hồ sơ (tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa)
   AI->>D: Ghi kết quả, chấm lại nhóm, đặt lần chăm sóc sau

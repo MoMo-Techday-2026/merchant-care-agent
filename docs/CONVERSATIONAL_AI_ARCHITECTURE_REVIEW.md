@@ -337,6 +337,7 @@ sequenceDiagram
 | STT hết hạn mức | Đã có: thông báo, chuyển sang gõ chữ (`VoiceInputError` mã `budget`, `voice.ts:491`; 429 `stt_budget`) |
 | TTS lỗi, hết hạn mức | Đã có: giọng trình duyệt (`speak` → `browserVoice`, `voice.ts:126-180`), `/tts` trả 204 |
 | SSE đứt | Đã có: `resync` từ `GET /calls/:id` (`call.ts:311`) |
+| Merchant chưa được hỏi còn cần gì không trước khi cuộc gọi kết thúc | Đã có: AI hỏi một lần "còn cần em hỗ trợ gì thêm không ạ?" (cờ `guards.askedMore`, `askLine` trong `services/ai/src/agents/call.ts`); không hỏi khi xin không gọi nữa, merchant đã nói không cần gì, chuyển người vì không hiểu, xúc phạm hoặc đường truyền kém, khi lỗi hoặc hết giờ |
 | Lượt kết thúc cuộc gọi bị chen lời trước câu chào cuối | Đã có: câu chào cuối vẫn được đọc, micro tắt, rồi cuộc gọi kết thúc (`call.ts:400-410`) |
 | Huỷ lượt đến sau commit | [Đề xuất] server trả `cancelled:false, committedSeq`. Hub nhận seq mới, dùng `played` để cắt ngữ cảnh ở lượt kế. |
 | Huỷ lượt giữa tool có side effect ngay (`play_test_sound`, DNC) | [Đề xuất] ghi action đã chạy vào commit một phần, không chạy lại |
@@ -455,7 +456,7 @@ Ba cờ `hold`, `pause`, `nudge` chỉ ở Hub (`hub/src/services/voice.ts`, `hu
 ### Kết quả kiểm tra
 | Kiểm tra | Kết quả |
 |---|---|
-| `npm ci` rồi `npx vitest run --maxWorkers=3 --minWorkers=1` (mô hình giả, không cần khoá API) | 125 file / 1404 bài kiểm tra đạt |
+| `npm ci` rồi `npx vitest run --maxWorkers=3 --minWorkers=1` (mô hình giả, không cần khoá API) | 125 file / 1410 bài kiểm tra đạt |
 | Bộ chấm giọng nói `npx tsx services/ai/eval/voice.ts` | 20 hàng kịch bản (E1–E20), chạy với mô hình thật, mỗi hàng có ngưỡng riêng |
 
 Ghi chú: bộ chấm giọng nói chạy `runCallTurn` phía server, nên không đi qua code Hub ở mục này. Các thay đổi phía Hub được kiểm bằng bài kiểm tra đơn vị (`hub/src/services/voice.test.ts`, `hub/src/services/call.test.ts`).

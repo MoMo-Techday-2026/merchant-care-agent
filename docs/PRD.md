@@ -273,6 +273,7 @@ Bảng quyền của cả bốn vai trò nằm trong mã của Hub (`hub/src/lib
 - **AC7** — Given merchant vừa nói nhưng nhận dạng giọng nói lỗi, không ra chữ hoặc quá 15 giây chưa có kết quả, When Hub xử lý, Then AI nói "Dạ em chưa nghe rõ…" rồi nghe lại; đến lần thứ ba liên tiếp thì AI chào và kết thúc cuộc gọi.
 - **AC8** — Given lượt trả lời kết thúc cuộc gọi, When merchant nói chen đúng lúc đó, Then AI vẫn nói hết câu chào cuối rồi mới tắt micro và kết thúc.
 - **AC9** — Given trang `/phone` bắt đầu một cuộc gọi mới, When người dùng bấm nghe máy hoặc bấm gọi, Then trang mở bộ âm thanh và micro mới cho cuộc gọi đó, không dùng lại của cuộc gọi trước.
+- **AC10** — Given việc của merchant đã xong hoặc đã chuyển người, When AI sắp kết thúc cuộc gọi, Then AI hỏi một lần "còn cần em hỗ trợ gì thêm không ạ?" (sau ca chuyển người thì nói đội nào liên hệ trước); AI không hỏi khi merchant xin không gọi nữa, đã nói không cần gì thêm, khi chuyển người vì không hiểu, bị xúc phạm hoặc đường truyền kém, khi có lỗi hoặc hết thời gian gọi.
 
 #### US-CALL-07 — "Đừng gọi nữa" · P0 · ✅
 
@@ -509,7 +510,7 @@ Các bảng chính: `merchants`, `devices`, `transactions`, `touchpoints`, `care
 | Cơ sở dữ liệu | SQLite khi chạy tại máy; Turso (libSQL) dùng chung khi deploy | Có | Migration bằng file SQL; bài kiểm tra chạy trên cả hai |
 | Xác thực | Mã truy cập dùng chung (`x-access-code`); token nội bộ giữa hai dịch vụ | Có | Đăng nhập từng người: chưa có (Known Ambiguity #1) |
 | Deploy | Vercel: Hub tĩnh + một hàm Node chạy cả hai dịch vụ; Docker ba đích và Cloud Run cho môi trường nội bộ | Có | |
-| Kiểm thử | Vitest (125 file kiểm tra, 1.404 bài kiểm tra, tất cả đạt); bộ chấm thử gọi mô hình thật | Có | `npm test`, `npm run eval` |
+| Kiểm thử | Vitest (125 file kiểm tra, 1.410 bài kiểm tra, tất cả đạt); bộ chấm thử gọi mô hình thật | Có | `npm test`, `npm run eval` |
 | Quan sát | Nhật ký cuộc gọi, thao tác, chi tiêu trong cơ sở dữ liệu; thẻ chất lượng trên Hub; trang `/phone` gửi về nhật ký máy chủ mức âm thanh, trạng thái micro và thời gian từng lượt (`POST /api/v1/phone/diag`, không gửi âm thanh hay lời nói) | Một phần | Chưa có bảng đo độ trễ từng lượt |
 
 ---
@@ -695,7 +696,7 @@ Phía merchant mô phỏng (`services/ai/src/sim/merchantSim.ts`) không phải 
 | `send_self_service_link` | Gửi đường dẫn mở đúng màn hình | Sau xác minh |
 | `renew_sim` | Gia hạn SIM, trừ ví | Sau xác minh; gọi lần một để lấy gói và giá, lần hai sau khi merchant đồng ý; một lần mỗi cuộc gọi |
 | `schedule_fo` | Ticket Sale / FO kèm khung giờ và hồ sơ | Khi không làm từ xa được |
-| `create_ticket` | Ghi nhận yêu cầu cho đúng đội kèm hồ sơ | Hệ thống tự nói câu ghi nhận và kết thúc |
+| `create_ticket` | Ghi nhận yêu cầu cho đúng đội kèm hồ sơ | Hệ thống tự nói câu ghi nhận, hỏi một lần còn cần hỗ trợ gì thêm không, rồi kết thúc |
 | `add_to_do_not_call` | Vào danh sách không gọi | Merchant yêu cầu rõ |
 | `handoff_human` | Giao cho người kèm hồ sơ | Xin gặp người, bực, mất tiền, không xác minh được, công cụ lỗi |
 | `end_call` | Kết thúc | Đã hỏi mức yên tâm đúng một lần |

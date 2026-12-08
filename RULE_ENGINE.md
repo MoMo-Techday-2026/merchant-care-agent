@@ -137,7 +137,7 @@ Kiểm ở máy chủ khi công cụ chạy; lời nói của người gọi kh�
 | `verify_caller` | So 4 số cuối căn cước công dân; 3 lần sai khoá 5 phút, tính xuyên các cuộc gọi |
 | `renew_sim` | Đã xác minh; lần gọi đầu (`consentConfirmed=false`) chỉ trả gói, giá, hạn mới; chỉ gia hạn khi `consentConfirmed=true` ở lượt sau; một lần mỗi cuộc gọi; cuộc gọi nền không bao giờ trừ tiền |
 | `remote_reset_device` | Đã `get_device_status` trong cuộc gọi, SIM còn hạn, `consentConfirmed=true` |
-| `create_ticket`, `handoff_human`, `schedule_fo` | Tạo ticket kèm hồ sơ (cần gì, đã thử gì, vì sao chưa xong, bước tiếp); hệ thống tự nói câu ghi nhận và kết thúc |
+| `create_ticket`, `handoff_human`, `schedule_fo` | Tạo ticket kèm hồ sơ (cần gì, đã thử gì, vì sao chưa xong, bước tiếp); hệ thống tự nói câu ghi nhận, hỏi một lần merchant còn cần hỗ trợ gì thêm không, rồi kết thúc |
 
 ---
 
