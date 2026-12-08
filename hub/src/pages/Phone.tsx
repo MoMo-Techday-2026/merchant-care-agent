@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Lock, Phone as PhoneIcon } from 'lucide-react';
+import { BellRing, Lock, Phone as PhoneIcon } from 'lucide-react';
 import type { PhoneState as Polled } from '@mca/shared';
 import { LIVE_DEMO_ID } from '../lib/livePhone';
 import PhoneCall, { CALLER, type PhoneState } from '../components/PhoneCall';
@@ -84,22 +84,42 @@ function useNow() {
   return t;
 }
 
-/** Two-tone ring on the context the passcode tap unlocked (silent until a first tap on this page load). */
+// a marimba-like ringtone phrase (Hz, seconds into the phrase), played twice per ring with a pause, like a phone
+const RING_NOTES = [[1319, 0], [988, 0.16], [1319, 0.32], [1661, 0.48], [1319, 0.64], [988, 0.8], [1319, 0.96], [1661, 1.12]] as const;
+const RING_EVERY_MS = 2600;
+type Nav = Navigator & { vibrate?: (p: number | number[]) => boolean };
+
+/** iPhone has no navigator.vibrate: Safari (iOS 18+) gives a light haptic tick when a switch checkbox is toggled through its label.
+ * shortcut: a tick, not a real buzz, and only where Safari allows it without a fresh tap; Android uses navigator.vibrate instead. */
+function hapticTick() {
+  const label = document.createElement('label'), input = document.createElement('input');
+  input.type = 'checkbox'; input.setAttribute('switch', ''); label.style.display = 'none'; label.ariaHidden = 'true';
+  label.append(input); document.head.append(label); label.click(); label.remove();
+}
+
+/** The ring: a ringtone on the context a tap unlocked (silent until a first tap on this page load, see the sound prompt), plus vibration.
+ * The page's audio session is never switched (navigator.audioSession): switching it around the answer tap broke the call's mic and voice
+ * on iPhone (preview 08/12), so with the silent switch on the ring stays silent; the runbook says to turn the switch off. */
 function useRingTone(on: boolean) {
   useEffect(() => {
-    const ctx = primedContext(); if (!on || !ctx) return;
+    const ctx = primedContext(), nav = navigator as Nav; if (!on || !ctx) return;
+    void ctx.resume().catch(() => {}); // iOS suspends a context after the screen locked or another app played
     let stopped = false;
-    const beep = () => {
+    const ring = () => {
       if (stopped) return;
-      const g = ctx.createGain(); g.gain.value = 0.08; g.connect(ctx.destination);
-      for (const [f, at] of [[880, 0], [660, 0.4], [880, 0.8], [660, 1.2]] as const) {
-        const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.35);
+      const t0 = ctx.currentTime;
+      for (const [f, at] of RING_NOTES) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + at;
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); // struck, then decays
+        o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.32);
       }
-      (navigator as Navigator & { vibrate?: (p: number[]) => boolean }).vibrate?.([400, 200, 400]);
+      if (nav.vibrate) nav.vibrate([500, 250, 500]);
+      else for (const ms of [0, 120, 240, 900, 1020, 1140]) setTimeout(() => { if (!stopped) hapticTick(); }, ms);
     };
-    beep();
-    const i = setInterval(beep, 3000);
-    return () => { stopped = true; clearInterval(i); };
+    ring();
+    const i = setInterval(ring, RING_EVERY_MS);
+    return () => { stopped = true; clearInterval(i); nav.vibrate?.(0); };
   }, [on]);
 }
 
@@ -115,6 +135,14 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const settling = !!call.call, settlingRef = useRef(settling); settlingRef.current = settling; // the last call is still being closed after a hang-up
   useRingTone(phase === 'ringing');
+  // after a reload the page has had no tap yet, so iOS would ring silently: the first tap anywhere (or the prompt) unlocks the sound
+  const [sound, setSound] = useState(() => !!primedContext());
+  useEffect(() => {
+    if (sound) return;
+    const wake = () => { primeAudio({ mic: false }); setSound(true); };
+    for (const e of ['touchend', 'click']) document.addEventListener(e, wake, { once: true });
+    return () => { for (const e of ['touchend', 'click']) document.removeEventListener(e, wake); };
+  }, [sound]);
 
   // poll once a second: the ring (several server instances, so it lives in the DB) and MoMo's in-app notices
   useEffect(() => {
@@ -178,7 +206,9 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
   const said = [...call.lines].reverse().find(l => l.role === 'agent')?.text ?? '';
   const caption = said.length > 150 ? '…' + said.slice(said.indexOf(' ', said.length - 150) + 1) : said || undefined; // captions: the end of what the AI is saying
   const home = <div className="phone-home">
-    <div className="phone-notices">{notices.slice(0, 3).map(n => <Notice key={n.id} n={n}/>)}</div>
+    <div className="phone-notices">
+      {!sound && <button type="button" className="phone-sound"><BellRing size={16}/>Chạm để bật chuông cuộc gọi</button>/* the tap itself unlocks it (document listener above) */}
+      {notices.slice(0, 3).map(n => <Notice key={n.id} n={n}/>)}</div>
     <button type="button" className="phone-momo" onClick={dial}>
       <img src="/assets/momo-business.png" alt=""/><span><b>MoMo Business</b><small>Gọi MoMo hỗ trợ</small></span><i><PhoneIcon size={20} fill="currentColor"/></i>
     </button>

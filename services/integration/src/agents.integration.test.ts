@@ -195,7 +195,7 @@ describe("4 · incident_created (Điều phối, việc sự cố) → duyệt �
     // anh Tân's incident call is due exactly 5 s after the approval; his phone's own poll claims it then (phone.integration.test.ts)
     const due = rt.db.raw.prepare("SELECT due_at AS d, created_at AS c FROM schedules WHERE merchant_id = 'M-H00005' AND json_extract(purpose, '$.incidentId') = ?").get(created.id) as { d: string; c: string };
     expect(Date.parse(due.d) - Date.parse(due.c)).toBe(5_000);
-    // the Callbot of the incident call is told to speak the approved message, and not that the merchant was already told (the in-app notice went at approval)
+    // the Callbot of the incident call is told to speak the approved message, and not that the merchant was already told (on the call list only an answered call counts)
     expect(s.callbotSystems.at(-1)).toContain("tạm nhận tiền theo cách khác"); expect(s.callbotSystems.at(-1)).not.toContain('\\"notified\\":true');
     expect((await api(rt).get(`/api/v1/incidents/${created.id}`).set(H).expect(200)).body.progress.called).toBe(1);
     expect(count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ? AND status = 'pending'")).toBe(4); // one call per tick; anh Tân's (due 5 s later) is still pending

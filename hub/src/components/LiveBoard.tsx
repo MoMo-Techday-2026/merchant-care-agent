@@ -3,7 +3,7 @@ import { Headphones, PhoneIncoming, PhoneOutgoing, Search, Volume2, VolumeX } fr
 import type { LiveCall } from '@mca/shared';
 import { useActiveCalls, useCallView, useMerchant } from '../services/api';
 import { HttpError } from '../services/http';
-import { boardColumns, catchUp, createListenPlayer, listenStatus, newestFirst, type ListenLine } from '../services/listen';
+import { boardColumns, createListenPlayer, listenStatus, listenStep, newestFirst, type ListenLine } from '../services/listen';
 import { createSpeechQueue } from '../services/voice';
 import { duration, fold, noShout, now } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Equalizer, ErrorState, Skeleton } from './ui';
@@ -82,7 +82,7 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
   const [shown, setShown] = useState<ListenLine[]>([]);
   const [typing, setTyping] = useState(false), [speaking, setSpeaking] = useState(false), [busy, setBusy] = useState(false), [muted, setMuted] = useState(false);
   const mutedRef = useRef(false), speech = useRef<ReturnType<typeof createSpeechQueue>>(), player = useRef<ReturnType<typeof createListenPlayer>>();
-  const seen = useRef(-1);
+  const seen = useRef(0), joined = useRef(false);
   useEffect(() => {
     const p = createListenPlayer({
       speak: text => { const queue = speech.current ??= createSpeechQueue(setSpeaking); queue.enqueue(text); return queue.drain(); },
@@ -92,12 +92,15 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
     player.current = p;
     return () => { p.stop(); speech.current?.cancel(); speech.current = undefined; };
   }, []);
-  const c = query.data, transcript = c?.transcript;
+  const c = query.data, transcript = c?.transcript, fresh = query.isFetchedAfterMount;
+  // joining shows the call as it is now (no replay); only lines said after that are played, at the call's pace
   useEffect(() => {
     if (!transcript) return;
-    if (seen.current < 0) { seen.current = catchUp(transcript); setShown(transcript.slice(0, seen.current)); }
-    if (transcript.length > seen.current) { player.current?.push(transcript.slice(seen.current)); seen.current = transcript.length; }
-  }, [transcript]);
+    const step = listenStep(transcript, seen.current, !joined.current);
+    if (step.show) setShown(step.show);
+    player.current?.push(step.play);
+    seen.current = transcript.length; joined.current ||= fresh;
+  }, [transcript, fresh]);
   function toggleMute() {
     const next = !mutedRef.current;
     mutedRef.current = next; setMuted(next);

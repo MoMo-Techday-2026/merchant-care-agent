@@ -7,7 +7,7 @@ import { clean } from "../pii.js";
  * Một sự cố = một khối (kể cả cuộc gọi báo sự cố và hỏi thăm sau sự cố); merchant gọi vào = một khối mỗi cuộc; lý do chủ động khác = một khối,
  * tách khối mới khi cách lần trước hơn 7 ngày. Câu trả lời thông báo gộp vào thông báo ngay trước. Không tính lượt loa phát và dữ liệu cảm xúc nạp sẵn. */
 const DAY = 86_400_000, GAP = 7 * DAY, MAX_CASES = 30;
-const TITLE: Record<string, string> = {
+export const TITLE: Record<string, string> = {
   welcome: "Chào mừng nhận loa", onboarding: "Hướng dẫn sau khi gắn loa", first_txn_check: "Kiểm tra giao dịch đầu tiên", map_reminder: "Nhắc gắn loa vào cửa hàng",
   nurturing: "Hỏi thăm định kỳ", soundbox_offline_while_selling: "Loa mất kết nối khi đang bán", battery_low: "Pin loa yếu", sim_expiring: "SIM loa sắp hết hạn",
   txn_drop: "Giao dịch giảm", anomaly: "Giao dịch bất thường", visit: "Sale/FO ghé điểm bán", verify_unlocked: "Mở khoá xác minh chủ quán",

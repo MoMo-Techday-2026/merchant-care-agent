@@ -256,7 +256,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
             {m.devices.map(d=><p key={d.id}>{d.model} · {d.online?'Đang kết nối':'Mất kết nối'} · {d.connection} {d.simProvider} · Hạn SIM {date(d.simExpiresAt)}</p>)}
             {recent.length>0 && <div><strong>Giao dịch gần nhất</strong>{recent.map((t,i)=><p key={i}>{date(t.at)} · {call.verified?num(t.amount)+'đ':'••••••'} · {label(t.status)}</p>)}</div>}
             {m.merchant.openIncident&&<p className="notice warning">{m.merchant.openIncident.title} · {m.merchant.openIncident.approvedMessage}</p>}
-            {outbound&&<p>{noCall?label(noCall):planned(m.row)?m.row.touch!.reason:'Hỏi thăm định kỳ'}</p>}
+            {outbound&&<p>{noCall?label(noCall):planned(m.row)?m.row.touch!.reason:m.merchant.openIncident?`Sự cố đang mở: ${m.merchant.openIncident.title}`:'Hỏi thăm định kỳ'}</p>}{/* an open incident: the call is about it (calls.ts) */}
           </div>}
           {m&&outbound&&!call.call&&(live?(!ringId||ringOver)&&<Button variant="primary" className="dial-btn" disabled={blocked} onClick={()=>{setRingId(undefined);void ringPhone();}}>
             <PhoneCallIcon size={16}/>Gọi điện (thực tế AI tự động)</Button>

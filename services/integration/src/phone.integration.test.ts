@@ -112,6 +112,13 @@ describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
     await call({ seq: 2, utterance: "Số căn cước của anh là một hai ba bốn, em xem giúp tiền về chưa" });
     const last = await call({ seq: 3, utterance: "Vậy được rồi, cảm ơn em" });
     expect(last.find(x => x.type === "enriched")!.data).toMatchObject({ groupBefore: "B" });
+    // the goodbye is fetched while its turn commits the end: the ended call's voice OUT still answers the phone (not 403), its mic does not.
+    // 31 s later, so the open-call cache of the first TTS above has expired and the stored call (ended) is read.
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
+    try {
+      await api(rt).post("/api/ai/tts").set({ ...P, "x-call-id": callId }).send({ text: "Dạ em chào anh ạ." }).expect(204);
+      await api(rt).post("/api/ai/stt").set({ ...P, "x-call-id": callId, "content-type": "audio/wav" }).send(Buffer.from("RIFF")).expect(403);
+    } finally { later.mockRestore(); }
     const v = (await api(rt).get(`/api/v1/calls/${callId}`).set(P).expect(200)).body; // the phone may read its own call
     const results = Object.fromEntries(v.actions.map((a: { tool: string; result: string }) => [a.tool, JSON.parse(a.result)]));
     expect(results.get_device_status).toMatchObject({ soundboxOnline: true, batteryPct: 85 });

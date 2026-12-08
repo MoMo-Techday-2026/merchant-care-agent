@@ -34,12 +34,17 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
   const devsOf = by(rows<DevRow & { mid: string }>(db, `SELECT merchant_id AS mid, online, offline_since, battery_pct, connection, sim_expires_at FROM devices WHERE merchant_id ${IN} ORDER BY rowid`, j));
   const txns = by(rows<MerchantProfile["transactions"][number] & { mid: string }>(db,
     `SELECT merchant_id AS mid, at, amount, status FROM transactions WHERE merchant_id ${IN} AND at BETWEEN ? AND ? ORDER BY merchant_id, at, rowid`, j, ago(30), at));
-  // notified: an in-app notice or an answered call about this incident already reached the merchant
+  // notified: an answered call about this incident reached the merchant; a merchant the incident did not put on its call list (no incident schedule,
+  // cancelled or skipped ones aside) is notified by the in-app notice. A declined or missed ring writes no call touchpoint (rings.ts close), so it never counts.
   const incs = one(rows<{ mid: string; id: string; title: string; approvedMessage: string; etaText: string; inappTitle: string; inappBody: string; notified: number }>(db, `SELECT mid, id, title, approvedMessage, etaText, inappTitle, inappBody,
-    EXISTS(SELECT 1 FROM touchpoints t WHERE t.merchant_id = x.mid AND t.incident_id = x.id AND (t.channel = 'in_app' OR (t.channel = 'ai_call' AND coalesce(t.outcome, '') != 'no_answer'))) AS notified FROM (
+    EXISTS(SELECT 1 FROM touchpoints t WHERE t.merchant_id = x.mid AND t.incident_id = x.id AND (t.channel = 'ai_call' AND coalesce(t.outcome, '') != 'no_answer'
+      OR t.channel = 'in_app' AND NOT EXISTS(SELECT 1 FROM schedules s WHERE s.merchant_id = x.mid AND s.status NOT IN ('cancelled', 'skipped')
+        AND json_extract(s.purpose, '$.trigger') = 'incident' AND json_extract(s.purpose, '$.incidentId') = x.id))) AS notified FROM (
     SELECT im.merchant_id AS mid, i.id, i.title, i.approved_message AS approvedMessage, i.eta_text AS etaText, i.inapp_title AS inappTitle, i.inapp_body AS inappBody, row_number() OVER (PARTITION BY im.merchant_id ORDER BY i.created_at DESC, i.rowid DESC) AS rn
     FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id ${IN} AND i.status IN ('NOTIFYING','MITIGATED')) x WHERE rn = 1`, j));
-  const closedOf = one(rows<{ mid: string; at: string | null }>(db, `SELECT im.merchant_id AS mid, max(i.resolved_at) AS at FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id ${IN} GROUP BY im.merchant_id`, j));
+  const closedOf = one(rows<{ mid: string; at: string; id: string; title: string; approvedMessage: string }>(db, `SELECT mid, at, id, title, approvedMessage FROM (SELECT im.merchant_id AS mid, i.resolved_at AS at, i.id, i.title,
+    i.approved_message AS approvedMessage, row_number() OVER (PARTITION BY im.merchant_id ORDER BY i.resolved_at DESC) AS rn FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id
+    WHERE im.merchant_id ${IN} AND i.resolved_at IS NOT NULL) WHERE rn = 1`, j));
   const sents = by(rows<{ mid: string; at: string; sentiment: Sentiment }>(db, `SELECT merchant_id AS mid, at, sentiment FROM touchpoints WHERE merchant_id ${IN} AND sentiment IS NOT NULL ORDER BY merchant_id, at, id`, j));
   const lasts = one(rows<{ mid: string; pro: string | null; rec: string | null }>(db,
     `SELECT merchant_id AS mid, max(CASE WHEN proactive = 1 THEN at END) AS pro, max(CASE WHEN "trigger" = 'recovery' THEN at END) AS rec FROM touchpoints WHERE merchant_id ${IN} GROUP BY merchant_id`, j));
@@ -56,7 +61,7 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
   return ids.flatMap(id => {
     const m = ms.get(id); if (!m) return [];
     const flags = new Set((flagsOf.get(id) ?? []).map(r => r.flag)), ov = ovs.get(id), devs = devsOf.get(id) ?? [], transactions = txns.get(id) ?? [];
-    const ev = Object.fromEntries((evs.get(id) ?? []).map(r => [r.kind, r.n])), inc = incs.get(id), closed = closedOf.get(id)?.at, sent = sentimentFrom(sents.get(id) ?? [], now, cfg);
+    const ev = Object.fromEntries((evs.get(id) ?? []).map(r => [r.kind, r.n])), inc = incs.get(id), closed = closedOf.get(id), sent = sentimentFrom(sents.get(id) ?? [], now, cfg);
     const lastPro = lasts.get(id)?.pro, lastRec = lasts.get(id)?.rec, proactiveCalls30d = (slots.get(id)?.n ?? 0) + (capped.get(id)?.n ?? 0);
     const callLog: CallRecord[] = (logs.get(id) ?? []).map(r => ({ id: r.id, direction: r.direction, startedAt: r.at, trigger: r.trigger, reason: r.reason, transcript: [], actions: [], ...(randomTraffic(r.bg, r) ? { background: true } : {}),
       enrich: { issue: (r.issue ?? "none") as EnrichResult["issue"], actionTaken: r.action ?? "", selfResolved: !!r.self, ...(r.outcome ? { selfServiceOutcome: r.outcome } : {}), needsHuman: !!r.human,
@@ -66,7 +71,7 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
 }
 
 function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; at: string } | undefined, ev: Record<string, number>, devs: DevRow[], transactions: MerchantProfile["transactions"],
-  inc: { id: string; title: string; approvedMessage: string; etaText: string; inappTitle: string; inappBody: string; notified: number } | undefined, closed: string | null | undefined, sent: ReturnType<typeof sentimentFrom>,
+  inc: { id: string; title: string; approvedMessage: string; etaText: string; inappTitle: string; inappBody: string; notified: number } | undefined, closed: { at: string; id: string; title: string; approvedMessage: string } | undefined, sent: ReturnType<typeof sentimentFrom>,
   lastPro: string | null | undefined, lastRec: string | null | undefined, proactiveCalls30d: number, callLog: CallRecord[], now: Date, cfg: RuleConfig): MerchantProfile {
   const off = devs.filter(d => !d.online), sims = devs.filter(d => d.connection === "SIM" && d.sim_expires_at), bats = devs.flatMap(d => (d.battery_pct == null ? [] : [d.battery_pct]));
   const offSince = Math.min(...off.map(d => (d.offline_since ? new Date(d.offline_since).getTime() : now.getTime())));
@@ -80,7 +85,7 @@ function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; 
       simExpiresInDays: sims.length ? Math.min(...sims.map(d => Math.floor((new Date(d.sim_expires_at!).getTime() - now.getTime()) / DAY))) : 9999, // no SIM device: never "expiring"
       batteryPct: bats.length ? Math.min(...bats) : 100, ...(sims.length ? { simExpiresAt: sims.map(d => d.sim_expires_at!).sort()[0] } : {}) },
     lifecycle: { purchasedAt: m.purchased_at, ...opt("deliveredAt", m.delivered_at), ...opt("mappedAt", m.mapped_at), ...opt("firstTxnAt", m.first_txn_at), ...opt("churnedAt", m.churned_at) },
-    transactions, proactiveCalls30d, ...(inc ? { openIncident: { id: inc.id, title: inc.title, approvedMessage: inc.approvedMessage, etaText: inc.etaText, ...(inc.inappTitle || inc.inappBody ? { inapp: { title: inc.inappTitle, body: inc.inappBody } } : {}), ...(inc.notified ? { notified: true } : {}) } } : {}), ...(closed ? { lastIncidentClosedAt: closed } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(lastRec ? { lastRecoveryAt: lastRec } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
+    transactions, proactiveCalls30d, ...(inc ? { openIncident: { id: inc.id, title: inc.title, approvedMessage: inc.approvedMessage, etaText: inc.etaText, ...(inc.inappTitle || inc.inappBody ? { inapp: { title: inc.inappTitle, body: inc.inappBody } } : {}), ...(inc.notified ? { notified: true } : {}) } } : {}), ...(closed ? { lastIncidentClosedAt: closed.at, lastIncident: { id: closed.id, title: closed.title, approvedMessage: closed.approvedMessage } } : {}), ...(lastPro ? { lastProactiveTouchAt: lastPro } : {}), ...(lastRec ? { lastRecoveryAt: lastRec } : {}), ...(sent.lastNegativeAt ? { lastNegativeAt: sent.lastNegativeAt } : {}),
     ...(m.salutation ? { salutation: m.salutation } : {}), ...(m.province ? { province: m.province } : {}), ...(m.industry ? { industry: m.industry } : {}), ...(m.owner_birth_year ? { ownerBirthYear: m.owner_birth_year } : {}),
     sentimentHistory: sent.value, flags: { doNotCall: flags.has("do_not_call"), holdout: flags.has("holdout"), suspectedFraud: flags.has("suspected_fraud") },
     ...(ov ? { groupOverride: ov } : {}), ...(m.group_review ? { groupReview: JSON.parse(m.group_review) as NonNullable<MerchantProfile["groupReview"]> } : {}), callLog, ...(m.master_data ? { master: JSON.parse(m.master_data) as MasterData } : {}),

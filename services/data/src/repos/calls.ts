@@ -8,6 +8,7 @@ import { clean, maskSecrets, maskSecretsDeep, redactEnrich } from "../pii.js";
 import { confirmationSource, shopClosedFrom } from "./careFacts.js";
 import { dispatchSignal } from "../signals.js";
 import { EFFECTIVE } from "./quality.js";
+import { retryIncidentCalls } from "./incidents.js";
 
 /** What the ai-service sees through /internal/v1/calls/:id (agentState is opaque to data: the ai-service owns its shape). */
 export interface StoredCall {
@@ -112,8 +113,10 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         if (plan?.channel === "ai_call") return dispatchSignal({ type: plan.trigger, merchantId }, { rule: () => insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason }) });
         // A portal call tests the outbound flow: no planned AI call → a routine check-in outside the 30-day cap. DNC / risk hold are never called.
         if (merchant.flags.doNotCall || merchant.flags.suspectedFraud) throw new HttpErr(409, "no_call_planned");
-        const inc = merchant.openIncident; // an open incident comes first (journey.ts), even on a manual call, until the merchant got its notice
-        if (inc && !inc.notified) { const reason = `Sự cố đang mở: ${inc.title}`; return dispatchSignal({ type: "incident", merchantId }, { rule: () => insertOutbound(id, merchant, "incident", reason, false, { source: "manual", trigger: "incident", reason, incidentId: inc.id }) }); }
+        const inc = merchant.openIncident; // an open incident holds the route until it closes (journey.ts): a manual call is about it too; once heard, the Callbot gives an update
+        if (inc) { const reason = `Sự cố đang mở: ${inc.title}`; return dispatchSignal({ type: "incident", merchantId }, { rule: () => insertOutbound(id, merchant, "incident", reason, false, { source: "manual", trigger: "incident", reason, incidentId: inc.id }) }); }
+        // just after an incident was resolved (a group-A merchant's recovery goes in-app first): a manual call is the post-incident check-in, never a routine one
+        if (plan?.trigger === "recovery") return dispatchSignal({ type: "recovery", merchantId }, { rule: () => insertOutbound(id, merchant, "recovery", plan.reason, false, { source: "manual", trigger: "recovery", reason: plan.reason }) });
         return dispatchSignal({ type: "nurturing", merchantId }, { rule: () => insertOutbound(id, merchant, "nurturing", "Hỏi thăm định kỳ", false, { source: "manual", trigger: "nurturing", reason: "Hỏi thăm định kỳ" }) });
       });
     },
@@ -257,7 +260,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         // only a call that reserved a cap slot at start counts toward the 30-day cap (a portal check-in did not)
         const counted = proactive && rc.c.outbound_slot === 1;
         const startedProfile = c.agentState.profile as MerchantProfile | undefined;
-        const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : c.purpose?.incidentId; // an Ops call about the incident counts for it too
+        const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : c.purpose?.trigger === "incident" ? c.purpose.incidentId : undefined; // an Ops call about the incident counts for it too (a recovery call does not)
         const incident = incidentId && row(db, "SELECT 1 FROM incident_merchants WHERE incident_id = ? AND merchant_id = ?", incidentId, m.id) ? incidentId : null;
         const reached = c.transcript.some(line => line.role === "merchant");
         // the Callbot could not solve it, so a person takes over: Enrich says a person is needed but the call left no transfer and no ticket → one task with a dossier
@@ -276,7 +279,9 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           && !(unresolved && UNRESOLVED_TEAM[e.issue] === "FO");
         const outcome = reached ? (h || unresolved || speakerDown ? "escalated" : "completed") : "no_answer";
         run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?, 'ai_call', ?,?,?,?,?,?,?,?)`,
-          m.id, c.startedAt, c.trigger, proactive ? 1 : 0, counted ? 1 : 0, outcome, reached && !f.enrichFailed ? e.sentiment : null, e.summary, id, incident);
+          m.id, c.startedAt, c.purpose?.trigger === "recovery" ? "recovery" : c.trigger, proactive ? 1 : 0, counted ? 1 : 0, outcome, reached && !f.enrichFailed ? e.sentiment : null, e.summary, id, incident); // a scheduled recovery call ("scheduled") ends the recovery window too (journey.ts reads it here)
+        if (!reached && incident) retryIncidentCalls(db, now(), [id]); // picked up with no word: the incident is still untold, Điều phối plans the next call
+        if (!reached && !background) handoffs.noAnswer([id]); // NO_ANSWER_TO_CS unanswered calls in a row → one CS ticket
         const audits: AuditInput[] = [], at = now().toISOString();
         // the speaker confirmation and a shop closure (simulated background traffic writes neither)
         const said = background ? undefined : e.deviceConfirmation, saved = m.deviceConfirmation;

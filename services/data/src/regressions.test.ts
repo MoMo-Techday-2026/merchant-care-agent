@@ -142,20 +142,19 @@ describe("ticket linking", () => {
   });
 });
 
-describe("after the incident notice, normal care resumes", () => {
-  it("seed-incident merchants already notified get their SIM guide while the incident is still open; that incident is never raised again", () => {
+describe("an open incident holds the care route until it closes", () => {
+  it("seed-incident merchants already notified get nothing else while the incident is open (no SIM guide, no check-in); that incident is never raised again; a manual call is about it", () => {
     let t = NOW.getTime();
     const { db } = mk(() => new Date(t)), { profile, settings, schedules, calls } = db.repos;
     const m4 = profile.get("M-000004")!; // B, in seed INC-2026-1125-03, SIM 3 days
     expect(m4.openIncident).toMatchObject({ id: "INC-2026-1125-03", notified: true });
-    expect(planTouch(m4, NOW, settings.get()).touch).toMatchObject({ trigger: "sim_expiring", channel: "ai_call" });
+    expect(planTouch(m4, NOW, settings.get())).toEqual({ touch: null, skipped: "incident_notified" });
     db.raw.exec("UPDATE devices SET sim_expires_at = '2026-11-30T05:00:00.000Z' WHERE merchant_id = 'M-000002'"); // A, in seed INC-2026-1125-01
     vi.stubEnv("SIM_TRAFFIC", "on");
     try { for (let i = 0; i < 20; i++) { schedules.claimTraffic(true); t += 3 * 60_000; } } finally { vi.unstubAllEnvs(); }
     expect(profile.get("M-000002")!.openIncident).toMatchObject({ id: "INC-2026-1125-01", notified: true });
-    expect(db.raw.prepare("SELECT \"trigger\", summary FROM touchpoints WHERE merchant_id = 'M-000002' AND channel = 'in_app' AND at > ?").all(NOW.toISOString()))
-      .toEqual([{ trigger: "sim_expiring", summary: "Mạng của loa sắp hết hạn: gia hạn trong app" }]);
-    expect(calls.startOutbound("c1", "M-000002")).toMatchObject({ trigger: "nurturing", purpose: { source: "manual", trigger: "nurturing" } }); // a manual call no longer repeats the incident
+    expect(db.raw.prepare("SELECT \"trigger\", summary FROM touchpoints WHERE merchant_id = 'M-000002' AND channel = 'in_app' AND at > ?").all(NOW.toISOString())).toEqual([]); // the SIM guide waits
+    expect(calls.startOutbound("c1", "M-000002")).toMatchObject({ trigger: "incident", purpose: { source: "manual", trigger: "incident", incidentId: "INC-2026-1125-01" } }); // an update, never "Hỏi thăm định kỳ"
   });
 });
 

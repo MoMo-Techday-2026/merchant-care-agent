@@ -66,8 +66,9 @@ const cadenceFor = (m: MerchantProfile, cfg: RuleConfig) =>
     ? cfg.negativeRetryDays : cfg.cadenceDays[m.sentimentHistory];
 
 function pickTrigger(m: MerchantProfile, now: Date, cfg: RuleConfig): { trigger: TouchTrigger; reason: string } | null {
-  // one notice per incident; once notified, normal care resumes and only that incident is never raised again
-  if (m.openIncident && !m.openIncident.notified) return { trigger: "incident", reason: `Sự cố đang mở: ${m.openIncident.title}` };
+  // an open incident holds the care route until it closes: told first (an answered incident call; a merchant not on its call list: the in-app notice),
+  // then nothing else is planned (no check-in, no guidance) until it is resolved, when the recovery follow-up below takes over
+  if (m.openIncident) return m.openIncident.notified ? null : { trigger: "incident", reason: `Sự cố đang mở: ${m.openIncident.title}` };
   const sinceClosed = days(m.lastIncidentClosedAt, now) * 24;
   // one follow-up per resolved incident (a recovery touch after it was resolved ends the window)
   if (sinceClosed >= cfg.recoveryWindowHours.min && sinceClosed <= cfg.recoveryWindowHours.max && !(m.lastRecoveryAt && m.lastRecoveryAt >= m.lastIncidentClosedAt!))

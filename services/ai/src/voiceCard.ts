@@ -54,7 +54,7 @@ export interface VoiceCard {
 
 // satisfies: a new TouchTrigger without a merchant-safe reason fails tsc instead of reaching the prompt raw
 const SAFE_REASON: Record<string, string> = {
-  incident: "báo về sự cố hệ thống MoMo đang khắc phục", recovery: "hỏi lại sau sự cố hôm trước",
+  incident: "báo về sự cố hệ thống MoMo đang khắc phục", recovery: "báo sự cố hệ thống MoMo đã được khắc phục và hỏi thăm quán",
   soundbox_offline_while_selling: "loa báo tiền đang không có mạng nên chưa báo tiền được", sim_expiring: "mạng của loa sắp hết hạn",
   battery_low: "pin của loa đang yếu", txn_drop: "hỏi thăm việc buôn bán và loa báo tiền ở quán", welcome: "chào mừng anh/chị dùng loa MoMo",
   map_reminder: "hỗ trợ gắn loa vào cửa hàng", first_txn_check: "hỗ trợ nhận giao dịch đầu tiên qua loa",

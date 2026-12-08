@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { incidentPlan, isLiveDemo, LIVE_DEMO_ID, type CallPurpose, type IncidentCatalog, type IncidentInput, type IncidentMessage, type IncidentNextStatus, type IncidentPlan, type IncidentScope, type IncidentSeverity, type IncidentStatus, type IncidentView, type RuleConfig } from "@mca/shared";
+import { INCIDENT_RETRY, incidentPlan, isLiveDemo, LIVE_DEMO_ID, type CallPurpose, type IncidentCatalog, type IncidentInput, type IncidentMessage, type IncidentNextStatus, type IncidentPlan, type IncidentScope, type IncidentSeverity, type IncidentStatus, type IncidentView, type RuleConfig } from "@mca/shared";
 import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { HandoffsRepo } from "./handoffs.js";
@@ -25,6 +25,27 @@ export const PLAN_ACTOR = "Hệ thống";
 export const dispatchLabel = (inApp:number,speaker:number,calls:number) => `Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng ${inApp} · loa đọc ${speaker} · ${calls} cuộc gọi AI đã xếp`;
 /** Same as the follow-up reminders (schedules.ts FOLLOW_UP_ACTOR): the merchant list's AI note reads these schedules too. */
 const PLAN_SCHEDULE_BY = "Lên kế hoạch chăm sóc";
+const SAME_INCIDENT = (x:string,i:string) => `json_extract(${x}.purpose, '$.trigger') = 'incident' AND json_extract(${x}.purpose, '$.incidentId') = ${i}`;
+/** Điều phối's retry, rule path (no model): an incident call schedule among `callIds` that ended without reaching the merchant (ring declined or missed,
+ * picked up with no word) is planned again while its incident is open, the merchant has not heard it from an answered call, nothing is pending for it yet
+ * and fewer than INCIDENT_RETRY.maxCalls calls were planned for that merchant and incident. The next one is due INCIDENT_RETRY.afterMin later (anh Tân: liveDemoAfterMin);
+ * claim() keeps it inside the call window. Returns how many were planned. */
+export function retryIncidentCalls(db:Ctx["db"],at:Date,callIds:string[]):number {
+  const due=rows<{merchantId:string;incidentId:string;title:string;n:number}>(db,`SELECT s.merchant_id AS merchantId, i.id AS incidentId, i.title,
+      (SELECT count(*) FROM schedules x WHERE x.merchant_id = s.merchant_id AND ${SAME_INCIDENT("x","i.id")}) AS n
+    FROM schedules s JOIN incidents i ON i.id = json_extract(s.purpose, '$.incidentId')
+    WHERE s.call_id IN (SELECT value FROM json_each(?)) AND json_extract(s.purpose, '$.trigger') = 'incident' AND i.status IN ('NOTIFYING','MITIGATED')
+      AND NOT EXISTS(SELECT 1 FROM touchpoints t WHERE t.merchant_id = s.merchant_id AND t.incident_id = i.id AND t.channel = 'ai_call' AND coalesce(t.outcome, '') != 'no_answer')
+      AND NOT EXISTS(SELECT 1 FROM schedules x WHERE x.merchant_id = s.merchant_id AND x.status = 'pending' AND ${SAME_INCIDENT("x","i.id")})`,JSON.stringify(callIds))
+    .filter(r=>r.n<INCIDENT_RETRY.maxCalls);
+  for (const r of due) dispatchSignal({type:"incident",merchantId:r.merchantId},{rule:()=>{
+    const reason=`Gọi lại báo sự cố (lần ${r.n+1}): ${r.title}`.slice(0,300),iso=at.toISOString();
+    const dueAt=new Date(at.getTime()+(isLiveDemo(r.merchantId)?INCIDENT_RETRY.liveDemoAfterMin:INCIDENT_RETRY.afterMin)*60_000).toISOString();
+    run(db,"INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) VALUES(?,?,?,?,?,?,?)",r.merchantId,dueAt,reason,PLAN_SCHEDULE_BY,iso,iso,
+      JSON.stringify({source:"plan",trigger:"incident",reason,incidentId:r.incidentId} satisfies CallPurpose));
+  }});
+  return due.length;
+}
 const SELECT = `SELECT id, title, description, severity, system, status, scope, eta_text AS etaText, approved_message AS approvedMessage, soundbox_text AS soundboxText,
   inapp_title AS inappTitle, inapp_body AS inappBody, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt, version,
   started_at AS startedAt, mitigated_at AS mitigatedAt, resolved_at AS resolvedAt, closed_at AS closedAt FROM incidents`;
@@ -190,6 +211,15 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, prof
           resolved_at=CASE WHEN ?='RESOLVED' THEN ? ELSE resolved_at END,
           closed_at=CASE WHEN ?='CLOSED' THEN ? ELSE closed_at END WHERE id=?`,next,at,next,at,next,at,next,at,id);
         event(id,at,by,"status",inc.status,next);
+        if (next==="RESOLVED") {
+          // Điều phối, rule path: every merchant an answered call told about this incident gets a "fixed" call now (anh Tân: LIVE_RING_DELAY_MS later, like the approval ring);
+          // the others got the notice only and hear of the fix through the recovery route (journey.ts), no automatic call
+          const reached=rows<{m:string}>(db,"SELECT DISTINCT merchant_id AS m FROM touchpoints WHERE incident_id = ? AND channel = 'ai_call' AND coalesce(outcome, '') != 'no_answer'",id).map(r=>r.m);
+          const reason="Báo sự cố đã khắc phục";
+          for (const m of reached) dispatchSignal({type:"recovery",merchantId:m},{rule:()=>run(db,"INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) VALUES(?,?,?,?,?,?,?)",
+            m,isLiveDemo(m)?new Date(Date.parse(at)+LIVE_RING_DELAY_MS).toISOString():at,reason,PLAN_SCHEDULE_BY,at,at,JSON.stringify({source:"plan",trigger:"recovery",reason,incidentId:id} satisfies CallPurpose))});
+          if (reached.length) event(id,at,PLAN_ACTOR,"status",next,next,`Điều phối xếp ${reached.length} cuộc gọi báo đã khắc phục`);
+        }
         return get(id)!;
       });
     },

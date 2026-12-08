@@ -10,17 +10,22 @@ export const CONFIG = {
   lifecycle: { mapReminderDays: 2, firstTxnCheckDays: 3, firstTxnFollowupDays: 7 }, // first txn → call at D+7
   recoveryPauseDays: 14,                                       // a recovery touch pauses nurturing this long
   inAppFollowupMinutes: 1440,                                  // done check: wait after a guidance notification before the AI reminder call (24 h; set to minutes for a quick check)
-  recoveryWindowHours: { min: 24, max: 72 },
+  recoveryWindowHours: { min: 0, max: 72 },                    // recovery from the moment the incident is resolved (Điều phối calls the merchants it reached at once)
   anomaly: { simExpiringDays: 7, txnDropPct: 40, batteryLowPct: 20 },
   slaMinutes: { CS_PAYMENT: 30, RISK: 15, CS: 120, RETENTION: 1440, FO: 2880, TELESALE: 240, INCIDENT_P1: 15 },
   urgentSlaMinutes: 15,                                        // fraud / lost money → urgent ticket, top of the queue
 };
 export type RuleConfig = typeof CONFIG;
-/** Incident channel plan: at most this many AI calls per approved incident (P3, P4: none). A fixed rule for now, kept out of RuleConfig/settings; the auto lane is ~300 model calls a day and one scheduled call costs ~14. */
 /** Incident message limits in characters, one source for the Hub form, the data service and the drafting agent. The in-app body has room for
  * what happened, what to do and the ETA; the speaker line stays one short sentence because the loa reads it aloud (~10 s). */
 export const INCIDENT_TEXT_LIMIT = { title: 30, body: 300, speaker: 120, call: 800 } as const;
+/** Incident channel plan: at most this many AI calls per approved incident (P3, P4: none). A fixed rule for now, kept out of RuleConfig/settings; the auto lane is ~300 model calls a day and one scheduled call costs ~14. */
 export const INCIDENT_CALL_CAP: Readonly<Record<"P1" | "P2" | "P3" | "P4", number>> = { P1: 5, P2: 3, P3: 0, P4: 0 };
+/** An incident call that did not reach the merchant (ring declined or missed, picked up with no word) is planned again by Điều phối while the incident is open:
+ * at most `maxCalls` calls per merchant per incident, the next one `afterMin` later (anh Tân's live phone: `liveDemoAfterMin`, so the retry shows within the demo). */
+export const INCIDENT_RETRY = { maxCalls: 3, afterMin: 30, liveDemoAfterMin: 2 } as const;
+/** This many outbound AI calls in a row not answered (no word, ring declined or missed), with no answered call in between → Điều phối opens one CS ticket. */
+export const NO_ANSWER_TO_CS = 3;
 /** Wrong owner-check answers counted per merchant across calls; this many in a row lock the check for `minutes`. Not a rule: kept out of RuleConfig/settings. */
 export const VERIFY_LOCK = { fails: 3, minutes: 5 } as const; // 5 minutes
 /** Mock SIM packages (months → VND), charged to the MoMo wallet in simulation. 12 months matches the KB (LSTVML-11: 50.000đ/năm). Not a rule: kept out of RuleConfig/settings. */
