@@ -53,7 +53,7 @@ Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gia
 
 ## Tài khoản
 
-- **Mã truy cập:** mọi người dùng chung một mã để vào Merchant Care Hub. Mã này được gửi riêng và không nằm trong kho mã. Sau khi nhập mã, người dùng chọn một trong bốn vai trò: Ops team, CS, Sale / FO hoặc Admin.
+- **Mã truy cập:** mọi người dùng chung một mã để vào Merchant Care Hub. Mã này được gửi riêng và không nằm trong kho mã. Sau khi nhập mã, người dùng bấm **Đăng nhập Admin** và có toàn quyền trên Hub. Quyền theo từng vai trò Ops team, CS, Sale / FO và Admin đã có trong mã (`hub/src/lib/permissions.ts`), nhưng trang đăng nhập hiện chỉ mở vai trò Admin. Màn điện thoại của merchant mẫu ở đường dẫn `/phone` dùng một mã sáu chữ số riêng (biến `MERCHANT_VIEW_CODE`), cũng được gửi riêng.
 - **Tài khoản dịch vụ:** bản MVP chưa có. Hiện tại hệ thống gọi mô hình AI và dịch vụ giọng nói bằng khoá API của đội, khai báo qua biến môi trường.
 
 ## Tài sản có sẵn
@@ -75,7 +75,7 @@ Phần này khai báo theo Điều 12 khoản 4 của Thể lệ.
 
 | Dữ liệu | Nguồn | Dùng ở đâu | Vì sao được phép dùng |
 |---------|-------|------------|-----------------------|
-| Hồ sơ của 62 merchant: cửa hàng, số điện thoại, 4 số cuối căn cước công dân, giao dịch, trạng thái loa và SIM, ticket | **Dữ liệu giả lập.** Đội tự soạn và tạo ra bằng mã (thư mục `seed/` và `services/data/seed/`), dựa theo cấu trúc của dữ liệu vận hành | Làm dữ liệu mẫu cho bản dùng thử và cho các bài kiểm tra | Đây không phải dữ liệu cá nhân của người thật và không lấy từ hệ thống đang vận hành |
+| Hồ sơ của 67 merchant: cửa hàng, số điện thoại, 4 số cuối căn cước công dân, giao dịch, trạng thái loa và SIM, ticket | **Dữ liệu giả lập.** Đội tự soạn và tạo ra bằng mã (thư mục `seed/` và `services/data/seed/`), dựa theo cấu trúc của dữ liệu vận hành | Làm dữ liệu mẫu cho bản dùng thử và cho các bài kiểm tra | Đây không phải dữ liệu cá nhân của người thật và không lấy từ hệ thống đang vận hành |
 | 63 cuộc gọi mẫu để phát lại, và các kịch bản chấm thử | **Dữ liệu giả lập.** Đội dùng mô hình ngôn ngữ để tạo ra từ dữ liệu mẫu ở trên, sau đó rà lại | Hiển thị ở bảng cuộc gọi đang diễn ra, và dùng trong bộ chấm thử | Lý do giống dòng trên |
 | Tài liệu hướng dẫn hỗ trợ loa thanh toán | **Dữ liệu của doanh nghiệp.** Đây là tài liệu nội bộ của MoMo | Chỉ dùng khi chạy trong nội bộ. Đội không đưa tài liệu này vào kho mã và không đưa lên bản dùng thử công khai | Đây là tài liệu nội bộ, được nhân viên MoMo dùng trong phạm vi cuộc thi nội bộ và không chia sẻ ra ngoài công ty |
 | Thông tin về bối cảnh và quy mô merchant | Đề bài của cuộc thi | Phần bối cảnh trong brief và PRD | Ban tổ chức đã công bố thông tin này cho các đội |

@@ -25,7 +25,7 @@ Hub dùng HTTP và SSE. Data-service sở hữu cơ sở dữ liệu (SQLite, ho
 | Service | Cổng local | Biến môi trường |
 | --- | --- | --- |
 | Hub | 8080, Vite 5173 | `DATA_URL`, `AI_URL` cho nginx |
-| Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`, chỉ cho chạy local và Cloud Run), `DB_DRIVER`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_CODE`, `CALL_WINDOW`, `SIM_TRAFFIC`, `SIM_MAX_ACTIVE`, `SIM_INTERVAL_SEC`, `REPLAY_ACTIVE` |
+| Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`, chỉ cho chạy local và Cloud Run), `DB_DRIVER`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_CODE`, `MERCHANT_VIEW_CODE`, `CALL_WINDOW`, `SIM_TRAFFIC`, `SIM_MAX_ACTIVE`, `SCHEDULE_MAX_ACTIVE`, `SIM_INTERVAL_SEC`, `REPLAY_ACTIVE` |
 | AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `AUTO_MODEL`, `SIM_MODEL`, `SCHEDULE_DAILY_CAP`, `GOOGLE_API_KEY`, `TTS_VOICE`, `TTS_DAILY_CHARS`, `TTS_DISABLED`, `STT_DAILY_SECONDS` |
 
 Luồng một cuộc gọi: Hub bắt đầu cuộc gọi → dịch vụ dữ liệu trả hồ sơ và chặn cuộc gọi chồng → dịch vụ AI chạy luật cố định (lừa đảo, mất tiền, tiền chưa về, muốn rời, khiếu nại, xin gặp người) → mô hình hiểu câu nói và gọi công cụ qua API nội bộ → kết thúc thì cập nhật hồ sơ, chấm lại nhóm, chấm chất lượng. Sơ đồ đầy đủ: [user flow](docs/user-flow.md).
@@ -40,7 +40,7 @@ Luồng một cuộc gọi: Hub bắt đầu cuộc gọi → dịch vụ dữ l
 | Cuộc gọi AI bằng giọng nói, công cụ, xác minh, chuyển người kèm hồ sơ | Có trong bản này. |
 | Báo sự cố có người duyệt, hỏi lại sau khi xử lý | Có trong bản này. |
 | Chấm chất lượng cuộc gọi, Thống kê, Insight khách hàng | Có trong bản này; số so với nhóm đối chứng là kịch bản dựng sẵn, có nhãn **minh họa**. |
-| Đăng nhập từng người, phân quyền ở máy chủ | Chưa có: một mã truy cập dùng chung, vai trò chọn ở trình duyệt. |
+| Đăng nhập từng người, phân quyền ở máy chủ | Chưa có: một mã truy cập dùng chung; trang đăng nhập chỉ mở vai trò Admin và vai trò lưu ở trình duyệt. |
 | Gọi qua nhà mạng thật, dữ liệu merchant thật | Chưa có: cuộc gọi chạy trên trình duyệt, dữ liệu là giả lập. |
 
 ---
@@ -105,7 +105,7 @@ Cấu trúc thư mục:
 ├── shared/              # Mã dùng chung: abc.ts (phân nhóm), config.ts (luật), journey.ts (kế hoạch), escalation.ts (chuyển người), handoff.ts, master.ts
 ├── api/                 # Điểm vào của hàm Vercel: chạy cả hai dịch vụ trong một hàm
 ├── seed/                # Ghi dữ liệu mẫu
-├── docs/                # Brief, PRD, user flow, rà soát kiến trúc, thiết kế và kế hoạch
+├── docs/                # Brief, PRD, user flow, runbook, rà soát giọng nói, hướng cải tiến
 ├── Dockerfile           # Ba đích: data, ai, hub
 ├── docker-compose.yml
 └── vercel.json
@@ -142,7 +142,7 @@ Cấu trúc thư mục:
 
 ### Async
 
-Bản MVP **chưa có kênh bất đồng bộ**: không có hàng đợi hay Kafka. Việc theo lịch được Hub kích mỗi 15 giây (xem Operational Notes). Kênh bất đồng bộ đề xuất khi tích hợp nội bộ: [`INTEGRATION.md`](INTEGRATION.md#tích-hợp-với-hệ-thống-nội-bộ-đề-xuất).
+Bản MVP **chưa có kênh bất đồng bộ**: không có hàng đợi hay Kafka. Việc theo lịch được Hub kích mỗi 15 giây, và trên Vercel còn được lịch `care-tick` kích mỗi phút (xem Operational Notes). Kênh bất đồng bộ đề xuất khi tích hợp nội bộ: [`INTEGRATION.md`](INTEGRATION.md#tích-hợp-với-hệ-thống-nội-bộ-đề-xuất).
 
 ---
 
@@ -194,7 +194,7 @@ Mọi mục dưới đây chạy thật trong bản này (Claude qua `services/a
 - **Ghi kết quả sau cuộc gọi**: tóm tắt, vấn đề, cảm xúc, mức hài lòng, merchant đã tự làm được hay chưa; cập nhật hồ sơ và chấm lại nhóm tự xử lý (luật chấm ngay khi ghi, trong cùng một transaction). Khi nhóm, dải tin cậy, hàng chờ duyệt hoặc kênh chăm sóc đổi, Điều phối nhận tín hiệu `call_regrouped` và viết một câu giải thích vào Nhật ký thay đổi của merchant (làn tự động; còn 10 lượt thì dùng câu mẫu). Ca chuyển Sale/FO kèm hồ sơ: vấn đề, AI đã thử gì, vì sao chưa xong, bước tiếp theo.
 - **Phân nhóm tự xử lý A/B/C** theo mô hình 27 tín hiệu và 3 luật cứng, kèm lý do.
 - **Lên kế hoạch chăm sóc**: chọn kênh (tin trong ứng dụng hoặc AI gọi), lý do, nhịp theo cảm xúc, khung giờ gọi, tối đa 2 cuộc gọi chủ động trong 30 ngày, tôn trọng danh sách không gọi và nhóm đối chứng; kiểm tra merchant đã làm xong sau khi nhận tin, chưa xong thì gọi nhắc.
-- **Điều phối = cổng nhận tín hiệu: đường luật (0 token) + đường agent (LLM qua tool).** Mọi tín hiệu chăm sóc đi qua một cổng: `pathOf()` (`shared/src/signals.ts`) chọn đường, `dispatchSignal()` (`services/data/src/signals.ts`) chạy đường đó. Đường luật chạy đúng mã luật có sẵn (thông báo trong ứng dụng, lịch gọi, cuộc gọi nền) và không đánh thức mô hình; đường agent chuyển sang `handleSignal` của dịch vụ AI, mỗi loại tín hiệu một việc với bộ công cụ riêng. `merchant_registered`: bộ chấm chọn nhóm và lượt chăm sóc đầu tiên, Điều phối viết ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh (thông báo trong ứng dụng và loa cho mọi merchant trong phạm vi, tối đa 5 cuộc AI gọi cho P1 hoặc 3 cho P2, ưu tiên nhóm C); Điều phối đọc kế hoạch qua hai công cụ (`pham_vi_su_co`, `ke_hoach_kenh`, chỉ thấy số, không thấy mã merchant), soạn kịch bản AI gọi, câu loa đọc, tin trong ứng dụng và hai câu giải thích kế hoạch cho người duyệt; người phụ trách sửa và duyệt, duyệt xong thì hệ thống tính lại kế hoạch và gửi theo đó. `threshold_proposal`: hệ thống tính giá trị ngưỡng đề xuất, Điều phối viết lý do cho Admin. `call_regrouped`: sau cuộc gọi, luật đã chấm lại; chỉ khi có thay đổi đáng kể Điều phối mới viết lời giải thích, điểm và nhóm vẫn 100% do luật.
+- **Điều phối = cổng nhận tín hiệu: đường luật (0 token) + đường agent (LLM qua tool).** Mọi tín hiệu chăm sóc đi qua một cổng: `pathOf()` (`shared/src/signals.ts`) chọn đường, `dispatchSignal()` (`services/data/src/signals.ts`) chạy đường đó. Đường luật chạy đúng mã luật có sẵn (thông báo trong ứng dụng, lịch gọi, cuộc gọi nền) và không đánh thức mô hình; đường agent chuyển sang `handleSignal` của dịch vụ AI, mỗi loại tín hiệu một việc với bộ công cụ riêng. `merchant_registered`: bộ chấm chọn nhóm và lượt chăm sóc đầu tiên, Điều phối viết ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh (thông báo trong ứng dụng và loa cho mọi merchant trong phạm vi, tối đa 5 cuộc AI gọi cho P1 hoặc 3 cho P2, ưu tiên nhóm C); Điều phối đọc kế hoạch qua hai công cụ (`pham_vi_su_co`, `ke_hoach_kenh`, chỉ thấy số, không thấy mã merchant), soạn kịch bản AI gọi, câu loa đọc, tin trong ứng dụng và hai câu giải thích kế hoạch cho người duyệt; người phụ trách sửa và duyệt, duyệt xong thì hệ thống tính lại kế hoạch và gửi theo đó. `threshold_proposal`: hệ thống tính giá trị ngưỡng đề xuất, Điều phối viết lý do cho Admin. `call_regrouped`: sau cuộc gọi, luật đã chấm lại; chỉ khi có thay đổi đáng kể Điều phối mới viết lời giải thích, điểm và nhóm vẫn 100% do luật. `urgency_changed`: điểm khẩn của merchant đổi (chấm lại, cuộc gọi kết thúc, ticket đóng); luật đã tính điểm, Điều phối viết hai câu giải thích vì sao điểm đổi.
 - **Tín hiệu hành trình** (12 loại: sự cố, hỏi lại sau sự cố, loa mất kết nối khi vẫn bán, SIM sắp hết hạn, pin yếu, giao dịch tụt, chào mừng, nhắc gắn loa, kiểm tra giao dịch đầu, hỏi thăm sau giao dịch đầu, giữ chân, hỏi thăm định kỳ) đi đường luật của cổng: `planTouch` trong `shared/src/journey.ts` chọn, dịch vụ dữ liệu thực thi, 0 token. `planTouch` không phải công cụ của mô hình (kiểm thử `services/ai/src/arch.test.ts` khoá điều này).
 
 ---
@@ -236,9 +236,12 @@ Các chi tiết về thời điểm và lịch chạy không nhìn thấy đư�
 - **Mô hình theo loại cuộc gọi:** cuộc gọi người bấm dùng `CLAUDE_MODEL`; cuộc gọi theo lịch, cuộc gọi nền và bước cập nhật hồ sơ dùng `AUTO_MODEL`; merchant mô phỏng dùng `SIM_MODEL`; chấm độc lập dùng `JUDGE_MODEL`.
 - **Luật đóng băng lúc bắt đầu cuộc gọi:** hồ sơ và cấu hình luật được chụp vào `agent_state` ở lượt đầu; sửa Cấu hình chung chỉ có hiệu lực với cuộc gọi bắt đầu sau đó.
 - **Cuộc gọi nền** chọn merchant ít được gọi gần đây nhất, không bao giờ trừ ví (merchant mô phỏng luôn từ chối trả tiền), và bỏ qua nhóm merchant dành cho trình diễn.
+- **Giới hạn cuộc gọi mô phỏng:** cùng lúc chỉ có tối đa `SCHEDULE_MAX_ACTIVE` (mặc định 3) cuộc gọi mô phỏng đang mở, tính cả cuộc gọi theo lịch và cuộc gọi nền. Giới hạn được kiểm ngay trong transaction nhận việc, nên hai nhịp chạy song song không vượt được; lịch của merchant màn `/phone` không bị tính và không phải chờ.
 - **Cuộc gọi phát lại** trên tab Đang diễn ra là hàm thuần của giờ hệ thống trên thư viện lời thoại có sẵn: mọi phiên hiện cùng một bảng, không gọi mô hình, không đổi dữ liệu merchant.
-- **Báo sự cố** mỗi merchant một lần cho mỗi sự cố, ngay lúc duyệt và theo kế hoạch kênh do luật tính (`shared/src/incidentPlan.ts`); lưu lượng nền và lịch Ops không gọi báo sự cố. Hỏi lại một lần trong 24–72 giờ tính từ lúc **Đã xử lý** (không phải lúc đóng), rồi tạm dừng hỏi thăm 14 ngày.
+- **Báo sự cố** mỗi merchant một lần cho mỗi sự cố, ngay lúc duyệt và theo kế hoạch kênh do luật tính (`shared/src/incidentPlan.ts`); lưu lượng nền và lịch Ops không gọi báo sự cố. Cuộc gọi báo sự cố không có người nghe được xếp lại sau 30 phút, tối đa 3 cuộc cho mỗi merchant trong một sự cố. Lúc sự cố được đánh dấu **Đã xử lý**, merchant đã nghe cuộc gọi báo sự cố được gọi báo đã khắc phục ngay; việc hỏi lại diễn ra một lần trong 72 giờ tính từ lúc **Đã xử lý** (không phải lúc đóng), rồi tạm dừng hỏi thăm 14 ngày.
 - **Khoá xác minh** đếm số lần sai theo merchant xuyên các cuộc gọi: 3 lần liên tiếp khoá 5 phút.
+- **Giọng nói trong cuộc gọi:** khi lượt nhận dạng lỗi, không ra chữ hoặc quá 15 giây không có kết quả, AI nói "Dạ em chưa nghe rõ…" và nghe lại; ba lần liên tiếp thì AI chào và kết thúc cuộc gọi. Lượt kết thúc cuộc gọi luôn đọc hết câu chào kết, kể cả khi merchant vừa nói chen. Màn `/phone` mở ngữ cảnh âm thanh và micro mới cho mỗi cuộc gọi, và gửi `POST /api/v1/phone/diag` để ghi log chẩn đoán gồm mức âm, trạng thái và thời gian của từng lượt; log này không chứa âm thanh hay lời nói.
 - **Câu công bố mở đầu** được tổng hợp sẵn khi phiên khởi động (`FAST_OPENING`), nên AI nói ngay khi nhấc máy; bộ nhớ đệm âm thanh nằm trong từng phiên.
 - **Bản serverless không có `/healthz`**: đường dẫn này trả trang Hub (mã 200); kiểm tra bằng `/api/v1/...` kèm mã truy cập.
+- **Turso đóng luồng kết nối đang rảnh:** data-service mở kết nối mới và gửi lại câu lệnh một lần nếu máy chủ chưa chạy câu đó hoặc đó là câu đọc; một transaction mất luồng trước khi COMMIT tới máy chủ thì được chạy lại cả transaction một lần (`services/data/src/db.ts`).
 - **Cơ sở dữ liệu trống khi khởi động** thì tự chạy migration và nạp dữ liệu mẫu; nút Đặt lại dữ liệu chỉ có khi cấu hình `ADMIN_CODE` và build với `VITE_ADMIN_RESET`.

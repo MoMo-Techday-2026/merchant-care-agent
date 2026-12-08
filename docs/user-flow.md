@@ -6,13 +6,13 @@
 
 ## 1. Tổng quan
 
-Hệ thống có một nhóm người hưởng lợi và bốn vai trò dùng Hub:
+Hệ thống có một nhóm người hưởng lợi và bốn vai trò dùng Hub. Quyền của cả bốn vai trò đã có trong mã, nhưng trang đăng nhập hiện chỉ mở vai trò Admin:
 
 - **Merchant (chủ quán dùng loa thanh toán)** — nhận thông báo trong ứng dụng, nhận cuộc gọi của trợ lý AI hoặc tự gọi vào. Không đăng nhập Hub. Merchant mới tự đăng ký qua form công khai `/m4b/register`.
-- **Ops team** — theo dõi toàn bộ việc chăm sóc: duyệt nhóm merchant, duyệt và theo dõi sự cố, cuộc gọi AI, thông báo. Vào thẳng **Thống kê**.
+- **Ops team** — theo dõi toàn bộ việc chăm sóc: duyệt nhóm merchant, duyệt và theo dõi sự cố, cuộc gọi AI, thông báo. Vào thẳng **Điều phối chăm sóc**.
 - **CS** — nhận và xử lý ca AI chuyển cho các đội văn phòng (CS chung, CS thanh toán, Rủi ro, Giữ chân). Vào thẳng hàng chờ **CS**.
 - **Sale / FO** — nhận ca cần đến tận điểm bán, xem hồ sơ merchant trước khi ghé. Vào thẳng hàng chờ **Sale / FO**.
-- **Admin** — cấu hình luật chăm sóc và tin nhắn, xem được mọi màn hình. Vào thẳng **Cấu hình chung**.
+- **Admin** — cấu hình luật chăm sóc và tin nhắn, xem được mọi màn hình. Vào thẳng **Điều phối chăm sóc**.
 
 Quyền theo màn hình (E = thao tác được, V = chỉ xem, – = không thấy):
 
@@ -46,7 +46,7 @@ Chú thích màu trong sơ đồ:
 ```mermaid
 flowchart TD
   subgraph DATA["Hồ sơ và phân nhóm"]
-    P0([Merchant có trong hệ thống<br/>hoặc tự đăng ký qua form]) --> P1["Hồ sơ merchant<br/>77 trường · 11 nhóm dữ liệu"]:::db
+    P0([Merchant có trong hệ thống<br/>hoặc tự đăng ký qua form]) --> P1["Hồ sơ merchant<br/>79 trường · 12 nhóm dữ liệu"]:::db
     P1 --> P2["Phân nhóm tự xử lý<br/>3 luật cứng → chấm điểm 27 tín hiệu<br/>nhóm A / B / C + độ tin cậy + lý do"]:::rule
     P2 --> P3{"Độ tin cậy thấp?"}:::rule
     P3 -- Có --> P4["Ops duyệt hoặc sửa nhóm<br/>bắt buộc ghi lý do"]:::hitl
@@ -105,7 +105,7 @@ flowchart TD
     I2 --> I3{"Người duyệt (khác người tạo)"}:::hitl
     I3 -- Duyệt --> I4["Gửi thông báo và loa cho mọi merchant;<br/>xếp cuộc AI gọi theo danh sách đề xuất"]:::rule
     I3 -- Từ chối --> I1
-    I4 --> I5["Đánh dấu Đã xử lý → hỏi lại sau 24–72 giờ"]:::rule
+    I4 --> I5["Đánh dấu Đã xử lý → gọi báo đã khắc phục<br/>cho merchant đã nghe máy; hỏi lại trong 72 giờ"]:::rule
     I4 -.-> PLAN
   end
 
@@ -139,7 +139,7 @@ sequenceDiagram
   AI->>AI: Luật cố định: lừa đảo, mất tiền, tiền chưa về, muốn rời, khiếu nại, xin gặp người
   alt Khớp luật chuyển người
     AI->>D: Tạo ticket cho đúng đội kèm hồ sơ và hạn xử lý
-    AI-->>H: Câu ghi nhận + hạn liên hệ, kết thúc cuộc gọi
+    AI-->>H: Câu ghi nhận + hạn liên hệ, hỏi "còn cần em hỗ trợ gì thêm không ạ?", rồi kết thúc
   else Không khớp
     AI->>L: Lượt hội thoại + danh sách công cụ (truyền từng đoạn)
     L-->>AI: Gọi công cụ: kiểm tra loa, xác minh, gia hạn SIM, phát âm thanh thử…
@@ -152,6 +152,7 @@ sequenceDiagram
       AI-->>H: Chữ + âm thanh, Hub hiện từng thao tác đã làm
     end
   end
+  Note over AI,H: Trước khi kết thúc, AI hỏi một lần "còn cần em hỗ trợ gì thêm không ạ?"<br/>(bỏ qua khi merchant xin không gọi nữa, đã nói không cần gì, hoặc khi lỗi, hết giờ)
   H->>AI: Kết thúc cuộc gọi
   AI->>L: Cập nhật hồ sơ (tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa)
   AI->>D: Ghi kết quả, chấm lại nhóm, đặt lần chăm sóc sau
@@ -163,7 +164,7 @@ sequenceDiagram
 
 | # | Bước | Màn hình | Ai làm | Hệ thống làm gì | Gọi AI? | Dữ liệu lưu |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Đăng nhập | Đăng nhập `/login` | Người dùng Hub | Nhập mã truy cập, chọn vai trò; mở đúng màn hình mặc định của vai trò | Không | Vai trò của phiên (trong trình duyệt) |
+| 1 | Đăng nhập | Đăng nhập `/login` | Người dùng Hub | Nhập mã truy cập, bấm **Đăng nhập Admin**; mở Điều phối chăm sóc | Không | Vai trò của phiên (trong trình duyệt) |
 | 2 | Xem toàn cảnh | Thống kê, Insight khách hàng | Ops | Phủ chăm sóc, phân bố nhóm, hàng chờ, chủ đề hay gặp; số dựng sẵn gắn nhãn "minh họa" | Không | — |
 | 3 | Xem hồ sơ và nhóm | Merchant → Merchant 360 | Ops, CS, Sale / FO | Hồ sơ hợp nhất: chi tiết, hành trình, thiết bị và dịch vụ, giao dịch, sự cố, nhật ký; nhóm kèm lý do và độ tin cậy | Chỉ khi bấm giải thích nhóm | — |
 | 4 | Sửa nhóm | Merchant 360 | Ops | Đổi nhóm bắt buộc lý do; đưa về theo luật được | Không | Lần sửa nhóm, nhật ký |
@@ -200,7 +201,8 @@ sequenceDiagram
 | Hết hạn mức gọi mô hình trong ngày | API trả 429 `daily_cap`; lịch tự động giữ chờ kèm lý do | "Hết hạn mức gọi tự động hôm nay" |
 | Quá nhiều yêu cầu từ một địa chỉ | API trả 429 `rate_limit` | Thông báo thử lại sau |
 | Không có khoá giọng nói hoặc hết hạn mức đọc | Hub đọc bằng giọng trình duyệt | Vẫn nghe được, giọng khác |
-| Không nhận dạng được giọng nói hoặc hết hạn mức nghe | Trả lỗi `stt_unavailable` / `stt_budget` | Hub nhắc gõ câu trả lời |
+| Hết hạn mức nghe trong ngày | API trả 429 `stt_budget` | Hub nhắc gõ câu trả lời |
+| Lượt nghe không ra chữ: nhận dạng lỗi (kể cả 503 `stt_unavailable` khi chưa có khoá), không có chữ, hoặc quá 15 giây chưa có kết quả | AI hỏi lại bằng câu cố định, không gọi mô hình; ba lần liên tiếp thì chào và kết thúc cuộc gọi | AI nói "Dạ em chưa nghe rõ…" rồi nghe lại |
 | Mô hình lỗi hoặc quá thời gian | Thử lại một lần, sau đó báo lỗi; không ghi kết quả sai | Thông báo dễ hiểu, gọi lại được |
 | Máy chủ không tìm thấy cuộc gọi (chạy không có cơ sở dữ liệu dùng chung) | Trả lỗi không tìm thấy | "Hệ thống vừa đồng bộ lại…", bấm **Cuộc gọi mới** |
 | Người tạo sự cố tự duyệt | Từ chối (`self_approval`) | Yêu cầu chọn người duyệt khác |
@@ -225,6 +227,6 @@ sequenceDiagram
 
 ### Còn mở (chốt trong PRD — mục 9)
 
-1. Đăng nhập theo từng người và phân quyền ở máy chủ (hiện dùng chung một mã truy cập, vai trò chọn ở trình duyệt).
+1. Đăng nhập theo từng người và phân quyền ở máy chủ (hiện dùng chung một mã truy cập, trang đăng nhập chỉ mở vai trò Admin).
 2. Nối dữ liệu thật và gọi qua nhà mạng thật (hiện cuộc gọi chạy trên trình duyệt).
 3. Ngưỡng, nhịp, hạn xử lý là giá trị khởi đầu, hiệu chỉnh sau khi chạy thử.

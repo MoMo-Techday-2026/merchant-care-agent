@@ -92,6 +92,20 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 | GET | `/users` | Người dùng mẫu theo vai trò |
 | POST | `/reset` | Đưa dữ liệu về mẫu; cần mã quản trị, mặc định tắt |
 
+### Màn điện thoại của merchant (`/phone`)
+
+Màn `/phone` đóng vai điện thoại của một merchant mẫu. Màn này không dùng mã truy cập của Hub: người dùng nhập mã sáu chữ số (`MERCHANT_VIEW_CODE`, không đặt thì màn tắt và trả `403 phone_off`), nhận một phiên và gửi kèm header `x-phone-session` ở các yêu cầu sau. Phiên mới thay mọi phiên cũ; phiên chỉ gọi được các route dưới đây, route khác trả `403 phone_scope`.
+
+| Method | Đường dẫn | Ai gọi | Mục đích |
+|--------|-----------|--------|----------|
+| POST | `/phone/unlock` | Màn `/phone` | Nhập mã, nhận phiên; sai mã trả `401`, sai quá nhiều lần trả `429 phone_locked_out` |
+| GET | `/phone/state` | Màn `/phone`, Hub | Trạng thái chuông và cuộc gọi; lượt hỏi của màn `/phone` cũng chạy lịch đến hạn của merchant này |
+| POST | `/phone/invites/:id/answer`, `/phone/invites/:id/decline` | Màn `/phone` | Nghe hoặc từ chối cuộc gọi MoMo gọi ra |
+| POST | `/phone/call` | Màn `/phone` | Merchant gọi lên tổng đài |
+| POST | `/phone/diag` | Màn `/phone` | Ghi một dòng log chẩn đoán âm thanh: mức âm, trạng thái và thời gian của lượt; không chứa âm thanh hay lời nói. Body tối đa 20 trường, trả `204` |
+| POST | `/phone/ring` | Hub | Đổ chuông màn `/phone` cho một cuộc gọi ra |
+| POST | `/phone/reset` | Hub | Đưa merchant của màn `/phone` về dữ liệu mẫu; cần mã quản trị như `POST /reset` |
+
 ---
 
 ## ai-service (`/api/ai`)
@@ -102,7 +116,7 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 | POST | `/calls/:id/end` | Kết thúc cuộc gọi, cập nhật hồ sơ | — | Kết quả sau cuộc gọi |
 | POST | `/tts` | Đọc một câu | `{ text (≤ 600 ký tự), rate? (0,8–1,1) }` | `200 audio/mpeg`; `204` khi không có khoá hoặc hết hạn mức |
 | POST | `/stt` | Nhận dạng một đoạn ghi âm | Âm thanh thô, `Content-Type` theo định dạng ghi | `{ text }`; `503 stt_unavailable`; `429 stt_budget` |
-| POST | `/orchestrate` | Route nội bộ (`/internal/v1`, kèm `x-internal-token`), không mở ra ngoài. Điều phối nhận hai loại tín hiệu ở đây: `merchant_registered` (soạn ghi chú) và `threshold_proposal` (viết lý do ngưỡng) | `{ merchantId }` hoặc `{ mode: "threshold", input }` | `{ status, note }` hoặc `{ status, value, rationale }` |
+| POST | `/orchestrate` | Route nội bộ (`/internal/v1`, kèm `x-internal-token`), không mở ra ngoài. Điều phối nhận ba loại tín hiệu ở đây: `merchant_registered` (soạn ghi chú), `threshold_proposal` (viết lý do ngưỡng) và `urgency_changed` (giải thích vì sao điểm khẩn đổi, `mode: "urgency"`) | `{ merchantId }`, `{ mode: "threshold", input }` hoặc `{ mode: "urgency", ref, change }` | `{ status, note }` hoặc `{ status, value, rationale }` |
 | POST | `/internal/v1/calls/:id/regroup-note` (dịch vụ dữ liệu, nội bộ) | Điều phối, tín hiệu `call_regrouped`: lưu lời giải thích sau cuộc gọi; lần ghi đầu tiên thắng và thêm một dòng `regroup_note` vào nhật ký merchant | `{ note, by: "agent" \| "system", before, after }` | `{ saved }` |
 | POST | `/incidents/draft` | Điều phối nhận tín hiệu `incident_created` và soạn nội dung báo sự cố (không ghi gì; kế hoạch kênh do luật tính ở `POST /api/v1/incidents/plan`, dịch vụ AI đọc qua route nội bộ `POST /internal/v1/incidents/plan`) | `{ incident: { title, description, etaText }, affectedCount }`, thêm tuỳ chọn `incidentId` (trang duyệt) hoặc `scope` + `severity` + `system` (trang tạo); body cũ vẫn hợp lệ | `{ speakerText, inAppTitle, inAppBody, callScript, note, plan, by }`; `note` là hai câu giải thích kế hoạch cho người duyệt, `null` khi không có kế hoạch; `incidentId` lạ thì `404`; lỗi model `502 agent_failed`, hết hạn mức `429 daily_cap` |
 | POST | `/schedules/run-due` | Chạy một việc đến hạn (Hub gọi mỗi 15 giây); không có việc thì một bước lưu lượng nền | — | Việc đã chạy hoặc lý do giữ chờ |
@@ -148,8 +162,8 @@ Một cuộc gọi chỉ chạy một lượt tại một thời điểm (`409 c
 | HTTP | `error` | Ý nghĩa |
 |------|---------|---------|
 | 400 | `bad_request` | Body hoặc query không qua lược đồ |
-| 401 | `access_code` | Thiếu hoặc sai mã truy cập |
-| 403 | `forbidden`, `admin_code`, `reset_disabled`, `self_approval` | Không được phép; sai mã quản trị; đặt lại dữ liệu đang tắt; người tạo tự duyệt sự cố |
+| 401 | `access_code`, `phone_session`, `phone_replaced` | Thiếu hoặc sai mã truy cập; phiên màn `/phone` không hợp lệ hoặc đã bị phiên mới thay |
+| 403 | `forbidden`, `admin_code`, `reset_disabled`, `self_approval`, `phone_off`, `phone_scope`, `phone_only` | Không được phép; sai mã quản trị; đặt lại dữ liệu đang tắt; người tạo tự duyệt sự cố; màn `/phone` đang tắt, gọi route ngoài phạm vi của phiên, hoặc route chỉ dành cho màn `/phone` |
 | 404 | `not_found` | Không có tài nguyên; mọi đường dẫn `/internal` gọi từ bên ngoài |
 | 409 | `stale_seq`, `call_busy`, `merchant_busy`, `call_ended` | Lệch số thứ tự lượt; cuộc gọi đang chạy một lượt; merchant đang có cuộc gọi khác; cuộc gọi đã kết thúc |
 | 409 | `version_conflict`, `bad_transition`, `not_pending`, `duplicate`, `exists` | Sự cố đã bị người khác sửa; chuyển trạng thái không hợp lệ; không còn ở trạng thái chờ; trùng yêu cầu |

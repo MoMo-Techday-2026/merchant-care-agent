@@ -10,7 +10,7 @@ Bộ luật nằm trong `shared/src/` và là các **hàm thuần**: cùng đầ
 
 ```mermaid
 flowchart TD
-    P["Hồ sơ merchant (77 trường)"] --> H{"Luật cứng<br/>(3 luật)"}
+    P["Hồ sơ merchant (79 trường)"] --> H{"Luật cứng<br/>(3 luật)"}
     H -- Khớp --> C["Nhóm C"]
     H -- Không --> S["Chấm điểm 27 tín hiệu<br/>độ nghiêng M · bằng chứng E"]
     S --> G["Nhóm A / B / C + xác suất"]
@@ -80,7 +80,7 @@ nhóm = argmax d (hoà → B)      P(g) = 2^d_g / Σ 2^d
 | `soundbox_offline_while_selling` | Loa mất kết nối khi vẫn có giao dịch | Có | 08:00–21:00 |
 | `txn_drop` | Giao dịch tụt ≥ 40% | Có | 08:00–17:00 |
 | `incident` | Sự cố đang mở, nội dung đã duyệt. Từ khi có kế hoạch kênh, bước duyệt đã báo cả phạm vi nên nhánh này chỉ còn làm lưới an toàn: lưu lượng nền và lịch Ops không gọi báo sự cố, chỉ gửi thông báo trong ứng dụng | **Không** | 08:00–21:00 |
-| `recovery` | 24–72 giờ sau khi sự cố Đã xử lý | **Không** | 08:00–21:00 |
+| `recovery` | Trong 72 giờ sau khi sự cố Đã xử lý; merchant đã nghe cuộc gọi báo sự cố được gọi báo đã khắc phục ngay lúc đó | **Không** | 08:00–21:00 |
 | `nurturing` | Nhịp theo cảm xúc: 60 / 30 / 7 ngày | Có | 08:00–17:00 |
 | `win_back` | Merchant đã ngừng | Có | 08:00–17:00 |
 
@@ -137,7 +137,7 @@ Kiểm ở máy chủ khi công cụ chạy; lời nói của người gọi kh�
 | `verify_caller` | So 4 số cuối căn cước công dân; 3 lần sai khoá 5 phút, tính xuyên các cuộc gọi |
 | `renew_sim` | Đã xác minh; lần gọi đầu (`consentConfirmed=false`) chỉ trả gói, giá, hạn mới; chỉ gia hạn khi `consentConfirmed=true` ở lượt sau; một lần mỗi cuộc gọi; cuộc gọi nền không bao giờ trừ tiền |
 | `remote_reset_device` | Đã `get_device_status` trong cuộc gọi, SIM còn hạn, `consentConfirmed=true` |
-| `create_ticket`, `handoff_human`, `schedule_fo` | Tạo ticket kèm hồ sơ (cần gì, đã thử gì, vì sao chưa xong, bước tiếp); hệ thống tự nói câu ghi nhận và kết thúc |
+| `create_ticket`, `handoff_human`, `schedule_fo` | Tạo ticket kèm hồ sơ (cần gì, đã thử gì, vì sao chưa xong, bước tiếp); hệ thống tự nói câu ghi nhận, hỏi một lần merchant còn cần hỗ trợ gì thêm không, rồi kết thúc |
 
 ---
 
@@ -154,8 +154,8 @@ Sửa các giá trị trong **Cấu hình chung → Luật chăm sóc** với va
 | Nhịp theo cảm xúc | Tích cực 60 ngày, trung tính 30 ngày, tiêu cực 7 ngày |
 | Báo sự cố | Một lần cho mỗi incident (cuộc gọi có người nghe hoặc tin trong ứng dụng); sau đó chăm sóc thường (SIM, pin, hỏi thăm, gọi nhắc) chạy tiếp, không nhắc lại incident đó |
 | Kế hoạch kênh sự cố (`shared/src/incidentPlan.ts`) | Luật tính, không dùng AI. Thông báo trong ứng dụng cho mọi merchant trong phạm vi, trừ merchant đang giữ vì nghi gian lận. Loa đọc ở loa đã giao và đang kết nối; loa mất kết nối chỉ được đếm. AI gọi chỉ cho P1 (tối đa 5 cuộc) và P2 (tối đa 3); P3, P4 không gọi. Người được gọi là nhóm B, C không thuộc danh sách không gọi, nhóm đối chứng hay nghi gian lận; không bao giờ là merchant trình diễn hay merchant đang có lịch gọi. Thứ tự: C, rồi B nghiêng C, rồi B nghiêng A, rồi merchant nhiều giao dịch thành công trong 7 ngày hơn, rồi theo mã. Lúc duyệt, hệ thống tính lại đúng hàm này rồi gửi |
-| Lịch gọi báo sự cố | Không tính vào giới hạn 2 cuộc trong 30 ngày và không giữ suất; bị bỏ ("Sự cố đã xử lý xong") khi sự cố không còn mở. Merchant mô phỏng trong cuộc gọi này luôn từ chối việc mất tiền |
-| Hỏi lại sau sự cố | Một lần, trong 24–72 giờ tính từ lúc incident được đánh dấu **Đã xử lý** (không phải lúc đóng); sau đó tạm dừng hỏi thăm định kỳ 14 ngày |
+| Lịch gọi báo sự cố | Không tính vào giới hạn 2 cuộc trong 30 ngày và không giữ suất; bị bỏ ("Sự cố đã xử lý xong") khi sự cố không còn mở. Cuộc gọi không có người nghe được xếp lại sau 30 phút, tối đa 3 cuộc cho mỗi merchant trong một sự cố. Merchant mô phỏng trong cuộc gọi này luôn từ chối việc mất tiền |
+| Hỏi lại sau sự cố | Một lần, trong 72 giờ tính từ lúc incident được đánh dấu **Đã xử lý** (không phải lúc đóng); merchant đã nghe cuộc gọi báo sự cố được gọi báo đã khắc phục ngay lúc đánh dấu; sau đó tạm dừng hỏi thăm định kỳ 14 ngày |
 | Loa báo vẫn kêu nhưng dữ liệu báo offline | Merchant nói loa vẫn báo tiền trong khi hệ thống thấy loa offline: hồ sơ hiện cờ **Lệch dữ liệu – cần kiểm tra kỹ thuật**, dừng nhắc "loa offline khi vẫn bán" 7 ngày; sau 3 ngày vẫn offline thì tạo một ticket FO kèm hồ sơ, không tạo lần hai cho cùng một lời khai |
 | Quán tạm nghỉ | Merchant báo nghỉ bán: dừng mọi lần chăm sóc trừ thông báo sự cố đến ngày mở lại (không rõ hoặc đã qua ngày thì 7 ngày; tối đa 90 ngày) |
 | SLA CS thanh toán / Incident P1 | 30 phút / 15 phút |
