@@ -62,7 +62,7 @@ Những việc nhạy cảm luôn do con người quyết định. Ops duyệt n
 
 **Argus không chỉ là "một chatbot cộng một câu lệnh".** Đội tự xây dựng ba phần sau:
 
-- **Dữ liệu riêng của bài toán.** Phần này gồm hồ sơ merchant có 77 trường chia thành 11 nhóm, bảng chấm điểm 27 tín hiệu để phân nhóm, kho kiến thức về loa thanh toán, và bảng quy định nhịp chăm sóc theo cảm xúc và theo từng giai đoạn sử dụng loa.
+- **Dữ liệu riêng của bài toán.** Phần này gồm hồ sơ merchant có 79 trường chia thành 12 nhóm (nhóm cuối gồm hai điểm dự đoán minh họa, tính bằng công thức trên dữ liệu mẫu), bảng chấm điểm 27 tín hiệu để phân nhóm, kho kiến thức về loa thanh toán, và bảng quy định nhịp chăm sóc theo cảm xúc và theo từng giai đoạn sử dụng loa.
 - **Quy trình nhiều bước.** Quy trình đi theo thứ tự: phân nhóm, lên kế hoạch, gọi điện hoặc gửi thông báo, thao tác trên hệ thống, ghi kết quả vào hồ sơ, rồi chấm lại nhóm.
 - **Các lớp bảo vệ.** Thứ nhất, một bộ luật cố định luôn chạy trước mô hình AI. Khi merchant nhắc đến lừa đảo, mất tiền, tiền chưa về, muốn rời đi, khiếu nại hoặc muốn gặp nhân viên, bộ luật này tạo ngay ticket cho đúng đội phụ trách. Thứ hai, Argus phải xác minh 4 số cuối căn cước công dân trước khi đọc thông tin giao dịch hoặc thao tác thay merchant. Thứ ba, hệ thống có giới hạn chi phí theo ngày.
 

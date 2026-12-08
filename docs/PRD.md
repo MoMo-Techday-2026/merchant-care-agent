@@ -53,7 +53,7 @@ Sản phẩm xoay quanh hai khung do đội nghiệp vụ soạn, cả hai nằm
 | 3. Giao dịch đầu | Chưa có giao dịch sau 3 ngày từ khi map; hỏi lại ở ngày thứ 7 | Hỏi loa đã đọc đúng chưa |
 | 4. Dùng hằng ngày | Nhịp theo cảm xúc; SIM còn ≤ 7 ngày; pin ≤ 20%; giao dịch tụt ≥ 40% | Hỏi thăm; nhắc trước khi hết hạn; hỏi lý do |
 | 5. Gặp sự cố | Loa mất kết nối khi vẫn bán; sự cố hệ thống đang mở | Liên hệ trước khi merchant phải gọi |
-| 6. Hồi phục | Sự cố được đánh dấu Đã xử lý 24–72 giờ | Hỏi lại một lần, rồi tạm dừng hỏi thăm 14 ngày |
+| 6. Hồi phục | Sự cố được đánh dấu Đã xử lý, trong 72 giờ sau đó | Báo đã khắc phục và hỏi lại một lần, rồi tạm dừng hỏi thăm 14 ngày |
 
 ### 1.3. Mục tiêu
 
@@ -77,6 +77,8 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 | **Sale / FO** | Nhân viên đến tận điểm bán | Biết trước AI đã thử gì, vì sao chưa xong | Thao tác: hàng chờ Sale / FO. Chỉ xem: Merchant |
 | **Admin** | Người cấu hình | Chỉnh luật chăm sóc mà không sửa mã | Thao tác: Cấu hình chung, Điều phối, Thông báo, AI Call Center, Sự cố. Xem mọi màn hình |
 
+Bảng quyền của cả bốn vai trò nằm trong mã của Hub (`hub/src/lib/permissions.ts`). Tuy vậy, trang đăng nhập của bản này chỉ mở vai trò Admin; ba vai trò còn lại sẽ được dùng khi có đăng nhập theo từng người (US-AUTH-03).
+
 **Persona merchant** — ba quán minh họa có sẵn trong dữ liệu mẫu (tên, số điện thoại, căn cước đều là dữ liệu giả):
 
 | | Nhóm A — Tạp Hóa Minh Anh | Nhóm B — Cơm Tấm Cô Ba | Nhóm C — Trà Sữa Mây |
@@ -84,7 +86,7 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 | Hồ sơ | Tự mua loa trong ứng dụng, mở app thường xuyên, từng tự xử lý thành công | Mua qua Sale, dùng app vừa phải, làm được khi có người chỉ | Ít dùng app, từng cần người đến cài đặt hoặc gọi lại nhiều lần cùng một lỗi |
 | Khó khăn | Bị gọi hỏi thăm không cần thiết | Phải tự gọi tổng đài, kể lại từ đầu | Được bảo tự thao tác nhưng không làm được |
 | Muốn | Một nút để tự làm | Được dẫn từng bước, đúng màn hình | Có người làm giúp |
-| Hệ thống đáp ứng | Thông báo có nút; AI chỉ gọi nhắc khi chưa làm | AI gọi trước khi SIM hết hạn, hướng dẫn gia hạn | AI tự tìm ra nguyên nhân và gia hạn giúp sau khi merchant đồng ý |
+| Hệ thống đáp ứng | Thông báo có nút; AI chỉ gọi nhắc khi chưa làm | AI gọi khi loa mất kết nối mà quán vẫn có giao dịch, hướng dẫn từng bước cho loa chạy lại | AI tự tìm ra nguyên nhân và gia hạn giúp sau khi merchant đồng ý |
 
 **Giai đoạn sau (P2):** merchant đăng nhập ứng dụng để xem lịch sử chăm sóc của mình; vai trò trưởng nhóm với màn hình ca quá hạn riêng.
 
@@ -98,14 +100,14 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 
 ### 3.1. Truy cập & phân quyền
 
-#### US-AUTH-01 — Vào Hub bằng mã truy cập và vai trò · P0 · ✅ · màn Đăng nhập
+#### US-AUTH-01 — Vào Hub bằng mã truy cập · P0 · ✅ · màn Đăng nhập
 
-*Là người dùng nội bộ, tôi muốn vào Hub và thấy đúng màn hình của vai trò mình, để bắt tay vào việc ngay.*
+*Là người dùng nội bộ, tôi muốn vào Hub bằng một mã được cấp và thấy đúng màn hình của vai trò mình, để bắt tay vào việc ngay.*
 
-- **AC1** — Given tôi chưa nhập mã truy cập, When tôi chọn một vai trò, Then trang báo "Nhập mã truy cập trước khi chọn vai trò." và không vào Hub.
-- **AC2** — Given mã truy cập đúng, When tôi chọn vai trò CS, Then tôi vào thẳng hàng chờ CS; Ops team vào Thống kê; Sale / FO vào hàng chờ Sale / FO; Admin vào Cấu hình chung.
+- **AC1** — Given tôi chưa nhập mã truy cập, When tôi bấm Đăng nhập Admin, Then trang báo "Nhập mã truy cập trước khi đăng nhập." và không vào Hub.
+- **AC2** — Given mã truy cập đúng, When tôi bấm Đăng nhập Admin, Then tôi vào Điều phối chăm sóc; nếu tôi mở một đường dẫn sâu (ví dụ một hồ sơ merchant) thì Hub mở đúng trang đó.
 - **AC3** — Given mã truy cập sai, When Hub gọi API, Then API trả 401 và trang đăng nhập báo lỗi.
-- **AC4** — Given tôi vào với vai trò Sale / FO, When tôi xem menu, Then tôi không thấy Thống kê, Điều phối chăm sóc, Sự cố, Cấu hình.
+- **AC4** — Given bảng quyền có vai trò Sale / FO, When Hub dựng menu cho vai trò này, Then menu không có Thống kê, Điều phối chăm sóc, Sự cố, Cấu hình. *Hiện tại trang đăng nhập chỉ mở vai trò Admin, nên điều này mới được kiểm trong mã.*
 
 #### US-AUTH-02 — Che dữ liệu cá nhân ở API công khai · P0 · ✅
 
@@ -120,7 +122,7 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 *Là quản trị hệ thống, tôi muốn mỗi người đăng nhập bằng tài khoản công ty và quyền được kiểm ở máy chủ, để dùng được với dữ liệu thật.*
 
 - **AC1** — Given dữ liệu thật, When người dùng mở Hub, Then đăng nhập một lần bằng tài khoản công ty và vai trò lấy từ hệ thống phân quyền, không chọn tay.
-- *Hiện tại: một mã truy cập dùng chung bảo vệ mọi API công khai; vai trò chọn ở trình duyệt quyết định màn hình hiển thị (Known Ambiguity #1).*
+- *Hiện tại: một mã truy cập dùng chung bảo vệ mọi API công khai, và mọi người vào Hub với vai trò Admin (Known Ambiguity #1).*
 
 ### 3.2. Hồ sơ & phân nhóm
 
@@ -130,7 +132,7 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 
 - **AC1** — Given danh sách merchant, When tôi tìm theo tên, mã hoặc ba số cuối điện thoại, Then tôi mở được đúng hồ sơ.
 - **AC2** — Given một hồ sơ, When tôi mở Merchant 360, Then tôi thấy các tab Chi tiết merchant, Hành trình, Thiết bị & dịch vụ, Giao dịch, Sự cố, Nhật ký.
-- **AC3** — Given màn Dữ liệu merchant, When tôi mở, Then tôi thấy 77 trường trong 11 nhóm dữ liệu, mã thô có nhãn tiếng Việt.
+- **AC3** — Given màn Dữ liệu merchant, When tôi mở, Then tôi thấy 79 trường trong 12 nhóm dữ liệu, mã thô có nhãn tiếng Việt. Nhóm mới nhất gồm hai điểm dự đoán minh họa (rời bỏ trong 30 ngày, sự cố pin loa), được tính bằng công thức trên dữ liệu mẫu chứ không phải mô hình đã huấn luyện.
 
 #### US-SEG-02 — Phân nhóm A / B / C kèm lý do · P0 · ✅
 
@@ -208,6 +210,7 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 - **AC2** — Given hết hạn mức gọi tự động trong ngày, When đến lịch, Then lịch giữ trạng thái chờ kèm lý do.
 - **AC3** — Given tôi bấm gọi trực tiếp ngoài khung giờ, When bắt đầu, Then cuộc gọi vẫn chạy.
 - **AC4** — Given merchant đang có cuộc gọi khác, When tôi bấm gọi, Then bị từ chối, không có hai cuộc gọi chồng nhau.
+- **AC5** — Given đã có đủ số cuộc gọi đang mở trên bảng Đang diễn ra (mặc định 3, đặt bằng `SCHEDULE_MAX_ACTIVE`), When đến lịch, Then lịch tiếp tục chờ tới khi bớt cuộc gọi; cuộc gọi của merchant gắn với trang điện thoại `/phone` không bị tính và không phải chờ.
 
 ### 3.4. Cuộc gọi AI
 
@@ -267,6 +270,9 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 - **AC4** — Given máy không có micro hoặc dịch vụ giọng nói không sẵn sàng, When gọi, Then dùng được chế độ gõ chữ; AI đọc bằng giọng trình duyệt.
 - **AC5** — Given lời AI, When đọc ra, Then không có từ nội bộ, mã thô, từ viết tắt; thời hạn nói tự nhiên ("1 tiếng rưỡi").
 - **AC6** — Given cuộc gọi kéo dài, When chạm 5 phút, Then cuộc gọi được kết thúc gọn.
+- **AC7** — Given merchant vừa nói nhưng nhận dạng giọng nói lỗi, không ra chữ hoặc quá 15 giây chưa có kết quả, When Hub xử lý, Then AI nói "Dạ em chưa nghe rõ…" rồi nghe lại; đến lần thứ ba liên tiếp thì AI chào và kết thúc cuộc gọi.
+- **AC8** — Given lượt trả lời kết thúc cuộc gọi, When merchant nói chen đúng lúc đó, Then AI vẫn nói hết câu chào cuối rồi mới tắt micro và kết thúc.
+- **AC9** — Given trang `/phone` bắt đầu một cuộc gọi mới, When người dùng bấm nghe máy hoặc bấm gọi, Then trang mở bộ âm thanh và micro mới cho cuộc gọi đó, không dùng lại của cuộc gọi trước.
 
 #### US-CALL-07 — "Đừng gọi nữa" · P0 · ✅
 
@@ -287,7 +293,7 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 
 *Là merchant, tôi muốn nhận cuộc gọi trên điện thoại của mình.*
 
-- *Hiện tại: cuộc gọi chạy trên trình duyệt (giọng nói hoặc gõ chữ), không gọi vào số điện thoại thật.*
+- *Hiện tại: cuộc gọi chạy trên trình duyệt (giọng nói hoặc gõ chữ), trong Hub hoặc trên trang `/phone` đóng vai màn hình điện thoại của chủ quán; hệ thống không gọi vào số điện thoại thật.*
 
 ### 3.5. Chuyển người
 
@@ -326,8 +332,8 @@ Ba mục tiêu đo được. Ngưỡng là **mục tiêu nội bộ**, không ph
 
 - **AC1** — Given tôi tạo sự cố và chọn phạm vi, When bấm soạn, Then AI soạn kịch bản gọi, câu loa đọc và tin trong ứng dụng.
 - **AC2** — Given nội dung chờ duyệt, When người tạo tự duyệt, Then bị từ chối; phải là người khác.
-- **AC3** — Given đã duyệt, When gửi, Then mỗi merchant được báo một lần cho mỗi sự cố theo kênh của nhóm; sau đó chăm sóc thường chạy tiếp và không nhắc lại sự cố đó.
-- **AC4** — Given sự cố được đánh dấu Đã xử lý, When qua 24–72 giờ, Then merchant bị ảnh hưởng được hỏi lại một lần.
+- **AC3** — Given đã duyệt, When gửi, Then mỗi merchant được báo một lần cho mỗi sự cố theo kênh của nhóm; sau đó chăm sóc thường chạy tiếp và không nhắc lại sự cố đó. Nếu cuộc gọi báo sự cố chưa tới được merchant (từ chối, nhỡ máy, nhấc máy mà không nói), Điều phối gọi lại sau 30 phút, tối đa 3 cuộc cho mỗi merchant trong một sự cố.
+- **AC4** — Given sự cố được đánh dấu Đã xử lý, When lưu trạng thái, Then merchant đã nghe máy báo sự cố được gọi báo đã khắc phục ngay; các merchant còn lại được hỏi lại một lần trong 72 giờ.
 - **AC5** — Given merchant gọi vào khi sự cố đang mở, When AI mở đầu, Then đọc nội dung đã duyệt và giờ dự kiến khắc phục.
 
 ### 3.7. Đo lường & chất lượng
@@ -388,7 +394,7 @@ Từ lúc hệ thống phát hiện SIM của một merchant nhóm C đã hết 
 
 | Bước | Người dùng làm | Hệ thống làm | Màn |
 | --- | --- | --- | --- |
-| 1 | Ops mở Hub, nhập mã truy cập, chọn vai trò | Mở Thống kê | Đăng nhập |
+| 1 | Ops mở Hub, nhập mã truy cập, bấm Đăng nhập Admin | Mở Điều phối chăm sóc | Đăng nhập |
 | 2 | Ops mở danh sách merchant | Mỗi merchant có nhóm A / B / C, cột "AI đã xử lý" | Merchant |
 | 3 | Ops mở một hồ sơ | Hồ sơ hợp nhất, nhóm kèm lý do và độ tin cậy | Merchant 360 |
 | 4 | (Tự động) | Lên kế hoạch: SIM hết hạn, nhóm C → AI gọi và làm giúp; qua rào chắn | Điều phối chăm sóc |
@@ -402,7 +408,7 @@ Từ lúc hệ thống phát hiện SIM của một merchant nhóm C đã hết 
 
 **Nhánh chuyển người:** merchant nói "khách chuyển 2 triệu mà chưa thấy tiền về" → luật cố định tạo ticket CS thanh toán kèm hồ sơ, AI nói câu ghi nhận và hạn 30 phút → CS bấm Nhận ca, Đóng ca → kết quả ghi về hồ sơ.
 
-**Luồng sự cố (rút gọn):** Ops tạo sự cố → AI soạn nội dung → người khác duyệt → báo từng merchant theo nhóm → đánh dấu Đã xử lý → hỏi lại sau 24–72 giờ.
+**Luồng sự cố (rút gọn):** Ops tạo sự cố → AI soạn nội dung → người khác duyệt → báo từng merchant theo nhóm → đánh dấu Đã xử lý → gọi báo đã khắc phục cho merchant đã nghe máy, hỏi lại các merchant còn lại trong 72 giờ.
 
 ---
 
@@ -438,7 +444,8 @@ Ngoài ra **AI không bao giờ tự quyết** việc bồi hoàn, tranh chấp,
 | Mô hình lỗi hoặc quá 60 giây | Thử lại một lần; vẫn lỗi thì báo, không ghi kết quả sai | Thông báo dễ hiểu, gọi lại được |
 | Mô hình trả sai định dạng khi cập nhật hồ sơ | Kiểm bằng lược đồ; phần quá dài bị cắt, phần bịa (ví dụ "từ chối xác minh" không có trong lời thoại) bị sửa theo dữ kiện công cụ | Hồ sơ không có nội dung bịa |
 | Không có khoá giọng nói / hết hạn mức đọc | Trả rỗng | Hub đọc bằng giọng trình duyệt |
-| Không nhận dạng được giọng / hết hạn mức nghe | `stt_unavailable` / `stt_budget` | Hub nhắc gõ câu trả lời |
+| Không nhận dạng được giọng (lỗi, không ra chữ hoặc quá 15 giây) | `stt_unavailable` hoặc kết quả rỗng | AI nói "Dạ em chưa nghe rõ…" rồi nghe lại; lần thứ ba liên tiếp thì chào và kết thúc |
+| Hết hạn mức nghe | `stt_budget` | Hub nhắc gõ câu trả lời |
 | Merchant đang có cuộc gọi khác | 409 `merchant_busy` | Báo merchant đang bận |
 | Máy chủ không tìm thấy cuộc gọi (chạy không có cơ sở dữ liệu dùng chung và lượt rơi vào phiên khác) | Trả lỗi không tìm thấy | "Hệ thống vừa đồng bộ lại…", bấm Cuộc gọi mới |
 | Hai người sửa cùng một sự cố | `version_conflict` | Yêu cầu tải lại rồi sửa |
@@ -447,6 +454,7 @@ Ngoài ra **AI không bao giờ tự quyết** việc bồi hoàn, tranh chấp,
 | Gọi merchant trong danh sách không gọi | `do_not_call` | Báo lý do không gọi |
 | Thao tác SIM khi loa không có SIM | `no_sim` | AI nói rõ và chuyển hướng |
 | Cơ sở dữ liệu trống khi khởi động | Chạy migration và nạp dữ liệu mẫu | — |
+| Turso ngắt kết nối giữa chừng | Thử lại một lần trên kết nối mới: câu lệnh lẻ chỉ gửi lại khi máy chủ chưa chạy nó hoặc là câu đọc; giao dịch chạy lại cả khối một lần nếu đứt trước khi COMMIT tới máy chủ | Không thấy lỗi nếu lần thử lại thành công |
 
 ### 6.2. Hệ thống KHÔNG làm được (nói thẳng với người dùng)
 
@@ -454,7 +462,7 @@ Ngoài ra **AI không bao giờ tự quyết** việc bồi hoàn, tranh chấp,
 - **Không dùng dữ liệu merchant thật** — tên quán, điện thoại, căn cước, giao dịch đều là minh họa.
 - **Không nối máy trực tiếp cho nhân viên** — chuyển người nghĩa là tạo ticket kèm hồ sơ và hẹn thời hạn.
 - **Không bồi hoàn, không quyết tranh chấp, không kết luận gian lận.**
-- **Không đăng nhập theo từng người** — một mã truy cập dùng chung; vai trò chọn ở trình duyệt.
+- **Không đăng nhập theo từng người** — một mã truy cập dùng chung; mọi người vào Hub với vai trò Admin.
 - **Bản công khai không dùng kho kiến thức nội bộ** — dùng bộ kịch bản giả lập, câu trả lời ít bám tài liệu hơn bản nội bộ.
 - **Số so sánh với nhóm đối chứng là kịch bản dựng sẵn**, có nhãn "minh họa".
 - **Ngắt lời bằng loa ngoài chưa ổn định** — nên đeo tai nghe.
@@ -470,7 +478,7 @@ Giới hạn được nêu ở: hướng dẫn dùng thử một trang, nhãn "m
 
 | Dữ liệu | Nguồn | Định dạng | Cách lấy | Loại |
 | --- | --- | --- | --- | --- |
-| Hồ sơ merchant (62 quán, 77 trường, 11 nhóm) | Đội soạn theo cấu trúc dữ liệu vận hành | Dữ liệu mẫu trong `seed/`, `services/data/seed/` → cơ sở dữ liệu | Nạp khi cơ sở dữ liệu trống | Giả lập |
+| Hồ sơ merchant (67 quán, 79 trường, 12 nhóm) | Đội soạn theo cấu trúc dữ liệu vận hành | Dữ liệu mẫu trong `seed/`, `services/data/seed/` → cơ sở dữ liệu | Nạp khi cơ sở dữ liệu trống | Giả lập |
 | Giao dịch, trạng thái loa, SIM, pin | Đội soạn | Bảng trong cơ sở dữ liệu | Như trên | Giả lập |
 | Trọng số 27 tín hiệu và 3 luật cứng | Tài liệu chấm điểm của đội nghiệp vụ | `shared/src/abc.ts` | Viết tay, kiểm bằng bộ hồ sơ có nhãn người gán | Tự soạn |
 | Ngưỡng, nhịp, khung giờ, hạn xử lý | Đội nghiệp vụ | `shared/src/config.ts`; sửa được ở Cấu hình chung | Viết tay | Tự soạn |
@@ -482,7 +490,7 @@ Giới hạn được nêu ở: hướng dẫn dùng thử một trang, nhãn "m
 | Nhật ký sửa nhóm, cấu hình, sự cố | Hệ thống | Bảng nhật ký | Ghi tự động | Vận hành |
 | Hạn mức đã dùng trong ngày | Hệ thống | Bảng chi tiêu | Ghi tự động | Vận hành |
 
-Các bảng chính: `merchants`, `devices`, `transactions`, `touchpoints`, `care_events`, `calls`, `call_lines`, `call_actions`, `handoffs`, `handoff_notifications`, `incidents`, `incident_merchants`, `incident_events`, `schedules`, `orchestrations`, `group_overrides`, `merchant_flags`, `settings`, `audit`, `spend`, `users`, `meta`.
+Các bảng chính: `merchants`, `devices`, `transactions`, `touchpoints`, `care_events`, `calls`, `call_lines`, `call_actions`, `handoffs`, `handoff_notifications`, `incidents`, `incident_merchants`, `incident_events`, `schedules`, `orchestrations`, `group_overrides`, `merchant_flags`, `settings`, `audit`, `spend`, `users`, `meta`. Các bảng cho điểm dự đoán minh họa và mức khẩn: `predictions`, `urgency_mutes`, `urgency_rescores`. Các bảng cho ngưỡng duyệt: `review_samples`, `review_labels`, `threshold_proposals`. Các bảng cho trang `/phone`: `ring_invites`, `phone_sessions`, `phone_unlock_tries`.
 
 ---
 
@@ -501,8 +509,8 @@ Các bảng chính: `merchants`, `devices`, `transactions`, `touchpoints`, `care
 | Cơ sở dữ liệu | SQLite khi chạy tại máy; Turso (libSQL) dùng chung khi deploy | Có | Migration bằng file SQL; bài kiểm tra chạy trên cả hai |
 | Xác thực | Mã truy cập dùng chung (`x-access-code`); token nội bộ giữa hai dịch vụ | Có | Đăng nhập từng người: chưa có (Known Ambiguity #1) |
 | Deploy | Vercel: Hub tĩnh + một hàm Node chạy cả hai dịch vụ; Docker ba đích và Cloud Run cho môi trường nội bộ | Có | |
-| Kiểm thử | Vitest (80 file kiểm tra); bộ chấm thử gọi mô hình thật | Có | `npm test`, `npm run eval` |
-| Quan sát | Nhật ký cuộc gọi, thao tác, chi tiêu trong cơ sở dữ liệu; thẻ chất lượng trên Hub | Một phần | Chưa có đo độ trễ từng lượt |
+| Kiểm thử | Vitest (125 file kiểm tra, 1.404 bài kiểm tra, tất cả đạt); bộ chấm thử gọi mô hình thật | Có | `npm test`, `npm run eval` |
+| Quan sát | Nhật ký cuộc gọi, thao tác, chi tiêu trong cơ sở dữ liệu; thẻ chất lượng trên Hub; trang `/phone` gửi về nhật ký máy chủ mức âm thanh, trạng thái micro và thời gian từng lượt (`POST /api/v1/phone/diag`, không gửi âm thanh hay lời nói) | Một phần | Chưa có bảng đo độ trễ từng lượt |
 
 ---
 
@@ -531,8 +539,8 @@ Các bảng chính: `merchants`, `devices`, `transactions`, `touchpoints`, `care
 
 | ID | Tính năng | Ưu tiên | Trạng thái | Màn hình |
 | --- | --- | --- | --- | --- |
-| F-01 | Vào Hub bằng mã truy cập, bốn vai trò, quyền theo màn hình | P0 | ✅ | Đăng nhập |
-| F-02 | Hồ sơ merchant hợp nhất (77 trường, 11 nhóm), tìm kiếm | P0 | ✅ | Merchant, Merchant 360, Dữ liệu merchant |
+| F-01 | Vào Hub bằng mã truy cập, bốn vai trò, quyền theo màn hình | P0 | ✂️ trang đăng nhập chỉ mở vai trò Admin | Đăng nhập |
+| F-02 | Hồ sơ merchant hợp nhất (79 trường, 12 nhóm), tìm kiếm | P0 | ✅ | Merchant, Merchant 360, Dữ liệu merchant |
 | F-03 | **Phân nhóm tự xử lý A / B / C: 3 luật cứng + chấm điểm 27 tín hiệu, kèm độ tin cậy và lý do** | **P0** | ✅ | Merchant 360 |
 | F-04 | Sửa nhóm kèm lý do, nhật ký, đưa về theo luật | P0 | ✅ | Merchant 360 |
 | F-05 | Đăng ký merchant mới và điều phối tự động (nhóm tạm, lượt chăm sóc đầu, ghi chú AI) | P0 | ✅ | Dữ liệu merchant, form đăng ký, Điều phối chăm sóc |
@@ -621,7 +629,7 @@ Các bảng chính: `merchants`, `devices`, `transactions`, `touchpoints`, `care
 | FR-19 | Luật cố định chuyển người chạy trước mô hình, đúng đội, đúng mức khẩn | F-12 | US-HAND-01 |
 | FR-20 | Ticket kèm hồ sơ; Nhận ca, Đóng ca; kết quả ghi về hồ sơ | F-12 | US-HAND-02 |
 | FR-21 | Hạn nhận ca theo đội; quá hạn báo trưởng nhóm | F-12 | US-HAND-03 |
-| FR-22 | Báo sự cố: AI soạn, người khác duyệt, mỗi merchant một lần, hỏi lại sau 24–72 giờ | F-14 | US-INC-01 |
+| FR-22 | Báo sự cố: AI soạn, người khác duyệt, mỗi merchant một lần, gọi lại khi chưa tới được merchant, hỏi lại trong 72 giờ sau khi xử lý | F-14 | US-INC-01 |
 | FR-23 | Mỗi cuộc gọi có kết quả, chủ đề, điểm chất lượng; người chấm lại thắng điểm AI | F-17 | US-QA-01 |
 | FR-24 | Thống kê và Insight đọc từ cơ sở dữ liệu; số dựng sẵn gắn nhãn "minh họa" | F-18 | US-QA-02 |
 | FR-25 | Luật chăm sóc sửa được trên giao diện, lưu kèm lý do | F-19 | US-OPS-01 |
@@ -664,7 +672,7 @@ Sản phẩm có đúng bốn agent, nằm trong `services/ai/src/agents/` và �
 
 | Agent | Việc | Mô hình | Kết quả | Rào chắn |
 | --- | --- | --- | --- | --- |
-| **Điều phối** (`agents/orchestrator.ts`) | Cổng nhận tín hiệu: đường luật (0 token) cho 12 tín hiệu hành trình, đường agent (LLM qua tool) cho 4 tín hiệu dưới đây, mỗi loại một việc. `merchant_registered`: gọi bộ chấm nhóm, đọc tuyến chăm sóc, soạn ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh, Điều phối soạn câu loa đọc, tin trong ứng dụng và kịch bản AI gọi cho người duyệt. `threshold_proposal`: viết lý do ngưỡng cho Admin. `call_regrouped`: giải thích khi luật chấm lại merchant sau cuộc gọi và nhóm, dải tin cậy, hàng chờ hoặc kênh đổi (không chấm, không đổi nhóm). Tín hiệu hành trình (SIM, loa, pin…) đi đường luật của cùng cổng, không đánh thức mô hình | Chính cho merchant mới và sự cố; nhỏ (hạn mức tự động) cho lý do ngưỡng | Ghi chú, bản nháp, lý do | Tuyến, kênh và giá trị ngưỡng do luật quyết định; độ dài cắt bằng mã; người duyệt trước khi gửi |
+| **Điều phối** (`agents/orchestrator.ts`) | Cổng nhận tín hiệu: đường luật (0 token) cho 12 tín hiệu hành trình, đường agent (LLM qua công cụ) cho 5 tín hiệu dưới đây, mỗi loại một việc. `merchant_registered`: gọi bộ chấm nhóm, đọc tuyến chăm sóc, soạn ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh, Điều phối soạn câu loa đọc, tin trong ứng dụng và kịch bản AI gọi cho người duyệt. `threshold_proposal`: viết lý do ngưỡng cho Admin. `call_regrouped`: giải thích khi luật chấm lại merchant sau cuộc gọi và nhóm, dải tin cậy, hàng chờ hoặc kênh đổi (không chấm, không đổi nhóm). `urgency_changed`: viết hai câu giải thích vì sao mức khẩn của merchant đổi sau khi chấm lại, sau cuộc gọi hoặc khi đóng ticket (không tự chấm điểm). Tín hiệu hành trình (SIM, loa, pin…) đi đường luật của cùng cổng, không đánh thức mô hình | Chính cho merchant mới và sự cố; nhỏ (hạn mức tự động) cho lý do ngưỡng, giải thích sau cuộc gọi và giải thích mức khẩn | Ghi chú, bản nháp, lý do | Tuyến, kênh và giá trị ngưỡng do luật quyết định; độ dài cắt bằng mã; người duyệt trước khi gửi |
 | **Callbot** (`agents/call.ts`) | Hội thoại với merchant, gọi công cụ | Chính cho cuộc gọi người bấm; nhỏ cho cuộc gọi tự động | Lời nói + thao tác | Luật cố định chạy trước; công cụ kiểm xác minh, đồng ý ở máy chủ |
 | **Cập nhật hồ sơ** (`agents/enrich.ts`) | Tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa, chất lượng | Nhỏ (hạn mức tự động) | Đối tượng có cấu trúc | Kiểm lược đồ; trạng thái xác minh tính bằng mã, không tin lời mô hình |
 | **Đánh giá** (`agents/judge.ts`) | Chấm cuộc gọi đã xong theo bốn tiêu chí | Mô hình thứ ba | Điểm + lý do | Lý do viết trước điểm; lý do được che số |
@@ -732,7 +740,7 @@ Số trên là của bản nộp, đo trên kịch bản đội tự viết. B�
 | Hành trình | Nhắc map sau 2 ngày · kiểm tra giao dịch đầu sau 3 ngày · hỏi lại ngày thứ 7 |
 | Tín hiệu bất thường | SIM còn ≤ 7 ngày · giao dịch tụt ≥ 40% · pin ≤ 20% |
 | Chờ sau thông báo trước khi gọi nhắc | 1.440 phút (24 giờ) |
-| Hỏi lại sau sự cố | Một lần trong 24–72 giờ từ lúc Đã xử lý; sau đó tạm dừng hỏi thăm 14 ngày |
+| Hỏi lại sau sự cố | Một lần trong 0–72 giờ từ lúc Đã xử lý (merchant đã nghe máy báo sự cố được gọi ngay); sau đó tạm dừng hỏi thăm 14 ngày |
 | Ngưỡng tiền chuyển CS thanh toán | Trên 1.000.000 đồng |
 | Thời lượng cuộc gọi tối đa | 5 phút |
 | Ngưỡng độ tin cậy cần duyệt | 0,7 |
