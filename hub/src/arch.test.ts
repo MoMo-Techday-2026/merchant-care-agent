@@ -23,3 +23,9 @@ it("AI service truy cập dữ liệu qua DataPort", () => {
     expect(readFileSync(path, "utf8"), path).not.toMatch(/node:sqlite|services\/data|openDb/);
   }
 });
+
+it("URL cập nhật đồng bộ: ô tìm kiếm lấy giá trị từ URL không mất chữ, không nhảy con trỏ, gõ dấu tiếng Việt được", () => {
+  // Mặc định BrowserRouter đổi URL trong startTransition; input có value={params.get('q')} bị React đặt lại giá trị cũ sau mỗi phím
+  // (gõ nhanh "che anh tan" còn "hn", gõ Telex "Tân" thành "TTaTâTânTân").
+  expect(readFileSync("hub/src/main.tsx", "utf8")).toMatch(/<BrowserRouter useTransitions=\{false\}>/);
+});

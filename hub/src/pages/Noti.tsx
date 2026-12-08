@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import type { NotiLogRow, NotiLogView } from '@mca/shared';
 import { useNotiConfig, useNotiLog } from '../services/api';
 import { label } from '../lib/labels';
-import { date, minutes, noShout, num, pct, shortDate } from '../lib/format';
+import { date, fold, minutes, noShout, num, pct, shortDate } from '../lib/format';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
 import { Badge, Card, DataTable, EmptyState, ErrorState, Kpi, PageTitle, Skeleton, Tabs } from '../components/ui';
@@ -78,11 +78,13 @@ function Kpis({ v }: { v: NotiLogView }) {
   </div>;
 }
 
+/** Tên quán hoặc mã merchant, không phân biệt dấu và hoa thường ("che anh tan" tìm được "Quán Chè Anh Tân"), như các ô tìm merchant khác. */
+export const logHit = (r: Pick<NotiLogRow, 'storeName' | 'merchantId'>, q: string) => { const f = fold(q.trim()); return !f || fold(r.storeName).includes(f) || fold(r.merchantId).includes(f); };
+
 function Log({ v }: { v: NotiLogView }) {
   // Bộ lọc lưu trên URL: mở merchant rồi bấm "←" vẫn giữ nguyên
   const [q, setQ] = useUrlState('q'), [kind, setKind] = useUrlState('kind'), [channel, setChannel] = useUrlState('channel'), [tap, setTap] = useUrlState('tap');
-  const term = q.trim().toLocaleLowerCase('vi');
-  const items = v.items.filter(r => (!term || r.storeName.toLocaleLowerCase('vi').includes(term) || r.merchantId.toLowerCase().includes(term))
+  const items = v.items.filter(r => logHit(r, q)
     && (!kind || r.kind === kind) && (!channel || r.channel === channel)
     && (!tap || (tap === 'tapped' ? !!r.response : tap === 'yes' ? r.response === 'yes' : !!r.buttons && !r.response)));
   return <Card title="Nhật ký đã gửi">

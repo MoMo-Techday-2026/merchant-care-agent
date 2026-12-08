@@ -75,6 +75,6 @@ function Root() {
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
-  <QueryClientProvider client={client}><BrowserRouter>{/* /phone: the merchant's own phone screen, no Hub, no access code */}
+  <QueryClientProvider client={client}><BrowserRouter useTransitions={false}>{/* useTransitions off: search boxes bound to ?q= must update in the same keystroke, else React resets them (lost letters, broken Vietnamese IME). /phone: the merchant's own phone screen, no Hub, no access code */}
     {location.pathname.replace(/\/$/, '') === '/phone' ? <Phone/> : <><Root/><Toaster position="bottom-right" richColors closeButton/></>}</BrowserRouter></QueryClientProvider>
 </React.StrictMode>);
