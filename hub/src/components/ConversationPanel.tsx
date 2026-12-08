@@ -196,7 +196,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         muted={muted} onMute={inProgress&&sttSupported()?toggleMute:undefined}
         lockHint={!m?'Chọn merchant để bắt đầu':outbound?'Bấm “Gọi điện” để AI gọi tới máy này':undefined}/>
 </div>
-      <div className={`stack call-side ${call.call?'on-call':''}`}>{/* during and after a call the transcript sits right beside the phone, setup below */}
+      <div className={`stack call-side ${call.call||listen?'on-call':''}`}>{/* during and after a call (in the browser or on anh Tân's phone): results, then the transcript beside the phone, setup below */}
       <Card title="AI Call Center" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
         <div className="card-body stack">
           <Field label="Hướng gọi"><Select value={direction} disabled={locked}
@@ -235,7 +235,11 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           {bargeInSupported()&&<label className="inline"><input type="checkbox" checked={call.bargeIn} onChange={e=>call.changeBargeIn(e.target.checked)}/> Nói để ngắt lời AI</label>}
         </div>
       </Card>
-      {finished&&<EnrichCard result={finished}/>}
+      <div className="stack call-results">{/* kết quả cuộc gọi luôn nằm trên lời thoại (khóa bởi callLayout.test.ts): Cập nhật hồ sơ, AI thao tác hệ thống, Kiến thức về merchant */}
+        {finished&&<EnrichCard result={finished}/>}
+        {(listen?ring:view)&&<ActionCards actions={(listen?ring:view)!.actions}/>}
+        {finished&&<KnowledgeCard result={finished} storeName={m?.row.storeName}/>}
+      </div>
       <div className={`live-row ${m?'with-notes':''}`}>{/* lời thoại và ghi chú về merchant đặt cạnh nhau */}
       <Card className="call-live" title="Lời thoại trực tiếp" action={inProgress||(listen&&!ringOver)?<Badge tone="green">{listen&&ring?.ring==='ringing'?'Đang đổ chuông':'Đang gọi'}</Badge>:call.call?.ended||(listen&&ringOver)?<div className="ended-actions"><Badge tone="gray">Đã kết thúc</Badge><Button small variant="primary" onClick={newCall}>Cuộc gọi mới</Button></div>:undefined}>
         <div className="card-body stack">
@@ -273,8 +277,6 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
       </div>
       </div>
     </div>
-    {(listen?ring:view)&&<ActionCards actions={(listen?ring:view)!.actions}/>}
-    {finished&&<KnowledgeCard result={finished} storeName={m?.row.storeName}/>}
     {call.call?.quotaExhausted&&!hasCall&&!call.call?.ended&&<div><Button onClick={newCall}>Cuộc gọi mới</Button></div>}
   </div>;
 }

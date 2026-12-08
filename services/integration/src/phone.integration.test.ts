@@ -45,7 +45,10 @@ describe("điện thoại thật của anh Tân", { timeout: 40_000 }, () => {
     const plan = (await api(rt).post("/api/v1/incidents/plan").set(H).send({ incidentId: inc.id }).expect(200)).body;
     expect(plan.call.proposed[0]).toBe(TAN); expect(plan.call.cap).toBe(3);
     await api(rt).post(`/api/v1/incidents/${inc.id}/approve`).set(H).send({ action: "approve", expectedVersion: 1, by: pic }).expect(200);
-    // the phone's next poll (≤ 1 s) shows the notice and claims anh Tân's due schedule: it rings, nobody simulated, no model call, no Hub tab needed
+    // the phone's next poll shows the notice at once; anh Tân's call is due 5 s after the approval
+    expect((await state(rt, P)).ring).toBeNull();
+    later(4_000); expect((await state(rt, P)).ring).toBeNull();
+    later(1_000); // 5 s: the poll claims the due schedule and it rings, nobody simulated, no model call, no Hub tab needed
     const st = await state(rt, P), ring = st.ring!;
     expect(st.notices[0]).toMatchObject({ text: "Báo số dư chậm: Tiền vẫn về ví an toàn" });
     expect(row(rt, "SELECT status, json_extract(purpose, '$.incidentId') AS inc FROM schedules WHERE call_id = ?", ring.callId)).toEqual({ status: "running", inc: inc.id });
