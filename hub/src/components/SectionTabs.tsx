@@ -10,13 +10,12 @@ export function StatsTabs({ value }: { value: 'dashboard' | 'insights' }) {
   return <Tabs items={items.map(i => [...i])} value={value} onChange={k => k !== value && nav(k === 'insights' ? '/insights' : '/dashboard')}/>;
 }
 
-/** Cấu hình chung: các tab cấu hình (?tab= trên /settings) và Điều phối chăm sóc (/orchestrator). */
+/** Cấu hình chung: các tab cấu hình (?tab= trên /settings). Điều phối chăm sóc là mục riêng trong Tổng quan. */
 export function SettingsTabs({ value }: { value: string }) {
-  const nav = useNavigate(), role = useRoleStore(s => s.role), { pathname } = useLocation(), [params, setParams] = useSearchParams();
-  const items = [['rules', 'Luật chăm sóc'], ['noti', 'Tin nhắn chăm sóc'], ...(canNav(role, 'orchestrator') ? [['orchestrator', 'Điều phối chăm sóc']] : []), ['users', 'Người dùng']];
+  const nav = useNavigate(), { pathname } = useLocation(), [params, setParams] = useSearchParams();
+  const items = [['rules', 'Luật chăm sóc'], ['noti', 'Tin nhắn chăm sóc'], ['users', 'Người dùng']];
   const go = (k: string) => {
     if (k === value) return;
-    if (k === 'orchestrator') return nav('/orchestrator');
     if (pathname !== '/settings') return nav(`/settings?tab=${k}`);
     const p = new URLSearchParams(params); p.set('tab', k); p.delete('trang'); setParams(p, { replace: true });
   };

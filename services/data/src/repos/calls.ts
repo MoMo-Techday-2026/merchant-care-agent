@@ -1,6 +1,6 @@
-import { applyEnrich, callRegroup, HKD_TICKET, planTouch, type CallPurpose, type CallRegroup, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, CALL_SCENARIOS, type CallScenario, callRegroup, HKD_TICKET, planTouch, type CallPurpose, type CallRegroup, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
-import { VERIFY_LOCK } from "@mca/shared";
+import { VERIFY_LOCK, type RingStatus } from "@mca/shared";
 import type { AuditInput, AuditRepo } from "./audit.js";
 import type { HandoffsRepo } from "./handoffs.js";
 import type { ProfileRepo } from "./profile.js";
@@ -15,6 +15,7 @@ export interface StoredCall {
   seq: number; ended: boolean; agentState: Record<string, unknown>;
   transcript: CallRecord["transcript"]; actions: ToolAction[]; finished?: CallFinished;
   purpose: CallPurpose | null; // why the outbound call happens; null = inbound
+  ring?: RingStatus; // a call to the live phone (/phone): ringing until it is answered
 }
 export interface TurnInput {
   expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; agentState: Record<string, unknown>;
@@ -24,7 +25,7 @@ export interface FinishInput { enrich: EnrichResult; enrichFailed: boolean; hand
 
 interface CRow { ended_at: string | null; merchant_id: string; direction: StoredCall["direction"]; trigger: string; reason: string; started_at: string; seq: number; ended: number; agent_state: string; issue: EnrichResult["issue"] | null;
   action_taken: string | null; self_resolved: number | null; self_service_outcome: EnrichResult["selfServiceOutcome"] | null; needs_human: number | null; summary: string | null; sentiment: Sentiment | null; satisfaction: number | null; dnc_requested: number | null;
-  group_before: Group | null; group_after: Group | null; purpose: string | null; enrich_more: string | null; outbound_slot: number; quality: string | null; review: string | null; judge: string | null }
+  group_before: Group | null; group_after: Group | null; purpose: string | null; ring_status: RingStatus | null; enrich_more: string | null; outbound_slot: number; quality: string | null; review: string | null; judge: string | null }
 const js = (v: unknown): Param => (v === undefined ? null : JSON.stringify(v));
 const IN = "IN (SELECT value FROM json_each(?))"; // one bound JSON array instead of N placeholders
 /** The tool result (a JSON string) gains what the commit decided (ticket id, real SIM expiry); anything else is stored as sent. */
@@ -47,7 +48,7 @@ const TOOL_DONE: Record<string, string> = { get_device_status: "Kiểm tra trạ
 export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: HandoffsRepo, audit: AuditRepo, cfg: () => RuleConfig) {
   /** The call row and what the ai-service sees of it. */
   function read(id: string): { c: CRow; lines: CallView["transcript"]; call: StoredCall } | undefined {
-    const c = row<CRow>(db, "SELECT * FROM calls WHERE id = ?", id); if (!c) return undefined;
+    const c = row<CRow>(db, "SELECT c.*, r.status AS ring_status FROM calls c LEFT JOIN ring_invites r ON r.id = c.id WHERE c.id = ?", id); if (!c) return undefined;
     // the Hub's view shows when each line was said; the ai-service reads the lines without times
     const lines = rows<{ role: "agent" | "merchant"; text: string; at: string | null }>(db, "SELECT role, text, at FROM call_lines WHERE call_id = ? ORDER BY idx", id)
       .map(({ at, ...l }) => (at ? { ...l, at } : l));
@@ -58,7 +59,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       transcript: lines.map(({ role, text }) => ({ role, text })),
       actions: rows<{ tool: string; input: string | null; result: string | null }>(db, "SELECT tool, input, result FROM call_actions WHERE call_id = ? ORDER BY idx", id)
         .map(a => ({ tool: a.tool, input: a.input === null ? undefined : JSON.parse(a.input), result: a.result === null ? undefined : JSON.parse(a.result) })),
-      purpose: c.purpose ? JSON.parse(c.purpose) as CallPurpose : null, ...(finished ? { finished } : {}) } };
+      purpose: c.purpose ? JSON.parse(c.purpose) as CallPurpose : null, ...(finished ? { finished } : {}), ...(c.ring_status ? { ring: c.ring_status } : {}) } };
   }
   const get = (id: string): StoredCall | undefined => read(id)?.call;
   /** Sets the flag; the caller writes the returned audit row (with the rest of its tx's audit rows, one statement). */
@@ -89,8 +90,9 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
   };
 
   return {
-    get,
-    startOutbound(id: string, merchantId: string): StoredCall {
+    get, busyCheck,
+    /** scenario: a demo situation picked on the portal (Gọi trực tiếp); the call opens as an Ops-noted call with that trigger instead of the plan. */
+    startOutbound(id: string, merchantId: string, scenario?: CallScenario): StoredCall {
       return tx(() => {
         const existing = get(id);
         if (existing) {
@@ -102,6 +104,9 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const merchant = profile.get(merchantId);
         if (!merchant) throw new HttpErr(404, "not_found");
         busyCheck(merchantId, id);
+        if (scenario && (merchant.flags.doNotCall || merchant.flags.suspectedFraud || merchant.flags.holdout)) throw new HttpErr(409, "no_call_planned"); // the control group is never called
+        const sc = scenario ? CALL_SCENARIOS[scenario] : undefined;
+        if (sc) return dispatchSignal({ type: sc.trigger, merchantId }, { rule: () => insertOutbound(id, merchant, sc.trigger, sc.label, false, { source: "ops", trigger: sc.trigger, reason: sc.note }) });
         const plan = planTouch(merchant, now(), cfg()).touch;
         // "MoMo gọi ra" from the portal: the journey signal the rules pick (rule path; the Callbot then talks)
         if (plan?.channel === "ai_call") return dispatchSignal({ type: plan.trigger, merchantId }, { rule: () => insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason }) });
@@ -144,7 +149,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
       const { c: r, lines, call: c } = rc;
       // closeIncomplete writes its note as the summary; an Enrich that has not landed a minute after the last turn is not coming
       const closed = !c.finished && (c.ended ? r.summary !== null || (r.ended_at ?? "") <= new Date(now().getTime() - ENRICH_WAIT_MS).toISOString() : c.startedAt < openSince());
-      return { seq: c.seq, ended: c.ended, closed, transcript: lines, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich,
+      return { seq: c.seq, ended: c.ended, closed, transcript: lines, finished: c.finished, merchantId: c.merchantId, direction: c.direction, trigger: c.trigger, reason: c.reason, startedAt: c.startedAt, actions: c.actions, enrich: c.finished?.enrich, ...(c.ring ? { ring: c.ring } : {}),
         quality: r.quality ? JSON.parse(r.quality) as CallQuality : null, review: r.review ? JSON.parse(r.review) as CallReview : null, judge: r.judge ? JSON.parse(r.judge) as CallJudge : null };
     },
     // an open call older than the call time limit was cut off (restart, closed tab): it shows as ended, never "Đang gọi" forever

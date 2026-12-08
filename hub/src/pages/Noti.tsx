@@ -1,7 +1,7 @@
 import { useUrlState } from '../lib/urlState';
 import { PillSelect } from '../components/Filters';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Bell, CheckCircle2, MousePointerClick, PhoneCall, Search, Smartphone, ThumbsUp, Volume2, Wrench } from 'lucide-react';
+import { Bell, CheckCircle2, Clock, MousePointerClick, PhoneCall, Search, Smartphone, ThumbsUp, Volume2, Wrench } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { NotiLogRow, NotiLogView } from '@mca/shared';
 import { useNotiConfig, useNotiLog } from '../services/api';
@@ -33,8 +33,22 @@ export default function Noti() {
       <button key={key} type="button" role="tab" aria-selected={part === key} className={part === key ? 'active' : ''} onClick={() => open(key)}>
         <Icon size={20}/><span><strong>{title}</strong><small>{text}</small></span>
       </button>)}</div>
-    {part === 'inapp' ? <InApp/> : <SpeakerSettings/>}
+    {part === 'inapp' ? <InApp/> : <><SpeakerKpis/><SpeakerSettings/></>}
   </>;
+}
+
+/** Loa thông báo: bao nhiêu loa đã phát thông báo thành công (loa báo đã đọc) trong cùng khoảng ngày với phần trong ứng dụng. */
+function SpeakerKpis() {
+  const { data } = useNotiLog();
+  if (!data) return null;
+  const days = data.stats.days, since = Date.parse(data.serverNow) - days * 86_400_000;
+  const sent = data.items.filter(r => r.channel === 'soundbox' && Date.parse(r.at) >= since), played = sent.filter(r => r.outcome === 'played');
+  const loaSent = new Set(sent.map(r => r.merchantId)).size, loaPlayed = new Set(played.map(r => r.merchantId)).size;
+  return <div className="kpi-grid kpi-3 mb16">
+    <Kpi title="Loa phát thông báo thành công" value={<>{num(loaPlayed)} <small className="kpi-unit">loa</small></>} detail={`${num(played.length)} lượt loa đã đọc · ${days} ngày`} icon={Volume2}/>
+    <Kpi title="Loa đã được gửi thông báo" value={<>{num(loaSent)} <small className="kpi-unit">loa</small></>} detail={`${rate(loaPlayed, loaSent)} phát thành công`} icon={Bell}/>
+    <Kpi title="Chờ loa xác nhận" value={num(sent.length - played.length)} detail="Lượt đã gửi, loa chưa báo đã đọc" icon={Clock}/>
+  </div>;
 }
 
 function InApp() {
@@ -43,7 +57,7 @@ function InApp() {
   const tab = tabs.find(t => t[0] === params.get('tab'))?.[0] ?? 'log';
   const { data, isPending, refetch } = useNotiLog();
   return <>
-    <p className="muted mb16">Thông báo AI gửi tới merchant trong ứng dụng MoMo và qua loa: kích hoạt, chăm sóc định kỳ, nhắc thiết bị, báo sự cố. Merchant bấm nút để hệ thống làm giúp hoặc hẹn AI gọi; chưa xử lý được thì chuyển tiếp AI Call Center → CS → Sale/FO.</p>
+    <p className="muted mb16">Merchant có thể click CTA noti để hệ thống làm giúp hoặc hẹn được gọi lại</p>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <Kpis v={data}/>
       <Tabs items={tabs} value={tab}/>
@@ -71,7 +85,7 @@ function Log({ v }: { v: NotiLogView }) {
   const items = v.items.filter(r => (!term || r.storeName.toLocaleLowerCase('vi').includes(term) || r.merchantId.toLowerCase().includes(term))
     && (!kind || r.kind === kind) && (!channel || r.channel === channel)
     && (!tap || (tap === 'tapped' ? !!r.response : tap === 'yes' ? r.response === 'yes' : !!r.buttons && !r.response)));
-  return <Card title="Nhật ký đã gửi" description="Mới nhất trước. Thông báo trong ứng dụng có câu hỏi và 2 nút; loa chỉ đọc thông báo.">
+  return <Card title="Nhật ký đã gửi">
     <div className="card-body list-toolbar">
       <label className="search-box"><Search size={16}/><input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
       <div className="toolbar-filters">

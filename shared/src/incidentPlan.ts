@@ -12,8 +12,9 @@ const RANK = (group: string, lean?: string) => group === "C" ? 0 : lean === "C" 
  * - in-app notice: every merchant in scope, except one held for suspected fraud (journey.ts: never touched);
  * - speaker: a delivered speaker that is online now; an offline one is only counted;
  * - AI call (P1, P2 only, capped by INCIDENT_CALL_CAP): the incident channel rule of planTouch without the call window (applied when the schedule runs) and without the
- *   30-day cap (incident calls do not count): group B or C, not do-not-call, holdout or suspected fraud. `hold` (heroes, merchants already holding a call schedule) is never proposed. */
-export function incidentPlan(ps: MerchantProfile[], severity: IncidentSeverity, now: Date, cfg: RuleConfig, hold: ReadonlySet<string>, systemLabel = ""): IncidentPlan {
+ *   30-day cap (incident calls do not count): group B or C, not do-not-call, holdout or suspected fraud. `hold` (heroes, merchants already holding a call schedule) is never proposed.
+ *   `first`: called before everyone else, within the cap (the live phone's merchant). */
+export function incidentPlan(ps: MerchantProfile[], severity: IncidentSeverity, now: Date, cfg: RuleConfig, hold: ReadonlySet<string>, systemLabel = "", first: ReadonlySet<string> = new Set()): IncidentPlan {
   const byGroup = { A: 0, B: 0, C: 0 }, inApp: string[] = [], speaker: string[] = [], candidates: { id: string; rank: number; txn7: number }[] = [];
   let speakerOffline = 0, noContact = 0, eligible = 0, held = 0;
   for (const p of ps) {
@@ -25,7 +26,7 @@ export function incidentPlan(ps: MerchantProfile[], severity: IncidentSeverity, 
     if (noticeFirst(p, seg, "incident") || outboundExclusion(p)) continue;
     eligible++;
     if (hold.has(p.id)) { held++; continue; }
-    candidates.push({ id: p.id, rank: RANK(seg.group, seg.lean), txn7: p.transactions.filter(t => t.status === "success" && now.getTime() - Date.parse(t.at) <= 7 * DAY).length });
+    candidates.push({ id: p.id, rank: first.has(p.id) ? -1 : RANK(seg.group, seg.lean), txn7: p.transactions.filter(t => t.status === "success" && now.getTime() - Date.parse(t.at) <= 7 * DAY).length });
   }
   const cap = INCIDENT_CALL_CAP[severity];
   const proposed = candidates.sort((a, b) => a.rank - b.rank || b.txn7 - a.txn7 || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, cap).map(c => c.id);

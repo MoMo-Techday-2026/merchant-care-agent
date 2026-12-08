@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger } from "@mca/shared";
+import { envNum, FOLLOW_UP_TRIGGERS, inCallWindow, isLiveDemo, outboundExclusion, planTouch, proactiveCalls30d, stillOpen, type CallPurpose, type MerchantProfile, type RuleConfig, type ScheduleRow, type TouchTrigger } from "@mca/shared";
 import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import type { CallsRepo } from "./calls.js";
+import type { RingsRepo } from "./rings.js";
 import type { ProfileRepo } from "./profile.js";
 import type { InsightRepo, InsightWrite } from "./insight.js";
 import { readNoti, type NotiOverrides } from "./notiConfig.js";
@@ -55,10 +56,10 @@ const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleCon
   return t ? dispatchSignal({ type: t, merchantId: m.id }, { rule: purpose }) : purpose(); // journey signal: rule path, no model
 };
 /** What claim() hands the runner: `purpose` lets it run an incident call with the decline-paid persona (the simulated merchant never agrees to pay). */
-export interface ScheduleClaim { id: number; callId: string; merchantId: string; purpose: CallPurpose }
+export interface ScheduleClaim { id: number; callId: string; merchantId: string; purpose: CallPurpose; ring?: true } // ring: the live phone rings; nobody is simulated
 
 /** Ops-scheduled outbound calls. The ai-service claims one due row per tick and runs it as a simulated call. */
-export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls: CallsRepo, cfg: () => RuleConfig, onReplay: () => Set<string> = () => new Set(), insight?: InsightRepo) {
+export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls: CallsRepo, cfg: () => RuleConfig, onReplay: () => Set<string> = () => new Set(), insight?: InsightRepo, rings?: RingsRepo) {
   const get = (id: number) => row<ScheduleRow>(db, `SELECT ${COLS} WHERE s.id = ?`, id);
   const setMany = (ids: number[], status: ScheduleRow["status"], note: string | null, callId?: string) =>
     run(db, `UPDATE schedules SET status = ?, note = ?, call_id = coalesce(?, call_id), updated_at = ? WHERE id ${IN}`, status, note, callId ?? null, now().toISOString(), JSON.stringify(ids));
@@ -214,14 +215,16 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         return get(id)!;
       });
     },
-    /** Reserve the call and claim the schedule in one SQLite transaction. `hold`: the runner has no budget, so runnable rows stay pending with this note. */
-    claim(hold?: string): ScheduleClaim | null {
+    /** Reserve the call and claim the schedule in one SQLite transaction. `hold`: the runner has no budget, so runnable rows stay pending with this note.
+     * `only`: this merchant's due rows only (the live phone's own poll claims its ring at once, without waiting for a Hub tab or the care-tick). */
+    claim(hold?: string, only?: string): ScheduleClaim | null {
       return tx(() => {
         const at = now(), rules = cfg();
         recoverExpired();
+        rings?.expire(); // an unanswered ring closes its schedule ("Không nghe máy")
         if (!inCallWindow(at, rules)) return null; // stays pending until the window opens
         if (!hold) run(db, "UPDATE schedules SET note = NULL WHERE status = 'pending' AND note IS NOT NULL"); // budget is back: drop old hold notes
-        const due = dueRows(); if (!due.length) return null;
+        const due = dueRows().filter(s => !only || s.merchantId === only); if (!due.length) return null;
         const mids = [...new Set(due.map(s => s.merchantId))], ps = new Map(profile.many(mids).map(p => [p.id, p]));
         const busy = onCall(mids, new Date(at.getTime() - rules.maxCallMinutes * 60_000).toISOString());
         // the schedule's own incident still open? (the profile's openIncident is the newest one: a merchant in a later incident still gets the earlier incident's call)
@@ -237,7 +240,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           const exclusion = outboundExclusion(m);
           const skip = exclusion ? EXCLUSION_LABEL[exclusion]
             : incident ? (!incidentOpen(m, purpose!.incidentId) ? "Sự cố đã xử lý xong" : null)
-            : proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
+            : !isLiveDemo(m.id) && proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
           if (skip) { mark(s.id, "skipped", skip); continue; }
           // merchant busy on another live call: leave pending, retry next tick
           if (busy.has(m.id)) continue;
@@ -248,6 +251,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           const callId = randomUUID(), why = purpose ?? opsPurpose(m, s.reason, at, rules);
           calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, !incident, why); // an incident call holds no cap slot
           set(s.id, "running", null, callId);
+          if (rings && isLiveDemo(m.id)) { rings.invite(callId, m.id); return { id: s.id, callId, merchantId: m.id, purpose: why, ring: true }; } // answered → done, unanswered → "Không nghe máy"
           return { id: s.id, callId, merchantId: m.id, purpose: why };
         }
         flush();
@@ -255,6 +259,8 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       });
     },
     trafficDue,
+    /** One read: does this merchant have a due pending schedule (the phone's poll claims only then). */
+    hasDue: (merchantId: string) => !!row(db, "SELECT 1 FROM schedules WHERE merchant_id = ? AND status = 'pending' AND due_at <= ? LIMIT 1", merchantId, now().toISOString()),
     /** Server-side scheduler idempotency: true only for the first delivery of an executionId. */
     tickOnce(executionId: string, scheduledAt: string): boolean {
       return tx(() => {

@@ -2,7 +2,7 @@ import { actionKb, mockKb } from "./kb/mock.js";
 import express, { type Response, type Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import type { IncidentPlan, ThresholdAgentInput } from "@mca/shared";
+import { CALL_SCENARIO_KEYS, isLiveDemo, type CallScenario, type IncidentPlan, type ThresholdAgentInput } from "@mca/shared";
 import { createLlm, dailyBudget, DailyCapError, limitLlm, type Budget, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -17,7 +17,8 @@ import { autoPlay, CallError, finishCall, openTurn, runTurn, withLock, type Wire
 
 const readJson = <T>(rel: string, fallback: T): T => { try { return JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")); } catch { return fallback; } };
 
-const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]), utterance: z.string().trim().min(1).max(1000).nullable(), seq: z.number().int().min(0).max(200) });
+const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]), utterance: z.string().trim().min(1).max(1000).nullable(), seq: z.number().int().min(0).max(200),
+  scenario: z.enum(CALL_SCENARIO_KEYS as [CallScenario, ...CallScenario[]]).optional() });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const pct = z.number().int().min(0).max(100), count = z.number().int().min(0).max(1_000_000);
 /** CONTRACT (threshold mode): numbers and one direction word only; an unknown key anywhere is refused, so no id, name or Ops reason can ride along. */
@@ -47,6 +48,8 @@ const AUTO_RESERVE = 10; // background traffic stops this many calls before the 
 /** Routes that spend Claude or Google per request (call start + turns, call end/Enrich, unattended runs, voice out, voice in, incident draft): the guard's per-IP cost window. */
 export const COSTLY_ROUTES = /^\/(calls\/turn|calls\/[^/]+\/end|schedules\/run-due|tts|stt|incidents\/draft)$/;
 const SSE = { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" };
+/** What a live-phone session may reach on the ai app (guard PhoneGuard.allow); each handler then checks the call is the phone merchant's. */
+export const PHONE_AI_ROUTES = (q: { method: string; path: string }) => q.method === "POST" && /^\/(calls\/turn|calls\/[^/]+\/end|stt|tts)$/.test(q.path);
 
 export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: KbEntry[]; kbPath?: string; tts?: (t: string, signal?: AbortSignal, rate?: number) => Promise<Buffer | null>; port?: DataPort; dailyCap?: number; scheduleCap?: number; ttsDailyChars?: number;
   stt?: typeof transcribe; sttDailySeconds?: number; internal?: Router; judgeLlm?: Llm; regroupLlm?: Llm; waitUntil?: (p: Promise<unknown>) => void } = {}) {
@@ -100,10 +103,33 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     res.status(502).json({ error: "agent_failed" });
   };
 
+  /** Single driver: a call of the live phone's merchant is driven by the phone only (the Hub listens: 409); a phone session drives only that merchant's existing calls (403). */
+  async function phoneScope(res: Response, merchantId: string | undefined): Promise<boolean> {
+    const phone = !!res.locals.phone;
+    if (phone && (!merchantId || !isLiveDemo(merchantId))) { res.status(403).json({ error: "phone_scope" }); return false; }
+    if (!phone && merchantId && isLiveDemo(merchantId)) { res.status(409).json({ error: "phone_call", message: "Cuộc gọi của quán này diễn ra trên điện thoại của chủ quán" }); return false; }
+    return true;
+  }
+  const callMerchant = async (id: string) => (await port.getCall(id))?.merchantId;
+  const openPhoneCalls = new Map<string, number>(); // callId → until: voice in/out of an open phone call, re-checked every 30 s (one data read, not one per sentence)
+  async function phoneVoice(req: express.Request, res: Response): Promise<boolean> {
+    if (!res.locals.phone) return true;
+    const id = req.get("x-call-id") ?? "", t = Date.now();
+    if ((openPhoneCalls.get(id) ?? 0) > t) return true;
+    const c = id ? await port.getCall(id).catch(() => null) : null;
+    if (!c || !isLiveDemo(c.merchantId) || c.ended) { res.status(403).json({ error: "phone_scope" }); return false; }
+    if (openPhoneCalls.size > 200) openPhoneCalls.clear();
+    openPhoneCalls.set(id, t + 30_000);
+    return true;
+  }
+
   r.post("/calls/turn", async (req, res) => {
     const p = TurnBody.safeParse(req.body); if (!p.success) return bad(res);
     const b = p.data;
     try {
+      // the phone drives only calls that exist (rung, or dialled from the phone) and are its merchant's; the Hub never drives that merchant's calls
+      if (res.locals.phone && !isLiveDemo(b.merchantId)) return void res.status(403).json({ error: "phone_scope" });
+      if (!(await phoneScope(res, res.locals.phone ? await callMerchant(b.callId) : b.merchantId))) return;
       await withLock(b.callId, async () => {
         if (b.seq === 0 && b.utterance === null) await checkBudget();
         const c = await openTurn(port, b); // throws CallError before any SSE byte → plain JSON 4xx
@@ -119,7 +145,11 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     } catch (e) { fail(res, e); }
   });
   r.post("/calls/:id/end", async (req, res) => { // auto-play turn cap / the user stops: Enrich now (idempotent)
-    try { res.json(await withLock(req.params.id, () => finishCall(cd, req.params.id))); } catch (e) { fail(res, e); }
+    try {
+      const c = await port.getCall(req.params.id);
+      if (!(await phoneScope(res, c?.merchantId))) return;
+      if (res.locals.phone && c?.ring === "ringing") return void res.status(409).json({ error: "not_answered" }); // a ringing call is declined, not ended
+      res.json(await withLock(req.params.id, () => finishCall(cd, req.params.id))); } catch (e) { fail(res, e); }
   });
   const personaFor = (m: { id: string; idLast4: string }): Persona => {
     const base = Object.hasOwn(personas, m.id) ? personas[m.id]! : DEFAULT_PERSONA; // "constructor"/"__proto__" must not reach Object.prototype
@@ -143,6 +173,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   /** One due schedule (Ops callbacks, approved incident calls), claimed atomically by the data-service under the auto lane (no budget → held pending with a note). */
   async function runDueSchedule(): Promise<{ claimed: false } | { claimed: true; ran: unknown }> {
     const s = await port.claimSchedule((await auto.exhausted()) ? AUTO_CAP_NOTE : undefined); if (!s) return { claimed: false };
+    if (s.ring) return { claimed: true, ran: { ...s, status: "ringing" } }; // the live phone rings: its owner answers, nobody is simulated
     const deadline = AbortSignal.timeout(SCHEDULE_RUN_MS);
     let note: string | null = null;
     try {
@@ -214,6 +245,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     } catch (e) { if (!(e instanceof DailyCapError) && !(e instanceof CallError)) console.error("orchestrator_failed", "incident_created", e instanceof Error ? e.message : e); fail(res, e); }
   });
   r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the per-minute limit
+    if (!(await phoneVoice(req, res))) return;
     const t = z.object({ text: z.string().min(1).max(600), rate: z.number().min(0.8).max(1.1).optional() }).safeParse(req.body); if (!t.success) return bad(res);
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // barge-in or hang-up: stop the Google request
@@ -224,6 +256,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   });
   r.post("/stt", express.raw({ type: STT_TYPES, limit: "1mb" }), async (req, res) => { // ~60 s of 128 kbps Opus, Google's sync limit; the Hub stops at 15 s
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) return bad(res);
+    if (!(await phoneVoice(req, res))) return;
     if ((await sttBudget.left()) <= 0) return res.status(429).json({ error: "stt_budget" }); // daily Google spend bound: the Hub falls back to typing
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // hang-up or Dừng nghe: stop the Google request

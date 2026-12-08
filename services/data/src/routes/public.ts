@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, callWindowOff, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, type ThresholdAgentInput } from "@mca/shared";
+import { CALL_OUTCOMES, callWindowOff, isLiveDemo, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, type ThresholdAgentInput } from "@mca/shared";
 import { ADDRESS_OPTIONS } from "@mca/shared";
 type Province = keyof typeof ADDRESS_OPTIONS;
 import type { Db } from "../db.js";
@@ -170,14 +170,17 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   });
   r.get("/dnc", (_q, res) => res.json({ items: merchants.dncList() }));
 
-  r.get("/calls", (req, res) => { const q = Calls.safeParse(req.query); if (!q.success) return bad(res); res.json({ items: calls.list(q.data) }); });
+  // a phone session (the live phone, guard PhoneGuard) reads only its own call by id: every other call route refuses it, whatever the guard lets through
+  const notPhone = (res: Response) => (res.locals.phone ? (res.status(403).json({ error: "phone_scope" }), false) : true);
+  r.get("/calls", (req, res) => { if (!notPhone(res)) return; const q = Calls.safeParse(req.query); if (!q.success) return bad(res); res.json({ items: calls.list(q.data) }); });
   r.get("/notifications", (req, res) => { const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) }).safeParse(req.query); return q.success ? res.json({ items: merchants.notifications(q.data.limit).map(n => ({ ...n, resolution: noticeOutcome(n.outcome, n.trigger === "incident") ?? null })) }) : bad(res); });
   r.get("/calls/active", (_q, res) => { // live board (real + replayed calls), before /calls/:id
+    if (!notPhone(res)) return;
     const real = calls.active(), items = [...real, ...replay.live(new Set(real.map(c => c.merchantId)))].sort((a, b) => b.startedAt.localeCompare(a.startedAt) || a.id.localeCompare(b.id));
     const s = last4(items.map(c => c.merchantId));
     res.json({ items: items.map(c => (c.lastLine ? { ...c, lastLine: { ...c.lastLine, text: redact(c.lastLine.text, s.get(c.merchantId)) } } : c)), serverNow: db.now().toISOString() });
   });
-  r.get("/calls/:id", (req, res) => { const v = calls.view(req.params.id) ?? replay.view(req.params.id); return v ? res.json(publicCall(v, last4([v.merchantId]).get(v.merchantId))) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream
+  r.get("/calls/:id", (req, res) => { const v = calls.view(req.params.id) ?? replay.view(req.params.id); if (v && res.locals.phone && !isLiveDemo(v.merchantId)) return res.status(403).json({ error: "phone_scope" }); return v ? res.json(publicCall(v, last4([v.merchantId]).get(v.merchantId))) : notFound(res); }); // also polled by Lắng nghe and to resync a dropped SSE stream
 
   r.get("/handoffs", (req, res) => { const q = Handoffs.safeParse(req.query); return q.success ? res.json({ items: handoffs.list(q.data.status === "open", q.data.team) }) : bad(res); });
   r.post("/handoffs/:id/take", (req, res) => {
@@ -225,6 +228,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
   r.get("/views/merchant-insights", (req, res) => { const q = InsightQuery.safeParse(req.query); return q.success ? res.json(views.merchantInsights(q.data)) : bad(res); });
   r.get("/views/merchant-insights/list", (req, res) => { const q = InsightList.safeParse(req.query); return q.success ? res.json(views.merchantInsightsList(q.data)) : bad(res); });
   r.post("/calls/:id/review", (req, res) => { // only Ops/Admin may score; fail closed for unknown reviewers
+    if (!notPhone(res)) return;
     const b = ReviewBody.safeParse(req.body); if (!b.success) return bad(res);
     if (!["OPS_TEAM", "ADMIN"].includes(roleOf(b.data.by) ?? "")) return res.status(403).json({ error: "forbidden", message: "Vai trò này chỉ xem, không chấm điểm" });
     try { res.json(quality.review(req.params.id, b.data)); } catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, message: e.detail }); throw e; }

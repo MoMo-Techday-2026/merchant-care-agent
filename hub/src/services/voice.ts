@@ -51,9 +51,25 @@ export function aiVoiceLevel(): number | null {
 /** Lúc (performance.now) giọng trình duyệt đọc tới từ gần nhất; -Infinity khi chưa có. */
 export const aiWordAt = () => wordAt;
 
+/** iOS: sound and the mic start only from a tap, per element and per AudioContext. The live phone calls this in its answer / call tap (and its passcode keys,
+ * `mic: false`): one AudioContext for listening and ring tones, one audio element for the AI's voice, both unlocked by that tap; then the mic is asked for. */
+let primed: AudioContext | undefined, player: HTMLAudioElement | undefined;
+const SILENT_WAV = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+export function primeAudio(o: { mic?: boolean } = {}) {
+  try {
+    if (typeof AudioContext !== "undefined") { primed ??= new AudioContext(); void primed.resume().catch(() => {}); }
+    if (typeof Audio !== "undefined") { player ??= new Audio(); player.src = SILENT_WAV; void player.play().catch(() => {}); }
+  } catch { /* no audio in this browser: the call falls back to text */ }
+  if (o.mic !== false) void openMic().catch(() => {});
+}
+export const primedContext = () => primed;
+/** The phone's mute key: the mic keeps running (the call goes on) but sends silence. */
+export function muteMic(on: boolean) { void mic?.then(stream => stream.getAudioTracks().forEach(track => { track.enabled = !on; }), () => {}); }
+
 function playAudio(blob: Blob, signal: AbortSignal, onPlaying: (playing: boolean) => void) {
   const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
+  const audio = player ?? new Audio(url); // the primed element on the phone (iOS plays it without a new tap)
+  if (player) audio.src = url;
   nowPlaying = audio;
   return new Promise<boolean>(resolve => {
     let finished = false;
@@ -202,9 +218,11 @@ const ctor = () => {
   const api = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return api.SpeechRecognition ?? api.webkitSpeechRecognition;
 };
-const RECORDER_TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus"]; // what Google STT v1 reads (Chrome, Firefox); otherwise Web Speech
-const recorderType = () => typeof MediaRecorder === "undefined" || typeof AudioContext === "undefined" || !navigator.mediaDevices?.getUserMedia
-  ? undefined : RECORDER_TYPES.find(type => MediaRecorder.isTypeSupported(type));
+const RECORDER_TYPES = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus"]; // what Google STT v1 reads (Chrome, Firefox)
+const WAV = "audio/wav";
+// iOS Safari's MediaRecorder writes only mp4/AAC, which Google STT v1 cannot read: there the mic is recorded as 16 kHz LINEAR16 WAV through Web Audio (WavRecorder)
+const recorderType = () => typeof AudioContext === "undefined" || !navigator.mediaDevices?.getUserMedia ? undefined
+  : (typeof MediaRecorder !== "undefined" ? RECORDER_TYPES.find(type => MediaRecorder.isTypeSupported(type)) : undefined) ?? WAV;
 export const sttSupported = () => !!recorderType() || !!ctor();
 export const bargeInSupported = () => !!recorderType();
 
@@ -308,6 +326,47 @@ export function releaseMic() {
   mic = undefined;
 }
 
+/** Mono float samples → 16-bit PCM WAV at `out` Hz (each output sample averages its input window). 15 s ≈ 480 kB, under the /stt 1 MB limit. */
+export function encodeWav(parts: Float32Array[], rate: number, out = Math.min(16_000, rate)): Blob {
+  const n = parts.reduce((sum, p) => sum + p.length, 0), step = rate / out, len = Math.floor(n / step), all = new Float32Array(n);
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  const v = new DataView(new ArrayBuffer(44 + len * 2)), str = (o: number, s: string) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, out, true); v.setUint32(28, out * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) {
+    const a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step));
+    let sum = 0;
+    for (let j = a; j < b; j++) sum += all[j] ?? 0;
+    const x = Math.max(-1, Math.min(1, sum / (b - a)));
+    v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+  }
+  return new Blob([v], { type: WAV });
+}
+let wavContext: AudioContext | undefined;
+/** The MediaRecorder calls record() uses, over Web Audio: start() taps the mic, stop() hands one WAV blob to ondataavailable, then onstop. */
+class WavRecorder {
+  state: "inactive" | "recording" = "inactive";
+  ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null; onerror: (() => void) | null = null;
+  private parts: Float32Array[] = []; private nodes: AudioNode[] = []; private context?: AudioContext;
+  constructor(private stream: MediaStream) {}
+  start() {
+    const context = this.context = primed ?? (wavContext ??= new AudioContext());
+    void context.resume().catch(() => {});
+    const source = context.createMediaStreamSource(this.stream), tap = context.createScriptProcessor(4096, 1, 1); // shortcut: ScriptProcessor is deprecated but the one tap iOS Safari runs without a module file
+    tap.onaudioprocess = e => { if (this.state === "recording") this.parts.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    source.connect(tap); tap.connect(context.destination); // a tap only runs while connected; it outputs silence
+    this.nodes = [source, tap];
+    this.state = "recording";
+  }
+  stop() {
+    if (this.state === "inactive") return;
+    this.state = "inactive";
+    this.nodes.forEach(node => node.disconnect());
+    this.ondataavailable?.({ data: encodeWav(this.parts, this.context!.sampleRate) });
+    this.onstop?.();
+  }
+}
 type Tape = { recorder: MediaRecorder; chunks: Blob[]; at: number };
 /** Listening over the AI. frames: the echo history, kept across echo checks; mute: the start of the AI sentence already found
  * to be echo (at most one check per sentence); onHeld: someone seems to talk over the AI. */
@@ -318,11 +377,11 @@ type Take = { audio: Blob | null; levels: number[]; capped: boolean };
  * at end of speech or CHECK_MS after the onset (capped). `levels`: a capped take's frames, so this take's end of speech continues it. */
 function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watch?: Watch, levels: number[] = [], noSpeechFrames = NO_SPEECH_FRAMES) {
   return new Promise<Take>((resolve, reject) => {
-    const context = new AudioContext();
+    const context = primed ?? new AudioContext(); // the phone's primed context: a new one outside a tap stays silent on iOS
     let tapes: Tape[] = [], timer: ReturnType<typeof setInterval> | undefined;
     let heard = false, capped = false, watching = !!watch, onsetAt: number | undefined, heldAt = -1, bar = Infinity;
     function startTape() {
-      const tape: Tape = { recorder: new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 }), chunks: [], at: Date.now() };
+      const tape: Tape = { recorder: mimeType === WAV ? new WavRecorder(stream) as unknown as MediaRecorder : new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 }), chunks: [], at: Date.now() };
       tape.recorder.ondataavailable = event => { if (event.data.size) tape.chunks.push(event.data); };
       tape.recorder.onerror = fail;
       tapes.push(tape);
@@ -341,7 +400,7 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
       clearInterval(timer);
       signal.removeEventListener("abort", abort);
       for (const { recorder } of tapes) recorder.onstop = recorder.onerror = null;
-      void context.close();
+      if (context !== primed) void context.close();
     }
     function stop(error: unknown) {
       cleanup();

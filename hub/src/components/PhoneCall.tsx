@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Grid3x3, MessageCircle, Mic, MicOff, MoreHorizontal, Phone, Video, Voicemail, Volume2 } from 'lucide-react';
 
 /** Who the merchant sees calling: MoMo's care line, whichever side dialled. */
 export const CALLER = { name: 'Chăm sóc chủ quán MoMo', number: '1900 5454 41' };
 
-export type PhoneState = 'idle' | 'ringing' | 'dialing' | 'connecting' | 'active' | 'ended';
+/** standby: a merchant is picked but nobody has called yet (the lock screen waits for the call). */
+export type PhoneState = 'idle' | 'standby' | 'ringing' | 'dialing' | 'connecting' | 'active' | 'ended';
 
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -23,12 +24,13 @@ function useTimer(state: PhoneState) {
 }
 
 /** Status-bar clock like the phone's own (HH:mm, Vietnam time). */
-function useClock() {
+export function useClock() {
   const fmt = () => new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
   const [t, setT] = useState(fmt);
   useEffect(() => { const i = setInterval(() => setT(fmt()), 15_000); return () => clearInterval(i); }, []);
   return t;
 }
+export const today = () => new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 /** Keyboard on the answer slider: each separate → / ↑ press moves the knob a quarter and the 4th press answers.
  *  A held key (auto-repeat), Enter and Space do nothing, so no single key press places a call; ← / ↓ go back a step, Esc / Home back to the start. */
@@ -89,27 +91,38 @@ function Key({ icon: Icon, label, onClick, active, disabled, tone }: { icon: typ
 }
 
 /** An iPhone showing MoMo's care line calling (or being called), driven by the call in ConversationPanel. Buttons without a matching action in the browser call stay greyed. */
-export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, speaker, onSpeaker, muted, onMute, speaking }: {
+export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, speaker, onSpeaker, muted, onMute, speaking, battery = 86, lockHint, onDecline, caption, home, banner, className = '' }: {
   state: PhoneState; status?: string; onAnswer: () => void; onEnd: () => void; canStart: boolean;
   speaker?: boolean; onSpeaker?: () => void; muted: boolean; onMute?: () => void; speaking?: boolean;
+  /** Phone battery shown inside the status-bar icon. */ battery?: number;
+  /** Line under the lock-screen clock (idle / standby). */ lockHint?: string;
+  /** The live phone (/phone): decline a ringing call, the AI's line as captions, the home screen under the clock, a notification over the screen. */
+  onDecline?: () => void; caption?: string; home?: ReactNode; banner?: ReactNode; className?: string;
 }) {
   const sec = useTimer(state), clock = useClock();
   const top = state === 'active' ? mmss(sec) : state === 'ringing' ? 'Cuộc gọi đến…' : state === 'dialing' ? 'Sẵn sàng gọi' : state === 'connecting' ? 'đang gọi…'
-    : state === 'ended' ? `Cuộc gọi kết thúc · ${mmss(sec)}` : 'Chọn merchant để bắt đầu';
+    : state === 'ended' ? `Cuộc gọi kết thúc · ${mmss(sec)}` : state === 'standby' ? 'Chờ cuộc gọi' : 'Chọn merchant để bắt đầu';
   const inCall = state === 'active' || state === 'connecting';
-  return <div className="iphone" aria-label={`Màn hình điện thoại merchant: ${CALLER.name}, ${top}`}>
+  return <div className={`iphone ${className}`} aria-label={`Màn hình điện thoại merchant: ${CALLER.name}, ${top}`}>
     <div className="iphone-screen">
+      {banner}
       <div className="iphone-status"><span>{clock}</span><span className="iphone-island" aria-hidden="true">{inCall && <i/>}</span>
-        <span className="iphone-icons" aria-hidden="true"><b className="sig"><i/><i/><i/><i/></b><b className="bat"/></span></div>
-      <div className="iphone-caller">
+        <span className="iphone-icons" aria-hidden="true"><b className="sig"><i/><i/><i/><i/></b><b className={`bat ${battery <= 20 ? 'low' : ''}`}>{Math.round(battery)}</b></span></div>
+      {state === 'idle' || state === 'standby' ? <div className="iphone-lock">
+        <small>{today()}</small>
+        <strong>{clock}</strong>
+        {home ?? <p>{lockHint ?? top}</p>}
+      </div> : <div className="iphone-caller">
         <small className={state === 'ended' ? 'ended' : ''}>{top}</small>
         <h2>{CALLER.name}</h2>
         <p>{CALLER.number}</p>
+        {state === 'active' && caption && <p className="iphone-caption" aria-live="polite">{caption}</p>}
         {state === 'active' && status && <span className={`iphone-live ${speaking ? 'speaking' : ''}`}>{speaking ? <span className="eq" aria-hidden="true"><i/><i/><i/><i/></span> : <span className="live-dot" aria-hidden="true"/>}{status}</span>}
-      </div>
+      </div>}
       <div className="iphone-bottom">
-        {state === 'ringing' || state === 'idle' ? <>
-          <div className="iphone-pair"><div className="iphone-mini"><span><MessageCircle size={18}/></span>Tin nhắn</div><div className="iphone-mini"><span><Voicemail size={18}/></span>Thư thoại</div></div>
+        {state === 'idle' || state === 'standby' ? <span className="iphone-lock-foot" aria-hidden="true"/> : state === 'ringing' ? <>
+          {onDecline ? <div className="iphone-pair"><Key icon={Phone} label="Từ chối" tone="end" onClick={onDecline}/></div>
+            : <div className="iphone-pair"><div className="iphone-mini"><span><MessageCircle size={18}/></span>Tin nhắn</div><div className="iphone-mini"><span><Voicemail size={18}/></span>Thư thoại</div></div>}
           <SlideToAnswer onAnswer={onAnswer} disabled={!canStart}/>
         </> : state === 'dialing' ? <div className="iphone-grid single">
           <Key icon={Phone} label="Gọi" tone="answer" onClick={canStart ? onAnswer : undefined}/>

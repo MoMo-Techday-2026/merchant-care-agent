@@ -165,9 +165,9 @@ describe("4 · incident_created (Điều phối, việc sự cố) → duyệt �
       approvedMessage: "", soundboxText: "", inapp: { title: "", body: "" }, by: creator }).expect(200)).body;
     const plan = (await api(rt).post("/api/v1/incidents/plan").set(H).send({ incidentId: created.id }).expect(200)).body;
     expect({ total: plan.total, byGroup: plan.byGroup, inApp: plan.inApp.length, speaker: plan.speaker.length, offline: plan.speakerOffline, call: { ...plan.call, proposed: plan.call.proposed.length } })
-      .toEqual({ total: 14, byGroup: { A: 6, B: 4, C: 4 }, inApp: 14, speaker: 12, offline: 2, call: { proposed: 5, eligible: 7, held: 1, cap: 5, reason: null } });
+      .toEqual({ total: 15, byGroup: { A: 6, B: 5, C: 4 }, inApp: 15, speaker: 13, offline: 2, call: { proposed: 5, eligible: 8, held: 1, cap: 5, reason: null } }); // Hà Nội + anh Tân (the live phone)
     const draft = (await api(rt).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 1, incidentId: created.id }).expect(200)).body;
-    expect(draft).toMatchObject({ ...DRAFT, by: "agent", note: expect.stringMatching(/^Phạm vi có 14 merchant, 14 merchant nhận thông báo trong ứng dụng và 12 loa sẽ đọc\. Luật đề xuất 5 merchant cho AI gọi trên 7 merchant/) });
+    expect(draft).toMatchObject({ ...DRAFT, by: "agent", note: expect.stringMatching(/^Phạm vi có 15 merchant, 15 merchant nhận thông báo trong ứng dụng và 13 loa sẽ đọc\. Luật đề xuất 5 merchant cho AI gọi trên 8 merchant/) });
     expect(draft.plan).toEqual(plan);
     const rounds = s.of("incident_created");
     expect(rounds.map(c => c.tools)).toEqual([["pham_vi_su_co", "ke_hoach_kenh"], ["soan_noi_dung"], ["soan_noi_dung"], ["soan_noi_dung"]]);
@@ -178,13 +178,16 @@ describe("4 · incident_created (Điều phối, việc sự cố) → duyệt �
     const approve = (by: string) => api(rt).post(`/api/v1/incidents/${created.id}/approve`).set(H).send({ action: "approve", expectedVersion: 1, by, message });
     await approve(creator!).expect(409, { error: "self_approval" });
     const done = (await approve(pic!).expect(200)).body;
-    expect(done.timeline.at(-1)).toMatchObject({ label: "Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 14 · loa đọc 12 · 5 cuộc gọi AI đã xếp" });
+    expect(done.timeline.at(-1)).toMatchObject({ label: "Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 15 · loa đọc 13 · 5 cuộc gọi AI đã xếp" });
     const count = (sql: string) => (rt.db.raw.prepare(sql).get(created.id) as { n: number }).n;
     expect([count("SELECT count(*) AS n FROM touchpoints WHERE incident_id = ? AND channel = 'in_app'"), count("SELECT count(*) AS n FROM touchpoints WHERE incident_id = ? AND channel = 'soundbox'"),
-      count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?"), count("SELECT count(*) AS n FROM handoffs WHERE incident_id = ? AND to_team = 'INCIDENT_P1'")]).toEqual([14, 12, 5, 1]);
+      count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?"), count("SELECT count(*) AS n FROM handoffs WHERE incident_id = ? AND to_team = 'INCIDENT_P1'")]).toEqual([15, 13, 5, 1]);
     // the cron tick: the seeded Ops callbacks are cancelled through the API so the next due work is an incident call
     const sch = (await api(rt).get("/api/v1/schedules").set(H).expect(200)).body.items as { id: number; status: string; reason: string }[];
     for (const x of sch.filter(x => x.status === "pending" && !x.reason.startsWith("Gọi báo sự cố"))) await api(rt).post(`/api/v1/schedules/${x.id}/cancel`).set(H).send({ by: pic }).expect(200);
+    // the first call of the plan is the live phone's merchant: it rings, nobody is simulated; the next tick runs a simulated incident call
+    expect(await rt.tick({ executionId: "exec-ring", scheduledAt: new Date() })).toMatchObject({ ran: { status: "ringing", merchantId: "M-H00005" } });
+    expect(s.simPrompts).toHaveLength(0);
     const ran = await rt.tick({ executionId: "exec-incident", scheduledAt: new Date() }) as { ran: { status: string; callId: string; purpose: { trigger: string; incidentId: string } } };
     expect(ran.ran).toMatchObject({ status: "done", purpose: { trigger: "incident", incidentId: created.id } });
     // an incident call does not restart the merchant's care cadence (not proactive) and holds no 30-day cap slot
@@ -194,7 +197,7 @@ describe("4 · incident_created (Điều phối, việc sự cố) → duyệt �
     // the Callbot of the incident call is told to speak the approved message, and not that the merchant was already told (the in-app notice went at approval)
     expect(s.callbotSystems.at(-1)).toContain("tạm nhận tiền theo cách khác"); expect(s.callbotSystems.at(-1)).not.toContain('\\"notified\\":true');
     expect((await api(rt).get(`/api/v1/incidents/${created.id}`).set(H).expect(200)).body.progress.called).toBe(1);
-    expect(count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ? AND status = 'pending'")).toBe(4); // one call per tick
+    expect(count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ? AND status = 'pending'")).toBe(3); // one call per tick
     expect(log.seen).toEqual([]);
   });
 });

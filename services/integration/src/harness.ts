@@ -101,8 +101,9 @@ export async function runtime(s: Scripted): Promise<Runtime> {
 }
 export const api = (rt: Runtime) => request(rt.handler);
 /** One Callbot turn over HTTP (SSE); returns the parsed events. */
-export async function turn(rt: Runtime, b: { callId: string; merchantId: string; direction?: "outbound" | "inbound"; utterance?: string | null; seq: number }) {
-  const r = await api(rt).post("/api/ai/calls/turn").set(H).send({ direction: "outbound", utterance: null, ...b });
+/** `headers`: the Hub's access code by default; the live phone sends its session (x-phone-session) instead. */
+export async function turn(rt: Runtime, b: { callId: string; merchantId: string; direction?: "outbound" | "inbound"; utterance?: string | null; seq: number }, headers: Record<string, string> = H) {
+  const r = await api(rt).post("/api/ai/calls/turn").set(headers).send({ direction: "outbound", utterance: null, ...b });
   if (r.status !== 200) throw new Error(`turn ${r.status} ${JSON.stringify(r.body)}`);
   return r.text.split("\n\n").filter(Boolean).map(block => ({ type: block.split("\n")[0]!.replace("event: ", ""), data: JSON.parse(block.split("data: ")[1] ?? "null") }));
 }

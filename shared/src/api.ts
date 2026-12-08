@@ -1,4 +1,4 @@
-import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision } from "./types.js";
+import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision, TouchTrigger } from "./types.js";
 import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 import type { CallJudge, CallOutcome, CallQuality, CallReview, CallTopic, JudgeAgreement } from "./quality.js";
@@ -95,7 +95,7 @@ export interface CallFinished { enrich: EnrichResult; groupBefore: Group; groupA
   regroup?: CallRegroup } // only on the first finish response, only when the rules changed something that matters: the orchestrator's call_regrouped signal
 /** `closed`: the call is over and no Enrich will come (closed incomplete: deadline, failure or budget; or abandoned open past the call time limit). */
 export interface CallView { seq: number; ended: boolean; closed: boolean; transcript: CallRecord["transcript"]; finished?: CallFinished; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; actions: CallRecord["actions"]; enrich?: EnrichResult;
-  quality?: CallQuality | null; review?: CallReview | null; judge?: CallJudge | null } // giờ từng câu: transcript[i].at; review undefined = cuộc gọi chưa lưu (chưa chấm lại được)
+  quality?: CallQuality | null; review?: CallReview | null; judge?: CallJudge | null; ring?: RingStatus } // giờ từng câu: transcript[i].at; review undefined = cuộc gọi chưa lưu (chưa chấm lại được)
 export interface DashboardView { groups: Record<Group, number>; review: number; coverage30: { cared: number; eligible: number };
   coverageByStage: Partial<Record<Stage, { cared: number; eligible: number }>>; handoffs: { open: number; overdue: number };
   incidentsActive: number; touchesPlanned: Record<Touch["channel"], number>;
@@ -268,3 +268,22 @@ export type TimelineTone = "green" | "orange" | "blue" | "gray";
 export interface TimelineStep { at: string; actor: string; text: string; result: string | null; tone: TimelineTone; callId: string | null }
 export interface TimelineCase { key: string; kind: "incident" | "proactive" | "inbound" | "handoff"; title: string; status: "done" | "open" | "watch"; from: string; to: string; steps: TimelineStep[] }
 export interface TimelineView { cases: TimelineCase[] }
+/** The merchant whose calls ring a real phone (/phone): a person answers, never the simulated merchant. One merchant, so one code allows only its endpoints. */
+export const LIVE_DEMO_ID = "M-H00005";
+export const isLiveDemo = (merchantId: string) => merchantId === LIVE_DEMO_ID;
+/** How long the phone rings before the call counts as "Không nghe máy". */
+export const RING_MS = 45_000;
+export type RingStatus = "ringing" | "answered" | "declined" | "missed";
+/** GET /api/v1/phone/state: what the merchant's phone shows. `ring`: a call ringing now; `notices`: the newest in-app notices (newest first). */
+export interface PhoneState {
+  now: string;
+  ring: { callId: string; reason: string; expiresAt: string } | null;
+  notices: { id: number; at: string; text: string }[];
+}
+/** Gọi trực tiếp · lý do gọi ra chọn trước (Ops chọn): chỉ những việc chăm sóc có thật trong dữ liệu luật đã biết. Không có tình huống "sự cố": sự cố chỉ đến từ trang Sự cố đã duyệt. */
+export const CALL_SCENARIOS = {
+  sim_expiring: { kind: "nurture", label: "SIM sắp hết hạn", trigger: "sim_expiring", note: "SIM trong loa của quán sắp hết hạn, nhắc merchant gia hạn để loa không mất kết nối." },
+  checkin: { kind: "nurture", label: "Hỏi thăm", trigger: "nurturing", note: "Hỏi thăm định kỳ tình hình kinh doanh và việc dùng loa của quán." },
+} as const satisfies Record<string, { kind: "nurture"; label: string; trigger: TouchTrigger; note: string }>;
+export type CallScenario = keyof typeof CALL_SCENARIOS;
+export const CALL_SCENARIO_KEYS = Object.keys(CALL_SCENARIOS) as CallScenario[];

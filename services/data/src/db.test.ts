@@ -13,16 +13,16 @@ describe("db", () => {
   it("seed 66 merchant (4 hero + 29 mẫu + 30 v13 + 3 minh họa) khi rỗng; mở lại: schema_migrations 001–006", () => {
     const db = openDb(":memory:", () => NOW);
     const ids = db.repos.profile.list().map(p => p.id);
-    expect(ids).toHaveLength(66); expect(ids.slice(0, 4)).toEqual(["M-H00001", "M-H00002", "M-H00003", "M-H00004"]);
+    expect(ids).toHaveLength(67); expect(ids.slice(0, 4)).toEqual(["M-H00001", "M-H00002", "M-H00003", "M-H00004"]);
     expect(db.raw.prepare("SELECT version FROM schema_migrations ORDER BY version").all()).toEqual(readdirSync(new URL("../migrations/", import.meta.url)).filter(f => f.endsWith(".sql")).sort().map(f => ({ version: f.slice(0, 3) })));
   });
   it("driver: TURSO_DATABASE_URL thôi không đổi driver (prod đã có biến TURSO_*); chỉ DB_DRIVER=libsql mới bật libsql", () => {
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
     try {
       vi.stubEnv("TURSO_DATABASE_URL", "libsql://nowhere.invalid"); vi.stubEnv("DB_DRIVER", "");
-      const a = openDb(":memory:", () => NOW); expect(a.raw).toBeInstanceOf(DatabaseSync); expect(a.repos.profile.list()).toHaveLength(66); a.close();
+      const a = openDb(":memory:", () => NOW); expect(a.raw).toBeInstanceOf(DatabaseSync); expect(a.repos.profile.list()).toHaveLength(67); a.close();
       vi.stubEnv("TURSO_DATABASE_URL", ""); vi.stubEnv("DB_DRIVER", "libsql");
-      const b = openDb(":memory:", () => NOW); expect(b.raw).not.toBeInstanceOf(DatabaseSync); expect(b.repos.profile.list()).toHaveLength(66); b.close();
+      const b = openDb(":memory:", () => NOW); expect(b.raw).not.toBeInstanceOf(DatabaseSync); expect(b.repos.profile.list()).toHaveLength(67); b.close();
       vi.stubEnv("VERCEL", "1"); expect(() => openDb(":memory:", () => NOW)).toThrow("DB_DRIVER=libsql needs TURSO_DATABASE_URL"); // never a silent per-instance file on Vercel
     } finally { vi.unstubAllEnvs(); }
   });
@@ -46,11 +46,21 @@ describe("db", () => {
     const p = join(mkdtempSync(join(tmpdir(), "mca-")), "late.db"), n = (d: ReturnType<typeof openDb>) => (d.raw.prepare("SELECT count(*) n FROM merchants").get() as { n: number }).n;
     const a = openDb(p, () => NOW);
     a.raw.exec(["care_events", "devices", "transactions", "touchpoints"].map(t => `DELETE FROM ${t} WHERE merchant_id = 'M-H00004';`).join("") + "DELETE FROM merchants WHERE id = 'M-H00004';"); // a DB seeded before the hero existed
+    // prod today: seeded before the live phone's merchant and before migration 024
+    a.raw.exec("DELETE FROM merchants WHERE id = 'M-H00005'; DROP TABLE ring_invites; DROP TABLE phone_sessions; DROP TABLE phone_unlock_tries; DELETE FROM schema_migrations WHERE version = '024';");
     a.repos.merchants.setDnc("M-H00002", true, "khách nhờ", "ops");
     const seedAt = a.raw.prepare("SELECT v FROM meta WHERE k = 'seedAt'").get()!.v;
+    const others = () => JSON.stringify(a.raw.prepare("SELECT id, store_name FROM merchants WHERE id NOT IN ('M-H00004', 'M-H00005') ORDER BY id").all());
+    const before = others();
     expect(n(a)).toBe(65); a.close();
     const later = new Date("2026-12-08T03:00:00Z"), b = openDb(p, () => later);
-    expect(n(b)).toBe(66);
+    expect(n(b)).toBe(67);
+    // anh Tân: inserted alone (nobody else re-seeded), group B ≥ 70%, neutral: speaker online, SIM far out, steady sales, no planned touch
+    expect(JSON.stringify(b.raw.prepare("SELECT id, store_name FROM merchants WHERE id NOT IN ('M-H00004', 'M-H00005') ORDER BY id").all())).toBe(before);
+    const tan = b.repos.profile.get("M-H00005")!;
+    expect([tan.idLast4, tan.salutation, tan.segment?.group, tan.device.soundboxOnline, tan.device.simExpiresInDays > 200, tan.transactions.length > 100]).toEqual(["1234", "anh Tân", "B", true, true, true]);
+    expect(tan.segment!.confidence.pct).toBeGreaterThanOrEqual(70);
+    expect(b.raw.prepare("SELECT count(*) n FROM ring_invites").get()).toEqual({ n: 0 }); // 024 applied on the upgrade
     const h4 = b.repos.profile.get("M-H00004")!;
     expect([h4.idLast4, h4.device.simExpiresInDays, h4.transactions.length]).toEqual(["6784", 2, 210]);
     expect(b.raw.prepare("SELECT sim_expires_at AS e FROM devices WHERE merchant_id = 'M-H00004'").get()).toEqual({ e: new Date(later.getTime() + 71 * 3600_000).toISOString() });
@@ -58,7 +68,7 @@ describe("db", () => {
     expect(b.raw.prepare("SELECT v FROM meta WHERE k = 'seedAt'").get()!.v).toBe(seedAt); // no re-seed
     expect(b.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     b.close();
-    const c = openDb(p, () => later); expect(n(c)).toBe(66); c.close(); // nothing missing: nothing inserted twice
+    const c = openDb(p, () => later); expect(n(c)).toBe(67); c.close(); // nothing missing: nothing inserted twice
   });
   it("hai instance cùng file: seed đúng một lần; instance đang giữ khóa ghi → instance kia lỗi locked (không seed chồng), thử lại thì thấy dữ liệu cũ", () => {
     const p = join(mkdtempSync(join(tmpdir(), "mca-")), "s.db"), seedAt = (d: ReturnType<typeof openDb>) => d.raw.prepare("SELECT v FROM meta WHERE k = 'seedAt'").get()!.v;
@@ -67,7 +77,7 @@ describe("db", () => {
     a.raw.exec("BEGIN IMMEDIATE"); // a cold start mid-migration/seed holds the write lock
     expect(() => openDb(p, () => min(60))).toThrow(/locked|busy/i);
     a.raw.exec("ROLLBACK");
-    const c = openDb(p, () => min(60)); expect(seedAt(c)).toBe(NOW.toISOString()); expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); expect(c.repos.profile.list()).toHaveLength(66);
+    const c = openDb(p, () => min(60)); expect(seedAt(c)).toBe(NOW.toISOString()); expect(c.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); expect(c.repos.profile.list()).toHaveLength(67);
     a.close(); c.close();
   });
   it("tx: throw → rollback; lồng nhau chung một transaction", () => {

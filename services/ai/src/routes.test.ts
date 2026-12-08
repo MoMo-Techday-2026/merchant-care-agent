@@ -121,6 +121,14 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     expect(ev(r.text, "handoff").some(e => e.handoff.to === "CS_PAYMENT")).toBe(over);
   });
 
+  it("lý do gọi lạ (vd tình huống sự cố cũ 'payment_error') → 400; lý do hợp lệ mở cuộc gọi với lý do đó", async () => {
+    const { app, kit } = await mk(llm);
+    await turn(app, { callId: uuid(), scenario: "payment_error" }).expect(400, { error: "bad_request" });
+    await data(kit).post("/internal/v1/calls/x1/start").set({ "x-internal-token": "t" }).send({ merchantId: "M-000002", scenario: "speaker_offline" }).expect(400);
+    const callId = uuid();
+    await turn(app, { callId, merchantId: "M-000002", scenario: "checkin" }).expect(200);
+    expect((await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body).toMatchObject({ trigger: "nurturing", reason: "Hỏi thăm" });
+  });
   it("đóng sau lời chào tính lượt gọi, chưa tính kết nối hay hỗ trợ incident", async () => {
     const { app, db } = await mk(llm);
     const incident = db.repos.incidents.create({
@@ -596,7 +604,7 @@ describe("POST /incidents/draft: Điều phối, tín hiệu incident_created", 
     const plan = (await data(kit).post("/api/v1/incidents/plan").set(D).send({ incidentId: "INC-2026-1125-04" }).expect(200)).body;
     const byId = (await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 1, incidentId: "INC-2026-1125-04" }).expect(200)).body;
     expect(byId.plan).toEqual(plan);
-    expect(byId.note).toBe("Sự cố ảnh hưởng 14 merchant, 14 merchant nhận thông báo trong ứng dụng và 12 loa sẽ đọc. Luật đề xuất AI gọi 5 merchant trên 7 merchant đủ điều kiện, ưu tiên nhóm C, và mở ca trực.");
+    expect(byId.note).toBe("Sự cố ảnh hưởng 15 merchant, 15 merchant nhận thông báo trong ứng dụng và 13 loa sẽ đọc. Luật đề xuất AI gọi 5 merchant trên 8 merchant đủ điều kiện, ưu tiên nhóm C, và mở ca trực.");
     const byScope = (await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 0, scope: { provinces: ["Hà Nội"] }, severity: "P1", system: "QR_PAYMENT" }).expect(200)).body;
     expect(byScope.plan).toEqual((await data(kit).post("/api/v1/incidents/plan").set(D).send({ scope: { provinces: ["Hà Nội"] }, severity: "P1", system: "QR_PAYMENT" }).expect(200)).body);
     await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 1, incidentId: "INC-nope" }).expect(404, { error: "not_found" });
@@ -684,6 +692,9 @@ describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout
     const done = incidents.approve(inc.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
     const queued = schedules.list().filter(s => s.status === "pending");
     expect(queued).toHaveLength(5); expect(done.timeline.at(-1)!.label).toMatch(/5 cuộc gọi AI đã xếp$/);
+    // the live phone's merchant is first: its schedule rings the phone, nobody is simulated; the next one runs the simulated incident call
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "ringing", merchantId: "M-H00005" });
+    expect(prompts).toHaveLength(0);
     const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
     expect(r.ran).toMatchObject({ status: "done", purpose: { trigger: "incident", incidentId: inc.id } });
     expect(prompts.length).toBeGreaterThan(0);

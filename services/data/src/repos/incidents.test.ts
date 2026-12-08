@@ -33,7 +33,7 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
     const create = (body: object) => app.post(path).set(access).set("Idempotency-Key", "demo-1").send(body);
     const { body: created } = await create(input).expect(200);
     // waiting for approval: the count shows who the scope covers (nothing attached yet, so no merchant has the incident open)
-    expect(created).toMatchObject({ status: "PENDING_APPROVAL", version: 1, affectedMerchantIds: ["M-H00001"], affectedCount: 1, timeline: [{ by: "Ops A" }] });
+    expect(created).toMatchObject({ status: "PENDING_APPROVAL", version: 1, affectedMerchantIds: ["M-H00001", "M-H00005"], affectedCount: 2, timeline: [{ by: "Ops A" }] }); // the live phone's merchant joins every scope
     expect(db.repos.profile.get("M-H00001")!.openIncident).toBeUndefined();
     expect((await create(input).expect(200)).body.id).toBe(created.id);
     await create({ ...input, title: "Nội dung khác" }).expect(409, { error: "duplicate" });
@@ -43,15 +43,17 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
     await approve({ action: "changes", expectedVersion: 1, by: "PIC B", reason: "Cần bổ sung thời gian dự kiến" }).expect(200);
     await approve({ action: "approve", expectedVersion: 1, by: "PIC B" }).expect(409, { error: "version_conflict" });
     const { body: approved } = await approve({ action: "approve", expectedVersion: 2, by: "PIC B", message: "Loa sẽ kết nối lại lúc 14:00." }).expect(200);
-    expect(approved).toMatchObject({ status: "NOTIFYING", affectedMerchantIds: ["M-H00001"], affectedCount: 1, version: 3 });
+    expect(approved).toMatchObject({ status: "NOTIFYING", affectedMerchantIds: ["M-H00001", "M-H00005"], affectedCount: 2, version: 3 });
     expect(db.repos.profile.get("M-H00001")!.openIncident?.approvedMessage).toBe("Loa sẽ kết nối lại lúc 14:00.");
     // approval sent the notice to the whole scope: no incident touch is left for the plan; the hero gets in-app + speaker, never a call schedule
     expect(planTouch(db.repos.profile.get("M-H00001")!, now).touch?.trigger).not.toBe("incident");
     expect(db.repos.profile.get("M-H00001")!.openIncident?.notified).toBe(true);
     expect(db.repos.profile.get("M-H00001")!.device.soundboxOnline).toBe(false); // the hero's speaker is offline in the seed: in-app only, the speaker is counted, not sent
-    expect(db.raw.prepare("SELECT channel, summary FROM touchpoints WHERE incident_id = ? ORDER BY channel").all(created.id).map(r => ({ ...r })))
+    expect(db.raw.prepare("SELECT channel, summary FROM touchpoints WHERE incident_id = ? AND merchant_id = 'M-H00001' ORDER BY channel").all(created.id).map(r => ({ ...r })))
       .toEqual([{ channel: "in_app", summary: "Loa mất kết nối: MoMo đang xử lý" }]);
-    expect(db.raw.prepare("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?").get(created.id)).toEqual({ n: 0 });
+    // the live phone's merchant, added to every scope: the notice, its online speaker and the only call schedule
+    expect(db.raw.prepare("SELECT channel FROM touchpoints WHERE incident_id = ? AND merchant_id = 'M-H00005' ORDER BY channel").all(created.id).map(r => ({ ...r }))).toEqual([{ channel: "in_app" }, { channel: "soundbox" }]);
+    expect(db.raw.prepare("SELECT merchant_id AS m FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?").all(created.id).map(r => ({ ...r }))).toEqual([{ m: "M-H00005" }]);
     expect(db.repos.profile.get("M-H00002")!.openIncident).toBeUndefined();
     expect(db.repos.handoffs.list(false,"INCIDENT_P1")).toEqual([expect.objectContaining({
       merchantId: "M-H00001", slaDueAt: new Date(now.getTime()+15*60_000).toISOString(),
@@ -83,11 +85,11 @@ it("catalog dùng dữ liệu seed, create kiểm tra scope và reason", async (
     const app=request(createDataApp({db,accessCode:"demo",internalToken:"token"}));
     const path="/api/v1/incidents";
     const {body:catalog}=await app.get(path+"/catalog").set(access).expect(200);
-    expect(catalog.merchants).toHaveLength(66);
+    expect(catalog.merchants).toHaveLength(67);
     expect(catalog.actors.length).toBeGreaterThan(1);
     expect(catalog.merchants.find((m:{id:string})=>m.id==="M-H00001").models).toContain("MD711");
     // the seeded P1 waiting for approval (scope Hà Nội) counts the Hà Nội merchants, not 0
-    const hanoi=catalog.merchants.filter((m:{province:string})=>m.province==="Hà Nội").map((m:{id:string})=>m.id);
+    const hanoi=[...catalog.merchants.filter((m:{province:string})=>m.province==="Hà Nội").map((m:{id:string})=>m.id),"M-H00005"]; // + the live phone's merchant
     const pending=(await app.get(path+"/INC-2026-1125-04").set(access).expect(200)).body;
     expect(hanoi.length).toBeGreaterThan(5);
     expect(pending).toMatchObject({status:"PENDING_APPROVAL",affectedCount:hanoi.length,affectedMerchantIds:hanoi});
@@ -106,14 +108,15 @@ it("catalog dùng dữ liệu seed, create kiểm tra scope và reason", async (
 const P1_HN = "INC-2026-1125-04"; // seed: "Gián đoạn thanh toán QR tại Hà Nội", P1, waiting for approval
 const ids = (db: ReturnType<typeof openDb>, sql: string, ...a: string[]) => (db.raw.prepare(sql).all(...a) as { m: string }[]).map(r => r.m);
 
-it("kế hoạch kênh P1 Hà Nội theo luật: 14 merchant (A 6, B 4, C 4), 12 loa đang kết nối + 2 mất kết nối, đề xuất gọi 5 trên 7 đủ điều kiện, có ca P1", async () => {
+it("kế hoạch kênh P1 Hà Nội theo luật: 14 merchant Hà Nội + anh Tân (A 6, B 5, C 4), 13 loa đang kết nối + 2 mất kết nối, đề xuất gọi 5 trên 8 đủ điều kiện, anh Tân đầu tiên, có ca P1", async () => {
   const db = openDb(":memory:", demoNow);
   try {
     const app = request(createDataApp({ db, accessCode: "demo", internalToken: "token" }));
     const plan = (await app.post("/api/v1/incidents/plan").set(access).send({ incidentId: P1_HN }).expect(200)).body;
     expect({ ...plan, inApp: plan.inApp.length, speaker: plan.speaker.length, call: { ...plan.call, proposed: plan.call.proposed.length } }).toEqual({
-      severity: "P1", systemLabel: "Thanh toán QR", total: 14, byGroup: { A: 6, B: 4, C: 4 }, inApp: 14, speaker: 12, speakerOffline: 2, noContact: 0,
-      call: { proposed: 5, eligible: 7, held: 1, cap: 5, reason: null }, handoffP1: true });
+      severity: "P1", systemLabel: "Thanh toán QR", total: 15, byGroup: { A: 6, B: 5, C: 4 }, inApp: 15, speaker: 13, speakerOffline: 2, noContact: 0,
+      call: { proposed: 5, eligible: 8, held: 1, cap: 5, reason: null }, handoffP1: true });
+    expect(plan.call.proposed[0]).toBe("M-H00005"); // the live phone rings first
     // the create page asks by scope + severity: same rule, same numbers
     const byScope = (await app.post("/api/v1/incidents/plan").set(access).send({ scope: { provinces: ["Hà Nội"] }, severity: "P1", system: "QR_PAYMENT" }).expect(200)).body;
     expect(byScope).toEqual(plan);
@@ -139,9 +142,10 @@ it("duyệt P1 gửi theo kế hoạch trong một transaction: thông báo cho 
     expect(queued.map(q => q.m)).toEqual(plan.call.proposed);
     expect(queued.length).toBeLessThanOrEqual(5);
     expect(queued.every(q => q.status === "pending" && q.by === "Lên kế hoạch chăm sóc" && JSON.parse(q.purpose).trigger === "incident" && JSON.parse(q.purpose).source === "plan")).toBe(true);
-    expect(queued.some(q => q.m.startsWith("M-H"))).toBe(false);
-    expect(done.timeline.at(-1)).toMatchObject({ by: "Hệ thống", label: "Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 14 · loa đọc 12 · 5 cuộc gọi AI đã xếp" });
-    expect(done.progress).toMatchObject({ inappSent: 14, soundboxPlayed: 12, called: 0 });
+    expect(queued.filter(q => q.m.startsWith("M-H")).map(q => q.m)).toEqual(["M-H00005"]); // no hero but the live phone's merchant, first
+    expect(queued[0]!.m).toBe("M-H00005");
+    expect(done.timeline.at(-1)).toMatchObject({ by: "Hệ thống", label: "Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 15 · loa đọc 13 · 5 cuộc gọi AI đã xếp" });
+    expect(done.progress).toMatchObject({ inappSent: 15, soundboxPlayed: 13, called: 0 });
     expect(db.repos.handoffs.list(false, "INCIDENT_P1").filter(h => h.reason === before.title)).toHaveLength(1);
     // nothing is left for background traffic or Ops schedules to turn into an incident call
     for (const p of db.repos.profile.many(done.affectedMerchantIds)) expect(planTouch(p, demoNow(), db.repos.settings.get()).touch?.trigger, p.id).not.toBe("incident");
@@ -156,8 +160,8 @@ it("calls: false → chỉ thông báo và loa, không lịch gọi; P3 → khô
       const { body: inc } = await app.post("/api/v1/incidents").set(access).set("Idempotency-Key", "k").send({ ...input, severity, scope: { provinces: ["Hà Nội"] } }).expect(200);
       const { body: done } = await app.post(`/api/v1/incidents/${inc.id}/approve`).set(access).send({ action: "approve", expectedVersion: 1, by: "PIC B", ...(calls === false ? { calls } : {}) }).expect(200);
       expect(db.raw.prepare("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?").get(inc.id)).toEqual({ n: 0 });
-      expect(done.progress.inappSent).toBe(14);
-      expect(done.timeline.at(-1).label).toBe("Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 14 · loa đọc 12 · 0 cuộc gọi AI đã xếp");
+      expect(done.progress.inappSent).toBe(15);
+      expect(done.timeline.at(-1).label).toBe("Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 15 · loa đọc 13 · 0 cuộc gọi AI đã xếp");
     } finally { db.close(); }
   }
 });

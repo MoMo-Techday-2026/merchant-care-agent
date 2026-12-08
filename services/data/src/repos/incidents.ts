@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { incidentPlan, type CallPurpose, type IncidentCatalog, type IncidentInput, type IncidentMessage, type IncidentNextStatus, type IncidentPlan, type IncidentScope, type IncidentSeverity, type IncidentStatus, type IncidentView, type RuleConfig } from "@mca/shared";
+import { incidentPlan, isLiveDemo, LIVE_DEMO_ID, type CallPurpose, type IncidentCatalog, type IncidentInput, type IncidentMessage, type IncidentNextStatus, type IncidentPlan, type IncidentScope, type IncidentSeverity, type IncidentStatus, type IncidentView, type RuleConfig } from "@mca/shared";
 import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { HandoffsRepo } from "./handoffs.js";
@@ -51,13 +51,15 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, prof
     };
   }
   function resolve(scope:IncidentScope,merchants=catalog().merchants) {
-    const ids=scope.merchantIds?.length?new Set(scope.merchantIds):null; // danh sách CSV tới 5.000 mã
-    return merchants.filter(m=>
+    const listed=scope.merchantIds?.length?new Set(scope.merchantIds):null; // danh sách CSV tới 5.000 mã
+    const ids=merchants.filter(m=>
       (!scope.provinces?.length || scope.provinces.includes(m.province)) &&
-      (!ids || ids.has(m.id)) &&
+      (!listed || listed.has(m.id)) &&
       (!scope.models?.length || m.models.some(model=>scope.models!.includes(model))) &&
       (!scope.providers?.length || m.providers.some(provider=>scope.providers!.includes(provider)))
     ).map(m=>m.id);
+    // the live phone's merchant joins every scope that matches someone, so an incident created on the Hub always reaches the phone (hub previewMerchants does the same)
+    return !ids.length||ids.includes(LIVE_DEMO_ID)||!merchants.some(m=>m.id===LIVE_DEMO_ID)?ids:[...ids,LIVE_DEMO_ID];
   }
   type Stats={called:number;connected:number;inappSent:number;soundboxPlayed:number;inappOpened:number;avgSatisfaction:number|null};
   /** Three queries for any number of incidents (affected merchants, progress, timeline). */
@@ -101,7 +103,7 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, prof
   function planFor(ids:string[],severity:IncidentSeverity,system?:string,ps=profile.many(ids)):IncidentPlan {
     const queued=rows<{id:string}>(db,"SELECT DISTINCT merchant_id AS id FROM schedules WHERE status IN ('pending','running') AND merchant_id IN (SELECT value FROM json_each(?))",JSON.stringify(ids)).map(r=>r.id);
     const label=INCIDENT_TEMPLATES.find(t=>t.system===system)?.systemLabel??"";
-    return incidentPlan(ps,severity,now(),cfg(),new Set([...HERO_IDS,...queued]),label);
+    return incidentPlan(ps,severity,now(),cfg(),new Set([...HERO_IDS,...queued].filter(id=>!isLiveDemo(id)||queued.includes(id))),label,new Set([LIVE_DEMO_ID]));
   }
   /** null: unknown incident id. A pending incident is planned on its scope as resolved now; an approved one on the merchants attached at approval. */
   function plan(q:PlanQuery):IncidentPlan|null {
