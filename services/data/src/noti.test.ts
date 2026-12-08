@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import request from "supertest";
-import { CONFIG, demoNow, type NotiConfigView, type NotiLogRow, type NotiLogView } from "@mca/shared";
+import { readFileSync } from "node:fs";
+import { CONFIG, demoNow, INCIDENT_TEXT_LIMIT, type NotiConfigView, type NotiLogRow, type NotiLogView } from "@mca/shared";
 import { createDataApp } from "./app.js";
 import { openDb } from "./db.js";
 import { INCIDENT_TEMPLATES, WAVES } from "./repos/noti.js";
@@ -47,6 +48,10 @@ describe("Thông báo: nhật ký + thống kê từ seed", () => {
     await request(app).get("/api/v1/noti/log?days=99").set(H).expect(400);
   });
 
+  it("form Tạo sự cố trên Hub dùng đúng giới hạn ký tự của máy chủ (Hub chỉ import kiểu nên giữ bản sao)", () => {
+    const hub = readFileSync(new URL("../../../hub/src/components/IncidentMessage.tsx", import.meta.url), "utf8"), { title, body, speaker, call } = INCIDENT_TEXT_LIMIT;
+    expect(hub).toContain(`MESSAGE_LIMIT = { title: ${title}, body: ${body}, speaker: ${speaker}, call: ${call} }`);
+  });
   it("mẫu sự cố đủ 5 hệ thống, vừa giới hạn của form duyệt; mỗi đợt có câu hỏi + 2 nút", () => {
     expect(INCIDENT_TEMPLATES.map(t => t.system)).toEqual(["SOUNDBOX_NOTIFY", "QR_PAYMENT", "TELCO_SIM", "APP", "FIRMWARE"]);
     for (const t of INCIDENT_TEMPLATES) { expect(t.title.length).toBeLessThanOrEqual(30); expect(t.body.length).toBeLessThanOrEqual(120); expect(t.speaker.length).toBeLessThanOrEqual(120); }

@@ -48,7 +48,7 @@ const OTHER: Record<string, { kind: string; title: string }> = {
 export const NOTI_KINDS = ["Kích hoạt", "Chăm sóc định kỳ", "Thiết bị", "Sự cố", "Trong cuộc gọi"];
 const kindOf = (trigger: string) => WAVE.get(trigger) ?? OTHER[trigger] ?? { kind: "Chăm sóc định kỳ", title: "Tin chăm sóc" };
 
-/** Ready texts per incident system (title ≤ 30, body ≤ 120, speaker ≤ 120: loa đọc một câu ngắn như thông báo in-app); the Tạo sự cố form fills them in, the PIC still approves before anything is sent. */
+/** Ready texts per incident system (kept short, inside INCIDENT_TEXT_LIMIT: title ≤ 30, body ≤ 120 of the 300 allowed, speaker ≤ 120: loa đọc một câu ngắn như thông báo in-app); the Tạo sự cố form fills them in, the PIC still approves before anything is sent. */
 export const INCIDENT_TEMPLATES: IncidentNotiTemplate[] = [
   { system: "SOUNDBOX_NOTIFY", systemLabel: "Loa báo tiền", title: "Loa báo tiền đang chậm", body: "Loa có thể báo tiền chậm do sự cố hệ thống. Tiền vẫn vào ví đủ, anh/chị xem giao dịch trong ứng dụng MoMo.",
     speaker: "MoMo thông báo: loa đang báo tiền chậm do sự cố. Tiền khách chuyển vẫn vào ví đầy đủ.", yes: "Gọi cho tôi", no: "Đã hiểu" },
