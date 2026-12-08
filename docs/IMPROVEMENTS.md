@@ -17,8 +17,8 @@
 | | |
 | --- | --- |
 | **Hiện trạng** | SQLite qua `node:sqlite` khi chạy tại máy, Turso (libSQL) khi deploy; 22 file migration SQL, 31 bảng; dữ liệu mẫu nạp từ JSON khi cơ sở dữ liệu trống. Khi Turso đóng một luồng kết nối, `services/data/src/db.ts` thử lại một lần trên kết nối mới: câu lệnh lẻ chỉ được gửi lại khi máy chủ chưa chạy gì hoặc khi đó là câu đọc, còn giao dịch thì chạy lại cả hàm nếu luồng chết trước khi lệnh COMMIT tới máy chủ; COMMIT bị ngắt giữa chừng thì báo lỗi chứ không chạy hai lần. Hồ sơ 79 trường khai báo ở `shared/src/master.ts`. Dịch vụ AI chỉ đọc ghi qua một cổng (`services/ai/src/dataPort.ts`), không chạm cơ sở dữ liệu. |
-| **Giới hạn** | Toàn bộ là dữ liệu giả lập. 27 tín hiệu phân nhóm đọc thẳng từ các trường nhập sẵn, chưa tính từ sự kiện; dữ liệu không có mốc thời gian sự kiện nên hệ số thời gian trong `shared/src/abc.ts` cố định bằng 1 (chưa giảm trọng số theo độ cũ). Trạng thái loa, SIM, giao dịch là hàng tĩnh, không có luồng cập nhật. Lời thoại lưu dạng văn bản thường ở `call_lines`; dữ liệu cá nhân chỉ được che ở tầng API bằng biểu thức chính quy (`services/data/src/pii.ts`), chưa mã hoá ở tầng lưu trữ. Chưa có chính sách thời gian lưu. |
-| **Hướng kỹ thuật** | Viết adapter sau cổng dữ liệu hiện có để nối nguồn thật (thiết bị, SIM, giao dịch, ticket) mà không sửa agent. Luồng sự kiện cho trạng thái loa và giao dịch; pipeline theo lô trên kho dữ liệu để tính 27 tín hiệu kèm mốc thời gian, bật hệ số giảm theo độ cũ. Cơ sở dữ liệu vận hành có sao lưu, phân quyền theo hàng và cột, mã hoá trường nhạy cảm, nhật ký truy cập. Hợp đồng dữ liệu có phiên bản; TTL và quy trình xoá cho lời thoại, ghi âm. |
+| **Giới hạn** | Toàn bộ là dữ liệu giả lập. 27 tín hiệu khả năng tự xử lý đọc thẳng từ các trường nhập sẵn, chưa tính từ sự kiện; dữ liệu không có mốc thời gian sự kiện nên hệ số thời gian trong `shared/src/abc.ts` cố định bằng 1 (chưa giảm trọng số theo độ cũ). Trạng thái loa, SIM, giao dịch là hàng tĩnh, không có luồng cập nhật. Lời thoại lưu dạng văn bản thường ở `call_lines`; dữ liệu cá nhân chỉ được che ở tầng API bằng biểu thức chính quy (`services/data/src/pii.ts`), chưa mã hoá ở tầng lưu trữ. Chưa có chính sách thời gian lưu. |
+| **Hướng kỹ thuật** | Viết adapter sau cổng dữ liệu hiện có để nối nguồn thật (thiết bị, SIM, giao dịch, ticket) mà không sửa agent. Luồng sự kiện cho trạng thái loa và giao dịch; pipeline theo lô trên kho dữ liệu để tính 27 tín hiệu khả năng tự xử lý kèm mốc thời gian, bật hệ số giảm theo độ cũ. Cơ sở dữ liệu vận hành có sao lưu, phân quyền theo hàng và cột, mã hoá trường nhạy cảm, nhật ký truy cập. Hợp đồng dữ liệu có phiên bản; TTL và quy trình xoá cho lời thoại, ghi âm. |
 
 ## 3. Xác thực và bảo mật
 
@@ -60,11 +60,11 @@
 | **Giới hạn** | Không có truy hồi theo ngữ nghĩa, không trích nguồn, không đo câu trả lời có bám tài liệu hay không. Kho sinh một lần từ file bằng `npm run kb`, cập nhật bằng tay, không có phiên bản. |
 | **Hướng kỹ thuật** | Truy hồi lai (từ khoá + embedding) có xếp hạng lại; câu trả lời kèm mã mục nguồn; chấm độ bám tài liệu trong bộ chấm thử; pipeline dựng kho có phiên bản và kiểm tra khi tài liệu hỗ trợ thay đổi. |
 
-## 8. Mô hình phân nhóm
+## 8. Mô hình khả năng tự xử lý
 
 | | |
 | --- | --- |
-| **Hiện trạng** | Hàm thuần ở `shared/src/abc.ts`: 3 luật cứng, 27 tín hiệu với trọng số đặt tay, trần bằng chứng 12, xác suất nhóm suy từ điểm. |
+| **Hiện trạng** | Hàm thuần ở `shared/src/abc.ts`: 3 luật cứng, 27 tín hiệu với trọng số đặt tay, trần bằng chứng 12, xác suất của từng nhãn (Tự làm được / Cần hướng dẫn / Cần làm giúp) suy từ điểm. Nhãn này chỉ chọn kênh chăm sóc và đặt hệ số k của điểm khẩn; nhóm A / B / C là mức khẩn, tính riêng ở `shared/src/urgency.ts`. |
 | **Giới hạn** | Trọng số chưa được học từ dữ liệu; xác suất chưa được hiệu chuẩn với kết quả thật; tín hiệu tuổi tắt; chưa theo dõi độ lệch. |
 | **Hướng kỹ thuật** | Học trọng số từ nhãn kết quả tự xử lý (mô hình tuyến tính hoặc cây tăng cường có ràng buộc đơn điệu để vẫn giải thích được); hiệu chuẩn xác suất; đo uplift bằng nhóm đối chứng; theo dõi drift và kiểm tra công bằng theo nhóm tuổi, vùng. |
 
@@ -84,4 +84,4 @@
 | 2 | Tách hai dịch vụ, khoá phân tán, hàng đợi + worker, tracing và đo độ trễ | Lịch gọi chạy không cần Hub mở; có số p50, p90 |
 | 3 | Voicebot: cắt ngữ cảnh theo phần đã phát, huỷ lượt khi bị chen lời, nhận dạng streaming | Độ trễ và tỷ lệ ngắt nhầm đạt mục tiêu trên bộ thử có tiếng ồn |
 | 4 | Công cụ nối hệ thống thật, sổ đăng ký công cụ, agent chuyên trách | Thao tác đụng tiền có idempotency và hoàn tác |
-| 5 | Chạy thử một khu vực có nhóm đối chứng; học lại trọng số phân nhóm | Pháp chế duyệt; số giữ chân so với nhóm đối chứng |
+| 5 | Chạy thử một khu vực có nhóm đối chứng; học lại trọng số khả năng tự xử lý | Pháp chế duyệt; số giữ chân so với nhóm đối chứng |

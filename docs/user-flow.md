@@ -9,7 +9,7 @@
 Hệ thống có một nhóm người hưởng lợi và bốn vai trò dùng Hub. Quyền của cả bốn vai trò đã có trong mã, nhưng trang đăng nhập hiện chỉ mở vai trò Admin:
 
 - **Merchant (chủ quán dùng loa thanh toán)** — nhận thông báo trong ứng dụng, nhận cuộc gọi của trợ lý AI hoặc tự gọi vào. Không đăng nhập Hub. Merchant mới tự đăng ký qua form công khai `/m4b/register`.
-- **Ops team** — theo dõi toàn bộ việc chăm sóc: duyệt nhóm merchant, duyệt và theo dõi sự cố, cuộc gọi AI, thông báo. Vào thẳng **Điều phối chăm sóc**.
+- **Ops team** — theo dõi toàn bộ việc chăm sóc: duyệt khả năng tự xử lý của merchant, duyệt và theo dõi sự cố, cuộc gọi AI, thông báo. Vào thẳng **Điều phối chăm sóc**.
 - **CS** — nhận và xử lý ca AI chuyển cho các đội văn phòng (CS chung, CS thanh toán, Rủi ro, Giữ chân). Vào thẳng hàng chờ **CS**.
 - **Sale / FO** — nhận ca cần đến tận điểm bán, xem hồ sơ merchant trước khi ghé. Vào thẳng hàng chờ **Sale / FO**.
 - **Admin** — cấu hình luật chăm sóc và tin nhắn, xem được mọi màn hình. Vào thẳng **Điều phối chăm sóc**.
@@ -45,11 +45,13 @@ Chú thích màu trong sơ đồ:
 
 ```mermaid
 flowchart TD
-  subgraph DATA["Hồ sơ và phân nhóm"]
+  subgraph DATA["Hồ sơ, khả năng tự xử lý và mức khẩn"]
     P0([Merchant có trong hệ thống<br/>hoặc tự đăng ký qua form]) --> P1["Hồ sơ merchant<br/>79 trường · 12 nhóm dữ liệu"]:::db
-    P1 --> P2["Phân nhóm tự xử lý<br/>3 luật cứng → chấm điểm 27 tín hiệu<br/>nhóm A / B / C + độ tin cậy + lý do"]:::rule
+    P1 --> P2["Khả năng tự xử lý<br/>3 luật cứng → chấm điểm 27 tín hiệu<br/>Tự làm được / Cần hướng dẫn / Cần làm giúp<br/>+ độ tin cậy + lý do"]:::rule
+    P1 --> UR["Điểm khẩn 0–100 từ 11 tín hiệu<br/>nhóm A / B / C (mức khẩn)<br/>xếp thứ tự lịch gọi"]:::rule
+    P2 -. "hệ số k" .-> UR
     P2 --> P3{"Độ tin cậy thấp?"}:::rule
-    P3 -- Có --> P4["Ops duyệt hoặc sửa nhóm<br/>bắt buộc ghi lý do"]:::hitl
+    P3 -- Có --> P4["Ops duyệt hoặc sửa khả năng tự xử lý<br/>bắt buộc ghi lý do"]:::hitl
     P3 -- Không --> PLAN
     P4 --> PLAN
     P0 -. "merchant mới" .-> ORC["Điều phối merchant mới<br/>AI soạn ghi chú cho Ops"]:::ai
@@ -60,18 +62,18 @@ flowchart TD
     PLAN["Chọn việc theo chặng hành trình + tín hiệu<br/>chào mừng · nhắc map · giao dịch đầu · SIM, pin ·<br/>loa mất kết nối · giao dịch tụt · sự cố · hỏi lại sau sự cố · hỏi thăm"]:::rule
     PLAN --> G1{"Rào chắn gọi chủ động"}:::guard
     G1 -- "Danh sách không gọi · nhóm đối chứng ·<br/>nghi gian lận · đủ 2 cuộc trong 30 ngày ·<br/>ngoài khung giờ · quán tạm nghỉ" --> SKIP["Không gọi<br/>ghi lý do, chỉ gửi tin nếu được phép"]:::guard
-    G1 -- Được chăm sóc --> CH{"Nhóm?"}:::rule
-    CH -- "A (và merchant mới ít dữ liệu nghiêng A)" --> N1["Thông báo trong ứng dụng<br/>có nút tự làm"]:::rule
+    G1 -- Được chăm sóc --> CH{"Khả năng tự xử lý?"}:::rule
+    CH -- "Tự làm được (và merchant mới ít dữ liệu<br/>Cần hướng dẫn nghiêng tự làm được)" --> N1["Thông báo trong ứng dụng<br/>có nút tự làm"]:::rule
     N1 --> N2{"Merchant làm xong<br/>sau thời gian chờ?"}:::rule
     N2 -- Xong --> ENR
     N2 -- Chưa --> CALL
-    CH -- "B" --> CALL
-    CH -- "C" --> CALL
+    CH -- "Cần hướng dẫn" --> CALL
+    CH -- "Cần làm giúp" --> CALL
   end
 
   subgraph CALLS["Cuộc gọi AI (gọi ra · gọi vào · gọi trực tiếp từ Hub)"]
     IN([Merchant tự gọi vào]) --> CALL
-    CALL["Mở đầu: công bố trợ lý tự động<br/>đã có hồ sơ, nhóm, loa, SIM, sự cố đang mở"]:::ai
+    CALL["Mở đầu: công bố trợ lý tự động<br/>đã có hồ sơ, khả năng tự xử lý, loa, SIM, sự cố đang mở"]:::ai
     CALL --> ESC{"Luật cố định<br/>chạy trước mô hình"}:::guard
     ESC -- "Nghi lừa đảo · mất tiền · tiền chưa về ·<br/>muốn rời · khiếu nại · xin gặp người ·<br/>không hiểu 2 lần" --> TK["Tạo ticket cho đúng đội kèm hồ sơ<br/>nói câu ghi nhận + hạn liên hệ, kết thúc"]:::guard
     ESC -- Không khớp --> TURN["Mô hình hiểu câu nói, gọi công cụ"]:::ai
@@ -79,7 +81,7 @@ flowchart TD
     V -- Có --> VC["Xác minh 4 số cuối căn cước công dân"]:::guard
     VC -- "Sai 3 lần" --> TK
     VC -- Đúng --> ACT
-    V -- Không --> ACT["Theo nhóm:<br/>A gửi đường dẫn tự làm ·<br/>B hướng dẫn từng bước, kẹt thì làm giúp ·<br/>C làm giúp từ xa sau khi merchant đồng ý"]:::ai
+    V -- Không --> ACT["Theo khả năng tự xử lý:<br/>Tự làm được: gửi đường dẫn tự làm ·<br/>Cần hướng dẫn: hướng dẫn từng bước, kẹt thì làm giúp ·<br/>Cần làm giúp: làm giúp từ xa sau khi merchant đồng ý"]:::ai
     ACT --> OK{"Xử lý xong?"}
     OK -- Xong --> BYE["Hỏi mức yên tâm 1–5, chào"]:::ai
     OK -- "Không làm từ xa được" --> FO["Ticket Sale / FO kèm hồ sơ<br/>và khung giờ merchant chọn"]:::guard
@@ -91,7 +93,7 @@ flowchart TD
     TK --> ENR
     FO --> ENR
     ENR --> S1[("Lưu cuộc gọi, lời thoại, thao tác,<br/>kết quả, điểm chất lượng")]:::db
-    S1 --> RE["Chấm lại nhóm · đặt lần chăm sóc sau<br/>theo cảm xúc"]:::rule
+    S1 --> RE["Chấm lại khả năng tự xử lý và điểm khẩn ·<br/>đặt lần chăm sóc sau theo cảm xúc"]:::rule
     RE --> P2
     S1 --> QA["Chấm chất lượng: AI chấm ·<br/>mô hình độc lập chấm · người Chấm lại"]:::ai
   end
@@ -131,7 +133,7 @@ sequenceDiagram
   participant G as Google Speech (đọc / nghe)
 
   H->>D: Bắt đầu cuộc gọi (kèm mã truy cập)
-  D-->>H: Hồ sơ merchant, nhóm, lý do gọi, và chặn nếu merchant đang có cuộc gọi khác
+  D-->>H: Hồ sơ merchant, khả năng tự xử lý, lý do gọi, và chặn nếu merchant đang có cuộc gọi khác
   AI->>G: Đọc câu công bố "trợ lý tổng đài tự động của MoMo"
   G-->>H: Âm thanh
   M->>H: Nói (hoặc gõ) vấn đề
@@ -155,9 +157,9 @@ sequenceDiagram
   Note over AI,H: Trước khi kết thúc, AI hỏi một lần "còn cần em hỗ trợ gì thêm không ạ?"<br/>(bỏ qua khi merchant xin không gọi nữa, đã nói không cần gì, hoặc khi lỗi, hết giờ)
   H->>AI: Kết thúc cuộc gọi
   AI->>L: Cập nhật hồ sơ (tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa)
-  AI->>D: Ghi kết quả, chấm lại nhóm, đặt lần chăm sóc sau
+  AI->>D: Ghi kết quả, chấm lại khả năng tự xử lý và điểm khẩn, đặt lần chăm sóc sau
   AI->>L: Mô hình độc lập chấm chất lượng cuộc gọi
-  D-->>H: Lịch sử cuộc gọi, hồ sơ và nhóm mới
+  D-->>H: Lịch sử cuộc gọi, hồ sơ, khả năng tự xử lý và điểm khẩn mới
 ```
 
 ## 4. Bảng chi tiết từng bước
@@ -165,17 +167,17 @@ sequenceDiagram
 | # | Bước | Màn hình | Ai làm | Hệ thống làm gì | Gọi AI? | Dữ liệu lưu |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Đăng nhập | Đăng nhập `/login` | Người dùng Hub | Nhập mã truy cập, bấm **Đăng nhập Admin**; mở Điều phối chăm sóc | Không | Vai trò của phiên (trong trình duyệt) |
-| 2 | Xem toàn cảnh | Thống kê, Insight khách hàng | Ops | Phủ chăm sóc, phân bố nhóm, hàng chờ, chủ đề hay gặp; số dựng sẵn gắn nhãn "minh họa" | Không | — |
-| 3 | Xem hồ sơ và nhóm | Merchant → Merchant 360 | Ops, CS, Sale / FO | Hồ sơ hợp nhất: chi tiết, hành trình, thiết bị và dịch vụ, giao dịch, sự cố, nhật ký; nhóm kèm lý do và độ tin cậy | Chỉ khi bấm giải thích nhóm | — |
-| 4 | Sửa nhóm | Merchant 360 | Ops | Đổi nhóm bắt buộc lý do; đưa về theo luật được | Không | Lần sửa nhóm, nhật ký |
-| 5 | Đăng ký merchant mới | Dữ liệu merchant → Đăng ký cửa hàng; form `/m4b/register` | Ops hoặc chính merchant | Tạo hồ sơ, chấm nhóm tạm, chọn lượt chăm sóc đầu, gửi tin chào mừng | **Có** (ghi chú điều phối) | Hồ sơ, lượt điều phối |
-| 6 | Lên kế hoạch chăm sóc | Điều phối chăm sóc | Hệ thống, Ops xem | Chọn kênh và lý do theo nhóm, chặng hành trình, cảm xúc; áp rào chắn | Không | Kế hoạch, lý do không gọi |
+| 2 | Xem toàn cảnh | Thống kê, Insight khách hàng | Ops | Phủ chăm sóc, số merchant chờ duyệt khả năng tự xử lý, hàng chờ, chủ đề hay gặp; số dựng sẵn gắn nhãn "minh họa" | Không | — |
+| 3 | Xem hồ sơ, khả năng tự xử lý và mức khẩn | Merchant → Merchant 360 | Ops, CS, Sale / FO | Hồ sơ hợp nhất: chi tiết, hành trình, thiết bị và dịch vụ, giao dịch, sự cố, nhật ký; khả năng tự xử lý kèm lý do và độ tin cậy; mức khẩn (nhóm A / B / C) kèm điểm và tín hiệu nặng nhất | Không | — |
+| 4 | Sửa khả năng tự xử lý | Merchant 360 | Ops | Đổi nhãn bắt buộc lý do; đưa về theo luật được | Không | Lần sửa nhãn, nhật ký |
+| 5 | Đăng ký merchant mới | Dữ liệu merchant → Đăng ký cửa hàng; form `/m4b/register` | Ops hoặc chính merchant | Tạo hồ sơ, chấm khả năng tự xử lý tạm, chọn lượt chăm sóc đầu, gửi tin chào mừng | **Có** (ghi chú điều phối) | Hồ sơ, lượt điều phối |
+| 6 | Lên kế hoạch chăm sóc | Điều phối chăm sóc | Hệ thống, Ops xem | Chọn kênh và lý do theo khả năng tự xử lý, chặng hành trình, cảm xúc; áp rào chắn | Không | Kế hoạch, lý do không gọi |
 | 7 | Gửi thông báo | Thông báo | Hệ thống | Tin trong ứng dụng có nút; ghi merchant đã mở, đã bấm, kết quả | Không | Nhật ký thông báo |
 | 8 | Gọi nhắc khi chưa làm | AI Call Center → Lịch gọi | Hệ thống | Hết thời gian chờ mà chưa làm thì xếp cuộc gọi AI | **Có** | Lịch gọi, kết quả |
-| 9 | Cuộc gọi AI | AI Call Center → Gọi trực tiếp / Đang diễn ra | Dịch vụ AI | Công bố trợ lý tự động, luật cố định, xác minh, công cụ, theo nhóm | **Có** | Lời thoại, thao tác |
+| 9 | Cuộc gọi AI | AI Call Center → Gọi trực tiếp / Đang diễn ra | Dịch vụ AI | Công bố trợ lý tự động, luật cố định, xác minh, công cụ, theo khả năng tự xử lý | **Có** | Lời thoại, thao tác |
 | 10 | Nghe cuộc gọi đang chạy | AI Call Center → Đang diễn ra | Ops | Hai cột gọi đến / gọi ra; **Lắng nghe** phát giọng AI và lời merchant | Không | — |
 | 11 | Chuyển người | Hàng chờ CS, Sale / FO | CS, Sale / FO | Ticket kèm hồ sơ, hạn xử lý; **Nhận ca**, **Đóng ca**; quá hạn báo trưởng nhóm | Không | Ticket, người nhận, thời điểm |
-| 12 | Cập nhật hồ sơ | Merchant 360, Lịch sử cuộc gọi | Dịch vụ AI | Tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa; chấm lại nhóm | **Có** | Kết quả cuộc gọi, nhóm mới |
+| 12 | Cập nhật hồ sơ | Merchant 360, Lịch sử cuộc gọi | Dịch vụ AI | Tóm tắt, vấn đề, cảm xúc, tự làm được hay chưa; chấm lại khả năng tự xử lý và điểm khẩn | **Có** | Kết quả cuộc gọi, nhãn và điểm mới |
 | 13 | Chấm chất lượng | Lịch sử cuộc gọi → Xem | Dịch vụ AI, Ops | AI chấm, mô hình độc lập chấm; người bấm **Chấm lại** thì điểm người thắng | **Có** | Điểm, nhận xét |
 | 14 | Báo sự cố | Sự cố | Ops, người duyệt | Tạo → luật lập kế hoạch kênh, AI soạn nội dung → người khác duyệt → gửi thông báo và loa cho mọi merchant, xếp tối đa 5 (P1) hoặc 3 (P2) cuộc AI gọi → Đã xử lý → hỏi lại | **Có** (soạn nội dung) | Sự cố, phiên bản, người duyệt |
 | 15 | Danh sách không gọi | AI Call Center → Danh sách không gọi | Ops | Merchant nói "đừng gọi nữa" tự vào danh sách; Ops gỡ, khôi phục kèm lý do | Không | Cờ không gọi, lý do |
@@ -213,9 +215,9 @@ sequenceDiagram
 
 | # | Vấn đề | Quyết định | Lý do |
 | --- | --- | --- | --- |
-| Q-01 | Phân nhóm bằng gì | Luật cứng + chấm điểm tín hiệu trong mã, không dùng mô hình ngôn ngữ để gán nhóm | Ổn định, giải thích được, không tốn lượt gọi mô hình |
-| Q-02 | Nhóm C có đi thẳng tới Sale / FO không | Không. AI gọi và làm giúp từ xa trước; chỉ khi không xong mới tạo ticket Sale / FO kèm hồ sơ | Giảm số ca phải cử người; merchant được giúp ngay |
-| Q-03 | Nhóm A có bị gọi không | Thông báo trước; chỉ gọi nhắc khi hết thời gian chờ mà chưa làm | Không làm phiền người tự làm được |
+| Q-01 | Chấm khả năng tự xử lý và mức khẩn bằng gì | Luật cứng + chấm điểm tín hiệu trong mã, không dùng mô hình ngôn ngữ để gán nhãn hay nhóm | Ổn định, giải thích được, không tốn lượt gọi mô hình |
+| Q-02 | Merchant Cần làm giúp có đi thẳng tới Sale / FO không | Không. AI gọi và làm giúp từ xa trước; chỉ khi không xong mới tạo ticket Sale / FO kèm hồ sơ | Giảm số ca phải cử người; merchant được giúp ngay |
+| Q-03 | Merchant Tự làm được có bị gọi không | Thông báo trước; chỉ gọi nhắc khi hết thời gian chờ mà chưa làm | Không làm phiền người tự làm được |
 | Q-04 | Chuyển người | Không nối máy trực tiếp: tạo ticket kèm hồ sơ, nói rõ đội nào liên hệ trong bao lâu, kết thúc cuộc gọi | Người nhận không phải hỏi lại; hạn xử lý đo được |
 | Q-05 | Tiền và gian lận | Luôn chuyển người bằng luật cố định chạy trước mô hình | Không để mô hình tự quyết việc nhạy cảm |
 | Q-06 | Xác minh người gọi | 4 số cuối căn cước công dân trước khi đọc giao dịch hoặc thao tác thay; sai 3 lần khoá 5 phút | Mã truy cập Hub không phải danh tính |

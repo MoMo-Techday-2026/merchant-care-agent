@@ -64,9 +64,9 @@ Sau khi chạy tại máy (Docker Compose, cổng 8080), mọi yêu cầu `/api`
 
 ```bash
 BASE=http://localhost:8080; CODE=demo
-curl -s -H "x-access-code: $CODE" "$BASE/api/v1/merchants?group=C"            # danh sách merchant nhóm C
+curl -s -H "x-access-code: $CODE" "$BASE/api/v1/merchants?group=C"            # merchant có nhãn Cần làm giúp (group lọc theo khả năng tự xử lý, không theo mức khẩn)
 curl -s -H "x-access-code: $CODE" "$BASE/api/v1/merchants/lookup?q=802"       # tìm theo ba số cuối điện thoại
-curl -s -H "x-access-code: $CODE" "$BASE/api/v1/merchants/M-H00001"           # một hồ sơ: nhóm, lý do, độ tin cậy
+curl -s -H "x-access-code: $CODE" "$BASE/api/v1/merchants/M-H00001"           # một hồ sơ: khả năng tự xử lý, lý do, độ tin cậy, điểm khẩn
 curl -s -H "x-access-code: $CODE" "$BASE/api/v1/handoffs?status=open"         # ca đang chờ người nhận
 curl -s -o /dev/null -w "%{http_code}\n" "$BASE/api/v1/merchants"            # thiếu mã → 401
 curl -s -o /dev/null -w "%{http_code}\n" "$BASE/internal/v1/agent-context/M-H00001"  # API nội bộ → 404
@@ -76,7 +76,7 @@ Kỳ vọng: số điện thoại trong phản hồi ở dạng che, không có 
 
 ## Dữ liệu mẫu
 
-- Seed 67 merchant: 29 từ bộ dữ liệu Hub mẫu, 5 hero `M-H00001`–`M-H00005`, 30 merchant theo bộ dữ liệu v13 và 3 merchant cho câu chuyện ngưỡng duyệt nhóm (`services/data/seed/calibration.ts`). Hero `M-H00005` là merchant của màn điện thoại `/phone`; seed để merchant này ở trạng thái bình thường (nhóm C, lần chăm sóc gần nhất là hỏi thăm định kỳ), chỉ khi có sự cố đang mở thì mới lên nhóm A. Tên, điện thoại, CCCD và giao dịch dùng dữ liệu giả lập. Seed 40 merchant dùng ở các hàng eval luật. Eval cuộc gọi sử dụng các hero từ data-service.
+- Seed 67 merchant: 29 từ bộ dữ liệu Hub mẫu, 5 hero `M-H00001`–`M-H00005`, 30 merchant theo bộ dữ liệu v13 và 3 merchant cho câu chuyện ngưỡng duyệt khả năng tự xử lý (`services/data/seed/calibration.ts`). Hero `M-H00005` là merchant của màn điện thoại `/phone`; seed để merchant này ở trạng thái bình thường (nhóm C theo mức khẩn, lần chăm sóc gần nhất là hỏi thăm định kỳ), chỉ khi có sự cố đang mở thì mới lên nhóm A. Tên, điện thoại, CCCD và giao dịch dùng dữ liệu giả lập. Seed 40 merchant dùng ở các hàng eval luật. Eval cuộc gọi sử dụng các hero từ data-service.
 - Dữ liệu dùng chung giữa các phiên. Nút **Đặt lại dữ liệu** (vai trò Admin) đưa merchant, incident, cuộc gọi và hàng chờ về seed, giữ cấu hình. Nút chỉ hiện khi Hub được build với `VITE_ADMIN_RESET` và server có `ADMIN_CODE`; **Production không bật**, nên chỉ dùng khi chạy local, lúc không còn cuộc gọi nào đang chạy.
 - Thẻ churn so với holdout trên Dashboard là kịch bản dựng sẵn và có nhãn **minh họa**. Số merchant đã nghe loa và đã mở tin trong ứng dụng của mỗi incident đọc từ nhật ký chăm sóc. Phủ chăm sóc, nhóm và hàng chờ đọc từ DB. Audio được phát trong phiên, transcript và kết quả được lưu.
 - Hub chưa đăng nhập theo từng người: mọi người dùng chung một mã truy cập (bảo vệ toàn bộ API công khai); trang đăng nhập hiện chỉ mở vai trò Admin, còn quyền của Ops, CS, Sale/FO đã có trong mã nhưng chưa mở (máy chủ chưa kiểm quyền theo vai trò). Khi chạy dữ liệu thật sẽ đăng nhập SSO, phân quyền theo vai trò và dùng IAM giữa các service.
@@ -205,7 +205,7 @@ vercel deploy --prod  # khi preview ổn
 ## Thứ tự trình diễn
 
 1. Mở **Thống kê**. Kiểm tra tổng 67 merchant và thẻ churn minh họa.
-2. Mở **Cơm Tấm Cô Ba** trong Merchant 360. Xem nhóm B, tình trạng loa và lý do AI gọi. Thử đổi nhóm, xem nhật ký rồi đưa về theo luật.
+2. Mở **Cơm Tấm Cô Ba** trong Merchant 360. Xem khả năng tự xử lý (Cần hướng dẫn), điểm khẩn, tình trạng loa và lý do AI gọi. Thử sửa nhãn khả năng tự xử lý, xem nhật ký rồi đưa về theo luật.
 3. Mở **AI Call Center → Đang diễn ra**. Đợi thẻ cuộc gọi xuất hiện (tối đa khoảng 15 giây sau khi mở Hub), bấm **Lắng nghe**: nghe giọng AI, lời merchant hiện dạng chữ sau dấu đang gõ; có thể tắt tiếng hoặc **Dừng nghe**, kết quả Enrich hiện khi cuộc gọi kết thúc. Sau đó mở **Lịch gọi** trong giờ làm việc. Xem lịch mẫu chuyển trạng thái và mở transcript cuộc gọi mô phỏng từ nhật ký.
 4. Trong **Gọi trực tiếp**, chọn **VOICE**, tìm hero 2 theo 3 số cuối `802` và bấm **Bắt đầu cuộc gọi**. Cấp quyền micro và nói khi thấy **Đang nghe** (Hub ghi âm và nhận dạng bằng Google Speech-to-Text ở server; trình duyệt không ghi được Opus, như Safari bản cũ, thì dùng nhận dạng của trình duyệt). Ngừng nói khoảng 0,8 giây thì Hub hiện **Đang nhận dạng…** rồi gửi câu. Muốn ngắt lời thì cứ nói chen khi AI đang nói (**Cho phép ngắt lời bằng giọng**, bật sẵn; nên đeo tai nghe), hoặc bấm **Ngắt lời**. Hỏi khoản 200.000 đồng, đọc 4 số cuối căn cước công dân khi được yêu cầu (hero 2 Tạp Hóa Minh Anh: `1074`; hero 1 Cơm Tấm Cô Ba: `1037`; hero 3 Trà Sữa Mây: `1111`; merchant tạo qua form: 4 số đã nhập ở ô **4 số cuối căn cước công dân**). Hỏi khoản 2 triệu để chuyển CS thanh toán và nhận ca. Trước khi kết thúc, AI nói đội nào sẽ liên hệ rồi hỏi một lần "còn cần em hỗ trợ gì thêm không ạ?"; trả lời "không" thì AI chào và kết thúc.
 5. Tạo incident cho hero 1. Chọn PIC khác người tạo, duyệt nội dung; xem **Nhật ký sự cố** có dòng "Gửi theo kế hoạch đã duyệt" và mở **Lịch gọi** (merchant trình diễn không bao giờ nằm trong danh sách gọi tự động) rồi đánh dấu đã xử lý.
