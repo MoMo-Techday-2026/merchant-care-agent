@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import { OPENING, addressOf, runCallTurn, splitSentences, spokenAddress, VERIFIED_NOTE, type CallEvent } from "./call.js";
-import type { Llm, TurnResult } from "../llm.js";
+import type { Llm, TurnMsg, TurnResult } from "../llm.js";
 import { makeMerchant } from "../../../../shared/src/testing.js";
 
 function fakeLlm(turns: { text: string; result: TurnResult }[], seen: { system: unknown[]; effort: string; messages: unknown[] }[] = []): Llm {
@@ -13,7 +13,8 @@ function fakeLlm(turns: { text: string; result: TurnResult }[], seen: { system: 
 }
 const throwingLlm = (e: unknown): Llm => ({ async streamTurn() { throw e; }, async parse() { throw e; }, async text() { throw e; } });
 const merchant = makeMerchant({ idLast4: "1234", device: { soundboxOnline: false, offlineSinceDays: 2, simExpiresInDays: 30, batteryPct: 50 } });
-const req = (utt: string | null) => ({ merchant, direction: "outbound" as const, trigger: "Loa offline 2 ngày", llmMessages: [], merchantUtterance: utt, verified: false, misunderstandCount: 0 });
+// askedMore: these cases test the closing itself, as if "còn cần hỗ trợ gì thêm" was already asked (the question has its own describe below)
+const req = (utt: string | null) => ({ merchant, direction: "outbound" as const, trigger: "Loa offline 2 ngày", llmMessages: [], merchantUtterance: utt, verified: false, misunderstandCount: 0, guards: { askedMore: true } });
 const run = async (llm: Llm, utt: string | null) => { const ev: CallEvent[] = []; await runCallTurn(llm, [], req(utt), e => ev.push(e)); return ev; };
 
 describe("splitSentences", () => {
@@ -463,3 +464,102 @@ describe("hệ thống nói câu công bố ngay đầu cuộc gọi (FAST_OPENI
   });
 });
 
+
+describe("\"còn cần hỗ trợ gì thêm\" trước khi kết thúc (một lần mỗi cuộc gọi)", () => {
+  const tan = makeMerchant({ salutation: "anh Tân" });
+  const talk = (text: string) => ({ text, result: { stopReason: "end_turn", content: [{ type: "text", text }], toolUses: [] } as TurnResult });
+  const tools = (text: string, ...uses: { name: string; input: object }[]) => {
+    const u = uses.map((x, k) => ({ id: `${x.name}${k}`, ...x }));
+    return { text, result: { stopReason: "tool_use", content: u.map(x => ({ type: "tool_use", ...x })), toolUses: u } as TurnResult };
+  };
+  const endCall = (text = "") => tools(text, { name: "end_call", input: { outcome: "resolved" } });
+  /** One call turn by turn, state carried like callService (llmMessages, guards, misunderstandCount); stops when a turn ends the call. */
+  async function call(turns: { text: string; result: TurnResult }[], utterances: (string | null)[], o: { misunderstandCount?: number; direction?: "inbound" | "outbound"; trigger?: string } = {}) {
+    const seen: { system: unknown[]; effort: string; messages: unknown[] }[] = [], llm = fakeLlm(turns, seen);
+    let llmMessages: TurnMsg[] = [], guards = {}, misunderstandCount = o.misunderstandCount ?? 0;
+    const out: { says: string[]; ended: boolean; handoffs: number; models: number }[] = [];
+    for (const merchantUtterance of utterances) {
+      const ev: CallEvent[] = [], before = seen.length;
+      await runCallTurn(llm, [], { merchant: tan, direction: o.direction ?? "inbound", trigger: o.trigger ?? "inbound", llmMessages, merchantUtterance, verified: false, misunderstandCount, guards }, e => ev.push(e));
+      const end = ev.at(-1) as Extract<CallEvent, { type: "end" }>;
+      ({ llmMessages, guards, misunderstandCount } = end);
+      out.push({ says: ev.flatMap(e => e.type === "say" ? [e.text] : []), ended: end.ended, handoffs: ev.filter(e => e.type === "handoff").length, models: seen.length - before });
+      if (end.ended) break;
+    }
+    return { out, seen, used: () => seen.length };
+  }
+  const ASK = "Dạ anh Tân còn cần em hỗ trợ gì thêm không ạ?";
+
+  it("(1) xử lý xong → model gọi end_call kèm lời chào: hệ thống bỏ lời chào, hỏi câu này, chưa kết thúc → \"không\" → mức yên tâm → chào, kết thúc", async () => {
+    const { out } = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."), talk("Dạ loa đã kêu lại rồi ạ."),
+      endCall("Dạ em cảm ơn anh Tân, em chào anh ạ."), talk("Dạ anh Tân yên tâm ở mức mấy trên 5 ạ?"), endCall("Dạ em cảm ơn anh ạ."), talk("Dạ em chào anh Tân ạ.")],
+      [null, "loa nhà anh không kêu", "ừ được rồi, cảm ơn em", "không em", "năm"]);
+    expect(out[2]).toEqual({ says: [ASK], ended: false, handoffs: 0, models: 1 }); // no farewell round: the question replaces it
+    expect(out[3]).toMatchObject({ says: ["Dạ anh Tân yên tâm ở mức mấy trên 5 ạ?"], ended: false });
+    expect(out[4]).toEqual({ says: ["Dạ em cảm ơn anh ạ.", "Dạ em chào anh Tân ạ."], ended: true, handoffs: 0, models: 2 });
+    expect(out.flatMap(t => t.says).filter(t => /hỗ trợ gì thêm/.test(t))).toHaveLength(1);
+  });
+
+  it("(2) câu hỏi → merchant nêu việc mới → xử lý tiếp trong cuộc gọi; end_call sau đó kết thúc luôn, không hỏi lại", async () => {
+    const { out, seen } = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."), talk("Dạ loa đã kêu lại rồi ạ."), endCall(),
+      talk("Dạ tiền khách quét mã về ví ngay ạ."), endCall("Dạ em cảm ơn anh ạ."), talk("Dạ em chào anh Tân ạ.")],
+      [null, "loa nhà anh không kêu", "cảm ơn em", "à còn cái này, tiền khách quét mã bao lâu thì về ví em?", "ok cảm ơn em"]);
+    expect(out[2]).toMatchObject({ says: [ASK], ended: false });
+    expect(out[3]).toMatchObject({ says: ["Dạ tiền khách quét mã về ví ngay ạ."], ended: false });
+    expect(seen[3]!.messages.slice(-2)).toEqual([{ role: "assistant", content: [{ type: "text", text: ASK }] }, { role: "user", content: "à còn cái này, tiền khách quét mã bao lâu thì về ví em?" }]);
+    expect(out[4]).toMatchObject({ says: ["Dạ em cảm ơn anh ạ.", "Dạ em chào anh Tân ạ."], ended: true });
+  });
+
+  it("(3) không hỏi: merchant xin không gọi nữa (luật hay model), em không hiểu 2 lần, merchant xúc phạm, đã nói hết rồi / đang bận, chưa nói gì", async () => {
+    const dnc = await call([], ["đừng gọi nữa"]);
+    expect(dnc.out[0]).toMatchObject({ ended: true, models: 0 }); expect(dnc.out[0]!.says.join(" ")).not.toMatch(/hỗ trợ gì thêm/);
+    const dncModel = await call([tools("", { name: "add_to_do_not_call", input: { reason: "merchant không muốn liên lạc" } }, { name: "end_call", input: { outcome: "dnc" } }), talk("Dạ em chào anh Tân ạ.")],
+      ["từ nay em khỏi liên lạc với anh"]);
+    expect(dncModel.out[0]).toMatchObject({ says: ["Dạ em chào anh Tân ạ."], ended: true });
+    const unclear = await call([], ["ờ cái đó á"], { misunderstandCount: 2 });
+    expect(unclear.out[0]).toMatchObject({ ended: true, handoffs: 1 }); expect(unclear.out[0]!.says.at(-1)).toMatch(/em chào anh Tân ạ\.$/);
+    const abuse = await call([tools("Dạ em xin phép dừng cuộc gọi, em chào anh ạ.", { name: "handoff_human", input: { to: "CS", reason: "merchant dùng ngôn từ xúc phạm", summary: "x" } })], ["mày ngu quá"]);
+    expect(abuse.out[0]).toMatchObject({ ended: true, handoffs: 1 });
+    expect(abuse.out[0]!.says).toEqual(["Dạ em xin phép dừng cuộc gọi, em chào anh ạ.", "Dạ em đã ghi nhận, bên hỗ trợ khách hàng sẽ liên hệ anh Tân trong 2 giờ ạ. Em cảm ơn anh Tân, em chào anh Tân ạ."]);
+    for (const said of ["thôi hết rồi em", "anh đang bận, để sau nha", "không cần gì nữa đâu em"]) {
+      const r = await call([endCall("Dạ em cảm ơn anh ạ."), talk("Dạ em chào anh Tân ạ.")], [said]);
+      expect(r.out[0], said).toMatchObject({ says: ["Dạ em cảm ơn anh ạ.", "Dạ em chào anh Tân ạ."], ended: true });
+    }
+    const silent = await call([endCall(), talk("Dạ em chào anh Tân ạ.")], [null]); // no merchant words in the turn (call start): nothing to ask about
+    expect(silent.out[0]).toMatchObject({ ended: true }); expect(silent.out[0]!.says.join(" ")).not.toMatch(/hỗ trợ gì thêm/);
+  });
+
+  it("(4) giao người: câu ghi nhận + câu hỏi (ticket vẫn tạo ngay) → \"không\" → câu chào cuối; model thấy lời merchant và câu hệ thống đã nói", async () => {
+    const esc = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."), endCall(), talk("Dạ em chào anh Tân ạ.")],
+      [null, "tôi muốn khiếu nại", "không em"]);
+    const line = "Dạ em đã ghi nhận, bên hỗ trợ khách hàng sẽ liên hệ anh Tân trong 2 giờ ạ. Anh Tân còn cần em hỗ trợ gì thêm không ạ?";
+    expect(esc.out[1]).toEqual({ says: [line], ended: false, handoffs: 1, models: 0 });
+    expect(esc.seen[1]!.messages.slice(-3)).toEqual([{ role: "user", content: "tôi muốn khiếu nại" }, { role: "assistant", content: [{ type: "text", text: line }] }, { role: "user", content: "không em" }]);
+    expect(esc.out[2]).toEqual({ says: ["Dạ em chào anh Tân ạ."], ended: true, handoffs: 0, models: 2 });
+    const ticket = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."),
+      tools("Dạ để em ghi lại yêu cầu này ạ. ", { name: "create_ticket", input: { team: "CS", category: "out_of_scope", summary: "Hỏi vay vốn" } }), endCall(), talk("Dạ em chào anh Tân ạ.")],
+      [null, "cho anh vay vốn được không em", "hết rồi em"]);
+    expect(ticket.out[1]).toMatchObject({ says: ["Dạ để em ghi lại yêu cầu này ạ.", line], ended: false });
+    expect(ticket.out[2]).toMatchObject({ says: ["Dạ em chào anh Tân ạ."], ended: true });
+  });
+
+  it("(5) không bao giờ hỏi hai lần: model tự hỏi (câu hỏi có \"gì nữa\") → end_call sau đó kết thúc luôn", async () => {
+    const { out } = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."), talk("Dạ loa đã kêu lại rồi ạ. Anh Tân còn cần em giúp gì nữa không ạ?"),
+      endCall(), talk("Dạ em chào anh Tân ạ.")], [null, "loa nhà anh không kêu", "à ok em"]);
+    expect(out[1]!.says).toEqual(["Dạ loa đã kêu lại rồi ạ.", "Anh Tân còn cần em giúp gì nữa không ạ?"]);
+    expect(out[2]).toEqual({ says: ["Dạ em chào anh Tân ạ."], ended: true, handoffs: 0, models: 2 });
+    const twice = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."), endCall(), endCall(), talk("Dạ em chào anh Tân ạ.")],
+      [null, "ok cảm ơn em", "à ok"]); // answered with neither "không" nor a new issue: still asked only once
+    expect(twice.out.map(t => t.says)).toEqual([expect.any(Array), [ASK], ["Dạ em chào anh Tân ạ."]]);
+    expect(twice.out[2]!.ended).toBe(true);
+    // outbound incident update call: the prompt has the model ask it right after the update; the merchant's "không" then ends the call
+    const update = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em gọi lại về sự cố đã báo ạ. Quán mình có cần em hỗ trợ gì thêm không ạ?"), endCall(), talk("Dạ em chào anh Tân ạ.")],
+      [null, "không em"], { direction: "outbound", trigger: "incident" });
+    expect(update.out[1]).toEqual({ says: ["Dạ em chào anh Tân ạ."], ended: true, handoffs: 0, models: 2 });
+  });
+
+  it("câu không phải lời chào vẫn phát ngay (không bị giữ); câu chào giữa cuộc mà không kết thúc vẫn được nói", async () => {
+    const { out } = await call([talk("Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ."), talk("Dạ em chào anh Tân, loa đã kêu lại ạ. Anh thử nghe nhé.")], [null, "alo"]);
+    expect(out[1]!.says).toEqual(["Dạ em chào anh Tân, loa đã kêu lại ạ.", "Anh thử nghe nhé."]);
+  });
+});

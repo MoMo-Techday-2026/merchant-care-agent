@@ -36,10 +36,22 @@ export const WAIT_LINES = ["Dạ {x} chờ {me} một chút ạ.", "Dạ {me} ki
 const SLOW_TOOLS = new Set(["get_recent_transactions", "get_device_status", "remote_reset_device", "play_test_sound"]);
 const NO_WAIT_TOOLS = new Set(["add_to_do_not_call", "end_call", "handoff_human", "verify_caller"]);
 const isSlow = (u: { name: string; input: unknown }) => SLOW_TOOLS.has(u.name) || (u.name === "renew_sim" && (u.input as { consentConfirmed?: unknown } | null)?.consentConfirmed === true);
-/** One closing for every case that needs a person (no live transfer): recorded, who calls back within the window the system returned, polite goodbye. */
-export const recordedLine = (to: Handoff["to"], within: string, who: string, extra = "", me = "em") =>
-  `Dạ ${me} đã ghi nhận, bên ${LABEL[to]} sẽ liên hệ ${who} ${within} ạ.${extra ? ` ${extra}` : ""} ${cap(me)} cảm ơn ${who}, ${me} chào ${who} ạ.`;
+/** One closing for every case that needs a person (no live transfer): recorded, who calls back within the window the system returned, then the
+ * "anything else" question (`ask`, the call stays open) or a polite goodbye. */
+export const recordedLine = (to: Handoff["to"], within: string, who: string, extra = "", me = "em", ask = false) =>
+  `Dạ ${me} đã ghi nhận, bên ${LABEL[to]} sẽ liên hệ ${who} ${within} ạ.${extra ? ` ${extra}` : ""} ${ask ? cap(askLine(who, me)) : `${cap(me)} cảm ơn ${who}, ${me} chào ${who} ạ.`}`;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Asked once per call before it ends (guards.askedMore), by the model or, when the model goes to end the call without it, by the system. */
+export const askLine = (who: string, me = "em") => `${who} còn cần ${me} hỗ trợ gì thêm không ạ?`;
+// a question sentence of the model that already asks it ("anh không cần làm gì nữa ạ." has no "?")
+const ASKED_MORE = /gì (?:thêm|nữa|khác)|thêm (?:gì|việc|chuyện|vấn đề)|còn (?:\p{L}+ ){0,4}gì|(?:việc|chuyện|vấn đề|thắc mắc) (?:gì )?khác|(?:hỗ trợ|giúp) thêm/iu;
+// the merchant already said they need nothing else, or is busy: no question
+const NOTHING_ELSE = /không (?:cần|còn) (?:\p{L}+ ){0,2}(?:gì|chi)|không có gì (?:thêm|nữa|khác)|hết rồi|(?:vậy|thế|nhiêu đó|chừng đó) thôi|(?<!\p{L})bận(?!\p{L})/iu;
+// a handoff that ends the call at once: unclear twice, abuse, a line the merchant cannot hear
+const CLOSE_NOW = /không hiểu|xúc phạm|quấy rối|không nghe|đường truyền/iu;
+// a goodbye sentence: held back until the round shows the call really ends (the question replaces it)
+const BYE = /(?<!\p{L})(?:em|con) (?:xin )?chào(?!\p{L})|tạm biệt|chúc (?:anh|chị|cô|chú|bác|quán|mình)(?!\p{L})/iu;
+const ENDS = new Set(["end_call", "handoff_human", "create_ticket", "schedule_fo"]);
 
 // a kin word the merchant uses for themself; "cô ấy", "chú ý", "bác sĩ"… are not
 const KIN = /(?<![\p{L}\d])(cô|chú|bác|anh|chị)(?![\p{L}\d])(?! (?:ấy|ta|kia|ý|sĩ|giáo))/giu;
@@ -118,9 +130,13 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     return out;
   };
   let spoke = false;
-  const say = (t: string) => {
+  const held: string[] = [];
+  const say = (t: string) => { if (held.length || (!s.guards.askedMore && req.llmMessages.length > 0 && BYE.test(t))) held.push(t); else speak(t); };
+  const flush = () => held.splice(0).forEach(t => speak(t));
+  const speak = (t: string) => {
     const text = voice(t); if (!text) return;
     spoke = true; s.spoken!.push(text);
+    if (/\?$/.test(text) && ASKED_MORE.test(text)) s.guards.askedMore = true;
     // heard as two clips, one transcript line: a lowercase start continues the OPENING's comma, a capital starts a new sentence
     const line = opened ? `${text[0] === text[0]!.toLowerCase() ? OPENING : OPENING.slice(0, -1) + "."} ${text}` : undefined; opened = false;
     emit({ type: "say", text, ...(line ? { line } : {}) });
@@ -141,12 +157,13 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   // "Không hiểu": the agent searched the KB for what the merchant said and found nothing. Consecutive count; any other merchant turn resets it.
   let noKbHit = false;
   const finish = () => emit({ type: "end", llmMessages: messages, verified: s.verified, verifyFails: s.verifyFails ?? 0, misunderstandCount: req.merchantUtterance ? (noKbHit ? req.misunderstandCount + 1 : 0) : req.misunderstandCount, patch: s.patch, ended: s.ended, guards: s.guards });
-  /** Every person-needed case: the handoff IS the ticket (data side queues it with priority + dossier), then the fixed line, then the call ends. */
-  const handoff = (h: Handoff) => {
+  /** Every person-needed case: the handoff IS the ticket (data side queues it with priority + dossier), then the fixed line, then "anything else" (ask) or the call ends. */
+  const handoff = (h: Handoff, ask = false) => {
     s.handoff = { ...h, ...ticketPriority(s, h.to, h.priority), dossier: h.dossier ?? dossierOf(s, h.to, { issue: h.summary ?? h.reason, whyFailed: h.reason }) };
-    s.ended = true;
+    s.ended = !ask;
+    if (h.to === "RISK") s.guards.riskHold = true; // the call may go on: no money or device action after a fraud ticket (as create_ticket RISK)
     emit({ type: "handoff", handoff: s.handoff });
-    return closing(h.to, recordedLine(h.to, `trong ${durationVi(s.handoff.slaMinutes!)}`, whoNow(), "", me));
+    return closing(h.to, recordedLine(h.to, `trong ${durationVi(s.handoff.slaMinutes!)}`, whoNow(), "", me, ask));
   };
   const timeUp = () => {
     s.ended = true;
@@ -156,12 +173,23 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
   if (req.signal?.aborted) return timeUp();
 
   const said = req.merchantUtterance === null ? null : sanitizeUtterance(req.merchantUtterance) || "…"; // "…": the caller said only a forged line or markup
+  /** The call is about to end: ask "anything else" instead (once per call, only in reply to the merchant; not after an opt-out, a "nothing else",
+   * or a handoff in CLOSE_NOW). Asking drops held goodbye text; otherwise it is said. */
+  const ending = (why = "") => {
+    const ask = said !== null && !s.guards.askedMore && !s.patch.flags?.doNotCall && !NOTHING_ELSE.test(said) && !CLOSE_NOW.test(why);
+    if (ask) { held.length = 0; s.guards.askedMore = true; } else flush();
+    return ask;
+  };
   if (said) {
     const text = said;
     const optOut = isExplicitDoNotCall(text);
     if (optOut) tool("add_to_do_not_call", { reason: text.slice(0, 300) });
     const esc = checkEscalation({ text, misunderstandCount: req.misunderstandCount, amount: reportedPaymentAmount(text) }, req.rules);
-    if (esc) { handoff({ ...esc, summary: cleanText(s, `Merchant nói: "${text}"`) }); return finish(); }
+    if (esc) {
+      const ask = ending(esc.reason), line = handoff({ ...esc, summary: cleanText(s, `Merchant nói: "${text}"`) }, ask);
+      if (ask) messages.push({ role: "user", content: text }, { role: "assistant", content: [{ type: "text", text: line }] }); // the call goes on: the model sees what was said
+      return finish();
+    }
     if (optOut) {
       s.ended = true;
       emit({ type: "say", text: `Dạ ${me} ghi nhận, MoMo sẽ không chủ động gọi chăm sóc nữa ạ. ${cap(me)} chào ${whoNow()} ạ.` });
@@ -192,6 +220,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
       if (req.signal?.aborted) return timeUp();
       if (r.stopReason === "refusal") { handoff({ to: "CS", reason: "Trợ lý AI không xử lý được yêu cầu" }); emit({ type: "error", code: "refusal" }); settled = true; break; }
       if (buf.trim()) say(buf.trim());
+      if (!r.toolUses.some(u => ENDS.has(u.name))) flush();
       messages.push({ role: "assistant", content: r.content }); // content đã lọc bởi streamTurn
       if (toolText && (r.stopReason !== "tool_use" || r.toolUses.length === 0)) { // the dropped words were meant as a tool call: ask once more for the real call
         toolText = false;
@@ -221,14 +250,21 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
       }
       messages.push({ role: "user", content: results }); // mọi tool_result trong 1 message
       if (lockHit && !s.handoff && !s.recorded) { // locked owner check: the fixed lock line, then a CS ticket and its fixed line; not left to the model
-        const lock = verifyLockedLine(whoNow(), me);
+        const ask = ending(), lock = verifyLockedLine(whoNow(), me);
         s.spoken!.push(lock); emit({ type: "say", text: lock });
-        const line = handoff({ to: "CS", reason: "Đọc sai 4 số cuối căn cước nhiều lần, tạm khóa xác minh" });
+        const line = handoff({ to: "CS", reason: "Đọc sai 4 số cuối căn cước nhiều lần, tạm khóa xác minh" }, ask);
         messages.push({ role: "assistant", content: [{ type: "text", text: `${lock} ${line}` }] }); settled = true; break;
       }
-      if (s.handoff || s.recorded) { // person needed: the fixed line says who calls back and when (only what the tool returned), then the call ends
-        const line = s.handoff ? handoff(s.handoff) : closing(s.recorded!.to, recordedLine(s.recorded!.to, s.recorded!.within, whoNow(), s.recorded!.extra, me));
+      if (s.handoff || s.recorded) { // person needed: the fixed line says who calls back and when (only what the tool returned), then "anything else" or the call ends
+        const ask = ending(s.handoff ? `${s.handoff.reason} ${s.handoff.dossier?.whyFailed ?? ""}` : "");
+        const line = s.handoff ? handoff(s.handoff, ask) : closing(s.recorded!.to, recordedLine(s.recorded!.to, s.recorded!.within, whoNow(), s.recorded!.extra, me, ask));
+        s.ended = !ask;
         messages.push({ role: "assistant", content: [{ type: "text", text: line }] }); settled = true; break;
+      }
+      if (s.ended && ending()) { // end_call before "anything else": the system asks it instead of the goodbye; the call stays open, the next end_call ends it
+        const q = spoke ? cap(askLine(whoNow(), me)) : `Dạ ${askLine(whoNow(), me)}`;
+        s.ended = false; s.spoken!.push(q); emit({ type: "say", text: q });
+        messages.push({ role: "assistant", content: [{ type: "text", text: q }] }); settled = true; break;
       }
       if (s.ended) { // end_call: cho model nói câu chào cuối 1 lần rồi dừng
         const bye = await llm.streamTurn({ system, tools: TOOL_DEFS, messages, effort: "low", signal: req.signal }, () => {});
@@ -240,6 +276,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
         messages.push({ role: "assistant", content: bye.content });
         settled = true; break;
       }
+      flush();
     }
     if (!settled) handoff({ to: "CS", reason: "Trợ lý AI chưa xử lý xong yêu cầu" });
   } catch (e) {

@@ -246,7 +246,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           if (lockedUntil) audits.push({ actor: "agent", entity: "merchant", entityId: b.merchantId, action: "verify_locked", after: lockedUntil, reason: `Đọc sai 4 số cuối căn cước ${VERIFY_LOCK.fails} lần: tạm khoá xác minh qua điện thoại ${VERIFY_LOCK.minutes} phút` });
         }
         audit.addMany(audits);
-        if (b.ended && b.handoff) handoffs.addOrLink({ ...b.handoff, merchantId: b.merchantId, callId: id, summary: b.handoff.summary || b.handoff.reason, ...(r.ucode && { signals: [r.ucode] }) }); // a repeat "xin gặp người" joins the open ticket
+        if (b.handoff) handoffs.addOrLink({ ...b.handoff, merchantId: b.merchantId, callId: id, summary: b.handoff.summary || b.handoff.reason, ...(r.ucode && { signals: [r.ucode] }) }); // a repeat "xin gặp người" joins the open ticket; queued in the turn its "đã ghi nhận" is said, also when the call goes on
         return { seq };
       });
     },

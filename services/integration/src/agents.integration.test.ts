@@ -56,7 +56,8 @@ describe("2 · Callbot gọi ra trực tiếp: câu chuyện gia hạn SIM của
       [{ name: "renew_sim", input: { months: 12, consentConfirmed: true } }], [{ name: "verify_caller", input: { idLast4: "0000" } }], "Dạ bốn số chưa khớp, chị đọc lại giúp em ạ.", // turn 1
       [{ name: "verify_caller", input: { idLast4: id4 } }], [{ name: "renew_sim", input: { months: 12, consentConfirmed: false } }], "Dạ gói mười hai tháng, trừ ví MoMo, chị đồng ý không ạ?", // turn 2
       [{ name: "renew_sim", input: { months: 12, consentConfirmed: true } }], "Dạ em gia hạn xong rồi ạ.",   // turn 3
-      [{ name: "end_call", input: { outcome: "resolved" } }], "Dạ em chào chị ạ.",                           // turn 4 (+ the farewell round)
+      [{ name: "end_call", input: { outcome: "resolved" } }],                                              // turn 4: the system asks "còn cần gì thêm" instead
+      [{ name: "end_call", input: { outcome: "resolved" } }], "Dạ em chào chị ạ.",                           // turn 5 (+ the farewell round)
     ];
     const s = scriptedLlm({ enrich, callbot: rounds }), rt2 = await runtime(s); void s0; void rt;
     const ev = async (seq: number, utterance: string | null) => turn(rt2, { callId, merchantId: BM, seq, utterance });
@@ -66,12 +67,15 @@ describe("2 · Callbot gọi ra trực tiếp: câu chuyện gia hạn SIM của
       perTurn.push(s.of("callbot").length - n);
       expect(e.find(x => x.type === "end")!.data).toMatchObject({ seq: seq + 1, ended: false });
     }
-    const last = await ev(4, "cảm ơn em");
-    expect(last.find(x => x.type === "end")!.data).toMatchObject({ seq: 5, ended: true });
+    const asked = await ev(4, "cảm ơn em");
+    expect(asked.find(x => x.type === "end")!.data).toMatchObject({ seq: 5, ended: false });
+    expect(asked.filter(x => x.type === "say").map(x => x.data.text)).toEqual([expect.stringMatching(/^Dạ chị .*còn cần em hỗ trợ gì thêm không ạ\?$/)]);
+    const last = await ev(5, "không em");
+    expect(last.find(x => x.type === "end")!.data).toMatchObject({ seq: 6, ended: true });
     expect(last.find(x => x.type === "enriched")!.data).toMatchObject({ groupBefore: "B", groupAfter: "B" });
     expect(perTurn).toEqual([1, 3, 3, 2]);
     const call = (await api(rt2).get(`/api/v1/calls/${callId}`).set(H).expect(200)).body;
-    expect(call.actions.map((a: { tool: string }) => a.tool)).toEqual(["renew_sim", "verify_caller", "verify_caller", "renew_sim", "renew_sim", "end_call"]);
+    expect(call.actions.map((a: { tool: string }) => a.tool)).toEqual(["renew_sim", "verify_caller", "verify_caller", "renew_sim", "renew_sim", "end_call", "end_call"]);
     const out = call.actions.map((a: { result: string }) => a.result);
     expect(out[0]).toMatch(/^caller_not_verified/); expect(JSON.parse(out[1])).toEqual({ verified: false }); expect(JSON.parse(out[2])).toEqual({ verified: true });
     expect(out[3]).toMatch(/^consent_required/); expect(JSON.parse(out[4])).toMatchObject({ renewed: true, months: 12, price: 50000 });
@@ -120,14 +124,16 @@ describe("3 · call_regrouped (Điều phối sau cuộc gọi) khi luật đổ
   const threeCalls = async (rt: Awaited<ReturnType<typeof runtime>>) => {
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) {
-      const callId = uuid(), e = await turn(rt, { callId, merchantId: M, direction: "inbound", seq: 0, utterance: "loa nhà chị vẫn không kêu" });
+      const callId = uuid();
+      expect((await turn(rt, { callId, merchantId: M, direction: "inbound", seq: 0, utterance: "loa nhà chị vẫn không kêu" })).find(x => x.type === "end")!.data).toMatchObject({ ended: false }); // "còn cần gì thêm"
+      const e = await turn(rt, { callId, merchantId: M, direction: "inbound", seq: 1, utterance: "không em" });
       expect(e.find(x => x.type === "end")!.data).toMatchObject({ ended: true });
       ids.push(callId);
       if (i === 2) expect(e.find(x => x.type === "enriched")!.data).toMatchObject({ groupBefore: "B", groupAfter: "C" });
     }
     return ids;
   };
-  const script = () => scriptedLlm({ enrich: FAILED, callbot: Array.from({ length: 3 }, () => [[{ name: "end_call", input: { outcome: "unresolved" } }], "Dạ em chào chị ạ."] as Round[]).flat() });
+  const script = () => scriptedLlm({ enrich: FAILED, callbot: Array.from({ length: 3 }, () => [[{ name: "end_call", input: { outcome: "unresolved" } }], [{ name: "end_call", input: { outcome: "unresolved" } }], "Dạ em chào chị ạ."] as Round[]).flat() });
   it("Điều phối viết đúng một lời giải thích (2 lượt model), lưu một dòng nhật ký; gọi kết thúc lại không chạy lại", async () => {
     log = errorLog();
     const s = script(), rt = await runtime(s), ids = await threeCalls(rt);

@@ -16,7 +16,8 @@ describe("prompt hồ sơ và việc bot tự làm", () => {
     expect(s).not.toMatch(/không tự gia hạn/);
     expect(s).toMatch(/chỉ khi merchant nói đồng ý mới gọi renew_sim với consentConfirmed=true/);
     expect(s).not.toMatch(/KHÔNG kết thúc cuộc gọi|giữ cuộc gọi/);
-    expect(s).toMatch(/Hệ thống tự nói "Dạ em đã ghi nhận, bên \.\.\. sẽ liên hệ[^\n]*KẾT THÚC cuộc gọi/);
+    expect(s).toMatch(/Hệ thống tự nói "Dạ em đã ghi nhận, bên \.\.\. sẽ liên hệ[^\n]*còn cần em hỗ trợ gì thêm không[^\n]*KẾT THÚC cuộc gọi/);
+    expect(s).toMatch(/trước tiên hỏi MỘT lần "anh\/chị còn cần em hỗ trợ gì thêm không ạ\?"[^\n]*Merchant nêu việc mới[^\n]*Merchant nói không[^\n]*yên tâm ở mức mấy trên 5/);
     expect(s).toMatch(/không hứa được duyệt/i);
   });
 });
