@@ -14,7 +14,7 @@ const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${St
 export default function FloatingCall() {
   const { call, muted, toggleMute } = useSharedCall();
   const { pathname } = useLocation(), [params] = useSearchParams(), navigate = useNavigate();
-  const onCallTab = pathname === '/ai-calls' && (params.get('tab') ?? 'live') === 'live'; // the full phone is already on screen there
+  const onCallTab = pathname === '/ai-calls' && params.get('tab') === 'live'; // the full phone is already on screen there
   const c = call.call, id = c?.id;
   const [mode, setMode] = useState<Mode>('prompt');
   useEffect(() => setMode('prompt'), [id]); // each new call asks again

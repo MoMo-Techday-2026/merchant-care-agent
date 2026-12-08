@@ -4,28 +4,28 @@ import type { Group, MerchantRow, AuditRow, TouchpointView, Merchant360, Timelin
 import type { ColumnDef } from '@tanstack/react-table';
 import { useMerchant, useMerchants, useMerchantTimeline } from '../services/api';
 import { careTypes, confidenceText, groupText } from '../lib/careLabels';
-import GroupPill from '../components/GroupPill';
+import GroupPill, { GroupLegend } from '../components/GroupPill';
+import GroupTrend from '../components/GroupTrend';
 import { auditValue, date, noShout, num, pct, plain, relative } from '../lib/format';
 import { label, MERCHANT_TAB_ALIAS, merchantTabs, stages } from '../lib/labels';
-import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton, Tabs } from '../components/ui';
+import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, MerchantLink, PageTitle, Select, Skeleton, Tabs, StoreAvatar } from '../components/ui';
 import { closedNote, deviceNote, MISMATCH_TEXT } from '../lib/deviceConfirm';
 import CareRouting, { VerifyLock } from '../components/CareRouting';
 import CareSummary from '../components/CareSummary';
+import UrgencyHourly from '../components/UrgencyHourly';
 import ScheduleCall from '../components/ScheduleCall';
 import Handoffs from '../components/Handoffs';
 import OrchestrationNote from '../components/OrchestrationNote';
 import GroupReview, { AuditTag, ReviewBanner } from '../components/GroupReview';
-import { ThresholdHint } from '../components/ThresholdCard';
 import { backTo, RETURNING } from '../lib/backTo';
 import { PillSelect, SortSelect } from '../components/Filters';
 import { useState } from 'react';
-import OwnerAvatar from '../components/OwnerAvatar';
 
 /** Danh sách Merchant: mỗi dòng một hàng chữ, ít màu. Chi tiết đầy đủ ở hồ sơ 360; chữ dài cắt bớt, rê chuột để xem đủ. */
 function MerchantCell({ m }: { m: MerchantRow }) {
   const area = [m.district, m.province].filter(Boolean).join(', ');
   return <Link title={`${noShout(m.storeName)} · ${area}`} className="merchant-link" to={`/merchants/${m.id}`}>
-    <OwnerAvatar salutation={m.salutation} ownerName={m.ownerName}/>
+    <StoreAvatar name={m.storeName} industry={m.industry}/>
     <span className="cell-2l"><strong className="ellipsis">{noShout(m.storeName)}</strong><small className="ellipsis">{m.needsReview && m.reviewAudit && <AuditTag compact/>}{m.id} · {area}</small></span>
   </Link>;
 }
@@ -57,20 +57,31 @@ export const merchantColumns: ColumnDef<MerchantRow>[] = [
   { id:'merchant', accessorKey:'storeName', header:'Merchant', size:23, cell:({row})=><MerchantCell m={row.original}/> },
   { accessorKey:'group', header:'Nhóm', size:7, cell:({row:{original:m}})=><GroupPill m={m} detail={`${label(m.rule)} · ${confidenceText(m.confidence).toLowerCase()}`}/> },
   { accessorKey:'stage', header:'Chặng', size:12, cell:({row})=><span className="ellipsis narrow">{stages[row.original.stage] ?? row.original.stage}</span> },
-  { id:'ai', accessorFn:m=>m.updatedAt ?? '', header:'Hoạt động gần nhất', size:21, cell:({row:{original:m}})=>{ const t = plain(m.aiNote?.text) || 'Chưa có hoạt động';
+  { id:'ai', accessorFn:m=>m.updatedAt ?? '', header:'Hoạt động gần nhất', size:19, cell:({row:{original:m}})=>{ const t = plain(m.aiNote?.text) || 'Chưa có hoạt động';
     return <span className="cell-2l"><span className="ellipsis" title={t}>{t}</span><small className="muted">{m.aiNote?.at ? relative(m.aiNote.at) : m.createdAt ? `Tạo ${relative(m.createdAt).toLowerCase()}` : '—'}</small></span>; } },
   { id:'touch', header:'Bước tiếp theo', size:15, cell:({row})=><NextStep m={row.original}/> },
   { id:'transactions', accessorFn:m=>m.stats.txn7d, header:'GD 7 ngày', size:9, cell:({row})=><span className="num-cell">{num(row.original.stats.txn7d)}</span> },
-  { id:'attention', header:'Cần chú ý', size:13, cell:({row})=>{ const a = attention(row.original);
+  { id:'attention', header:'Cần chú ý', size:15, cell:({row})=>{ const a = attention(row.original);
     return a.length ? <span className="attn" title={a.map(x => x[0]).join(' · ')}><i className={a[0]![1]}/><span className="ellipsis">{a[0]![0]}</span>{a.length > 1 && <small className="muted">+{a.length - 1}</small>}</span> : <span className="muted">—</span>; } },
 ];
+/** Cột nhóm A / B / C tách làm hai (tab Mức độ urgent ở Dữ liệu merchant, Điều phối chăm sóc): cùng nhóm, cùng sắp xếp theo nhóm, khác cách đọc.
+ * Mức urgent: chữ cái A Khẩn (đỏ) · B Hơi khẩn (cam) · C Bình thường (xanh biển), B nghiêng thì "→A / →C". Tự xử lý: Tự làm được / Cần hướng dẫn / Cần làm giúp (hồng). */
+const groupWhy = (m: MerchantRow) => `${label(m.rule)} · ${confidenceText(m.confidence).toLowerCase()}`;
+const groupBase = merchantColumns.find(c => (c as { accessorKey?: string }).accessorKey === 'group')!;
+export const urgencyColumn = (header: string, size: number) =>
+  ({ ...groupBase, id: 'urgency', header, size, cell: ({ row: { original: m } }: { row: { original: MerchantRow } }) => <GroupPill urgency m={m} detail={groupWhy(m)}/> }) as ColumnDef<MerchantRow>;
+export const selfColumn = (header: string, size: number) =>
+  ({ ...groupBase, id: 'self', header, size, cell: ({ row: { original: m } }: { row: { original: MerchantRow } }) => <GroupPill words m={m} detail={groupWhy(m)}/> }) as ColumnDef<MerchantRow>;
 
 
-/** Danh sách merchant nay là tab Thông tin merchant trong Dữ liệu merchant; /merchants chuyển về đây. */
-export const MERCHANT_LIST = '/master-data?tab=merchants';
+
+/** Danh sách merchant nay là tab Mức độ urgent trong Dữ liệu merchant; /merchants chuyển về đây. */
+export const MERCHANT_LIST = '/master-data?tab=urgent';
 const SORTS: [string, string][] = [['updated', 'Cập nhật gần nhất'], ['created', 'Tạo gần nhất']];
-/** Danh sách merchant; `embedded` = nằm trong tab Thông tin merchant của Dữ liệu merchant (trang đó có tiêu đề riêng). */
-export default function Merchants({ embedded = false }: { embedded?: boolean }) {
+/** Danh sách merchant; `embedded` = nằm trong tab của Dữ liệu merchant (trang đó có tiêu đề riêng).
+ * `urgency` (tab Mức độ urgent): biểu đồ số merchant A / B / C theo ngày ở đầu trang; mức urgent A Khẩn (đỏ) / B Hơi khẩn (cam) / C Bình thường (xanh biển) (cột "Mức độ urgent", 3 box lọc);
+ * cạnh đó có cột "Mức độ tự xử lý" (Tự làm được / Cần hướng dẫn / Cần làm giúp = A / B / C), chấm như cũ (cùng nhãn nhóm, độ nghiêng, quy tắc và độ tin cậy trong tooltip). */
+export default function Merchants({ embedded = false, urgency = false }: { embedded?: boolean; urgency?: boolean }) {
   const [params, setParams] = useSearchParams();
   const group = careTypes.find(g=>g===params.get('careType'));
   const review = params.get('review') === '1';
@@ -88,25 +99,29 @@ export default function Merchants({ embedded = false }: { embedded?: boolean }) 
   // Chờ duyệt nhóm: cột "Cần chú ý" đổi thành nút Duyệt; duyệt liền một mạch theo thứ tự đang hiện
   const [reviewing, setReviewing] = useState<{ ids: string[]; start: number } | null>(null);
   const startReview = (id?: string) => { const ids = items.filter(m => m.needsReview).map(m => m.id); if (ids.length) setReviewing({ ids, start: Math.max(0, id ? ids.indexOf(id) : 0) }); };
-  const columns = review ? merchantColumns.map(c => c.id === 'attention' ? { id: 'review', header: '', size: 13, cell: ({ row }: { row: { original: MerchantRow } }) => row.original.needsReview
-    ? <Button small variant="primary" onClick={() => startReview(row.original.id)}>Duyệt nhóm</Button> : <span className="muted">Đã duyệt</span> } as ColumnDef<MerchantRow> : c) : merchantColumns;
+  // size = % chiều rộng bảng: thêm một cột thì bớt đều ở các cột chữ dài
+  const SIZES: Record<string, number> = { merchant: 19, stage: 10, ai: 13, touch: 13, transactions: 8, attention: 12 };
+  const base = urgency ? merchantColumns.flatMap(c => (c as { accessorKey?: string }).accessorKey === 'group' ? [urgencyColumn('Mức độ urgent', 12.5), selfColumn('Mức độ tự xử lý', 12.5)] : (k => SIZES[k] ? [{ ...c, size: SIZES[k] }] : [c])(c.id ?? (c as { accessorKey?: string }).accessorKey ?? '')) : merchantColumns;
+  const columns = review ? base.map(c => c.id === 'attention' ? { id: 'review', header: '', size: c.size, cell: ({ row }: { row: { original: MerchantRow } }) => row.original.needsReview
+    ? <Button small variant="primary" onClick={() => startReview(row.original.id)}>Duyệt nhóm</Button> : <span className="muted">Đã duyệt</span> } as ColumnDef<MerchantRow> : c) : base;
   return <>
     {!embedded && <PageTitle title="Merchant"/>}
+    {urgency && <GroupTrend/>}{/* tab Mức độ urgent: biểu đồ số merchant A / B / C theo ngày ở đầu trang */}
     {/* Tìm và lọc ở thanh công cụ; sắp xếp đặt ngay trên bảng */}
     <div className="list-toolbar">
       <label className="search-box"><Search size={16}/><input value={q} onChange={e=>filter('q',e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc số điện thoại" aria-label="Tìm merchant"/></label>
       <div className="toolbar-filters">
-        <PillSelect label="Nhóm" value={group ?? ''} options={[['', 'Tất cả'], ...careTypes.map(g => [g, g] as [string, string])]} onChange={v=>filter('careType',v)}/>
         <PillSelect label="Chặng" value={stage} options={[['', 'Tất cả'], ...Object.entries(stages)]} onChange={v=>filter('stage',v)}/>
         <button type="button" className={`chip-toggle ${review ? 'on' : ''}`} aria-pressed={review} onClick={()=>filter('review', review ? '' : '1')}>Chờ duyệt nhóm</button>
       </div>
     </div>
     <div>{isPending ? <Skeleton/> : !data ? <ErrorState onRetry={()=>void refetch()}/> : <>
       {items.some(m=>m.orchestration?.status==='pending') && <div className="notice info mb16" role="status"><LoaderCircle className="spin" size={16}/>Lên kế hoạch chăm sóc đang phân nhóm…</div>}
-      {review && <ReviewBanner count={items.filter(m => m.needsReview).length} auditCount={items.filter(m => m.needsReview && m.reviewAudit).length} hint={<ThresholdHint/>} onStart={() => startReview()}/>}
+      {review && <ReviewBanner count={items.filter(m => m.needsReview).length} auditCount={items.filter(m => m.needsReview && m.reviewAudit).length} onStart={() => startReview()}/>}
       <div className="list-head"><span><b>{num(items.length)}</b> merchant</span>
         <SortSelect value={sort} options={SORTS} onChange={v=>filter('sort', v === 'updated' ? '' : v)}/>
       </div>
+      <GroupLegend boxes urgency={urgency} value={group ?? ''} onPick={g=>filter('careType',g)}/>{/* 3 box A/B/C (tab urgent: A Khẩn / B Hơi khẩn / C Bình thường) thay cho bộ lọc Nhóm */}
       <DataTable key={sort + (review ? 'r' : '')} className="sticky-first merchant-table num-col-6" data={items} columns={columns} pageParam="trang" empty={review ? {title:'Không còn merchant chờ duyệt nhóm',text:'Mọi merchant đã có nhóm chắc chắn.'} : {title:'Không có merchant phù hợp',text:'Thử đổi từ khóa hoặc bộ lọc.'}}/>
       {reviewing && <GroupReview ids={reviewing.ids} start={reviewing.start} onClose={() => setReviewing(null)}/>}
     </>}</div>
@@ -197,7 +212,7 @@ export function Merchant360() {
     {reviewOne && <GroupReview ids={[row.id]} onClose={() => setReviewOne(false)}/>}
     <Tabs items={merchantTabs} value={tab}/>
     <div className="section-gap stack">
-      {tab==='detail' && <><div className="grid2">{profile}{summary}</div>{row.orchestration && <OrchestrationNote o={row.orchestration}/>}</>}
+      {tab==='detail' && <><UrgencyHourly v={v}/><div className="grid2">{profile}{summary}</div>{row.orchestration && <OrchestrationNote o={row.orchestration}/>}</>}
       {tab==='device' && deviceList}
       {tab==='journey' && <Journey v={v} onCall={openCall}/>}
       {tab==='transactions' && <Card title="Giao dịch theo ngày" description={`7 ngày: ${row.stats.txn7d} giao dịch · Gần nhất ${date(row.stats.lastTxnAt)}`}>

@@ -6,7 +6,7 @@ import type { MerchantProfile, SegmentResult } from "./types.js";
 /** Điều phối (onboarding job): A → guidance notification (also a new form sign-up with little data leaning A); B and C → Callbot call
  * (the bot helps C first; a Sale/FO task with a dossier comes only from the call's own escalation when the bot cannot solve it). */
 export type OrchestrationRoute = "notify" | "call";
-export const CARE_LABEL = { A: "Tự xử lý được", B: "Tự xử lý được nếu được hỗ trợ", C: "Không tự xử lý được" } as const;
+export const CARE_LABEL = { A: "Tự làm được", B: "Cần hướng dẫn", C: "Cần làm giúp" } as const;
 
 export function routeFor(m: MerchantProfile, seg: SegmentResult): OrchestrationRoute {
   if (noticeFirst(m, seg, "welcome") || outboundExclusion(m)) return "notify"; // never queue a call for DNC / holdout / fraud

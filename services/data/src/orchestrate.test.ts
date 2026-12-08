@@ -39,7 +39,7 @@ describe("orchestrator on create", () => {
     const row = await settle(app, id);
     expect(row.orchestration).toMatchObject({ status: "done", headline: "AI gọi hướng dẫn · đã xếp lịch", note: "Nhóm B vì mới đăng ký qua Sale. Lượt đầu: AI gọi hướng dẫn gắn loa." });
     expect(row.orchestration.steps.map((s: { agent: string }) => s.agent)).toEqual(["Phân nhóm tự xử lý", "Lên kế hoạch chăm sóc", "AI thao tác hệ thống", "Cuộc gọi AI", "Cập nhật hồ sơ"]);
-    expect(row.orchestration.steps[0].text).toBe("Nhóm B nghiêng C · Tự xử lý được nếu được hỗ trợ · độ tin cậy Thấp 57%");
+    expect(row.orchestration.steps[0].text).toBe("Nhóm B nghiêng C · Cần hướng dẫn · độ tin cậy Thấp 57%");
     expect(touches(db, id)).toEqual([{ channel: "in_app", trigger: "welcome" }]);
     expect(db.repos.schedules.list()).toMatchObject([{ merchantId: id, reason: "Gọi hướng dẫn merchant mới", status: "pending", createdBy: "Lên kế hoạch chăm sóc" }]);
     expect(db.repos.audit.list("merchant", id)[0]).toMatchObject({ kind: "orchestrated", actor: "Lên kế hoạch chăm sóc", after: "B nghiêng C · AI gọi hướng dẫn · đã xếp lịch" });

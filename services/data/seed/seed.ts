@@ -113,11 +113,20 @@ const SEED_SCHEDULES: [string, number, string][] = [
 const RECEIPT = 35_000, HOUR = 3600_000;
 /** An unfinished sample ticket's deadline is at least this long after the reset (reset 08:00 → nothing past SLA before 12:00, so a 10:00 recording is not full of "Quá SLA"). */
 export const SEED_SLA_HOLD_MIN = 240;
+/** Nhóm 12 "ML prediction": khả năng churn 30 ngày (merchant) và khả năng loa có vấn đề pin (từng cửa hàng có loa), theo %.
+ * Cố định theo mã merchant / cửa hàng nên mỗi lần đặt lại dữ liệu ra cùng số; không phải trường chấm A/B/C. Merchant đăng ký mới sau khi seed chưa có điểm (để trống). */
+function withPredictions(id: string, md: MasterData): MasterData {
+  const unit = (salt: string) => { let h = 2166136261; for (const c of `${id}:${salt}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 2 ** 32; };
+  const churn = Math.round((0.1 + unit("churn") ** 3 * 6) * 10) / 10; // phần lớn dưới 1%, một số merchant vài %
+  return { ...md, profile: { ...md.profile, churnPrediction: churn },
+    stores: md.stores.map(s => (s.data.serial ? { ...s, data: { ...s.data, batteryIssuePrediction: Math.round(2 + unit(`pin:${s.code}`) ** 2 * 60) } } : s)) };
+}
 /** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows + 3 threshold-story rows) → children, offsets re-based on `now`.
  * `only`: just these merchants and their own rows (a hero added after the DB was seeded); users, incidents, tickets, schedules, notices and the extra call history stay as they are. */
 export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only?: ReadonlySet<string>): number {
   const data = loc29(), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
-    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...[...m4b30(), ...calibrationRows()].map(fromM4b)].filter(m => !only || only.has(m.id));
+    connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...[...m4b30(), ...calibrationRows()].map(fromM4b)].filter(m => !only || only.has(m.id))
+    .map(m => (m.master ? { ...m, master: withPredictions(m.id, m.master) } : m));
   const iso = (t: Off) => new Date(now.getTime() + t.offsetMin * 60000).toISOString(), opt = (t?: Off) => (t ? iso(t) : null);
   const held = (due: string, done: boolean) => (done ? due : new Date(Math.max(Date.parse(due), now.getTime() + SEED_SLA_HOLD_MIN * 60000)).toISOString());
   // Each insert queues its rows; they are flushed at the end in declaration order (parents before children, same per-table order → same rowids as one INSERT per row).

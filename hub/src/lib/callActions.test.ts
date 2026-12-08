@@ -19,7 +19,7 @@ describe('thẻ "Bot đã làm"', () => {
       { icon: '🔄', text: 'Khởi động lại loa từ xa · loa đã kết nối lại' },
       { icon: '📩', text: 'Đã gửi link Cài Wi-Fi (trong ứng dụng)' },
       { icon: '🎫', text: 'Ticket CS #42 · SLA trong 4 giờ', to: '/queues/telesale' },
-      { icon: '🎫', text: 'Ticket Sale / FO · SLA trong 48 giờ', to: '/queues/field' },
+      { icon: '🎫', text: 'Ticket Sale/FO · SLA trong 48 giờ', to: '/queues/field' },
       { icon: '🎫', text: 'Ticket Rủi ro #7 (đã mở trước) · SLA trong 15 phút', to: '/ai-calls?tab=handoffs' },
     ]);
   });

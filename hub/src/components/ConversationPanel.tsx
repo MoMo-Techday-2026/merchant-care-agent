@@ -19,15 +19,24 @@ import PhoneCall, { CALLER, type PhoneState } from './PhoneCall';
 import MerchantPicker from './MerchantPicker';
 import VoiceOrb from './VoiceOrb';
 import { characteristic, merchantNotes, moodOf, MOODS, type Mood } from '../lib/merchantNotes';
+import { careDefinitions, careLabels, confidenceText } from '../lib/careLabels';
 
-/** Before the call: what needs attention in the merchant's data, and how the AI should talk to them. Sits under the phone. */
+/** Before the call: what needs attention in the merchant's data, and how the AI should talk to them. Sits under the phone.
+ * Góc thẻ "Cần lưu ý": nhãn mức độ tự xử lý (Tự làm được / Cần hướng dẫn / Cần làm giúp, màu hồng như cột Mức độ tự xử lý ở Dữ liệu merchant);
+ * B đang nghiêng thì thêm dòng nhỏ bên dưới, tooltip có độ tin cậy và cách chăm sóc của nhóm. */
 export function MerchantNotes({ m }: { m: Merchant360 }) {
   const notes = merchantNotes(m), c = characteristic(m);
+  const g = m.row.group, lean = g === 'B' ? m.row.lean : null;
+  const selfTip = `Mức độ tự xử lý: ${careLabels[g]}${lean ? ` · đang nghiêng về ${careLabels[lean].toLowerCase()}` : ''} · ${confidenceText(m.row.confidence)}. ${careDefinitions[g]}`;
+  const self = <span className="self-level" title={selfTip} aria-label={selfTip}>
+    <small>Mức độ tự xử lý</small><span className="group-pill">{careLabels[g]}</span>
+    {lean && <small className="self-lean">nghiêng {careLabels[lean].toLowerCase()}</small>}
+  </span>;
   const dot = { bad: 'red', warn: 'orange', ok: 'green', info: 'blue' } as const;
   const long = (v: string) => v.length > 26, short = notes.filter(n => !long(n.value));
   const lone = short.length % 2 ? short.at(-1) : undefined; // số ô ngắn lẻ: ô cuối trải hết hàng, không để trống
   return <div className="merchant-notes stack" aria-label="Dữ liệu cần lưu ý của merchant">
-    <Card title="Cần lưu ý" description={noShout(m.row.storeName)} className="notes-card">
+    <Card title="Cần lưu ý" description={noShout(m.row.storeName)} className="notes-card" action={self}>
       <div className="card-body"><div className="note-grid">{notes.map(n => <div key={n.key} className={`note-box ${long(n.value) || n === lone ? 'wide' : ''}`}>
         <small><span className={`status-dot ${dot[n.tone]}`} aria-hidden="true"/>{n.title}</small><strong>{n.value}</strong></div>)}</div></div>
     </Card>
@@ -45,9 +54,9 @@ function Scale({ value, steps }: { value: string; steps: readonly string[] }) {
 
 /** The merchant's mood right now, read from what they just said. */
 /** `fromEnrich`: after the call, Cập nhật hồ sơ's sentiment; during the call, an estimate from keywords in what the merchant said. */
-export function MoodBox({ mood, live, fromEnrich }: { mood: Mood; live: boolean; fromEnrich?: boolean }) {
-  return <div className={`mood-box ${live ? 'live' : ''}`} role="status" aria-label={'Trạng thái merchant: ' + MOODS.find(x => x.key === mood)!.label}>
-    <span className="mood-title">{live && <span className="live-dot" aria-hidden="true"/>}Trạng thái merchant <small className="muted">{fromEnrich ? '· theo Cập nhật hồ sơ' : '· ước lượng'}</small></span>
+export function MoodBox({ mood, live, fromEnrich, title = 'Trạng thái merchant' }: { mood: Mood; live: boolean; fromEnrich?: boolean; title?: string }) {
+  return <div className={`mood-box ${live ? 'live' : ''}`} role="status" aria-label={title + ': ' + MOODS.find(x => x.key === mood)!.label}>
+    <span className="mood-title">{live && <span className="live-dot" aria-hidden="true"/>}{title} <small className="muted">{fromEnrich ? '· theo Cập nhật hồ sơ' : '· ước lượng'}</small></span>
     <div className="mood-options">{MOODS.map(x => <span key={x.key} className={`mood ${x.key} ${x.key === mood ? 'on' : ''}`}><span aria-hidden="true">{x.emoji}</span>{x.label}</span>)}</div>
   </div>;
 }

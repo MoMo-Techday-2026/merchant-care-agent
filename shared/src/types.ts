@@ -56,7 +56,7 @@ export interface ShopClosed { reason: string; until: string }
 
 /** A merchant's self-handling label (model v2: shared/src/abc.ts, doc "Nhãn A/B/C"). The one contract the Hub, the data service and the AI agents read.
  * Every merchant has a label; little data only lowers the confidence (no "tạm tính", no "chưa phân nhóm", no B+ / B−).
- * - `group`: the label (A tự xử lý được · B tự xử lý được nếu được hỗ trợ · C không tự xử lý được). A Care-lead override wins.
+ * - `group`: the label (A tự làm được · B cần hướng dẫn · C cần làm giúp). A Care-lead override wins.
  * - `rule`: what decided the model label: "C1" | "C2" | "C3" hard rule, "SCORE" highest group score, "CAP30" an A held at B by a C event in the last 30 days.
  * - `probs`: the model's P(A), P(B), P(C), summing to 1 (unchanged by an override).
  * - `confidence`: of `group` = its probability, `pct` 0–100; level "Cao" ≥ 85 · "Trung bình" 60–84 · "Thấp" < 60. Override → { "Cao", 100 }.

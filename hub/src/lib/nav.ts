@@ -1,19 +1,20 @@
 import {LayoutDashboard,Database,Workflow,Activity,Headphones,MapPin,Settings,Bell} from 'lucide-react';
+import {ArgusIcon} from '../components/ui';
 import {Lightbulb} from 'lucide-react';
 import {can,type Module} from './permissions';
-import {ArgusIcon} from '../components/ui';
+import {TERMS} from './terms';
 import type {Role} from '../types/domain';
 // Sidebar order = array order within each group.
-export const navGroups=['Kênh chăm sóc','Tổng quan','Cấu hình'];
+export const navGroups=['Tổng quan','Kênh chăm sóc','Cấu hình']; // Tổng quan (trang dùng nhiều nhất) đứng đầu
 // parent: trang nằm dạng tab trong trang khác, không có mục riêng trên menu (menu sáng ở mục cha).
 export const navs:{module:Module;path:string;title:string;Icon:React.ElementType;group:string;parent?:Module}[]=[
  {module:'dashboard',path:'/dashboard',title:'Thống kê',Icon:LayoutDashboard,group:'Tổng quan'},
  {module:'insights',path:'/insights',title:'Insight khách hàng',Icon:Lightbulb,group:'Tổng quan',parent:'dashboard'},
- {module:'orchestrator',path:'/orchestrator',title:'Điều phối chăm sóc',Icon:Workflow,group:'Tổng quan'},
- {module:'ai-calls',path:'/ai-calls',title:'AI Call Center*',Icon:ArgusIcon,group:'Kênh chăm sóc'}, // AI Call Center đứng đầu, rồi Thông báo → CS → Sale/FO
- {module:'comms',path:'/noti',title:'Thông báo',Icon:Bell,group:'Kênh chăm sóc'},
- {module:'telesale',path:'/queues/telesale',title:'CS/telesale (online)',Icon:Headphones,group:'Kênh chăm sóc'},
- {module:'field',path:'/queues/field',title:'Sale/FO (offline)',Icon:MapPin,group:'Kênh chăm sóc'},
+ {module:'orchestrator',path:'/orchestrator',title:TERMS.orchestrator,Icon:Workflow,group:'Tổng quan'},
+ {module:'ai-calls',path:'/ai-calls',title:TERMS.aiCallNav,Icon:ArgusIcon,group:'Kênh chăm sóc'}, // AI Call Center đứng đầu, rồi Thông báo → CS → Sale/FO
+ {module:'comms',path:'/noti',title:TERMS.noti,Icon:Bell,group:'Kênh chăm sóc'},
+ {module:'telesale',path:'/queues/telesale',title:TERMS.telesaleNav,Icon:Headphones,group:'Kênh chăm sóc'},
+ {module:'field',path:'/queues/field',title:TERMS.fieldNav,Icon:MapPin,group:'Kênh chăm sóc'},
  {module:'master-data',path:'/master-data',title:'Dữ liệu merchant',Icon:Database,group:'Cấu hình'},
  {module:'incidents',path:'/incidents',title:'Sự cố',Icon:Activity,group:'Cấu hình'},
  {module:'settings',path:'/settings',title:'Cấu hình chung',Icon:Settings,group:'Cấu hình'},
@@ -26,5 +27,5 @@ export const pagesFor=(role:Role)=>({
  edit:navs.filter(n=>canNav(role,n.module,'edit')).map(n=>n.title),
  view:navs.filter(n=>canNav(role,n.module)&&!canNav(role,n.module,'edit')).map(n=>n.title),
 });
-/** Một mục menu mở được không. Dữ liệu merchant chứa cả danh sách merchant (tab Thông tin merchant), nên ai xem được merchant cũng mở được trang này. */
+/** Một mục menu mở được không. Dữ liệu merchant chứa cả danh sách merchant (tab Mức độ urgent), nên ai xem được merchant cũng mở được trang này. */
 export const canNav=(role:Role,module:Module,action:'view'|'edit'='view')=>can(role,module,action)||(module==='master-data'&&can(role,'merchants',action));
