@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, callWindowOff, isLiveDemo, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, type ThresholdAgentInput } from "@mca/shared";
+import { CALL_OUTCOMES, callWindowOff, INCIDENT_TEXT_LIMIT as LIM, isLiveDemo, HANDOFF_RESULTS, MASTER_FIELDS, MASTER_GROUPS, NEW_MERCHANT_OPTIONS as OPT, noticeOutcome, type ThresholdAgentInput } from "@mca/shared";
 import { ADDRESS_OPTIONS } from "@mca/shared";
 type Province = keyof typeof ADDRESS_OPTIONS;
 import type { Db } from "../db.js";
@@ -31,9 +31,9 @@ const UnlockBody = z.object({ reason: Reason, by: By });
 const ScopeList = z.array(z.string().trim().min(1).max(100)).max(20).optional();
 const ScopeIds = z.array(z.string().trim().min(1).max(40)).max(5000).optional(); // danh sách merchant tải từ file CSV
 const Message = z.object({
-  approvedMessage: z.string().trim().max(800),
-  soundboxText: z.string().trim().max(120), // loa đọc một câu ngắn như thông báo trong ứng dụng
-  inapp: z.object({ title: z.string().trim().max(30), body: z.string().trim().max(120) }),
+  approvedMessage: z.string().trim().max(LIM.call),
+  soundboxText: z.string().trim().max(LIM.speaker), // loa đọc một câu ngắn
+  inapp: z.object({ title: z.string().trim().max(LIM.title), body: z.string().trim().max(LIM.body) }),
 });
 const Scope = z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeIds });
 /** Incident channel plan (rule only, no model): the scope being drafted, or an existing incident. Also the internal route's body (the orchestrator agent). */

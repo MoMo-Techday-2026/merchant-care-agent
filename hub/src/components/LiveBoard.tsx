@@ -7,7 +7,7 @@ import { boardColumns, catchUp, createListenPlayer, listenStatus, newestFirst, t
 import { createSpeechQueue } from '../services/voice';
 import { duration, fold, noShout, now } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Equalizer, ErrorState, Skeleton } from './ui';
-import { ActionCards, EnrichCard } from './ConversationPanel';
+import { ActionCards, EnrichCard, PostCall, usePostCall } from './ConversationPanel';
 import { Speaker, TranscriptBox } from './Transcript';
 import { scriptChip } from '../lib/callActions';
 
@@ -104,7 +104,9 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
     if (next) { speech.current?.cancel(); speech.current = undefined; setSpeaking(false); }
   }
   const { text: status, done } = listenStatus({ call: c, notFound: query.error instanceof HttpError && query.error.status === 404, typing, busy, shown: shown.length });
+  const post = usePostCall(done ? call.id : undefined, c?.finished); // the post-call pop, once the played-back transcript has caught up
   return <div className="stack listen-panel">
+    {post.result && <PostCall key={post.key} result={post.result} storeName={call.storeName} onClose={post.close}/>}
     <Card title={<span className="inline"><Headphones size={18}/>{noShout(call.storeName)}</span>} description={`${direction(call)} · ${call.reason}`}
       action={<div className="inline"><Button small aria-pressed={muted} onClick={toggleMute}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>}{muted ? 'Bật tiếng' : 'Tắt tiếng'}</Button>
         <Button small onClick={onClose}>Dừng nghe</Button></div>}>

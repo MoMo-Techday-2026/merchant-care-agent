@@ -6,6 +6,7 @@ import type { HandoffsRepo } from "./handoffs.js";
 import { INCIDENT_TEMPLATES } from "./noti.js";
 import type { ProfileRepo } from "./profile.js";
 import { dispatchSignal } from "../signals.js";
+const LIVE_RING_DELAY_MS = 5_000; // incident → anh Tân's phone: the notice first, the ring 5 s later
 
 export const incidentSystems = ["SOUNDBOX_NOTIFY", "QR_PAYMENT", "TELCO_SIM", "APP", "FIRMWARE"] as const;
 export const incidentSeverities = ["P1", "P2", "P3", "P4"] as const;
@@ -164,8 +165,9 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, prof
               SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]'), 'incident', 0, 0, 'sent', json_extract(value, '$[2]'), 0, ? FROM json_each(?) ORDER BY key`,at,id,JSON.stringify(notices));
             if (calls.length) {
               const reason=`Gọi báo sự cố: ${inc.title}`.slice(0,300);
-              run(db,"INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT value, ?1, ?2, ?3, ?1, ?1, ?4 FROM json_each(?5) ORDER BY key",
-                at,reason,PLAN_SCHEDULE_BY,JSON.stringify({source:"plan",trigger:"incident",reason,incidentId:id} satisfies CallPurpose),JSON.stringify(calls));
+              // anh Tân's phone rings LIVE_RING_DELAY_MS after the approval, so the in-app notice lands first; the others are due at once
+              run(db,"INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT value, CASE value WHEN ?6 THEN ?7 ELSE ?1 END, ?2, ?3, ?1, ?1, ?4 FROM json_each(?5) ORDER BY key",
+                at,reason,PLAN_SCHEDULE_BY,JSON.stringify({source:"plan",trigger:"incident",reason,incidentId:id} satisfies CallPurpose),JSON.stringify(calls),LIVE_DEMO_ID,new Date(Date.parse(at)+LIVE_RING_DELAY_MS).toISOString());
             }
           }});
           event(id,at,b.by,b.action,inc.status,status,b.reason);

@@ -113,6 +113,7 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
   const [banner, setBanner] = useState<Polled['notices'][number]>();
   const [muted, setMuted] = useState(false), [speaker, setSpeaker] = useState(true);
   const phaseRef = useRef(phase); phaseRef.current = phase;
+  const settling = !!call.call, settlingRef = useRef(settling); settlingRef.current = settling; // the last call is still being closed after a hang-up
   useRingTone(phase === 'ringing');
 
   // poll once a second: the ring (several server instances, so it lives in the DB) and MoMo's in-app notices
@@ -130,7 +131,7 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
           setBanner(newest); setTimeout(() => setBanner(b => (b?.id === newest.id ? undefined : b)), 7000);
         }
         setRing(s.ring);
-        if (s.ring && phaseRef.current === 'home') setPhase('ringing');
+        if (s.ring && phaseRef.current === 'home' && !settlingRef.current) setPhase('ringing'); // a new ring waits until the last call is closed (next poll)
         if (!s.ring && phaseRef.current === 'ringing') setPhase('home'); // stopped ringing: "Không nghe máy" on the server
       } catch (e) {
         if (e instanceof HttpError && e.status === 401) { stop = true; return onLock(e.code === 'phone_replaced' ? 'Đã mở trên thiết bị khác' : undefined); }
@@ -141,13 +142,20 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
     return () => { stop = true; clearTimeout(timer); };
   }, [onLock]);
 
-  // the call ended (either side): the end screen for a moment, then home
+  // the AI or the server ended the call: the end screen (a hang-up shows it at once, in onEnd)
+  useEffect(() => { if (phase === 'call' && call.call?.ended) setPhase('ended'); }, [phase, call.call?.ended]);
+  // the end screen for a moment, then home
   useEffect(() => {
-    if (phase !== 'call' || !call.call?.ended) return;
-    setPhase('ended');
-    const t = setTimeout(() => { call.reset(); setPhone({ call: undefined }); setMuted(false); setPhase('home'); }, 2500);
+    if (phase !== 'ended') return;
+    const t = setTimeout(() => { setMuted(false); setPhase('home'); }, 2500);
     return () => clearTimeout(t);
-  }, [phase, call.call?.ended]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [phase]);
+  // back home, drop the call once its end is settled: after a hang-up the end request (and Cập nhật hồ sơ on the server) finishes in the
+  // background a few seconds later; resetting earlier would cancel that request, so the Hub would never get the call's results
+  useEffect(() => {
+    if (phase !== 'home' || !call.call || call.call.ending) return;
+    call.reset(); setPhone({ call: undefined });
+  }, [phase, call.call?.ending, call.call?.ended]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function begin(direction: 'outbound' | 'inbound', open: () => Promise<{ callId: string }>) {
     primeAudio(); // in the tap: sound out and the mic in (iOS)
@@ -161,7 +169,7 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
   }
   const answer = () => { if (ring) void begin('outbound', () => send<{ callId: string }>('POST', `/api/v1/phone/invites/${encodeURIComponent(ring.callId)}/answer`)); };
   const decline = () => { if (ring) { setPhase('home'); void send('POST', `/api/v1/phone/invites/${encodeURIComponent(ring.callId)}/decline`).catch(() => {}); } };
-  const dial = () => { if (phase === 'home') void begin('inbound', () => send<{ callId: string }>('POST', '/api/v1/phone/call')); };
+  const dial = () => { if (phase === 'home' && !settling) void begin('inbound', () => send<{ callId: string }>('POST', '/api/v1/phone/call')); };
   const toggleMute = () => { muteMic(!muted); setMuted(!muted); };
   const toggleSpeaker = () => { call.changeAudioOutput(speaker ? 'headset' : 'speaker'); setSpeaker(!speaker); };
 
@@ -176,7 +184,7 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
     </button>
   </div>;
   return <PhoneCall className="phone-full" state={state} status={call.speaking ? 'MoMo đang nói' : call.listening ? 'Đang nghe anh' : undefined} speaking={call.speaking}
-    canStart={phase === 'ringing'} onAnswer={answer} onDecline={decline} onEnd={() => { if (phase === 'connecting') return; void call.stop(); }}
+    canStart={phase === 'ringing'} onAnswer={answer} onDecline={decline} onEnd={() => { if (phase !== 'call') return; setPhase('ended'); void call.stop(); }} /* hang up at once; the call is closed on the server in the background */
     speaker={speaker} onSpeaker={toggleSpeaker} muted={muted} onMute={toggleMute} caption={caption} home={home}
     banner={banner && phase === 'home' ? <div className="phone-banner" role="status" onClick={() => setBanner(undefined)}><Notice n={banner} now/></div> : undefined}/>;
 }
@@ -184,6 +192,7 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
 function Notice({ n, now }: { n: Polled['notices'][number]; now?: boolean }) {
   const [title, ...rest] = n.text.split(': ');
   const at = now ? 'bây giờ' : new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(n.at));
-  return <div className="phone-notice"><img src="/assets/momo-business.png" alt=""/><div><span><b>MoMo Business</b><time>{at}</time></span>
+  const [open, setOpen] = useState(false); // a long incident notice (up to 300 characters): tap to read it whole, like iOS
+  return <div className={`phone-notice${open ? ' open' : ''}`} onClick={now ? undefined : () => setOpen(o => !o)}><img src="/assets/momo-business.png" alt=""/><div><span><b>MoMo Business</b><time>{at}</time></span>
     <strong>{rest.length ? title : CALLER.name}</strong><em>{rest.length ? rest.join(': ') : title}</em></div></div>;
 }

@@ -45,10 +45,10 @@ export default function Incidents() {
     <PageTitle title="Sự cố" actions={edit&&<Link className="btn btn-primary" to="/incidents/new"><Plus size={15}/> Tạo sự cố</Link>}/>
     {isPending?<Skeleton/>:!split?<ErrorState onRetry={()=>void refetch()}/>:<div className="stack">
       <IncidentHourly/>
-      <Card title={<span className="inline wrap">Sự cố adhoc · {num(split.adhoc.length)}</span>} description="Sự cố chưa biết nguyên nhân và cần can thiệp">
+      <Card title={<span className="inline wrap">Sự cố adhoc · {num(split.adhoc.length)}<span className="source-tag alert">Happy merchant group alert H+1</span><span className="source-tag alert">CS ticket alert H+1</span></span>} description="Sự cố chưa biết nguyên nhân và cần can thiệp">
         <DataTable data={split.adhoc} columns={columns} pageSize={10} empty={{title:'Chưa có sự cố adhoc',text:'Sự cố mới tạo hiện ở đây nếu hệ thống đó chưa gặp sự cố trong 90 ngày.'}}/>
       </Card>
-      <Card title={<span className="inline">Sự cố thường xuyên · {num(split.recurring.length)}</span>} description="Sự cố đã từng xảy ra và biết nguyên nhân và hướng xử lý trước đó">
+      <Card title={<span className="inline">Sự cố thường xuyên · {num(split.recurring.length)}<span className="source-tag">lakehouse realtime</span></span>} description="Sự cố đã từng xảy ra và biết nguyên nhân và hướng xử lý trước đó">
         <DataTable data={split.recurring} columns={columns} pageSize={10} empty={{title:'Chưa có sự cố lặp lại',text:`Khi một hệ thống gặp sự cố từ ${RECUR_MIN} lần trong ${RECUR_DAYS} ngày, các sự cố đó hiện ở đây.`}}/>
       </Card>
     </div>}

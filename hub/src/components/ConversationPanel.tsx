@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { CallFinished, CallScenario, Merchant360, MerchantRow, ToolAction } from '@mca/shared';
 import { isLiveDemo } from '../lib/livePhone';
+import { shouldPop } from '../lib/postCall';
 import { SCENARIOS, scenarioLabel } from '../lib/callScenarios';
 import { lookupMerchant, useCallView, useHandoffs, useMerchant, useMerchants } from '../services/api';
 import { send } from '../services/http';
@@ -51,9 +52,11 @@ export function MoodBox({ mood, live, fromEnrich }: { mood: Mood; live: boolean;
   </div>;
 }
 
-/** After the call: what the AI learned about the merchant, as a plain card under "Cập nhật hồ sơ" and the system actions (never an overlay). */
-export function KnowledgeCard({ result, storeName }: { result: CallFinished; storeName?: string }) {
-  const changed = result.groupBefore !== result.groupAfter, e = result.enrich;
+const groupLine = (r: CallFinished, storeName?: string) => `${storeName ? noShout(storeName) + ' · ' : ''}${r.groupBefore !== r.groupAfter ? `Nhóm ${r.groupBefore} → ${r.groupAfter}` : `Giữ nhóm ${r.groupAfter}`}`;
+
+/** What the AI learned about the merchant: the body of both the in-page card and the post-call dialog. */
+function KnowledgeBody({ result }: { result: CallFinished }) {
+  const e = result.enrich;
   const insights = [
     e.summary && ['Tóm tắt', e.summary],
     e.actionTaken && ['AI đã làm', e.actionTaken],
@@ -65,15 +68,43 @@ export function KnowledgeCard({ result, storeName }: { result: CallFinished; sto
     ['Cần người hỗ trợ', e.needsHuman ? 'Có' : 'Không'],
     ['Hài lòng', e.satisfaction1to5 === null ? '—' : e.satisfaction1to5 + ' / 5'],
   ].filter(Boolean) as [string, string][];
-  return <Card title="Kiến thức về merchant được cập nhật" description={`${storeName ? noShout(storeName) + ' · ' : ''}${changed ? `Nhóm ${result.groupBefore} → ${result.groupAfter}` : `Giữ nhóm ${result.groupAfter}`}`}>
-    <div className="card-body knowledge">
-      <div className="knowledge-art"><span className="knowledge-icon"><BrainCircuit size={56}/></span></div>
-      <div className="stack">
-        <h3 className="inline"><Sparkles size={16}/> Insight sau cuộc gọi</h3>
-        <dl className="knowledge-list">{insights.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      </div>
+  return <div className="knowledge">
+    <div className="knowledge-art"><span className="knowledge-icon"><BrainCircuit size={56}/></span></div>
+    <div className="stack">
+      <h3 className="inline"><Sparkles size={16}/> Insight sau cuộc gọi</h3>
+      <dl className="knowledge-list">{insights.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </div>
-  </Card>;
+  </div>;
+}
+
+/** After the call, on the page: the same insight as the dialog, kept above the transcript once the dialog is closed. */
+export function KnowledgeCard({ result, storeName }: { result: CallFinished; storeName?: string }) {
+  return <Card title="Kiến thức về merchant được cập nhật" description={groupLine(result, storeName)}><div className="card-body"><KnowledgeBody result={result}/></div></Card>;
+}
+
+/** Right after a call ends: a short "đổi nhóm" pop (only when the group changed), then the insight in a dialog. Shown once per call:
+ * `key` is the call id (the polled result object changes on every poll). */
+export function usePostCall(key: string | undefined, finished: CallFinished | undefined) {
+  const [shown, setShown] = useState<{ key: string; result: CallFinished }>(), seen = useRef<string>();
+  useEffect(() => { if (shouldPop(seen.current, key, finished)) { seen.current = key; setShown({ key: key!, result: finished! }); } }, [key, finished]);
+  return { ...shown, close: () => setShown(undefined) };
+}
+
+export function PostCall({ result, storeName, onClose }: { result: CallFinished; storeName?: string; onClose: () => void }) {
+  const changed = result.groupBefore !== result.groupAfter;
+  const [stage, setStage] = useState<'group' | 'knowledge'>(changed ? 'group' : 'knowledge');
+  useEffect(() => { if (stage !== 'group') return; const t = setTimeout(() => setStage('knowledge'), 1200); return () => clearTimeout(t); }, [stage]);
+  return <>
+    {stage === 'group' && <div className="group-pop" role="alertdialog" aria-label={`Merchant được đổi từ nhóm ${result.groupBefore} sang ${result.groupAfter}`}>
+      <div className="group-pop-card"><small>Merchant được đổi nhóm</small>
+        <div className="group-pop-flow"><span className={`grp g${result.groupBefore}`}>{result.groupBefore}</span><ArrowRight size={28}/><span className={`grp g${result.groupAfter}`}>{result.groupAfter}</span></div>
+        <p>Từ nhóm {result.groupBefore} &gt; {result.groupAfter}</p></div>
+    </div>}
+    <Modal open={stage === 'knowledge'} onClose={onClose} title="Kiến thức về merchant được cập nhật" description={groupLine(result, storeName)} wide>
+      <KnowledgeBody result={result}/>
+      <div className="modal-actions"><Button variant="primary" onClick={onClose}>Đã xem</Button></div>
+    </Modal>
+  </>;
 }
 
 export function EnrichCard({ result }: { result: CallFinished }) {
@@ -150,6 +181,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const ringPhone=async()=>{setError('');try{setRingId((await send<{callId:string}>('POST','/api/v1/phone/ring',{merchantId,...(scenario?{scenario}:{})})).callId);}catch(e){setError(e instanceof Error?e.message:'Chưa gọi được');}};
   const listen=live&&!!ringId;
   const lines=listen?ring?.transcript??[]:call.lines, finished=listen?ring?.finished:call.finished, status=listen?ringStatus:call.status;
+  const post=usePostCall(listen?ringId:call.call?.id,finished);
   const phone: PhoneState=listen?(ringOver?'ended':ring?.ring==='ringing'||!ring?'ringing':'active')
     :call.call?.ended?'ended':connected?'active':call.busy&&call.call?'connecting':!m?'idle':outbound?(dialed?'ringing':'standby'):'dialing';
   const start=()=>{if(m&&!blocked&&!call.busy&&!hasCall&&!call.call?.quotaExhausted&&call.retry===undefined)void call.start(merchantId,direction,m.row.salutation,outbound?scenario:undefined);};
@@ -159,6 +191,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
 
   const recent=m?.merchant.transactions.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,3)??[];
   return <div className="section-gap stack">
+    {post.result&&<PostCall key={post.key} result={post.result} storeName={m?.row.storeName} onClose={post.close}/>}
     <Modal open={guide} onClose={()=>setGuide(false)} title="Thử cuộc gọi và được chăm sóc bởi AI Call center" wide>
       <div className="stack">
         <p className="muted">Bạn đóng vai chủ quán và nói chuyện trực tiếp với AI Call center của MoMo.</p>
@@ -196,7 +229,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
         muted={muted} onMute={inProgress&&sttSupported()?toggleMute:undefined}
         lockHint={!m?'Chọn merchant để bắt đầu':outbound?'Bấm “Gọi điện” để AI gọi tới máy này':undefined}/>
 </div>
-      <div className={`stack call-side ${call.call?'on-call':''}`}>{/* during and after a call the transcript sits right beside the phone, setup below */}
+      <div className={`stack call-side ${call.call||listen?'on-call':''}`}>{/* during and after a call (in the browser or on anh Tân's phone): results, then the transcript beside the phone, setup below */}
       <Card title="AI Call Center" action={<Button small variant="ghost" onClick={()=>setGuide(true)}>Hướng dẫn</Button>}>
         <div className="card-body stack">
           <Field label="Hướng gọi"><Select value={direction} disabled={locked}
@@ -235,7 +268,11 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
           {bargeInSupported()&&<label className="inline"><input type="checkbox" checked={call.bargeIn} onChange={e=>call.changeBargeIn(e.target.checked)}/> Nói để ngắt lời AI</label>}
         </div>
       </Card>
-      {finished&&<EnrichCard result={finished}/>}
+      <div className="stack call-results">{/* kết quả cuộc gọi luôn nằm trên lời thoại (khóa bởi callLayout.test.ts): Cập nhật hồ sơ, AI thao tác hệ thống, Kiến thức về merchant */}
+        {finished&&<EnrichCard result={finished}/>}
+        {(listen?ring:view)&&<ActionCards actions={(listen?ring:view)!.actions}/>}
+        {finished&&<KnowledgeCard result={finished} storeName={m?.row.storeName}/>}
+      </div>
       <div className={`live-row ${m?'with-notes':''}`}>{/* lời thoại và ghi chú về merchant đặt cạnh nhau */}
       <Card className="call-live" title="Lời thoại trực tiếp" action={inProgress||(listen&&!ringOver)?<Badge tone="green">{listen&&ring?.ring==='ringing'?'Đang đổ chuông':'Đang gọi'}</Badge>:call.call?.ended||(listen&&ringOver)?<div className="ended-actions"><Badge tone="gray">Đã kết thúc</Badge><Button small variant="primary" onClick={newCall}>Cuộc gọi mới</Button></div>:undefined}>
         <div className="card-body stack">
@@ -273,8 +310,6 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
       </div>
       </div>
     </div>
-    {(listen?ring:view)&&<ActionCards actions={(listen?ring:view)!.actions}/>}
-    {finished&&<KnowledgeCard result={finished} storeName={m?.row.storeName}/>}
     {call.call?.quotaExhausted&&!hasCall&&!call.call?.ended&&<div><Button onClick={newCall}>Cuộc gọi mới</Button></div>}
   </div>;
 }
