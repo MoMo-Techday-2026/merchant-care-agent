@@ -134,9 +134,9 @@ function Unlocked({ onLock }: { onLock: (why?: string) => void }) {
   const [muted, setMuted] = useState(false), [speaker, setSpeaker] = useState(true);
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const settling = !!call.call, settlingRef = useRef(settling); settlingRef.current = settling; // the last call is still being closed after a hang-up
-  useRingTone(phase === 'ringing');
   // after a reload the page has had no tap yet, so iOS would ring silently: the first tap anywhere (or the prompt) unlocks the sound
   const [sound, setSound] = useState(() => !!primedContext());
+  useRingTone(phase === 'ringing' && sound); // `sound` in the key: a first tap while it already rings starts the tone then, not at the next ring
   useEffect(() => {
     if (sound) return;
     const wake = () => { primeAudio({ mic: false }); setSound(true); };

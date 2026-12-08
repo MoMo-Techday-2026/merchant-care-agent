@@ -1,5 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CallFinished } from '@mca/shared';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useCall } from './call';
 import { sttSupported } from './voice';
 
@@ -8,8 +7,6 @@ type SharedCall = {
   muted: boolean;
   /** Tắt tiếng on the phone = stop the mic until pressed again; the call turns it back on by itself when it starts listening again. */
   toggleMute: () => void;
-  /** The finished result already shown as the post-call popup (so it is shown once, wherever the tester is). */
-  seen: React.MutableRefObject<CallFinished | undefined>;
 };
 const Ctx = createContext<SharedCall | null>(null);
 
@@ -20,14 +17,13 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (call.audioOutput !== 'speaker') call.changeAudioOutput('speaker'); }, [call.audioOutput]); // eslint-disable-line react-hooks/exhaustive-deps
   const [muted, setMuted] = useState(false);
   useEffect(() => { if (call.listening) setMuted(false); }, [call.listening]);
-  const seen = useRef<CallFinished>();
   const inProgress = !!call.call?.seq && !call.call.ended;
   const canReply = inProgress && !call.busy && call.retry === undefined && !call.call?.quotaExhausted;
   const toggleMute = () => {
     if (muted) { setMuted(false); if (canReply && sttSupported()) call.mic(); }
     else { setMuted(true); if (call.listening) call.stopListening(); }
   };
-  return <Ctx.Provider value={{ call, muted, toggleMute, seen }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ call, muted, toggleMute }}>{children}</Ctx.Provider>;
 }
 
 export function useSharedCall() {

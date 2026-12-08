@@ -212,6 +212,8 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, prof
           closed_at=CASE WHEN ?='CLOSED' THEN ? ELSE closed_at END WHERE id=?`,next,at,next,at,next,at,next,at,id);
         event(id,at,by,"status",inc.status,next);
         if (next==="RESOLVED") {
+          // its still-pending incident calls (a retry, the live ring) end here: a pending schedule holds the merchant out of the next incident's call plan
+          run(db,"UPDATE schedules SET status='cancelled', note='Sự cố đã xử lý xong', updated_at=? WHERE status='pending' AND json_extract(purpose,'$.trigger')='incident' AND json_extract(purpose,'$.incidentId')=?",at,id);
           // Điều phối, rule path: every merchant an answered call told about this incident gets a "fixed" call now (anh Tân: LIVE_RING_DELAY_MS later, like the approval ring);
           // the others got the notice only and hear of the fix through the recovery route (journey.ts), no automatic call
           const reached=rows<{m:string}>(db,"SELECT DISTINCT merchant_id AS m FROM touchpoints WHERE incident_id = ? AND channel = 'ai_call' AND coalesce(outcome, '') != 'no_answer'",id).map(r=>r.m);

@@ -14,4 +14,9 @@ export async function careTick(m: { executionId: string; scheduledAt: Date }): P
   const rt = await (ready ??= createRuntime().catch(e => { ready = undefined; throw e; }));
   return rt.tick(m);
 }
-export const POST = handleSchedule(async m => { console.log("care_tick", m.executionId, JSON.stringify(await careTick(m))); });
+/** The log line keeps the outcome and ids only: the claimed schedule's reason and purpose carry Ops free text. */
+export function tickLog(r: unknown) {
+  const { skipped, ran } = (r ?? {}) as { skipped?: string; ran?: { id?: number; callId?: string; status?: string } | null };
+  return skipped ? { skipped } : { ran: ran ? { id: ran.id, callId: ran.callId, status: ran.status } : null };
+}
+export const POST = handleSchedule(async m => { console.log("care_tick", m.executionId, JSON.stringify(tickLog(await careTick(m)))); });

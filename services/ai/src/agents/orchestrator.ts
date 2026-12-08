@@ -262,7 +262,7 @@ export function regroupTools(g: CallRegroup) {
   return {
     phan_loai: { truoc: side(g.before), sau: side(g.after), nguong_duyet: `${g.threshold}%`, tin_hieu_doi: g.signals },
     dieu_phoi: { truoc: ROUTE_WORDS[g.before.route], sau: ROUTE_WORDS[g.after.route], da_doi: g.changed.map(c => CHANGE_WORDS[c]), bat_buoc_co: required },
-    required, allowed: new Set([g.before.pct, g.after.pct, g.threshold].map(String)),
+    required, allowed: new Set([...[g.before.pct, g.after.pct, g.threshold].map(String), ...g.signals.flatMap(numbersIn)]), // a signal's own number ("12 phút") may be quoted
   };
 }
 type RegroupProblem = "missing" | "group" | "number" | "leak" | "shape";
