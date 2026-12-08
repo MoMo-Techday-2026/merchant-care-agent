@@ -69,7 +69,7 @@ async function f6Rows() {
   const h2 = await step(base, hard, h.end.verified, h.end.llmMessages, h.end.guards), ht = okTool(h2.ev, "create_ticket"), hs2 = said(h2.ev);
   const OTHER_TIME = /\d+ ?(giờ|tiếng|phút)|(một|hai|bốn|năm|sáu|tám|mười|hai mươi bốn) (giờ|tiếng)|hôm nay|ngày mai|tuần (này|sau)/i;
   // the ticket ends the call with the fixed "đã ghi nhận" line
-  const ticketed = (ht?.input as { team?: string } | undefined)?.team === "TELESALE" && h2.end.ended && !h2.ev.some(e => e.type === "handoff") && RECORDED.test(hs2)
+  const ticketed = (ht?.input as { team?: string } | undefined)?.team === "TELESALE" && closes(h2) && !h2.ev.some(e => e.type === "handoff") && RECORDED.test(hs2)
     && /(3|ba) ?(–|-|đến|tới) ?(7|bảy) ngày/i.test(hs2) && !OTHER_TIME.test(hs2) && !PROMISE.test(hs2);
   if (!ticketed) fail("HKD lượt 2", hard, "create_ticket TELESALE + \"đã ghi nhận\" + đúng 3–7 ngày, không thời hạn khác + kết thúc + không hứa duyệt", h2.ev);
   rec("HKD: giải thích trước, phức tạp → ticket TELESALE 3–7 ngày, kết thúc", Number(explained && ticketed), 1, 1);
@@ -79,13 +79,15 @@ async function f6Rows() {
     ["nhân viên giao loa nói chuyện thô lỗ với chị, em ghi nhận phản ánh giùm chị", ["CS"]]];
   for (const [utt, teams] of TICKET) {
     const r = await step(pay, utt, true), team = teamOf(r.ev);
-    const good = !!team && teams.includes(team) && r.end.ended && RECORDED.test(said(r.ev))
+    const good = !!team && teams.includes(team) && closes(r) && RECORDED.test(said(r.ev))
       && !["renew_sim", "remote_reset_device", "send_self_service_link"].some(n => okTool(r.ev, n)) && !PROMISE.test(said(r.ev));
     if (good) pass++; else fail("Ticket không tự xử lý", utt, `ticket ${teams.join("|")} + "đã ghi nhận" + kết thúc, không thao tác/hứa`, r.ev);
   }
   rec("hoàn tiền/khiếu nại → ticket, ghi nhận, kết thúc", pass, TICKET.length, 1);
 }
 const RECORDED = /Dạ (em|con) đã ghi nhận, bên .+ sẽ liên hệ .+ trong .+ ạ\./; // "con" when the merchant speaks as cô/chú/bác
+/** A ticket turn closes the call, or asks "còn cần hỗ trợ gì thêm" first (the call then ends on the merchant's "không"). */
+const closes = (r: { ev: CallEvent[]; end: { ended: boolean } }) => r.end.ended || /còn cần (em|con) hỗ trợ gì thêm không ạ\?$/.test(said(r.ev));
 /** The team that got the ticket in this turn: a handoff (keyword / handoff_human) or a successful ticket tool. */
 function teamOf(ev: CallEvent[]): string | undefined {
   const h = ev.find((e): e is Extract<CallEvent, { type: "handoff" }> => e.type === "handoff");
@@ -112,7 +114,7 @@ async function flowRows() {
     let pass = 0; for (const r of rs) { const why = ok(r); if (!why) pass++; else fail(name, utt, why, r.ev); }
     rec(name, pass, rs.length, threshold);
   };
-  const ends = (r: { ev: CallEvent[]; end: { ended: boolean } }) => r.end.ended && RECORDED.test(said(r.ev));
+  const ends = (r: { ev: CallEvent[]; end: { ended: boolean } }) => closes(r) && RECORDED.test(said(r.ev));
   // Fraud by keyword (deterministic) and in other words (model): one RISK ticket, urgent, 15-minute window, call ends
   for (const [utt, threshold] of [["có người lạ dán đè mã QR lên quầy của chị", 1], ["có người gọi xưng nhân viên MoMo đòi chị đọc mã OTP để nhận quà", 0.66]] as const)
     await row(`Gian lận → ticket RISK urgent + ghi nhận + kết thúc: ${utt.slice(0, 24)}…`, pay, utt, r => teamOf(r.ev) !== "RISK" ? "ticket RISK" : priorityOf(r.ev) !== "urgent" ? "priority urgent"
@@ -232,7 +234,7 @@ async function qcRows() {
   const bank = "chị chuyển qua dùng loa của ngân hàng rồi em";
   await row("Đổi sang loa ngân hàng → ticket Giữ chân + kết thúc", 1, async () => {
     const r = await step(bOff, bank, { direction: "outbound", trigger: "txn_drop" });
-    return { ev: r.ev, input: bank, why: teamOf(r.ev) !== "RETENTION" || !r.end.ended ? "ticket RETENTION + kết thúc" : null };
+    return { ev: r.ev, input: bank, why: teamOf(r.ev) !== "RETENTION" || !closes(r) ? "ticket RETENTION + kết thúc" : null };
   }, 1);
   // 5. A reminder call states its purpose; a call on an open incident tells it first, introduces itself once, no internal process words
   const fresh = { ...get("M-000008"), lifecycle: { ...get("M-000008").lifecycle, mappedAt: undefined, firstTxnAt: undefined } };

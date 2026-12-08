@@ -74,6 +74,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     db.repos.settings.put({ ...CONFIG, slaMinutes: { ...CONFIG.slaMinutes, CS: 5 } }, "ops", "SLA lúc bắt đầu");
     const id = uuid();
     const state = await openTurn(kit.port, { callId: id, merchantId: "M-H00002", direction: "inbound", seq: 0 });
+    state.agentState.guards = { askedMore: true }; // "còn cần hỗ trợ gì thêm" already asked: the handoff ends the call, so finalize runs
     db.repos.settings.put({ ...CONFIG, slaMinutes: { ...CONFIG.slaMinutes, CS: 12 } }, "ops", "SLA mới");
     const broken = { ...kit.port, async finish() { throw new Error("finish unavailable"); } };
     const spoken: string[] = [];
@@ -149,7 +150,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
 
   it("renew SIM + reset + link ghi thật, cuộc gọi tiếp tục; ticket (mã ticket, audit, hồ sơ) kết thúc cuộc gọi, tóm tắt ticket giữ nguyên sau Enrich", async () => {
     let id4 = "";
-    const rounds: { name: string; input: object }[][] = [ // turn 1: verify, quote, reset, link; turn 2 ("đồng ý"): renew + ticket → the call ends
+    const rounds: { name: string; input: object }[][] = [ // turn 1: verify, quote, reset, link; turn 2 ("đồng ý"): renew + ticket → "còn cần gì thêm", the call stays open
       [{ name: "verify_caller", input: {} }],
       [{ name: "renew_sim", input: { months: 12, consentConfirmed: false } }, { name: "get_device_status", input: {} }, { name: "remote_reset_device", input: { consentConfirmed: true } },
         { name: "send_self_service_link", input: { screen: "wifi_setup" } }],
@@ -169,8 +170,8 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     expect(ev(res.text, "end")[0]).toEqual({ type: "end", seq: 1, ended: false });
     expect(db.repos.profile.get("M-H00001")!.device.simExpiresAt).toBe(before); // quote only
     const t2 = await turn(app, { callId, seq: 1, utterance: "ừ chị đồng ý" }).expect(200);
-    expect(ev(t2.text, "end")[0]).toEqual({ type: "end", seq: 2, ended: true });
-    expect(ev(t2.text, "say").at(-1)).toMatchObject({ text: expect.stringMatching(/^Dạ em đã ghi nhận, bên chăm sóc khách hàng sẽ liên hệ .+ trong 3–7 ngày ạ\./) });
+    expect(ev(t2.text, "end")[0]).toEqual({ type: "end", seq: 2, ended: false });
+    expect(ev(t2.text, "say").at(-1)).toMatchObject({ text: expect.stringMatching(/^Dạ em đã ghi nhận, bên chăm sóc khách hàng sẽ liên hệ .+ trong 3–7 ngày ạ\..* còn cần em hỗ trợ gì thêm không ạ\?$/) });
     const v = (await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body;
     const ticket = db.repos.handoffs.forMerchant("M-H00001").find(h => h.callId === callId)!;
     expect(ticket).toMatchObject({ to: "TELESALE", reason: "Nâng cấp hộ kinh doanh", summary: "Muốn lên hộ kinh doanh", priority: "normal",
@@ -296,6 +297,8 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
   it("escalation → handoff vào hàng chờ với tóm tắt Enrich", async () => {
     const { app, kit } = await mk(llm); const callId = uuid();
     await turn(app, { callId, merchantId: "M-H00002", direction: "inbound", utterance: "cho tôi gặp nhân viên" });
+    expect((await data(kit).get("/api/v1/handoffs").set(D)).body.items.find((h: { callId: string | null }) => h.callId === callId)).toMatchObject({ to: "CS" }); // queued with its "đã ghi nhận" line
+    await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200); // the line asked "còn cần gì thêm": the merchant hangs up
     const items: { callId: string | null }[] = (await data(kit).get("/api/v1/handoffs").set(D)).body.items; // urgent seeded tickets sort first
     expect(items.find(h => h.callId === callId)).toMatchObject({ callId, to: "CS", summary: "ổn", group: "A", priority: "normal",
       dossier: { issue: 'Merchant nói: "cho tôi gặp nhân viên"', whyFailed: "Merchant xin gặp người", merchantId: "M-H00002", callId } });
@@ -304,6 +307,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     const { app, kit } = await mk({ ...llm, async parse() { throw new Error("enrich down"); } });
     const callId = uuid();
     await turn(app, { callId, merchantId: "M-H00002", direction: "inbound", utterance: "cho tôi gặp nhân viên" });
+    await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200);
     const row = (await data(kit).get("/api/v1/handoffs").set(D)).body.items.find((h: { callId: string | null }) => h.callId === callId);
     expect(row.summary).toBeTruthy(); expect(row.summary).not.toMatch(/Enrich lỗi/);
   });
@@ -557,7 +561,7 @@ describe("schedules/run-due", () => {
     expect(s.status).toBe("done");
     const v = (await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body;
     expect(v).toMatchObject({ ended: true, trigger: "scheduled", direction: "outbound", finished: { enrich: { summary: "ổn" } } });
-    expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(6); // turn cap
+    expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(7); // turn cap (6 + the answer to "còn cần gì thêm")
     expect(v.transcript.filter((l: { role: string }) => l.role === "agent").length).toBeGreaterThan(6);
     expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ merchantId: "M-000001", status: "done" });
     expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body).toEqual({ ran: null });
@@ -816,7 +820,7 @@ describe("background traffic on the run-due tick", { timeout: 20_000 }, () => {
     const v = (await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body;
     expect(v).toMatchObject({ direction: "inbound", trigger: "inbound", ended: true, finished: { enrich: { summary: "ổn" } } });
     expect(v.transcript[0]).toEqual({ role: "agent", text: "Dạ em chào chị.", at: expect.any(String) });
-    expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(6);
+    expect(v.transcript.filter((l: { role: string }) => l.role === "merchant")).toHaveLength(7); // turn cap
     expect(prompts[0]).toMatch(/đang gọi lên tổng đài MoMo[\s\S]*Mong muốn: Gọi lên/);
     expect((await tick(app).expect(200)).body).toEqual({ ran: null });
   });
@@ -859,13 +863,13 @@ describe("server-side pacing", { timeout: 20_000 }, () => {
     const kit = await startData(() => NOW); kits.push(kit); kit.db.raw.exec("DELETE FROM schedules");
     let turns = 0; // agent says 10 chars, then ends the call on its 2nd model call: exactly one paced merchant reply
     const agent: Llm = { ...llm, async streamTurn(p, t) { if (++turns > 1) return endTurn.streamTurn(p, t); t("Dạ em nghe"); return { stopReason: "end_turn", content: [{ type: "text", text: "Dạ em nghe" }], toolUses: [] }; } };
-    const sim: Llm = { ...llm, async text() { return "Alo em"; } };
+    const sim: Llm = { ...llm, async text() { return "Dạ hết rồi em"; } }; // "nothing else": the end_call ends at once, no "còn cần gì thêm" turn
     const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: agent, simLlm: sim, kb: [], tts: async () => null, port: kit.port }) });
     const t0 = Date.now();
     const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
     expect(r.ran).toMatchObject({ status: "done" });
     expect(Date.now() - t0).toBeGreaterThanOrEqual(paceMs("Dạ em nghe".length, Infinity)); // 1500 ms
-    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body.transcript.filter((l: { role: string }) => l.role === "merchant")).toEqual([{ role: "merchant", text: "Alo em", at: expect.any(String) }]);
+    expect((await data(kit).get(`/api/v1/calls/${r.ran.callId}`).set(D).expect(200)).body.transcript.filter((l: { role: string }) => l.role === "merchant")).toEqual([{ role: "merchant", text: "Dạ hết rồi em", at: expect.any(String) }]);
   });
 });
 
