@@ -13,8 +13,8 @@ export const incidentSeverities = ["P1", "P2", "P3", "P4"] as const;
 export const incidentTransitions = {
   NOTIFYING: ["MITIGATED", "RESOLVED"],
   MITIGATED: ["RESOLVED"],
-  RESOLVED: ["FOLLOWING_UP"],
-  FOLLOWING_UP: ["CLOSED"],
+  RESOLVED: ["CLOSED"], // bỏ bước "Bắt đầu theo dõi": đã xử lý thì đóng luôn
+  FOLLOWING_UP: ["CLOSED"], // chỉ còn cho sự cố đã ở "Đang theo dõi" từ trước
 } satisfies Partial<Record<IncidentStatus, IncidentNextStatus[]>>;
 
 type IRow = Omit<IncidentView,"inapp"|"scope"|"affected"|"affectedCount"|"affectedMerchantIds"|"timeline"|"progress"> & { scope:string; inappTitle:string; inappBody:string };

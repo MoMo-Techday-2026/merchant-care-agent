@@ -29,9 +29,15 @@ export default function IncidentCreate() {
   return <CreateForm catalog={catalog.data} me={me} templates={templates}/>;
 }
 
+/** Tên sự cố điền sẵn theo giờ Việt Nam lúc mở form: "09/12/2026 14:30_incident_", người tạo gõ tiếp hoặc sửa tùy ý. */
+export function incidentTitleStamp(at: Date) {
+  const v = new Date(at.getTime() + 7 * 3_600_000), p = (n: number) => String(n).padStart(2, '0');
+  return `${p(v.getUTCDate())}/${p(v.getUTCMonth() + 1)}/${v.getUTCFullYear()} ${p(v.getUTCHours())}:${p(v.getUTCMinutes())}_incident_`;
+}
+
 function CreateForm({ catalog, me, templates }: { catalog: NonNullable<ReturnType<typeof useIncidentCatalog>['data']>; me: string; templates?: IncidentNotiTemplate[] }) {
   const navigate = useNavigate(), invalidate = useInvalidate();
-  const [title, setTitle] = useState(''), [description, setDescription] = useState(''), [etaText, setEtaText] = useState('');
+  const [title, setTitle] = useState(() => incidentTitleStamp(now())), [description, setDescription] = useState(''), [etaText, setEtaText] = useState('');
   const [severity, setSeverity] = useState<IncidentSeverity>('P1'), [system, setSystem] = useState<IncidentSystem>('QR_PAYMENT'), [start, setStart] = useState('0');
   const [creator, setCreator] = useState(() => catalog.actors.find(a => a.name === me)?.id ?? catalog.actors[0]?.id ?? '');
   const [mode, setMode] = useState<'filters' | 'csv'>('filters'), [province, setProvince] = useState(''), [model, setModel] = useState(''), [provider, setProvider] = useState('');
@@ -77,7 +83,8 @@ function CreateForm({ catalog, me, templates }: { catalog: NonNullable<ReturnTyp
       const made = await createIncident(input, sent.key);
       await invalidate();
       toast.success(`Đã tạo sự cố cho ${num(affected.length)} merchant · chờ người phụ trách duyệt`);
-      navigate('/incidents/' + made.id, { replace: true, state: RETURNING }); // "←" ở chi tiết về danh sách sự cố, không quay lại form đã gửi
+      // vào thẳng bước Quyết định (bỏ trang chi tiết ở giữa: cùng thông tin, chỉ thêm một lần bấm "Duyệt sự cố"); "←" ở trang duyệt về chi tiết sự cố
+      navigate('/incidents/' + made.id + '/approve', { replace: true, state: RETURNING });
     } catch (err) { setError(err instanceof Error ? err.message : 'Chưa lưu được sự cố. Vui lòng thử lại.'); }
     finally { lock.current = false; setPending(false); }
   }

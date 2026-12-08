@@ -9,7 +9,7 @@ import { send } from '../services/http';
 import { MAX_UTTERANCE_LENGTH, type Direction } from '../services/call';
 import { useSharedCall } from '../services/callContext';
 import { bargeInSupported, sttSupported } from '../services/voice';
-import { ArrowRight, BrainCircuit, Gauge, GraduationCap, PhoneCall as PhoneCallIcon, Sparkles } from 'lucide-react';
+import { ArrowRight, BrainCircuit, Gauge, GraduationCap, PhoneCall as PhoneCallIcon, Sparkles, UserCheck } from 'lucide-react';
 import { date, noShout, num } from '../lib/format';
 import { label, teams } from '../lib/labels';
 import { actionCards, scriptChip } from '../lib/callActions';
@@ -23,26 +23,26 @@ import { CAPABILITY, careDefinitions, careLabels, confidenceText } from '../lib/
 import { UrgencyChangeView, UrgencyPill } from './Urgency';
 
 /** Before the call: what needs attention in the merchant's data, and how the AI should talk to them. Sits under the phone.
- * Góc thẻ "Cần lưu ý": khả năng tự xử lý (Tự làm được / Cần hướng dẫn / Cần làm giúp, cùng nhãn chữ như cột Khả năng tự xử lý ở Dữ liệu merchant);
- * B đang nghiêng thì thêm dòng nhỏ bên dưới, tooltip có độ tin cậy và cách chăm sóc của nhóm. */
+ * Thẻ "Cách trò chuyện phù hợp", dòng đầu: khả năng tự xử lý (Tự làm được / Cần hướng dẫn / Cần làm giúp, cùng nhãn chữ như cột Khả năng tự xử lý
+ * ở Dữ liệu merchant); B đang nghiêng thì thêm chữ nhỏ bên cạnh, tooltip có độ tin cậy và cách chăm sóc của nhóm. */
 export function MerchantNotes({ m }: { m: Merchant360 }) {
   const notes = merchantNotes(m), c = characteristic(m);
   const g = m.row.group, lean = g === 'B' ? m.row.lean : null;
   const selfTip = `${CAPABILITY}: ${careLabels[g]}${lean ? ` · đang nghiêng về ${careLabels[lean].toLowerCase()}` : ''} · ${confidenceText(m.row.confidence)}. ${careDefinitions[g]}`;
-  const self = <span className="self-level" title={selfTip} aria-label={selfTip}>
-    <small>{CAPABILITY}</small><span className="group-pill">{careLabels[g]}</span>
-    {lean && <small className="self-lean">nghiêng {careLabels[lean].toLowerCase()}</small>}
-  </span>;
+  const self = <div className="trait" title={selfTip}><small><UserCheck size={14}/> {CAPABILITY}</small>
+    <span className="self-row" aria-label={selfTip}><span className="group-pill">{careLabels[g]}</span>{lean && <small className="self-lean">nghiêng {careLabels[lean].toLowerCase()}</small>}</span>
+  </div>;
   const dot = { bad: 'red', warn: 'orange', ok: 'green', info: 'blue' } as const;
   const long = (v: string) => v.length > 26, short = notes.filter(n => !long(n.value));
   const lone = short.length % 2 ? short.at(-1) : undefined; // số ô ngắn lẻ: ô cuối trải hết hàng, không để trống
   return <div className="merchant-notes stack" aria-label="Dữ liệu cần lưu ý của merchant">
-    <Card title="Cần lưu ý" description={noShout(m.row.storeName)} className="notes-card" action={self}>
+    <Card title="Cần lưu ý" description={noShout(m.row.storeName)} className="notes-card">
       <div className="card-body"><div className="note-grid">{notes.map(n => <div key={n.key} className={`note-box ${long(n.value) || n === lone ? 'wide' : ''}`}>
         <small><span className={`status-dot ${dot[n.tone]}`} aria-hidden="true"/>{n.title}</small><strong>{n.value}</strong></div>)}</div></div>
     </Card>
     <Card title="Cách trò chuyện phù hợp" className="notes-card">
       <div className="card-body stack">
+        {self}
         <div className="trait"><small><Gauge size={14}/> Tốc độ</small><Scale value={c.speed} steps={['Chậm', 'Trung bình', 'Cao']}/></div>
         <div className="trait"><small><GraduationCap size={14}/> Mức độ hướng dẫn</small><Scale value={c.guidance} steps={['Ít', 'Vừa', 'Cao']}/></div>
       </div>

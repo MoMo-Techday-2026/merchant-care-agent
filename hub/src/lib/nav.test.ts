@@ -29,11 +29,11 @@ it("Trang đăng nhập: thẻ vai trò theo thứ tự CS → Ops team → Sale
   for (const r of loginRoles) expect(pagesFor(r).edit.filter(t => pagesFor(r).view.includes(t)), r).toEqual([]);
 });
 
-it("Insight là tab trong Thống kê; Điều phối chăm sóc là mục riêng trong Tổng quan", async () => {
+it("Insight và Điều phối chăm sóc là tab trong Thống kê", async () => {
   const { sidebarNavs, childPaths } = await import("./nav");
   const group = (g: string) => sidebarNavs.filter(n => n.group === g).map(n => n.title);
-  expect(group("Tổng quan")).toEqual(["Thống kê", "Điều phối chăm sóc"]);
+  expect(group("Tổng quan")).toEqual(["Thống kê"]);
   expect(group("Cấu hình")).toEqual(["Dữ liệu merchant", "Sự cố", "Cấu hình chung"]);
-  expect(childPaths("dashboard")).toEqual(["/insights"]);
+  expect(childPaths("dashboard")).toEqual(["/orchestrator", "/insights"]); // Điều phối chăm sóc là tab đầu
   expect(childPaths("settings")).toEqual([]);
 });

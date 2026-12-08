@@ -17,6 +17,7 @@ import { ThresholdHint } from '../components/ThresholdCard';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { merchantColumns, NextStep } from './Merchants';
 import { PillSelect } from '../components/Filters';
+import { StatsTabs } from '../components/SectionTabs';
 import { TERMS } from '../lib/terms';
 import { GroupLegend } from '../components/GroupPill';
 
@@ -91,7 +92,9 @@ export default function Orchestrator() {
       ? <Button small variant="primary" onClick={() => startReview(m.id)}>Duyệt khả năng tự xử lý</Button> : <CareRouting row={m}/> },
   ];
   return <>
-    <PageTitle title={TERMS.orchestrator} description={TERMS.orchestratorHint}/>
+    <PageTitle title="Thống kê"/>
+    <StatsTabs value="orchestrator"/>{/* Điều phối chăm sóc là tab con của Thống kê */}
+    <p className="tab-desc">{TERMS.orchestratorHint}</p>
     <div className="queue-toolbar">
       <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
       <DateRangeFilter label="Ngày chăm sóc" range={range}>

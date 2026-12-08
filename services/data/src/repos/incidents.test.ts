@@ -70,10 +70,10 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
     expect(merchant.openIncident).toBeUndefined();
     expect(merchant.lastIncidentClosedAt).toBe(resolved.toISOString());
     expect(planTouch(merchant,now).touch?.trigger).toBe("recovery");
-    await status("FOLLOWING_UP",4).expect(200);
-    await status("CLOSED",5).expect(200);
+    await status("FOLLOWING_UP",4).expect(409, { error: "bad_transition" }); // bỏ bước "Bắt đầu theo dõi"
+    await status("CLOSED",4).expect(200);
     const result=(await app.get(path + "/" + created.id).set(access).expect(200)).body;
-    expect(result.timeline).toHaveLength(7); // + "Gửi theo kế hoạch đã duyệt"
+    expect(result.timeline).toHaveLength(6); // + "Gửi theo kế hoạch đã duyệt"; không còn mục "Đang theo dõi"
   } finally {
     db.close();
   }
