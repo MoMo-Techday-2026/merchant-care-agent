@@ -6,7 +6,7 @@ import type { IncidentNextStatus, IncidentStatus, IncidentView } from '@mca/shar
 import { approveIncident, changeIncident, draftIncident, useActor, useIncident, useIncidentCatalog, useIncidentPlan, useIncidents, useMerchants } from '../services/api';
 import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
-import { date, noShout, now, num, plain } from '../lib/format';
+import { date, fold, noShout, now, num, plain } from '../lib/format';
 import { RECUR_DAYS, RECUR_MIN, splitIncidents } from '../lib/incidentKind';
 import type { ColumnDef } from '@tanstack/react-table';
 import { label } from '../lib/labels';
@@ -22,7 +22,7 @@ import IncidentMessageFields, { messageTooLong } from '../components/IncidentMes
 export { default as IncidentCreate } from './IncidentCreate';
 
 const transitions: Partial<Record<IncidentStatus, IncidentNextStatus[]>> = {
-  NOTIFYING:['MITIGATED','RESOLVED'],MITIGATED:['RESOLVED'],RESOLVED:['FOLLOWING_UP'],FOLLOWING_UP:['CLOSED'],
+  NOTIFYING:['MITIGATED','RESOLVED'],MITIGATED:['RESOLVED'],RESOLVED:['CLOSED'],FOLLOWING_UP:['CLOSED'], // bỏ bước Bắt đầu theo dõi (khớp incidentTransitions ở máy chủ)
 };
 const statusLabel: Record<IncidentNextStatus,string> = {
   MITIGATED:'Đánh dấu đã giảm ảnh hưởng',RESOLVED:'Đánh dấu đã xử lý',FOLLOWING_UP:'Bắt đầu theo dõi',CLOSED:'Đóng sự cố',
@@ -97,6 +97,13 @@ function ScopeCard({ incident, s, note }: { incident: IncidentView; s: ReturnTyp
   </div></Card>;
 }
 
+/** Người duyệt chọn sẵn ở bước Quyết định: Trần Bảo Vy. Người tạo không tự duyệt sự cố của mình (máy chủ chặn self_approval),
+ * nên khi chính Trần Bảo Vy tạo thì ô để trống cho chọn người khác. Vẫn đổi được người duyệt. */
+const DEFAULT_APPROVER=['tran bao vy','tran bao vi'];
+export function defaultApprover(actors:{name:string}[],createdBy:string){
+  return actors.find(a=>DEFAULT_APPROVER.includes(fold(a.name).trim())&&a.name.toLocaleLowerCase('vi')!==createdBy.toLocaleLowerCase('vi'))?.name??'';
+}
+
 export function IncidentApprove() {
   const {incidentId=''}=useParams();
   const {data,isPending,refetch,error}=useIncident(incidentId);
@@ -112,13 +119,14 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
   const {run,pending}=useAction();
   const [version,setVersion]=useState(incident.version);
   const [message,setMessage]=useState(incident);
-  const [actor,setActor]=useState('');
+  const [actor,setActor]=useState<string|null>(null); // null: chưa đổi, dùng người duyệt chọn sẵn
   const [reason,setReason]=useState('');
   const [action,setAction]=useState<'approve'|'reject'|'changes'>('approve');
   const [drafting,setDrafting]=useState(false);
   const [draftError,setDraftError]=useState('');
   const [note,setNote]=useState<string|null>(null);
-  const by=actor;
+  const approvers=(catalog?.actors??[]).filter(a=>a.name.toLocaleLowerCase('vi')!==incident.createdBy.toLocaleLowerCase('vi')); // người tạo không tự duyệt (cùng phép so của máy chủ)
+  const by=actor??defaultApprover(approvers,incident.createdBy);
   const care=useCareSteps(); // ma trận Điều phối lúc chưa duyệt: popup sau khi duyệt so với số này
 
   async function suggest() {
@@ -160,7 +168,7 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
       </div>
       <aside className="approve-side"><Card title="Quyết định"><div className="card-body stack">
         {incident.version!==version&&<div className="notice warning">Sự cố vừa thay đổi. <Button type="button" small onClick={()=>{setVersion(incident.version);setMessage(incident);}}>Tải bản mới</Button></div>}
-        <Field label="Người duyệt"><FieldSelect label="Người duyệt" value={by} options={[['','Chọn người duyệt'],...(catalog?.actors??[]).filter(a=>a.name.toLocaleLowerCase('vi')!==incident.createdBy.toLocaleLowerCase('vi')).map(a=>[a.name,noShout(a.name)] as [string,string])]} onChange={setActor}/></Field>
+        <Field label="Người duyệt"><FieldSelect label="Người duyệt" value={by} options={[['','Chọn người duyệt'],...approvers.map(a=>[a.name,noShout(a.name)] as [string,string])]} onChange={setActor}/></Field>
         <div className="field"><span>Quyết định</span><div className="seg" role="radiogroup" aria-label="Quyết định">{DECISIONS.map(([k,t])=>
           <button key={k} type="button" role="radio" aria-checked={action===k} className={action===k?'on':''} onClick={()=>setAction(k)}>{t}</button>)}</div></div>
         {action!=='approve'&&<Field label="Lý do"><textarea rows={3} value={reason} minLength={3} maxLength={300} onChange={e=>setReason(e.target.value)} placeholder={action==='changes'?'Ví dụ: phạm vi thiếu Hải Phòng':'Ví dụ: báo nhầm, hệ thống vẫn chạy bình thường'}/></Field>}

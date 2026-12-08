@@ -9,10 +9,10 @@ import { clean } from "../pii.js";
 import { ruleSignal } from "../signals.js";
 import { TITLE } from "./timeline.js";
 
-interface HRow { id: number; merchantId: string; storeName: string; callId: string | null; to: HandoffTeam; reason: string; summary: string; createdAt: string; slaDueAt: string; escalateTo: string;
+interface HRow { id: number; merchantId: string; storeName: string; address: string | null; callId: string | null; to: HandoffTeam; reason: string; summary: string; createdAt: string; slaDueAt: string; escalateTo: string;
   escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done"; priority: HandoffPriority; dossier: string | null; doneResult: HandoffResult | null; doneNote: string | null;
   urgencySignals: string | null; urgencyChange: string | null }
-const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
+const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, m.address, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
   h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote,
   h.urgency_signals AS urgencySignals, h.urgency_change AS urgencyChange FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
 

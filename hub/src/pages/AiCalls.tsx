@@ -15,12 +15,13 @@ import LiveBoard from '../components/LiveBoard';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
 import { TERMS } from '../lib/terms';
+import { AI_CALL_TABS, aiCallTab } from '../lib/aiCallTabs';
 
 export default function AiCalls() {
   const [params,setParams]=useSearchParams();
-  const tabs=[['live','Gọi trực tiếp'],['board','Đang diễn ra'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
+  const tabs=AI_CALL_TABS;
   if(params.get('tab')==='handoffs')return <Navigate to="/queues/telesale" replace/>; // ca chuyển người nay ở trang CS và Sale/FO
-  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??'live'; // Gọi trực tiếp là tab đầu và mặc định (Merchant 360 cũng mở thẳng cuộc gọi)
+  const tab=aiCallTab(params); // Đang diễn ra là tab đầu và mặc định; Gọi trực tiếp (BGK demo) ở cuối
   return <>
     <PageTitle title={TERMS.aiCallNav}/>
     <Tabs items={tabs} value={tab}/>

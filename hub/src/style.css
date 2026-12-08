@@ -2023,3 +2023,20 @@ button.group-box.u-blue.on{border-color:#1570EF;box-shadow:0 0 0 3px rgba(21,112
 .self-level small{font-size:11.5px;color:var(--muted);line-height:1.2;white-space:nowrap}
 .self-level .group-pill{font-size:12.5px;white-space:nowrap}
 .self-level .self-lean{color:#B8196F}
+
+/* Dữ liệu merchant · Mức khẩn: biểu đồ số merchant bên trái, avatar + 3 box mức khẩn (lọc bảng) bên phải */
+.urgent-top{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(340px,1fr);gap:16px;align-items:stretch;margin-bottom:16px}
+.urgent-top .group-trend{margin:0;min-width:0}
+.group-flow-card .card-body{height:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:18px 18px 20px}
+.group-flow-card .group-flow{margin:0}
+.group-flow-card .group-legend-boxes{gap:10px}
+.group-flow-card .group-box{flex-direction:column;justify-content:center;text-align:center;gap:8px;padding:14px 6px}
+.group-flow-card .group-box-text{align-items:center}
+.group-flow-card .group-box-text strong{font-size:13.5px;white-space:nowrap}
+.group-flow-note{display:block;text-align:center;color:var(--muted);font-size:12px;line-height:1.5}
+@media(max-width:1180px){.urgent-top{grid-template-columns:1fr}}
+.urgent-top .group-trend .card-head{flex-direction:column;align-items:flex-start;gap:8px}
+/* Cách trò chuyện phù hợp: dòng Khả năng tự xử lý (nhãn hồng, B nghiêng thì chữ nhỏ bên cạnh) */
+.self-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.self-row .group-pill{font-size:13px;padding:5px 12px}
+.self-row .self-lean{font-size:12px;font-weight:500;color:#B8196F}

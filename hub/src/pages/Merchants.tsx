@@ -99,7 +99,13 @@ export default function Merchants({ embedded = false, urgency = false }: { embed
     ? <Button small variant="primary" onClick={() => startReview(row.original.id)}>Duyệt khả năng tự xử lý</Button> : <span className="muted">Đã duyệt</span> } as ColumnDef<MerchantRow> : c) : merchantColumns;
   return <>
     {!embedded && <PageTitle title="Merchant"/>}
-    {urgency && <GroupTrend/>}{/* tab Mức khẩn: biểu đồ số merchant A / B / C theo ngày ở đầu trang */}
+    {urgency && <div className="urgent-top">{/* tab Mức khẩn: biểu đồ số merchant A / B / C theo ngày, bên cạnh là avatar + 3 box mức khẩn (bấm để lọc bảng) */}
+      <GroupTrend/>
+      <Card className="group-flow-card"><div className="card-body">
+        <GroupLegend boxes value={urgent ?? ''} onPick={g=>filter('muc',g)}/>
+        <small className="group-flow-note">Bấm một mức khẩn để chỉ xem merchant mức đó ở bảng bên dưới; bấm lại để xem tất cả.</small>
+      </div></Card>
+    </div>}
     {/* Tìm và lọc ở thanh công cụ; sắp xếp đặt ngay trên bảng */}
     <div className="list-toolbar">
       <label className="search-box"><Search size={16}/><input value={q} onChange={e=>filter('q',e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc số điện thoại" aria-label="Tìm merchant"/></label>
@@ -115,7 +121,7 @@ export default function Merchants({ embedded = false, urgency = false }: { embed
       <div className="list-head"><span><b>{num(items.length)}</b> merchant</span>
         <SortSelect value={sort} options={SORTS} onChange={v=>filter('sort', v === 'updated' ? '' : v)}/>
       </div>
-      <GroupLegend boxes value={urgent ?? ''} onPick={g=>filter('muc',g)}/>{/* 3 box mức khẩn A Khẩn / B Cần theo dõi / C Ổn định, lọc theo điểm khẩn */}
+      {!urgency && <GroupLegend boxes value={urgent ?? ''} onPick={g=>filter('muc',g)}/>}{/* 3 box mức khẩn A Khẩn / B Cần theo dõi / C Ổn định, lọc theo điểm khẩn (tab Mức khẩn: nằm cạnh biểu đồ ở đầu trang) */}
       <DataTable key={sort + (review ? 'r' : '')} className="sticky-first merchant-table num-col-7" data={items} columns={columns} pageParam="trang" empty={review ? {title:'Không còn merchant chờ duyệt khả năng tự xử lý',text:'Mọi merchant đã có khả năng tự xử lý chắc chắn.'} : {title:'Không có merchant phù hợp',text:'Thử đổi từ khóa hoặc bộ lọc.'}}/>
       {reviewing && <GroupReview ids={reviewing.ids} start={reviewing.start} onClose={() => setReviewing(null)}/>}
     </>}</div>

@@ -7,10 +7,11 @@ import type {Role} from '../types/domain';
 // Sidebar order = array order within each group.
 export const navGroups=['Tổng quan','Kênh chăm sóc','Cấu hình']; // Tổng quan (trang dùng nhiều nhất) đứng đầu
 // parent: trang nằm dạng tab trong trang khác, không có mục riêng trên menu (menu sáng ở mục cha).
-export const navs:{module:Module;path:string;title:string;Icon:React.ElementType;group:string;parent?:Module}[]=[
- {module:'dashboard',path:'/dashboard',title:'Thống kê',Icon:LayoutDashboard,group:'Tổng quan'},
+// link: mục menu mở trang khác với path (Thống kê mở tab đầu là Điều phối chăm sóc; path /dashboard vẫn sáng mục này).
+export const navs:{module:Module;path:string;title:string;Icon:React.ElementType;group:string;parent?:Module;link?:string}[]=[
+ {module:'dashboard',path:'/dashboard',title:'Thống kê',Icon:LayoutDashboard,group:'Tổng quan',link:'/orchestrator'},
+ {module:'orchestrator',path:'/orchestrator',title:TERMS.orchestrator,Icon:Workflow,group:'Tổng quan',parent:'dashboard'}, // tab đầu của Thống kê, trang mở ra khi vào web (permissions.defaults)
  {module:'insights',path:'/insights',title:'Insight khách hàng',Icon:Lightbulb,group:'Tổng quan',parent:'dashboard'},
- {module:'orchestrator',path:'/orchestrator',title:TERMS.orchestrator,Icon:Workflow,group:'Tổng quan'},
  {module:'ai-calls',path:'/ai-calls',title:TERMS.aiCallNav,Icon:ArgusIcon,group:'Kênh chăm sóc'}, // AI Call Center đứng đầu, rồi Thông báo → CS → Sale/FO
  {module:'comms',path:'/noti',title:TERMS.noti,Icon:Bell,group:'Kênh chăm sóc'},
  {module:'telesale',path:'/queues/telesale',title:TERMS.telesaleNav,Icon:Headphones,group:'Kênh chăm sóc'},

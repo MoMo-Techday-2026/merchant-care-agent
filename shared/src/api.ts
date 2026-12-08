@@ -99,7 +99,7 @@ export interface DncRow { id: string; storeName: string; doNotCall: boolean; rea
 export const HANDOFF_RESULTS = ["fixed_on_site", "done_for_merchant", "merchant_guided", "not_done"] as const;
 export type HandoffResult = typeof HANDOFF_RESULTS[number];
 export const HANDOFF_RESULT_LABEL: Record<HandoffResult, string> = { fixed_on_site: "Đã xử lý tại quán", done_for_merchant: "Làm thay", merchant_guided: "Merchant tự làm khi được hướng dẫn", not_done: "Chưa xong" };
-export interface HandoffRow { id: number; merchantId: string; storeName: string; group: Group | null; callId: string | null; to: HandoffTeam; team: string; reason: string; summary: string;
+export interface HandoffRow { id: number; merchantId: string; storeName: string; address: string | null; /* địa chỉ cửa hàng (merchants.address), cột Địa chỉ ở Sale/FO */ group: Group | null; callId: string | null; to: HandoffTeam; team: string; reason: string; summary: string;
   createdAt: string; slaDueAt: string; escalateTo: string; overdue: boolean; escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null;
   notifications: { at: string; recipients: string[]; message: string }[]; priority: HandoffPriority; dossier: Dossier | null; doneResult: HandoffResult | null; doneNote: string | null;
   insight?: TicketInsight | null; // insight cuộc gọi của ticket (hoặc cuộc gọi mới nhất của merchant)

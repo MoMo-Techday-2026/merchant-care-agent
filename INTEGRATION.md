@@ -210,7 +210,7 @@ Mức ưu tiên: `urgent` (nghi gian lận, mất tiền; hạn 15 phút) · `no
 
 ### `IncidentStatus`
 
-`PENDING_APPROVAL` → `NOTIFYING` → `MITIGATED` → `RESOLVED` → `FOLLOWING_UP` → `CLOSED`; `REJECTED` khi người duyệt từ chối.
+`PENDING_APPROVAL` → `NOTIFYING` → `MITIGATED` → `RESOLVED` → `CLOSED`; `REJECTED` khi người duyệt từ chối. Không còn bước `FOLLOWING_UP` ("Bắt đầu theo dõi"): sự cố đã ở `FOLLOWING_UP` từ trước vẫn đóng được.
 
 ### `IncidentSeverity` · `IncidentSystem`
 
