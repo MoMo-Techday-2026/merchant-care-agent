@@ -48,9 +48,12 @@ const FIXES: Record<string, { sql: string; value?: (at: Date) => string; patch: 
 };
 const FIX_OF: Record<string, keyof typeof FIXES> = { welcome: "map", map_reminder: "map", sim_expiring: "sim", soundbox_offline_while_selling: "online", battery_low: "battery" };
 
-/** An Ops call is about what the plan would do now, else a routine check-in. Never an incident call: those come only from the approved incident plan
- * (incidents.ts approve → schedules with purpose.trigger "incident"), or from the merchant's own "Gọi cho tôi". */
+/** An Ops call is about what the plan would do now, else a routine check-in. It never brings the first notice of an incident: that comes only from the
+ * approved incident plan (incidents.ts approve → schedules with purpose.trigger "incident"), or from the merchant's own "Gọi cho tôi".
+ * A merchant already told about a still-open incident stays on the incident route: the call is an incident update, never a check-in. */
 const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleConfig): CallPurpose => {
+  const inc = m.openIncident;
+  if (inc?.notified) return dispatchSignal({ type: "incident", merchantId: m.id }, { rule: (): CallPurpose => ({ source: "ops", trigger: "incident", reason, incidentId: inc.id }) });
   const t = planTouch(m, at, rules).touch?.trigger;
   const purpose = (): CallPurpose => ({ source: "ops", trigger: t && t !== "incident" ? t : "nurturing", reason });
   return t ? dispatchSignal({ type: t, merchantId: m.id }, { rule: purpose }) : purpose(); // journey signal: rule path, no model
@@ -236,10 +239,11 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           const m = ps.get(s.merchantId)!; // FK cascade: the merchant exists
           const purpose = s.purpose ? JSON.parse(s.purpose) as CallPurpose : null;
           // an approved incident's call (incidents.ts approve): outside the 30-day cap like any incident call (journey.ts NOT_COUNTED), and only while that incident is still open (the Callbot speaks its approved message)
-          const incident = purpose?.trigger === "incident";
+          const incident = purpose?.trigger === "incident", recovery = purpose?.trigger === "recovery"; // system calls (MoMo's outage): outside the 30-day cap
           const exclusion = outboundExclusion(m);
           const skip = exclusion ? EXCLUSION_LABEL[exclusion]
-            : incident ? (!incidentOpen(m, purpose!.incidentId) ? "Sự cố đã xử lý xong" : null)
+            : incident ? (!incidentOpen(m, purpose!.incidentId) ? "Sự cố đã xử lý xong" : m.openIncident?.id === purpose!.incidentId && m.openIncident?.notified ? "Merchant đã nghe báo sự cố" : null) // heard meanwhile (e.g. a Hub call): no repeat
+            : recovery ? (m.lastRecoveryAt && m.lastIncidentClosedAt && m.lastRecoveryAt >= m.lastIncidentClosedAt ? "Đã hỏi lại sau sự cố" : null) // checked in meanwhile (e.g. a Hub call)
             : !isLiveDemo(m.id) && proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
           if (skip) { mark(s.id, "skipped", skip); continue; }
           // merchant busy on another live call: leave pending, retry next tick
@@ -249,7 +253,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
           if (hold) { mark(s.id, "pending", hold); continue; }
           flush();
           const callId = randomUUID(), why = purpose ?? opsPurpose(m, s.reason, at, rules);
-          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, !incident, why); // an incident call holds no cap slot
+          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, !incident && !recovery, why); // an incident or recovery call holds no cap slot
           set(s.id, "running", null, callId);
           if (rings && isLiveDemo(m.id)) { rings.invite(callId, m.id); return { id: s.id, callId, merchantId: m.id, purpose: why, ring: true }; } // answered → done, unanswered → "Không nghe máy"
           return { id: s.id, callId, merchantId: m.id, purpose: why };

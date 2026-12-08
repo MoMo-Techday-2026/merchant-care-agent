@@ -267,11 +267,12 @@ describe("merchant confirmation + shop closed", () => {
 
 describe("once per incident, once per recovery", () => {
   const inc = (notified?: boolean) => ({ openIncident: { id: "I1", title: "Chậm báo số dư", approvedMessage: "m", etaText: "", ...(notified ? { notified } : {}) }, master: MASTER_B });
-  it("an incident is raised once; after the notice normal care resumes and that incident never comes back", () => {
+  it("an open incident holds the route until it closes: told first, then nothing else (no guidance, no check-in) while it is open", () => {
     expect(planTouch(makeMerchant(inc()), NOON).touch?.trigger).toBe("incident");
-    expect(planTouch(makeMerchant({ ...inc(true), lastProactiveTouchAt: daysAgo(1) }), NOON)).toEqual({ touch: null, skipped: "incident_notified" }); // nothing else due
+    expect(planTouch(makeMerchant({ ...inc(true), lastProactiveTouchAt: daysAgo(1) }), NOON)).toEqual({ touch: null, skipped: "incident_notified" });
     const sim = { device: { soundboxOnline: true, offlineSinceDays: 0, simExpiresInDays: 3, batteryPct: 80 } };
-    expect(planTouch(makeMerchant({ ...inc(true), ...sim }), NOON).touch?.trigger).toBe("sim_expiring");
+    expect(planTouch(makeMerchant({ ...inc(true), ...sim, lastProactiveTouchAt: daysAgo(90) }), NOON)).toEqual({ touch: null, skipped: "incident_notified" }); // a SIM guide and a due check-in wait
+    expect(planTouch(makeMerchant({ ...sim, lastProactiveTouchAt: daysAgo(90), master: MASTER_B }), NOON).touch?.trigger).toBe("sim_expiring"); // the same merchant without the incident
   });
   it("one follow-up per resolved incident, then the 14-day nurture pause", () => {
     const closed = { lastIncidentClosedAt: daysAgo(30 / 24), master: MASTER_B, lastProactiveTouchAt: daysAgo(60) };

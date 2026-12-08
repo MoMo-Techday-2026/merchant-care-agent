@@ -1,8 +1,10 @@
-import { HANDOFF_RESULT_LABEL, slaFor, vnTime, type TicketInsight, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
+import { HANDOFF_RESULT_LABEL, NO_ANSWER_TO_CS, slaFor, vnTime, type TicketInsight, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
 import { row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { InsightRepo } from "./insight.js";
 import { clean } from "../pii.js";
+import { ruleSignal } from "../signals.js";
+import { TITLE } from "./timeline.js";
 
 interface HRow { id: number; merchantId: string; storeName: string; callId: string | null; to: HandoffTeam; reason: string; summary: string; createdAt: string; slaDueAt: string; escalateTo: string;
   escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done"; priority: HandoffPriority; dossier: string | null; doneResult: HandoffResult | null; doneNote: string | null }
@@ -73,6 +75,28 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
       const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, priority, dossier) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
         h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, t(h.summary), at.toISOString(), new Date(at.getTime() + minutes * 60000).toISOString(), sla.escalateTo, priority, dossier ?? null);
       return toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, Number(r.lastInsertRowid)), at, new Map([[h.merchantId, group]]))[0]!;
+    },
+    /** Điều phối, rule path (no model), after a call among `callIds` was not answered: the merchant's last NO_ANSWER_TO_CS decided outbound AI calls all unanswered
+     * (picked up with no word, ring declined or missed; calls still running or cut off do not count either way) → one CS ticket, unless an unfinished CS ticket exists.
+     * The last call names it: an incident call → the incident (none if that incident was resolved first), else the care step. Returns how many tickets were opened. */
+    noAnswer(callIds: string[]): number {
+      let opened = 0;
+      for (const { m } of rows<{ m: string }>(db, "SELECT DISTINCT merchant_id AS m FROM calls WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(callIds))) {
+        const last = rows<{ id: string; trigger: string; reason: string; incidentId: string | null; answered: number }>(db, `SELECT c.id, coalesce(json_extract(c.purpose, '$.trigger'), c."trigger") AS "trigger",
+            c.reason, json_extract(c.purpose, '$.incidentId') AS incidentId, EXISTS(SELECT 1 FROM touchpoints t WHERE t.call_id = c.id AND t.channel = 'ai_call' AND t.outcome != 'no_answer') AS answered
+          FROM calls c WHERE c.merchant_id = ? AND c.direction = 'outbound' AND (EXISTS(SELECT 1 FROM touchpoints t WHERE t.call_id = c.id AND t.channel = 'ai_call')
+            OR EXISTS(SELECT 1 FROM ring_invites r WHERE r.id = c.id AND r.status IN ('missed', 'declined'))) ORDER BY c.started_at DESC, c.rowid DESC LIMIT ?`, m, NO_ANSWER_TO_CS);
+        if (last.length < NO_ANSWER_TO_CS || last.some(c => c.answered) || row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'CS' AND status != 'done'", m)) continue;
+        const c = last[0]!, inc = c.trigger === "incident" ? row<{ id: string; title: string }>(db, c.incidentId
+          ? "SELECT id, title FROM incidents WHERE id = ? AND status IN ('NOTIFYING','MITIGATED')"
+          : "SELECT i.id, i.title FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id WHERE im.merchant_id = ? AND i.status IN ('NOTIFYING','MITIGATED') ORDER BY i.created_at DESC LIMIT 1", c.incidentId ?? m) : undefined;
+        if (c.trigger === "incident" && !inc) continue; // the incident was resolved first: the recovery call takes over, no ticket
+        const reason = inc ? `Không liên lạc được sau ${NO_ANSWER_TO_CS} cuộc gọi báo sự cố: ${inc.title}` : `Không liên lạc được sau ${NO_ANSWER_TO_CS} cuộc gọi chăm sóc (${TITLE[c.trigger] ?? c.reason})`;
+        ruleSignal(c.trigger, m, () => repo.add({ merchantId: m, callId: c.id, ...(inc ? { incidentId: inc.id } : {}), to: "CS", reason,
+          summary: `AI gọi ${NO_ANSWER_TO_CS} lần liền, quán không nghe máy hoặc không trả lời. CS liên hệ lại quán qua kênh khác.` }));
+        opened++;
+      }
+      return opened;
     },
     /** Unfinished urgent cases first, then newest first; applies escalation before reading. `team` filters on the Handoff.to code. */
     list(openOnly: boolean, team?: string, at: Date = now()): HandoffRow[] {

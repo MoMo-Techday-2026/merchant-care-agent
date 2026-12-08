@@ -77,7 +77,7 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const audit = auditRepo(ctx), settings = settingsRepo(ctx, audit), profile = profileRepo(ctx, settings.get);
   const insight = insightRepo(ctx, profile, audit), quality = qualityRepo(ctx);
   const handoffs = handoffsRepo(ctx, audit, ids => new Map(profile.many(ids).map(p => [p.id, p.segment?.group ?? null])), settings.get, insight, quality.ticketInsights);
-  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs, profile, settings.get), rings = ringsRepo(ctx, calls, profile);
+  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs, profile, settings.get), rings = ringsRepo(ctx, calls, profile, handoffs);
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
   const master = masterRepo(ctx, profile.list);
   const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight, rings);
