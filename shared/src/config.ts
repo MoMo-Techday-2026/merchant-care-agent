@@ -17,6 +17,9 @@ export const CONFIG = {
 };
 export type RuleConfig = typeof CONFIG;
 /** Incident channel plan: at most this many AI calls per approved incident (P3, P4: none). A fixed rule for now, kept out of RuleConfig/settings; the auto lane is ~300 model calls a day and one scheduled call costs ~14. */
+/** Incident message limits in characters, one source for the Hub form, the data service and the drafting agent. The in-app body has room for
+ * what happened, what to do and the ETA; the speaker line stays one short sentence because the loa reads it aloud (~10 s). */
+export const INCIDENT_TEXT_LIMIT = { title: 30, body: 300, speaker: 120, call: 800 } as const;
 export const INCIDENT_CALL_CAP: Readonly<Record<"P1" | "P2" | "P3" | "P4", number>> = { P1: 5, P2: 3, P3: 0, P4: 0 };
 /** Wrong owner-check answers counted per merchant across calls; this many in a row lock the check for `minutes`. Not a rule: kept out of RuleConfig/settings. */
 export const VERIFY_LOCK = { fails: 3, minutes: 5 } as const; // 5 minutes

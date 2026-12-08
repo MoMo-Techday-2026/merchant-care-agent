@@ -11,7 +11,7 @@ const db = openDb(":memory:", () => NOW), { profile, merchants } = db.repos;
 describe("seed: 29 base + 4 heroes + v13 30 + 3 threshold-story merchants", () => {
   it("66 merchant, hero trước; FK đủ; ledger không có giao dịch tương lai; ai cũng có master data", () => {
     const ps = profile.list();
-    expect(ps).toHaveLength(66); expect(ps.slice(0, 4).map(p => p.id)).toEqual(["M-H00001", "M-H00002", "M-H00003", "M-H00004"]);
+    expect(ps).toHaveLength(67); expect(ps.slice(0, 4).map(p => p.id)).toEqual(["M-H00001", "M-H00002", "M-H00003", "M-H00004"]);
     expect(db.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.raw.prepare("SELECT count(*) n FROM transactions WHERE at > ?").get(NOW.toISOString())).toMatchObject({ n: 0 });
     expect(ps.every(p => p.master)).toBe(true);
@@ -27,7 +27,7 @@ describe("seed: 29 base + 4 heroes + v13 30 + 3 threshold-story merchants", () =
     expect(db.raw.prepare("SELECT count(*) AS n FROM handoffs WHERE status = 'done' AND sla_due_at < ?").get(NOW.toISOString())).not.toEqual({ n: 0 }); // history keeps its real deadlines
   });
   it("33 merchant cũ: nhóm v13 = archetype; hero B/A/C/B", () => {
-    expect(Object.keys(ARCHETYPE_OF)).toHaveLength(33);
+    expect(Object.keys(ARCHETYPE_OF)).toHaveLength(34);
     for (const [id, g] of Object.entries(ARCHETYPE_OF)) expect([id, profile.get(id)!.segment!.group]).toEqual([id, g]);
     expect(["M-H00001", "M-H00002", "M-H00003", "M-H00004"].map(id => profile.get(id)!.segment!.group)).toEqual(["B", "A", "C", "B"]);
   });
@@ -51,7 +51,7 @@ describe("seed: 29 base + 4 heroes + v13 30 + 3 threshold-story merchants", () =
   it("master data đúng danh tính của chính merchant, không có chữ đánh dấu dữ liệu mẫu", () => {
     const rows = db.raw.prepare("SELECT id, store_name, owner_name, phone, address, master_data FROM merchants").all() as
       { id: string; store_name: string; owner_name: string; phone: string; address: string; master_data: string }[];
-    expect(rows).toHaveLength(66);
+    expect(rows).toHaveLength(67);
     for (const r of rows) {
       const m = JSON.parse(r.master_data) as MasterData, s = m.stores[0].data;
       expect([r.id, m.profile.ownerName, m.profile.phone, s.storeName, s.address]).toEqual([r.id, r.owner_name, r.phone, r.store_name, r.address]);
@@ -140,7 +140,7 @@ describe("seed: 29 base + 4 heroes + v13 30 + 3 threshold-story merchants", () =
   it("reset: dựng lại sạch, settings (và audit settings) sống sót", () => {
     db.repos.settings.put({ ...db.repos.settings.get(), maxProactiveCalls30d: 1 }, "ops", "thử nghiệm reset");
     merchants.setDnc("M-H00001", true, "lý do thử", "ops");
-    expect(db.reset()).toBe(66);
+    expect(db.reset()).toBe(67);
     expect(profile.get("M-H00001")!.flags.doNotCall).toBe(false);
     expect(db.repos.settings.get().maxProactiveCalls30d).toBe(1);
     expect(db.repos.audit.list("settings")).toHaveLength(1); expect(db.repos.audit.list("merchant")).toHaveLength(0);

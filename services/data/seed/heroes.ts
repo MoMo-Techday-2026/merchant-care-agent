@@ -1,3 +1,4 @@
+import { LIVE_DEMO_ID } from "@mca/shared";
 import type { Off, SeedMerchant } from "./seed.js";
 
 // The 3 hero merchants (ids avoid the seed personas M-000001..6). Hand-written; amounts come from a fixed LCG so the seed is deterministic.
@@ -39,11 +40,18 @@ export const HEROES: SeedMerchant[] = [
     devices: [{ id: "DEV-H4", serial: "MM2600000804", model: "Y6G", connection: "SIM", online: true, batteryPct: 80, simProvider: "Viettel", simExpiresAt: d(-71 / 24), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
     receipts: receipts(44, 7, 0, 30),
     touchpoints: [] }, // outbound SIM expiring, group B. No seeded touchpoint: one more row would shift the ids seed/noti.ts picks its sample taps by
+  // The live phone (/phone): a real person answers. Neutral on purpose (speaker online, SIM a year out, steady sales): the judges raise the problem, the agents handle it.
+  { ...base(5), id: LIVE_DEMO_ID, idLast4: "1234", storeName: "Quán Chè Anh Tân", ownerName: "Võ Minh Tân", salutation: "anh Tân", phoneMasked: "09xx xxx 805", industry: "FNB", district: "Q.10", address: "56 Ngô Gia Tự, Q.10, TP.HCM",
+    purchaseChannel: "sale", appOpenDays30: 8,
+    careEvents: [{ at: d(60), kind: "self_success" }, { at: d(25), kind: "guidance_failed" }],
+    devices: [{ id: "DEV-H5", serial: "MM2600000805", model: "Y6G", connection: "SIM", online: true, batteryPct: 85, simProvider: "Viettel", simExpiresAt: d(-300), firmware: "v2.6.1", lastHeartbeatAt: d(0) }],
+    receipts: receipts(55, 7, 0, 30),
+    touchpoints: [] },
 ];
 /** The 3 merchants of the review-threshold story (seed/calibration.ts): Trung bình 66/67/69%, so lowering the threshold 0,70 → 0,65 visibly moves 2 of them out of the review queue. */
 export const CALIBRATION_IDS = ["M4B-5B1E7C20A4", "M4B-7D3F92B61C", "M4B-C40A8E5D27"] as const;
 /** Heroes added after a database was first seeded: openDb inserts the missing ones into an existing database (seed runs once per DB). */
-export const LATE_HEROES: readonly string[] = ["M-H00004", ...CALIBRATION_IDS];
+export const LATE_HEROES: readonly string[] = ["M-H00004", ...CALIBRATION_IDS, LIVE_DEMO_ID];
 /** SIM stories, days until the SIM expires: M4B-000014 lapsed (it never renews) and its speaker went silent with it; A and B renewal outreach next to H3 (C). */
 export const SIM_STORY: Readonly<Record<string, number>> = { "M4B-000014": -1, "M4B-000009": 6, "M4B-000010": 6 };
 export const HERO_IDS: ReadonlySet<string> = new Set([...HEROES.map(h => h.id), ...Object.keys(SIM_STORY), ...CALIBRATION_IDS]); // merchants kept for hands-on calls and stories: background and replayed traffic never touch them, the random review sample never picks them

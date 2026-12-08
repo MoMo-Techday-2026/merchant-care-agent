@@ -5,17 +5,22 @@ import type { ThresholdAgentInput } from "@mca/shared";
 import type { AgentAnswer } from "./repos/orchestrations.js";
 import { registerInternal } from "./routes/internal.js";
 import { registerNoti } from "./routes/noti.js";
+import { PHONE_DATA_ROUTES, PHONE_UNLOCK, phonePasscode, registerPhone } from "./routes/phone.js";
 
 export interface DataDeps { db: Db; accessCode: string; internalToken: string; dailyCap?: number; perMinute?: number; trustProxyHops?: number; adminCode?: string; orchestrate?: Orchestrate;
   /** Keeps a serverless instance alive for work after the response (Vercel: @vercel/functions waitUntil). Off Vercel the promise just runs on. */
   waitUntil?: (p: Promise<unknown>) => void;
   /** Review-threshold background step (default: on, template rationale only). */
-  threshold?: ThresholdHooks }
+  threshold?: ThresholdHooks;
+  /** MERCHANT_VIEW_CODE: the live phone's 6-digit passcode; unset or not 6 digits = the phone is off. */
+  phoneCode?: string }
 
 export function createDataApp(d: DataDeps) {
+  const passcode = phonePasscode(d.phoneCode);
   return createApp({
+    phone: passcode ? { session: t => d.db.repos.rings.session(t), allow: PHONE_DATA_ROUTES, open: PHONE_UNLOCK } : undefined,
     accessCode: d.accessCode, trustProxyHops: d.trustProxyHops, dailyCap: d.dailyCap ?? 1500, perMinute: d.perMinute ?? 120, mount: "/api/v1", // no `llm`: data never spends Claude budget
-    routes: r => { registerPublic(r, d.db, d.adminCode, d.orchestrate, d.waitUntil, d.threshold); registerNoti(r, d.db); }, internal: r => registerInternal(r, d.db), internalToken: d.internalToken,
+    routes: r => { registerPublic(r, d.db, d.adminCode, d.orchestrate, d.waitUntil, d.threshold); registerNoti(r, d.db); registerPhone(r, d.db, passcode, d.adminCode); }, internal: r => registerInternal(r, d.db), internalToken: d.internalToken,
   });
 }
 

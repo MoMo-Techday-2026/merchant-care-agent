@@ -1,8 +1,8 @@
 import express from "express";
-import { guard } from "./guard.js";
+import { guard, type PhoneGuard } from "./guard.js";
 import { internalAuth } from "./internal.js";
 
-export { internalAuth };
+export { internalAuth, type PhoneGuard };
 export interface AppDeps {
   accessCode: string; dailyCap: number; perMinute: number; trustProxyHops?: number;
   /** "/api/v1" (data) or "/api/ai" (ai) */
@@ -13,6 +13,8 @@ export interface AppDeps {
   costly?: RegExp; costPerMinute?: number;
   /** service-to-service API at /internal/v1: x-internal-token only, no access code, no per-minute limit */
   internal?: (r: express.Router) => void; internalToken?: string;
+  /** the live phone's session access (guard.ts PhoneGuard); absent = the phone is off */
+  phone?: PhoneGuard;
 }
 
 export function createApp(d: AppDeps) {

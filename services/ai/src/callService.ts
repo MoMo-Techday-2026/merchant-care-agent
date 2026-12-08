@@ -1,4 +1,4 @@
-import { isExplicitDoNotCall, type AgentWrite, type CallPurpose, type CallFinished, type CallRecord, type CallRegroup, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, type AgentWrite, type CallScenario, type CallPurpose, type CallFinished, type CallRecord, type CallRegroup, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -14,7 +14,7 @@ export { CallError };
 /** What a turn needs. The agent state is server-held (replaces the earlier client-held state, so verified/verifyFails can't be forged) and frozen at call start. */
 export interface CallState {
   merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
-  seq: number; ended: boolean; agentState: AgentState; purpose?: CallPurpose | null;
+  seq: number; ended: boolean; agentState: AgentState; purpose?: CallPurpose | null; ring?: string;
 }
 export type WireEvent = Exclude<CallEvent, { type: "end" }> | { type: "end"; seq: number; ended: boolean } | ({ type: "enriched" } & CallFinished) | { type: "voice"; rate: number };
 /** `background`: background traffic call; its agent can never charge (guards.noCharge, kept in AgentState). `enrichLlm`: Enrich + chấm điểm run on AUTO_MODEL. */
@@ -33,17 +33,18 @@ export async function withLock<T>(callId: string, f: () => Promise<T>): Promise<
 }
 
 /** Reserve outbound attempts before opening SSE. Inbound calls still persist with their first committed turn. */
-export async function openTurn(port: DataPort, b: { callId: string; merchantId: string; direction: "outbound" | "inbound"; seq: number }): Promise<CallState> {
+export async function openTurn(port: DataPort, b: { callId: string; merchantId: string; direction: "outbound" | "inbound"; seq: number; scenario?: CallScenario }): Promise<CallState> {
   const c = await port.getCall(b.callId);
   if (c) {
     if (c.merchantId !== b.merchantId || c.direction !== b.direction) throw new CallError(409, "call_mismatch");
     if (c.ended) throw new CallError(409, "call_ended");
     if (c.seq !== b.seq) throw new CallError(409, "stale_seq");
+    if (c.ring && c.ring !== "answered") throw new CallError(409, "not_answered"); // the live phone: nobody talks before the owner picks up
     return c;
   }
   if (b.seq !== 0) throw new CallError(404, "not_found");
   if (b.direction === "outbound") {
-    const started = await port.startOutbound(b.callId, b.merchantId);
+    const started = await port.startOutbound(b.callId, b.merchantId, b.scenario);
     if (!started) throw new CallError(404, "not_found");
     return started;
   }

@@ -66,9 +66,9 @@ describe("migration 022 + seed", () => {
       const ids = CALIBRATION_IDS.map(id => `'${id}'`).join(",");
       a.raw.exec(`DROP TABLE review_labels; DROP TABLE threshold_proposals; DROP TABLE review_samples; ALTER TABLE merchants DROP COLUMN group_review; DELETE FROM schema_migrations WHERE version = '022';
         ${["care_events", "devices", "transactions", "touchpoints"].map(t => `DELETE FROM ${t} WHERE merchant_id IN (${ids});`).join("")} DELETE FROM merchants WHERE id IN (${ids});`);
-      expect(n(a, "SELECT count(*) n FROM merchants")).toBe(63); a.close();
+      expect(n(a, "SELECT count(*) n FROM merchants")).toBe(64); a.close();
       const later = new Date(NOW.getTime() + 3 * DAY), b = openDb(p, () => later);
-      expect([driver, n(b, "SELECT count(*) n FROM merchants"), n(b, "SELECT count(*) n FROM review_labels WHERE source = 'seed'"), n(b, "SELECT count(*) n FROM threshold_proposals")]).toEqual([driver, 66, 180, 0]);
+      expect([driver, n(b, "SELECT count(*) n FROM merchants"), n(b, "SELECT count(*) n FROM review_labels WHERE source = 'seed'"), n(b, "SELECT count(*) n FROM threshold_proposals")]).toEqual([driver, 67, 180, 0]);
       expect(b.raw.prepare("SELECT version FROM schema_migrations WHERE version = '022'").get()).toEqual({ version: "022" });
       expect(b.raw.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
       expect(b.repos.profile.get("M-H00002")!.flags.doNotCall).toBe(true); expect(seedAt(b)).toBe(at0); // no re-seed
@@ -76,7 +76,7 @@ describe("migration 022 + seed", () => {
       expect(b.repos.thresholds.view().calibration).toMatchObject({ code: "lower", proposed: 0.65 });
       b.close();
       const c = openDb(p, () => later);
-      expect([n(c, "SELECT count(*) n FROM merchants"), n(c, "SELECT count(*) n FROM review_labels")]).toEqual([66, 180]); // nothing twice
+      expect([n(c, "SELECT count(*) n FROM merchants"), n(c, "SELECT count(*) n FROM review_labels")]).toEqual([67, 180]); // nothing twice
       c.close();
     }
   });

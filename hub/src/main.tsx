@@ -6,6 +6,9 @@ import { Toaster } from 'sonner';
 import App from './App';
 import Register from './m4b/Register';
 import Login from './pages/Login';
+import Phone from './pages/Phone';
+import { CallProvider } from './services/callContext';
+import FloatingCall from './components/FloatingCall';
 import { useRoleStore } from './stores';
 import { Button, Card, Field, Skeleton } from './components/ui';
 import { get, HttpError, setCode } from './services/http';
@@ -55,7 +58,7 @@ function Root() {
   // Hub: chưa có mã, chưa chọn vai trò, hoặc mở /login → trang đăng nhập (mã truy cập nằm luôn trên trang đó)
   // /incident-console cũ: nay là trang Tạo sự cố trong Hub (App chuyển hướng)
   if (path !== '/m4b/register') return !allowed || !signedIn || path === '/login'
-    ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <App/>;
+    ? <Login needsCode={!allowed} onEntered={() => setAllowed(true)}/> : <CallProvider><App/><FloatingCall/></CallProvider>;
   if (!allowed) return <main className="section-gap" style={{maxWidth: 440, margin: '10vh auto'}}>
     <Card title="Argus - Merchant Care Loop E2E"><form className="card-body stack" onSubmit={enter}>
       <p className="muted">Hệ thống chăm sóc merchant MoMo. Nhập mã được cấp để xem.</p>
@@ -68,5 +71,6 @@ function Root() {
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>
-  <QueryClientProvider client={client}><BrowserRouter><Root/><Toaster position="bottom-right" richColors closeButton/></BrowserRouter></QueryClientProvider>
+  <QueryClientProvider client={client}><BrowserRouter>{/* /phone: the merchant's own phone screen, no Hub, no access code */}
+    {location.pathname.replace(/\/$/, '') === '/phone' ? <Phone/> : <><Root/><Toaster position="bottom-right" richColors closeButton/></>}</BrowserRouter></QueryClientProvider>
 </React.StrictMode>);

@@ -1,4 +1,4 @@
-import type { AgentWrite, CallFinished, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
+import type { AgentWrite, CallFinished, CallScenario, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RingStatus, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
 import type { CallGuards } from "./tools.js";
 
@@ -6,7 +6,7 @@ export interface AgentContext { profile: MerchantProfile; plan: Touch | null; sk
 export type AgentState = { profile: MerchantProfile; rules: RuleConfig; now: string; llmMessages: TurnMsg[]; verified: boolean; verifyFails: number; misunderstandCount: number; handoff?: Handoff; guards?: CallGuards };
 /** direction/trigger/reason/startedAt: stored with the call so later turns rebuild the prompt. */
 export interface StoredCall { merchantId: string; seq: number; ended: boolean; agentState: AgentState; finished?: CallFinished;
-  direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; purpose?: CallPurpose | null } // purpose: why the outbound call happens, null = inbound
+  direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string; purpose?: CallPurpose | null; ring?: RingStatus } // purpose: why the outbound call happens, null = inbound; ring: a call to the live phone
 export interface TurnCommit { expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   agentState: AgentState; lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; handoff?: Handoff; patch: { deviceReset?: true; doNotCall?: { reason: string }; writes?: AgentWrite[] } }
 
@@ -17,13 +17,13 @@ export class CallError extends Error { constructor(readonly status: number, read
 
 export interface DataPort {
   context(merchantId: string, direction: "outbound" | "inbound"): Promise<AgentContext | null>;
-  startOutbound(id: string, merchantId: string): Promise<StoredCall | null>;
+  startOutbound(id: string, merchantId: string, scenario?: CallScenario): Promise<StoredCall | null>;
   markDoNotCall(merchantId: string, reason: string, unverified?: boolean): Promise<void>; // unverified: an inbound caller who never passed the owner check
   getCall(id: string): Promise<StoredCall | null>;
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
   finish(id: string, f: { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }): Promise<CallFinished>;
   /** `purpose`: why the call happens (an approved incident's call runs with the decline-paid persona). */
-  claimSchedule(hold?: string): Promise<{ id: number; callId: string; merchantId: string; purpose?: CallPurpose | null } | null>;
+  claimSchedule(hold?: string): Promise<{ id: number; callId: string; merchantId: string; purpose?: CallPurpose | null; ring?: true } | null>;
   scheduleResult(id: number, callId: string, status: "done" | "failed", note: string | null): Promise<ScheduleRow | null>;
   claimTraffic(hold: boolean): Promise<{ callId: string; merchantId: string; direction: "outbound" | "inbound" } | null>;
   closeCall(id: string, note: string): Promise<void>;
@@ -54,7 +54,7 @@ export function httpPort(baseUrl: string, token: string): DataPort {
   const enc = encodeURIComponent;
   return {
     context: (id, direction) => call("GET", `/agent-context/${enc(id)}?direction=${direction}`) as Promise<AgentContext | null>,
-    startOutbound: (id, merchantId) => call("POST", `/calls/${enc(id)}/start`, { merchantId }) as Promise<StoredCall | null>,
+    startOutbound: (id, merchantId, scenario) => call("POST", `/calls/${enc(id)}/start`, { merchantId, ...(scenario && { scenario }) }) as Promise<StoredCall | null>,
     markDoNotCall: async (merchantId, reason, unverified) => {
       if (!(await call("POST", `/agent-context/${enc(merchantId)}/dnc`, { reason, ...(unverified ? { unverified: true } : {}) }))) throw new CallError(404, "not_found");
     },
@@ -69,7 +69,7 @@ export function httpPort(baseUrl: string, token: string): DataPort {
       if (!r) throw new CallError(404, "not_found");
       return r as CallFinished;
     },
-    claimSchedule: async hold => ((await call("POST", "/schedules/claim", { hold })) as { claimed: { id: number; callId: string; merchantId: string; purpose?: CallPurpose | null } | null }).claimed,
+    claimSchedule: async hold => ((await call("POST", "/schedules/claim", { hold })) as { claimed: { id: number; callId: string; merchantId: string; purpose?: CallPurpose | null; ring?: true } | null }).claimed,
     scheduleResult: (id, callId, status, note) => call("POST", `/schedules/${id}/result`, { callId, status, note }) as Promise<ScheduleRow | null>,
     claimTraffic: async hold => ((await call("POST", "/traffic/claim", { hold })) as { claimed: { callId: string; merchantId: string; direction: "outbound" | "inbound" } | null }).claimed,
     closeCall: async (id, note) => { await call("POST", `/calls/${enc(id)}/close`, { note }); },

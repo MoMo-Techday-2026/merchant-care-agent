@@ -63,10 +63,10 @@ function History() {
     {id:'detail',header:'',size:12,cell:({row:{original:c}})=>c.callId?<Button small onClick={()=>openCall(c.callId!)}>Xem cuộc gọi</Button>:null},
   ];
   return <>
-    <DateRangeFilter label="Ngày gọi" range={range}/>
-    <div className="list-toolbar section-gap">
+    <div className="list-toolbar">
       <label className="search-box"><Search size={16}/><input value={params.get('q')??''} onChange={e=>set('q',e.target.value)} placeholder="Tìm theo tên hoặc mã merchant" aria-label="Tìm merchant"/></label>
       <div className="toolbar-filters">
+        <DateRangeFilter label="Ngày gọi" range={range}/>
         <PillSelect label="Chiều gọi" value={kind} options={KINDS} onChange={v=>set('kind',v)}/>
         <PillSelect label="Kết quả" value={result??''} options={[['','Tất cả'],...outcomes.map(o=>[o,outcomeLabel[o]] as [string,string])]} onChange={v=>set('result',v)}/>
       </div>
@@ -74,7 +74,7 @@ function History() {
     <div className="list-head"><span><b>{num(rows.length)}</b> cuộc gọi{range.text&&<span className="muted"> · {range.text}</span>}</span>
       <SortSelect value={old?'old':''} options={LOG_SORTS} onChange={v=>set('sort',v)}/>
     </div>
-    <DataTable key={old?'old':'new'} className="merchant-table" pageParam="trang" data={rows} columns={columns}
+    <DataTable key={old?'old':'new'} className="merchant-table" pageParam="trang" data={rows} columns={columns} onRowClick={c=>{if(c.callId)openCall(c.callId);}}
       empty={{title:result?`Chưa có cuộc gọi ${outcomeLabel[result].toLowerCase()}`:'Chưa có cuộc gọi',text:'Lịch sử cập nhật sau mỗi cuộc gọi. Thử đổi khoảng ngày hoặc bộ lọc. Thông báo đã gửi xem ở trang Thông báo.'}}/>
   </>;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CallFinished, CallView, Handoff, ToolAction } from '@mca/shared';
+import type { CallFinished, CallScenario, CallView, Handoff, ToolAction } from '@mca/shared';
 import { useInvalidate } from './api';
 import { get, HttpError, leave, post, send } from './http';
 import { readSse } from './sse';
@@ -11,7 +11,7 @@ import { bargeInSupported, createSpeechQueue, listenOnce, pausePlayback, release
 export type Direction = 'inbound' | 'outbound';
 export const MAX_UTTERANCE_LENGTH = 1000;
 type Line = { role: 'agent' | 'merchant' | 'tool'; text: string; at?: string }; // at: when the line was said (live: when it reached this screen)
-type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean; ending?: boolean; quotaExhausted?: boolean; rate?: number; salutation?: string }; // rate: latest server voice event, sent with each TTS request
+type Session = { id: string; merchantId: string; direction: Direction; seq: number; ended: boolean; ending?: boolean; quotaExhausted?: boolean; rate?: number; salutation?: string; scenario?: CallScenario }; // rate: latest server voice event, sent with each TTS request
 type TurnOutcome = 'ok' | 'busy' | 'lost';
 const sleep = (ms: number) => new Promise(resolve=>setTimeout(resolve,ms));
 const view = (id: string) => get<CallView>('/api/v1/calls/'+encodeURIComponent(id));
@@ -327,7 +327,7 @@ export function useCall(initialVoice = false) {
     askedForId.current=false;
     setRetry(undefined);
     setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'AI đang trả lời…');
-    const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq}).catch(()=>null);
+    const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq,...(s.scenario&&s.direction==='outbound'&&{scenario:s.scenario})}).catch(()=>null);
     if (active.current!==s) return 'lost';
     if (!response) {setPending([]);return await resync(s,utterance) ? 'ok' : 'lost';}
     if (!response.ok) {
@@ -450,10 +450,12 @@ export function useCall(initialVoice = false) {
   }
 
   /** salutation: how the profile addresses the merchant ("chị Ba"), for the nudges. */
-  function start(merchantId: string,direction: Direction,salutation?: string) {
+  /** scenario: the demo situation picked before an outbound call (CALL_SCENARIOS). */
+  /** callId: a call the server already opened (the live phone: rung and answered, or dialled from the phone). */
+  function start(merchantId: string,direction: Direction,salutation?: string,scenario?: CallScenario,callId?: string) {
     if (running.current || (active.current && !active.current.ended && active.current.seq>0)) return;
     reset();
-    const s: Session={id:crypto.randomUUID(),merchantId,direction,seq:0,ended:false,salutation};
+    const s: Session={id:callId??crypto.randomUUID(),merchantId,direction,seq:0,ended:false,salutation,scenario};
     active.current=s;
     setCall({...s});
     return run(s,()=>turn(s,null));

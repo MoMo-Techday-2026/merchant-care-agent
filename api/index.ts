@@ -11,7 +11,8 @@ import { createApp } from "@mca/http";
 import { envNum, type ThresholdAgentInput } from "@mca/shared";
 import { aiOrchestrator, aiThreshold, createDataApp } from "../services/data/src/app.js";
 import { openDb, type Db } from "../services/data/src/db.js";
-import { COSTLY_ROUTES, registerRoutes } from "../services/ai/src/routes.js";
+import { COSTLY_ROUTES, PHONE_AI_ROUTES, registerRoutes } from "../services/ai/src/routes.js";
+import { phonePasscode } from "../services/data/src/routes/phone.js";
 import { httpPort } from "../services/ai/src/dataPort.js";
 import type { Llm } from "../services/ai/src/llm.js";
 
@@ -37,14 +38,16 @@ export async function createRuntime(o: { llm?: Llm; dbPath?: string; ai?: { simL
   // kill switches: THRESHOLD_TRIGGER=off stops new review-threshold proposals, THRESHOLD_AGENT=off keeps their template rationale
   const threshold = { trigger: env.THRESHOLD_TRIGGER !== "off", agent: env.THRESHOLD_AGENT === "off" ? undefined : (input: ThresholdAgentInput) => aiThreshold(aiUrl, internalToken)(input) };
   const db = openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db");
-  const data = createDataApp({ db, internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, ...limits });
+  // MERCHANT_VIEW_CODE: the live phone's 6-digit passcode (never sent to the Hub; the phone holds a session token, checked on both apps against the same DB)
+  const data = createDataApp({ db, internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, phoneCode: env.MERCHANT_VIEW_CODE, ...limits });
+  const phone = phonePasscode(env.MERCHANT_VIEW_CODE) ? { session: (t: string) => db.repos.rings.session(t), allow: PHONE_AI_ROUTES } : undefined;
   const server = data.listen(0, "127.0.0.1");
   await once(server, "listening");
   server.unref();
   const port = httpPort(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, internalToken);
   const internal = express.Router({ strict: true, caseSensitive: true }); // the orchestrator agent: reached by the data app on localhost only
   // every route that spends Claude or Google also has its own per-IP window (COST_PER_MINUTE, /tts included); the daily caps are shared across instances in the DB
-  const ai = createApp({ ...limits, costly: COSTLY_ROUTES, costPerMinute: envNum(env.COST_PER_MINUTE, 120), mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, ...o.ai, port, dailyCap: limits.dailyCap,
+  const ai = createApp({ ...limits, phone, costly: COSTLY_ROUTES, costPerMinute: envNum(env.COST_PER_MINUTE, 120), mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, ...o.ai, port, dailyCap: limits.dailyCap,
     scheduleCap: envNum(env.SCHEDULE_DAILY_CAP, 300), ttsDailyChars: envNum(env.TTS_DAILY_CHARS, 200_000), sttDailySeconds: envNum(env.STT_DAILY_SECONDS, 3600), internal, waitUntil }) });
   const aiServer = ai.listen(0, "127.0.0.1");
   await once(aiServer, "listening");

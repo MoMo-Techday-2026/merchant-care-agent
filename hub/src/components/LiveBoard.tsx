@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { Headphones, PhoneIncoming, PhoneOutgoing, Volume2, VolumeX } from 'lucide-react';
+import { Headphones, PhoneIncoming, PhoneOutgoing, Search, Volume2, VolumeX } from 'lucide-react';
 import type { LiveCall } from '@mca/shared';
 import { useActiveCalls, useCallView, useMerchant } from '../services/api';
 import { HttpError } from '../services/http';
 import { boardColumns, catchUp, createListenPlayer, listenStatus, newestFirst, type ListenLine } from '../services/listen';
 import { createSpeechQueue } from '../services/voice';
-import { duration, noShout, now } from '../lib/format';
+import { duration, fold, noShout, now } from '../lib/format';
 import { Badge, Button, Card, EmptyState, Equalizer, ErrorState, Skeleton } from './ui';
-import { ActionCards, EnrichCard } from './ConversationPanel';
+import { ActionCards, EnrichCard, PostCall, usePostCall } from './ConversationPanel';
 import { Speaker, TranscriptBox } from './Transcript';
 import { scriptChip } from '../lib/callActions';
 
 const STATE: Record<LiveCall['state'], string> = { agent: 'AI đang nói', merchant: 'Merchant đang trả lời', processing: 'Đang xử lý' };
 const direction = (c: LiveCall) => c.direction === 'inbound' ? 'Gọi đến' : 'Gọi ra';
 const COLUMN = { inbound: 'Cuộc gọi đến', outbound: 'Cuộc gọi ra' };
+/** Gọi đến = green, arrow in; Gọi ra = blue, arrow out: told apart at a glance. */
+const DirIcon = ({ dir, size = 22 }: { dir: LiveCall['direction']; size?: number }) => <span className={`dir-icon ${dir}`} title={COLUMN[dir]} aria-hidden="true">
+  {dir === 'inbound' ? <PhoneIncoming size={size} strokeWidth={2.4}/> : <PhoneOutgoing size={size} strokeWidth={2.4}/>}</span>;
 
 /** Calls that just left the list stay one beat so their card can fade out. */
 function useLeaving(items: LiveCall[]) {
@@ -32,6 +35,7 @@ function useLeaving(items: LiveCall[]) {
 export default function LiveBoard({ onCall }: { onCall: () => void }) {
   const { data, isPending, refetch } = useActiveCalls();
   const [listen, setListen] = useState<LiveCall>();
+  const [find, setFind] = useState('');
   const [, tick] = useState(0);
   useEffect(() => { const i = setInterval(() => tick(n => n + 1), 1000); return () => clearInterval(i); }, []);
   const items = data?.items ?? [];
@@ -39,28 +43,34 @@ export default function LiveBoard({ onCall }: { onCall: () => void }) {
   if (isPending) return <Skeleton/>;
   if (!data) return <ErrorState onRetry={() => void refetch()}/>;
   // newest first, like every call list; a finished call fades out in place
-  const cards = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
-  return <div className={listen ? 'grid-main' : undefined}>
-    <Card title="Cuộc gọi đang diễn ra" description="Gọi đến và gọi ra giữa AI và merchant, cập nhật liên tục.">
-      <div className="card-body">
-        {!cards.length ? <EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/> :
-          <div className="live-columns">{boardColumns(cards).map(col => <section key={col.direction} className="live-column" aria-label={COLUMN[col.direction]}>
-            <h4 className="live-column-head"><span className="inline">{col.direction === 'inbound' ? <PhoneIncoming size={16}/> : <PhoneOutgoing size={16}/>}{COLUMN[col.direction]}</span>
-              <Badge key={col.live} tone={col.direction === 'inbound' ? 'blue' : 'purple'}><span className="tabular">{col.live}</span></Badge></h4>
-            {!col.cards.length ? <p className="muted tiny">Không có cuộc gọi</p> :
-            <div className="live-board">{col.cards.map(({ call: c, leaving }) => <article key={c.id} className={`live-card${leaving ? ' leaving' : ''}${listen?.id === c.id ? ' selected' : ''}`}>
-              <div className="spread"><span className="inline"><span className="live-dot" aria-hidden="true"/><strong>{noShout(c.storeName)}</strong></span>{c.group && <Badge value={c.group}/>}</div>
-              <div className="inline wrap"><Badge tone={c.direction === 'inbound' ? 'blue' : 'purple'}>{direction(c)}</Badge><span className="muted tiny">{c.reason}</span></div>
-              <div className="spread tiny">
-                <span key={c.state} className={`live-state ${c.state}`}>{c.state === 'agent' && <Equalizer/>}{STATE[c.state]}</span>
-                <span className="muted tabular">{duration(Math.max(0, (now().getTime() - Date.parse(c.startedAt)) / 1000))} · {c.turns} lượt</span>
-              </div>
-              {c.lastLine && <p key={c.lastLine.text} className="live-last tiny"><strong>{c.lastLine.role === 'agent' ? 'AI' : 'Merchant'}:</strong> {c.lastLine.text}</p>}
-              <div><Button small variant={listen?.id === c.id ? 'primary' : 'secondary'} disabled={leaving} onClick={() => setListen(c)}><Headphones size={15}/>Lắng nghe</Button></div>
-            </article>)}</div>}
-          </section>)}</div>}
-      </div>
-    </Card>
+  const all = newestFirst([...items.map(call => ({ call, leaving: false })), ...gone.map(call => ({ call, leaving: true }))]);
+  const q = fold(find.trim()); // tên quán, mã merchant hoặc lý do gọi
+  const cards = q ? all.filter(({ call: c }) => fold(c.storeName).includes(q) || fold(c.merchantId).includes(q) || fold(c.reason ?? '').includes(q)) : all;
+  const open = (c: LiveCall, leaving: boolean) => { if (!leaving) setListen(c); };
+  return <div className={listen ? 'grid-main' : undefined}><div className="stack">
+    <label className="search-box page-search"><Search size={16}/><input type="search" value={find} onChange={e => setFind(e.target.value)}
+      placeholder="Tìm cuộc gọi theo tên quán, mã merchant hoặc lý do gọi" aria-label="Tìm cuộc gọi đang diễn ra"/></label>
+    {q && !cards.length && all.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title={`Không có cuộc gọi khớp “${find.trim()}”`} text="Thử tên quán, mã merchant hoặc lý do gọi khác." action={<Button onClick={() => setFind('')}>Xoá tìm kiếm</Button>}/></div></Card> :
+    !cards.length ? <Card title="Cuộc gọi đang diễn ra"><div className="card-body"><EmptyState title="Chưa có cuộc gọi nào đang diễn ra" text="Cuộc gọi mới hiện ở đây ngay khi kết nối." action={<Button onClick={onCall}>Gọi trực tiếp</Button>}/></div></Card> :
+      <div className="live-columns">{boardColumns(cards).map(col => <Card key={col.direction} className="live-column-card"
+        title={<span className="inline"><DirIcon dir={col.direction}/>{COLUMN[col.direction]}</span>}
+        action={<Badge key={col.live} tone={col.direction === 'inbound' ? 'green' : 'blue'}><span className="tabular">{col.live}</span></Badge>}>
+        <div className="card-body">
+          {!col.cards.length ? <p className="muted tiny">Không có cuộc gọi</p> :
+          <div className="live-board">{col.cards.map(({ call: c, leaving }) => <article key={c.id} role="button" tabIndex={leaving ? -1 : 0} aria-label={`Lắng nghe cuộc gọi ${noShout(c.storeName)}`}
+            className={`live-card${leaving ? ' leaving' : ''}${listen?.id === c.id ? ' selected' : ''}`}
+            onClick={() => open(c, leaving)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(c, leaving); } }}>
+            <div className="spread"><span className="inline"><DirIcon dir={c.direction} size={17}/><strong>{noShout(c.storeName)}</strong><span className="live-dot" aria-hidden="true"/></span>{c.group && <Badge value={c.group}/>}</div>
+            {c.direction === 'outbound' && c.reason && <span className="muted tiny">{c.reason}</span>}
+            <div className="spread tiny">
+              <span key={c.state} className={`live-state ${c.state}`}>{c.state === 'agent' && <Equalizer/>}{STATE[c.state]}</span>
+              <span className="muted tabular">{duration(Math.max(0, (now().getTime() - Date.parse(c.startedAt)) / 1000))} · {c.turns} lượt</span>
+            </div>
+            <span className={`live-listen ${listen?.id === c.id ? 'on' : ''}`}><Headphones size={15}/>{listen?.id === c.id ? 'Đang nghe' : 'Bấm để nghe'}</span>
+          </article>)}</div>}
+        </div>
+      </Card>)}</div>}
+    </div>
     {listen && <ListenPanel key={listen.id} call={listen} onClose={() => setListen(undefined)}/>}
   </div>;
 }
@@ -94,7 +104,9 @@ function ListenPanel({ call, onClose }: { call: LiveCall; onClose: () => void })
     if (next) { speech.current?.cancel(); speech.current = undefined; setSpeaking(false); }
   }
   const { text: status, done } = listenStatus({ call: c, notFound: query.error instanceof HttpError && query.error.status === 404, typing, busy, shown: shown.length });
+  const post = usePostCall(done ? call.id : undefined, c?.finished); // the post-call pop, once the played-back transcript has caught up
   return <div className="stack listen-panel">
+    {post.result && <PostCall key={post.key} result={post.result} storeName={call.storeName} onClose={post.close}/>}
     <Card title={<span className="inline"><Headphones size={18}/>{noShout(call.storeName)}</span>} description={`${direction(call)} · ${call.reason}`}
       action={<div className="inline"><Button small aria-pressed={muted} onClick={toggleMute}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>}{muted ? 'Bật tiếng' : 'Tắt tiếng'}</Button>
         <Button small onClick={onClose}>Dừng nghe</Button></div>}>

@@ -44,6 +44,9 @@ describe("cổng tín hiệu của dịch vụ dữ liệu (dispatchSignal)", ()
     let c = SIGNAL_COUNTS.rule;
     expect((await app.post("/internal/v1/calls/manual-1/start").set(I).send({ merchantId: "M-000004" }).expect(200)).body).toMatchObject({ direction: "outbound" });
     expect(SIGNAL_COUNTS.rule - c).toBe(1);
+    c = SIGNAL_COUNTS.rule; // "Gọi trực tiếp" with a care reason picked (sim_expiring / checkin): the same gateway
+    await app.post("/internal/v1/calls/manual-2/start").set(I).send({ merchantId: "M-000008", scenario: "checkin" }).expect(200);
+    expect(SIGNAL_COUNTS.rule - c).toBe(1);
     c = SIGNAL_COUNTS.rule;
     db.raw.prepare(`INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up) VALUES('M-000002', ?, 'in_app', 'sim_expiring', 1, 0, 'sent', 'Nhắc gia hạn', 1)`)
       .run(new Date(t - 2 * 86_400_000).toISOString());

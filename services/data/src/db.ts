@@ -1,3 +1,5 @@
+import { LIVE_DEMO_ID } from "@mca/shared";
+import { ringsRepo } from "./repos/rings.js";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -75,10 +77,10 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   const audit = auditRepo(ctx), settings = settingsRepo(ctx, audit), profile = profileRepo(ctx, settings.get);
   const insight = insightRepo(ctx, profile, audit), quality = qualityRepo(ctx);
   const handoffs = handoffsRepo(ctx, audit, ids => new Map(profile.many(ids).map(p => [p.id, p.segment?.group ?? null])), settings.get, insight, quality.ticketInsights);
-  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs, profile, settings.get);
+  const calls = callsRepo(ctx, profile, handoffs, audit, settings.get), incidents = incidentsRepo(ctx, handoffs, profile, settings.get), rings = ringsRepo(ctx, calls, profile);
   const merchants = merchantsRepo(ctx, profile, audit, calls, handoffs, incidents, settings.get);
   const master = masterRepo(ctx, profile.list);
-  const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight);
+  const views = viewsRepo(ctx, merchants, handoffs, incidents, quality), replay = replayRepo(ctx, profile, settings.get), schedules = schedulesRepo(ctx, profile, calls, settings.get, replay.busy, insight, rings);
   const orchestrations = orchestrationsRepo(ctx, profile, schedules, audit, settings.get), spend = spendRepo(ctx);
   const noti = notiRepo(ctx, profile, audit, insight, settings.get);
   const thresholds = thresholdsRepo(ctx, { profile, settings, audit, merchants });
@@ -88,6 +90,10 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   /** Re-seeds merchants and everything under them; settings (and their audit) survive. Returns the merchant count. */
   function reset(): number {
     return tx(() => { clearAll(db); const n = seed(db, now()); db.prepare("INSERT OR REPLACE INTO meta(k, v) VALUES('seedDay', ?), ('seedAt', ?)").run(day(), now().toISOString()); return n; });
+  }
+  /** Between two tries on the live phone: the liveDemo merchant back to its seed (its calls, notices, flags, verify lock and schedules go with it; the cascade deletes them). */
+  function resetLive(): void {
+    tx(() => { db.prepare("DELETE FROM merchants WHERE id = ?").run(LIVE_DEMO_ID); seed(db, now(), undefined, new Set([LIVE_DEMO_ID])); });
   }
   // Seed once per DB, never again automatically: reopening keeps users' writes, future appointments and DNC flags. Re-checked under the write lock so concurrent cold starts seed once.
   // A hero added to the seed later is inserted on its own into a DB seeded before it existed (one read when nothing is missing).
@@ -99,6 +105,6 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
     if (!db.prepare("SELECT 1 FROM review_labels WHERE source = 'seed' LIMIT 1").get()) seedReviewLabels(db, now());
   });
 
-  return { tx, reset, now, raw: db, repos: { master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality, thresholds }, close: () => db.close() };
+  return { tx, reset, resetLive, now, raw: db, repos: { rings, master, merchants, profile, calls, handoffs, incidents, settings, audit, views, schedules, replay, orchestrations, insight, spend, noti, speaker, quality, thresholds }, close: () => db.close() };
 }
 export type Db = ReturnType<typeof openDb>;

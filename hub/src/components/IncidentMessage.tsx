@@ -4,8 +4,8 @@ import { num } from '../lib/format';
 import { CharField, ArgusIcon } from './ui';
 
 export const emptyMessage: IncidentMessage = {approvedMessage:'',soundboxText:'',inapp:{title:'',body:''}};
-/** Giới hạn ký tự từng kênh (khớp máy chủ). Loa đọc ngắn như một thông báo trong ứng dụng. */
-export const MESSAGE_LIMIT = { title: 30, body: 120, speaker: 120, call: 800 };
+/** Giới hạn ký tự từng kênh: bằng INCIDENT_TEXT_LIMIT của máy chủ (Hub chỉ import kiểu từ @mca/shared; noti.test.ts kiểm hai bên khớp). Loa đọc một câu ngắn. */
+export const MESSAGE_LIMIT = { title: 30, body: 300, speaker: 120, call: 800 };
 export const messageTooLong = (m: IncidentMessage) => m.inapp.title.length > MESSAGE_LIMIT.title || m.inapp.body.length > MESSAGE_LIMIT.body
   || m.soundboxText.length > MESSAGE_LIMIT.speaker || m.approvedMessage.length > MESSAGE_LIMIT.call;
 
