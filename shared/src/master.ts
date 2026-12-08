@@ -1,25 +1,38 @@
-/** Master data, current field set: 77 fields in 11 groups, in the source file's column order (MID first; "Thời điểm tạo" is MasterData.createdAt).
+/** Master data, current field set: 79 fields in 12 groups, in the source file's column order (MID first; "Thời điểm tạo" is MasterData.createdAt).
+ * Group 12 "ML prediction" (churn 30 ngày, pin loa): its fields come after the source list, but the group is listed FIRST in MASTER_GROUPS (catalog and raw
+ * table number groups by position, so it reads as group 1; ids stay stable). Its values are never stored: the data service fills them on read from the
+ * newest `predictions` rows (repos/master.ts); the rule texts quote the p at which that signal alone lifts the urgency score to B / A (urgency.ts).
  * Keys/labels/units follow the Hub catalog so the Master Data screen lines up. Stored as ONE JSON column per merchant (merchants.master_data).
  * Value conventions: a blank source cell → key absent; fields with a `unit` → numbers; enums keep the exact Vietnamese source strings ("Tự xử lý", "Cần FO",
  * "Tự trước hạn"); "3 / 5", "14:00–16:00", "4.5.2" stay strings; merchant-scope keys live in `profile`, store-scope keys in each `stores[i].data`;
  * `mid` is never stored (it is merchants.id). The v13 → current field set change (keys renamed, dropped) is migration 021 for stored rows and convert-v13.ts for the seed. */
+import { CARE_LABEL } from "./segment.js";
+import { URGENCY_CONFIG as U, type MlCode } from "./urgency.js";
+
 export type MasterValue = string | number | boolean | null;
-export interface MasterGroup { id: number; name: string; short: string; description: string }
+export interface MasterGroup { id: number; name: string; short: string }
 export interface MasterField { key: string; label: string; group: number; source: string; use: string; rule: string; scope: "merchant" | "store"; unit?: string }
 
 export const MASTER_GROUPS: readonly MasterGroup[] = [
-  { id: 1, name: "Định danh và khóa nối", short: "Định danh", description: "Liên kết merchant, cửa hàng và thiết bị theo MID. Khóa nối không phải feature phân nhóm." },
-  { id: 2, name: "Nhân khẩu học, hồ sơ chủ ví", short: "Hồ sơ chủ ví", description: "Chỉ bổ sung bối cảnh; ưu tiên hành vi quan sát được. Tuổi cần pháp chế duyệt, giới tính không sử dụng." },
-  { id: 3, name: "Hồ sơ cửa hàng", short: "Cửa hàng", description: "Phân biệt chủ ví, người sử dụng thường xuyên và loại hình kinh doanh." },
-  { id: 4, name: "Kênh mua và onboarding", short: "Kênh & onboarding", description: "Tách thông tin khai báo lúc đăng ký khỏi các mốc map loa và kích hoạt quan sát được." },
-  { id: 5, name: "Event trong app MoMo", short: "Event trong app", description: "Các hành vi tự hoàn thành là tín hiệu mạnh về khả năng tự phục vụ." },
-  { id: 6, name: "Hành vi giao dịch", short: "Giao dịch", description: "Khả năng tự thao tác tiền dùng cho phân nhóm; tần suất và biến động dùng ưu tiên chạm." },
-  { id: 7, name: "Thiết bị loa và SIM", short: "Loa & SIM", description: "Chuẩn hóa theo dòng MT, WL, Y6W, Y6G; trạng thái kết nối và mức pin chỉ kích hoạt chăm sóc." },
-  { id: 8, name: "Lịch sử hỗ trợ", short: "Hỗ trợ", description: "Đo kết quả tự xử lý và mức hỗ trợ cần thiết cho cùng một vấn đề." },
-  { id: 9, name: "Lịch sử liên hệ chủ động", short: "Liên hệ chủ động", description: "Tối ưu kênh, người nhận và khung giờ. Yêu cầu ngừng liên hệ là guardrail bắt buộc." },
-  { id: 10, name: "Nội dung hội thoại", short: "Hội thoại", description: "Tín hiệu cần có ngữ cảnh. Sentiment dùng điều chỉnh nhịp chạm, không quyết định nhóm." },
-  { id: 11, name: "FO và Sale", short: "FO & Sale", description: "Chỉ tính lượt cài đặt hoặc hướng dẫn. Ghi chú Sale được chấm theo từ khóa." },
+  { id: 12, name: "ML prediction", short: "ML prediction" },
+  { id: 1, name: "Định danh và liên kết", short: "Định danh" },
+  { id: 2, name: "Nhân khẩu học, hồ sơ user", short: "Hồ sơ user" },
+  { id: 3, name: "Hồ sơ cửa hàng", short: "Cửa hàng" },
+  { id: 4, name: "Kênh mua và onboarding", short: "Kênh & onboarding" },
+  { id: 5, name: "Event trong app MoMo", short: "Event trong app" },
+  { id: 6, name: "Hành vi giao dịch", short: "Giao dịch" },
+  { id: 7, name: "Thiết bị loa và SIM", short: "Loa & SIM" },
+  { id: 8, name: "Lịch sử hỗ trợ", short: "Hỗ trợ" },
+  { id: 9, name: "Lịch sử liên hệ chủ động", short: "Liên hệ chủ động" },
+  { id: 10, name: "Nội dung hội thoại", short: "Hội thoại" },
+  { id: 11, name: "FO và Sale", short: "FO & Sale" },
 ];
+const pct = (p: number) => `${String(Math.round(p * 1000) / 10).replace(".", ",")}%`;
+/** The p at which one ML signal alone lifts the urgency score to B and to A: threshold ÷ (w × k); null past 100%. */
+const lift = (code: MlCode, k = 1) => (["B", "A"] as const).map(g => U.thresholds[g] / (U.signals[code].w * k)).map(p => (p <= 1 ? pct(p) : null));
+const [churnB, churnA] = lift("M1"), bat = (g: "A" | "B" | "C") => lift("M2", U.k[g]);
+const [batB, batA] = bat("B"), [batCB, batCA] = bat("C"), [batAB, batAA] = bat("A");
+
 // Same order as the source column list. Rule texts follow the table "Trường nào được chấm" (no placeholder or simulation wording in UI texts).
 const FIELDS = [
   { key: "mid", label: "Merchant ID (MID)", group: 1, source: "M4B / Core", use: "Khóa nối", rule: "Một merchant có thể có nhiều cửa hàng.", scope: "merchant" },
@@ -35,7 +48,7 @@ const FIELDS = [
   { key: "monthsAsMerchant", label: "Số tháng làm Merchant", group: 2, source: "M4B / Core", use: "Phân nhóm", rule: "So với số tháng dùng MoMo để biết ví có được mở cùng lúc làm merchant không.", scope: "merchant", unit: "tháng" },
   { key: "phoneModel", label: "Điện thoại", group: 2, source: "App telemetry", use: "Phân nhóm", rule: "Máy đời cũ nghiêng C; chỉ là tín hiệu hỗ trợ, không tự quyết định nhóm.", scope: "merchant" },
   { key: "appVersion", label: "Phiên bản app", group: 2, source: "App telemetry", use: "Phân nhóm", rule: "Chậm từ 3 bản phụ so với bản mới nhất nghiêng C; so theo số, không so chuỗi.", scope: "merchant" },
-  { key: "province", label: "Tỉnh / thành", group: 2, source: "M4B", use: "Bối cảnh", rule: "Chỉ là bối cảnh, không vào điểm; định kỳ so tỷ lệ nhóm C giữa các tỉnh.", scope: "store" },
+  { key: "province", label: "Tỉnh / thành", group: 2, source: "M4B", use: "Bối cảnh", rule: "Chỉ là bối cảnh, không vào điểm; định kỳ so tỷ lệ Cần làm giúp giữa các tỉnh.", scope: "store" },
   { key: "gender", label: "Giới tính", group: 2, source: "Không thu thập", use: "Không sử dụng", rule: "Không sử dụng cho phân nhóm.", scope: "merchant" },
   { key: "storeCount", label: "Số cửa hàng", group: 3, source: "M4B", use: "Phân nhóm", rule: "Từ 2 cửa hàng nghiêng A.", scope: "merchant" },
   { key: "storeName", label: "Tên cửa hàng / thương hiệu", group: 3, source: "M4B onboarding", use: "Onboarding", rule: "Giữ tên được khai báo trong form đăng ký.", scope: "store" },
@@ -82,7 +95,7 @@ const FIELDS = [
   { key: "selfWifi", label: "Tự cấu hình WiFi", group: 7, source: "Device Platform", use: "Phân nhóm", rule: "Tự cấu hình WiFi là tín hiệu mạnh cho A.", scope: "store" },
   { key: "connectivity", label: "Trạng thái kết nối", group: 7, source: "Device telemetry", use: "Kích hoạt chăm sóc", rule: "Mất kết nối kích hoạt hỗ trợ; không xếp nhóm.", scope: "store" },
   { key: "battery", label: "Mức pin hiện tại", group: 7, source: "Device telemetry", use: "Kích hoạt chăm sóc", rule: "Chỉ dùng để nhắc sạc pin; không xếp nhóm.", scope: "store" },
-  { key: "repeatCalls7", label: "Gọi lại cùng lỗi / 7 ngày", group: 8, source: "CRM / Call Center", use: "Phân nhóm", rule: "Gọi lại từ 2 lần trong 7 ngày vào thẳng nhóm C.", scope: "store", unit: "lần" },
+  { key: "repeatCalls7", label: "Gọi lại cùng lỗi / 7 ngày", group: 8, source: "CRM / Call Center", use: "Phân nhóm", rule: "Gọi lại từ 2 lần trong 7 ngày vào thẳng Cần làm giúp.", scope: "store", unit: "lần" },
   { key: "ticketResult", label: "Kết quả ticket", group: 8, source: "CRM", use: "Phân nhóm", rule: "Tự xử lý nghiêng A; theo hướng dẫn là B; cần FO hoặc làm thay từ xa nghiêng C.", scope: "store" },
   { key: "supportChannel", label: "Kênh hay liên hệ", group: 8, source: "CRM", use: "Phân nhóm", rule: "In-app, chat nghiêng A; tổng đài là B; gọi thẳng Sale / FO nghiêng C.", scope: "store" },
   { key: "guideCallMinutes", label: "Thời lượng hướng dẫn", group: 8, source: "Call Center", use: "Phân nhóm", rule: "Dài bất thường nghiêng C; tạm dùng ngưỡng 8 và 20 phút.", scope: "store", unit: "phút" },
@@ -95,10 +108,16 @@ const FIELDS = [
   { key: "issueDescription", label: "Mức độ mô tả lỗi", group: 10, source: "Transcript / AI", use: "Phân nhóm", rule: "Mô tả cụ thể nghiêng A; chỉ nói “nó dở” nghiêng C.", scope: "store" },
   { key: "stepsCompleted", label: "Số bước làm xong / tổng", group: 10, source: "CRM / AI", use: "Phân nhóm", rule: "Làm xong dưới một nửa số bước nghiêng C rõ.", scope: "store" },
   { key: "sentiment", label: "Sentiment hội thoại", group: 10, source: "Transcript / AI", use: "Nội dung & giờ gọi", rule: "Dùng chọn giọng và nhịp chạm, không xếp nhóm.", scope: "store" },
-  { key: "foGuideVisits", label: "Lượt FO cài đặt / hướng dẫn", group: 11, source: "FO / CRM", use: "Phân nhóm", rule: "Từ 2 lượt trong 90 ngày vào thẳng nhóm C; lượt lắp đặt đầu tiên không tính lại khi chấm.", scope: "store", unit: "lượt / 90 ngày" },
+  { key: "foGuideVisits", label: "Lượt FO cài đặt / hướng dẫn", group: 11, source: "FO / CRM", use: "Phân nhóm", rule: "Từ 2 lượt trong 90 ngày vào thẳng Cần làm giúp; lượt lắp đặt đầu tiên không tính lại khi chấm.", scope: "store", unit: "lượt / 90 ngày" },
   { key: "foHardwareVisits", label: "Lượt đổi loa hỏng", group: 11, source: "FO / CRM", use: "Không sử dụng", rule: "Không suy luận khả năng từ việc đổi thiết bị hỏng.", scope: "store", unit: "lượt / 90 ngày" },
   { key: "foReason", label: "Lý do FO đến", group: 11, source: "FO / CRM", use: "Phân nhóm", rule: "Chỉ cài đặt, hướng dẫn mới là tín hiệu.", scope: "store" },
   { key: "saleNote", label: "Ghi chú Sale", group: 11, source: "Sale / CRM", use: "Phân nhóm", rule: "Chấm theo từ khóa: “người nhà”, “thao tác hộ”, “từng bước”, “không tự” nghiêng C; “tự sử dụng”, “tự dùng”, “rành” nghiêng A.", scope: "store" },
+  { key: "churnPrediction", label: "Prediction churn", group: 12, source: "Công thức tính điểm / Giao dịch, hồ sơ merchant, cuộc gọi", use: "Ưu tiên chạm",
+    rule: `Khả năng merchant churn trong 30 ngày tới, điểm minh họa chấm lại lúc 02:00 mỗi ngày từ giao dịch 7 và 28 ngày, số ngày có giao dịch, doanh thu tháng, số tháng làm merchant, số tính năng đã dùng, tự rút tiền, kết quả ticket, sentiment, tỷ lệ bắt máy và trạng thái kết nối. Riêng điểm này từ ${churnB} đưa merchant lên mức khẩn B, từ ${churnA} lên mức khẩn A để ưu tiên chạm; chỉ tính khi merchant còn giao dịch trong ${U.stoppedDays} ngày gần nhất. Không xếp mức độ tự xử lý.`,
+    scope: "merchant", unit: "%" },
+  { key: "batteryIssuePrediction", label: "Prediction battery issue", group: 12, source: "Công thức tính điểm / Device telemetry, hồ sơ cửa hàng", use: "Kích hoạt chăm sóc",
+    rule: `Khả năng pin loa cạn trong 48 giờ tới, điểm minh họa chấm lại lúc 02:00 mỗi ngày từ mức pin và lịch sử pin, trạng thái kết nối, dòng loa và giờ cao điểm; dùng để chủ động nhắc sạc hoặc kiểm tra pin. Riêng điểm này từ ${batB} đưa merchant ${CARE_LABEL.B} lên mức khẩn B, từ ${batA} lên mức khẩn A; merchant ${CARE_LABEL.C}: ${batCB} và ${batCA}; merchant ${CARE_LABEL.A}: ${batAB}${batAA ? ` và ${batAA}` : ", không tự lên A"}. Cửa hàng chưa có loa để trống. Không xếp mức độ tự xử lý.`,
+    scope: "store", unit: "%" },
 ] as const satisfies readonly MasterField[];
 
 export type MasterKey = (typeof FIELDS)[number]["key"];

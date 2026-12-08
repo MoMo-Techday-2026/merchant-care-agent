@@ -89,14 +89,14 @@ export function calibrate(labels: readonly ReviewLabelInput[], current: number, 
   const direction = code === "lower" || code === "raise" ? code : null, deciding = code === "lower" ? below : code === "raise" ? above : null;
   const few = (b: ThresholdBand, verb: string) => `ở ${range(b)} mới có ${b.n} lượt duyệt, chưa đủ ${K.minLabels} để xét ${verb}`;
   const reason = {
-    lower: () => `Ở độ tin cậy ${range(below)}, Ops giữ nhóm AI ${below.kept}/${below.n} lượt duyệt; cận dưới 95% là ${pctText(below.low)}, đạt mức ${pctText(K.lowerLow)} để hạ ngưỡng.`,
-    raise: () => `Ở độ tin cậy ${range(above)}, Ops chỉ giữ nhóm AI ${above.kept}/${above.n} lượt duyệt (${ratePctOf(above, true)}%), dưới mức ${pctText(K.raiseTarget)} nên cần nâng ngưỡng.`,
+    lower: () => `Ở độ tin cậy ${range(below)}, Ops giữ nhãn AI ${below.kept}/${below.n} lượt duyệt; cận dưới 95% là ${pctText(below.low)}, đạt mức ${pctText(K.lowerLow)} để hạ ngưỡng.`,
+    raise: () => `Ở độ tin cậy ${range(above)}, Ops chỉ giữ nhãn AI ${above.kept}/${above.n} lượt duyệt (${ratePctOf(above, true)}%), dưới mức ${pctText(K.raiseTarget)} nên cần nâng ngưỡng.`,
     keep: () => `Ngưỡng ${t}% đang phù hợp: ${below.n >= K.minLabels ? `ở ${range(below)} cận dưới 95% là ${pctText(below.low)}, chưa đạt ${pctText(K.lowerLow)} để hạ` : few(below, "hạ")}; ${
-      above.n >= K.minLabels ? `ở ${range(above)} Ops giữ nhóm AI ${ratePctOf(above, false)}%, không cần nâng` : few(above, "nâng")}.`,
+      above.n >= K.minLabels ? `ở ${range(above)} Ops giữ nhãn AI ${ratePctOf(above, false)}%, không cần nâng` : few(above, "nâng")}.`,
     not_enough_labels: () => `Chưa đủ lượt duyệt để đề xuất: mỗi dải cần ít nhất ${K.minLabels} lượt, dải ${range(below)} mới có ${below.n} và dải ${range(above)} mới có ${above.n}.`,
     at_bound: () => `Ngưỡng đã ở giới hạn ${t}% (cho phép từ ${K.minPct}% đến ${K.maxPct}%).`,
     manual: () => `Ngưỡng ${fmtExact(current)} được đặt tay, không thuộc các mức ${K.minPct}%, ${K.minPct + K.stepPct}%, …, ${K.maxPct}%, nên hệ thống không tự đề xuất.`,
-  }[code]() + (stale && code !== "manual" ? ` ${stale} lượt cũ thuộc mô hình chấm nhóm trước nên không tính.` : "");
+  }[code]() + (stale && code !== "manual" ? ` ${stale} lượt cũ thuộc mô hình chấm nhãn trước nên không tính.` : "");
   return { current, cut: t, proposed: next === null ? null : next / 100, direction, code, reason, bands, below, above, deciding,
     counted: counted.length, audit: counted.filter(l => l.queue === "audit").length, seeded: counted.filter(l => l.source === "seed").length,
     reference: cur.filter(l => l.queue === "none").length, stale, sources };
@@ -118,10 +118,10 @@ export const thresholdSignature = (i: ThresholdAgentInput) => `${cutPct(i.curren
 export function thresholdRationale(i: ThresholdAgentInput): string {
   const d = i.deciding, r = `${d.from}–${d.to}%`, from = fmtThreshold(i.current), to = fmtThreshold(i.proposed);
   return i.direction === "lower"
-    ? `Trong ${i.windowDays} ngày qua, ở độ tin cậy ${r} Ops giữ nguyên nhóm AI ${d.kept}/${d.n} lượt duyệt (${d.ratePct}%, cận dưới 95% là ${d.lowPct}%, từ ${i.lowerLowPct}% trở lên). `
-      + `Hạ ngưỡng từ ${from} xuống ${to} thì merchant có độ tin cậy ${r} không cần Ops duyệt nhóm nữa; merchant dưới ${d.from}% vẫn do Ops duyệt.`
-    : `Trong ${i.windowDays} ngày qua, ở độ tin cậy ${r} Ops chỉ giữ nguyên nhóm AI ${d.kept}/${d.n} lượt duyệt (${d.ratePct}%, dưới mức ${i.raiseTargetPct}%). `
-      + `Nâng ngưỡng từ ${from} lên ${to} thì merchant có độ tin cậy ${r} quay lại hàng chờ để Ops duyệt nhóm.`;
+    ? `Trong ${i.windowDays} ngày qua, ở độ tin cậy ${r} Ops giữ nguyên nhãn AI ${d.kept}/${d.n} lượt duyệt (${d.ratePct}%, cận dưới 95% là ${d.lowPct}%, từ ${i.lowerLowPct}% trở lên). `
+      + `Hạ ngưỡng từ ${from} xuống ${to} thì merchant có độ tin cậy ${r} không cần Ops duyệt khả năng tự xử lý nữa; merchant dưới ${d.from}% vẫn do Ops duyệt.`
+    : `Trong ${i.windowDays} ngày qua, ở độ tin cậy ${r} Ops chỉ giữ nguyên nhãn AI ${d.kept}/${d.n} lượt duyệt (${d.ratePct}%, dưới mức ${i.raiseTargetPct}%). `
+      + `Nâng ngưỡng từ ${from} lên ${to} thì merchant có độ tin cậy ${r} quay lại hàng chờ để Ops duyệt khả năng tự xử lý.`;
 }
 
 const LEAKS = [/\bM(?:4B)?-\w+/, /thong_ke_nhan|de_xuat_nguong/, /lowConfidence|threshold|calibrat|seed|review_/i, /Agent (Voice|Action|Insight)|\bAI [12]\b/i, /hồ sơ/i,

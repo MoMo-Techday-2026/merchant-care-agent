@@ -168,9 +168,9 @@ Mã HTTP của một vài lỗi 409 và 403 trên đây được gom theo nhóm;
 
 | Giá trị | Ý nghĩa |
 |---------|---------|
-| `A` | Tự xử lý được |
-| `B` | Tự xử lý được nếu được hỗ trợ |
-| `C` | Không tự xử lý được |
+| `A` | Tự làm được |
+| `B` | Cần hướng dẫn |
+| `C` | Cần làm giúp |
 
 ### `Role`
 

@@ -34,8 +34,7 @@ function Form({ config }: { config: NotiConfigView }) {
       'Đã lưu tin nhắn chăm sóc', () => setReason(''));
   }
   return <form className="section-gap stack" onSubmit={submit}>
-    <p className="muted">Mỗi đợt là một thông báo trong ứng dụng có câu hỏi và 2 nút. Đợt có kiểm tra lại: hết thời gian chờ mà merchant chưa làm thì AI gọi nhắc.
-      {config.updatedAt && <> Cập nhật {date(config.updatedAt)}{config.updatedBy ? ' · ' + plain(config.updatedBy) : ''}.</>}</p>
+    {config.updatedAt && <p className="muted">Cập nhật {date(config.updatedAt)}{config.updatedBy ? ' · ' + plain(config.updatedBy) : ''}.</p>}
     <div className="wave-grid">{waves.map((w, i) => {
       const isOpen = open === w.trigger, bad = !valid(w);
       return <section key={w.trigger} className={`card wave-card ${isOpen ? 'open' : ''} ${w.enabled ? '' : 'off'}`}>

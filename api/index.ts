@@ -7,9 +7,9 @@ import type { AddressInfo } from "node:net";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import express from "express";
 import { waitUntil } from "@vercel/functions";
-import { createApp } from "@mca/http";
-import { envNum, type ThresholdAgentInput } from "@mca/shared";
-import { aiOrchestrator, aiThreshold, createDataApp } from "../services/data/src/app.js";
+import { createApp, openAccess } from "@mca/http";
+import { envNum, type ThresholdAgentInput, type UrgencyChange, type UrgencyChangeRef } from "@mca/shared";
+import { aiOrchestrator, aiThreshold, aiUrgency, createDataApp } from "../services/data/src/app.js";
 import { openDb, type Db } from "../services/data/src/db.js";
 import { COSTLY_ROUTES, PHONE_AI_ROUTES, registerRoutes } from "../services/ai/src/routes.js";
 import { phonePasscode } from "../services/data/src/routes/phone.js";
@@ -32,14 +32,15 @@ export async function createRuntime(o: { llm?: Llm; dbPath?: string; ai?: { simL
   const internalToken = env.INTERNAL_TOKEN || randomUUID(); // only this instance talks to its own /internal
   // trust proxy 1 (createApp default): Vercel overwrites x-forwarded-for with the client IP, so each user gets their own rate-limit key.
   // Sized for ~10 concurrent users: 60 writes/min per user; 1000 Claude requests/day per instance (~10 users × 10 calls × 10 requests).
-  const limits = { accessCode, dailyCap: envNum(env.DAILY_CAP, 1000), perMinute: envNum(env.PER_MINUTE, 60) };
+  const limits = { accessCode, open: openAccess(env), dailyCap: envNum(env.DAILY_CAP, 1000), perMinute: envNum(env.PER_MINUTE, 60) };
   let aiUrl = ""; // bound below, once the ai app listens
   const orchestrate = (id: string) => aiOrchestrator(aiUrl, internalToken)(id);
   // kill switches: THRESHOLD_TRIGGER=off stops new review-threshold proposals, THRESHOLD_AGENT=off keeps their template rationale
   const threshold = { trigger: env.THRESHOLD_TRIGGER !== "off", agent: env.THRESHOLD_AGENT === "off" ? undefined : (input: ThresholdAgentInput) => aiThreshold(aiUrl, internalToken)(input) };
-  const db = openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db");
+  const db = openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db", undefined, { openIncidents: env.SEED_OPEN_INCIDENTS !== "off" }); // SEED_OPEN_INCIDENTS=off: resets run no incident, 3 wait for approval
   // MERCHANT_VIEW_CODE: the live phone's 6-digit passcode (never sent to the Hub; the phone holds a session token, checked on both apps against the same DB)
-  const data = createDataApp({ db, internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, phoneCode: env.MERCHANT_VIEW_CODE, ...limits });
+  const urgency = (ref: UrgencyChangeRef, change: UrgencyChange) => aiUrgency(aiUrl, internalToken)(ref, change); // Điều phối explains ticket-close and rescore urgency changes
+  const data = createDataApp({ db, internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, urgency, phoneCode: env.MERCHANT_VIEW_CODE, ...limits });
   const phone = phonePasscode(env.MERCHANT_VIEW_CODE) ? { session: (t: string) => db.repos.rings.session(t), allow: PHONE_AI_ROUTES } : undefined;
   const server = data.listen(0, "127.0.0.1");
   await once(server, "listening");

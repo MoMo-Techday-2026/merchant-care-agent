@@ -1,10 +1,12 @@
 import express from "express";
-import { guard, type PhoneGuard } from "./guard.js";
+import { guard, openAccess, type PhoneGuard } from "./guard.js";
 import { internalAuth } from "./internal.js";
 
-export { internalAuth, type PhoneGuard };
+export { internalAuth, openAccess, type PhoneGuard };
 export interface AppDeps {
   accessCode: string; dailyCap: number; perMinute: number; trustProxyHops?: number;
+  /** requests without the access code pass (openAccess: OPEN_ACCESS=1 on a Vercel preview or production); rate limits still apply */
+  open?: boolean;
   /** "/api/v1" (data) or "/api/ai" (ai) */
   mount: string; routes?: (r: express.Router) => void;
   /** daily-cap routes (Claude spend); omit for services that never call the LLM */

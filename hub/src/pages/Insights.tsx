@@ -5,9 +5,11 @@ import { useUrlState } from '../lib/urlState';
 import { PillSelect } from '../components/Filters';
 import { ChevronRight, TrendingDown, TrendingUp } from 'lucide-react';
 import type { CallTopic, ChurnReason, InsightPair, MerchantInsightsView } from '@mca/shared';
-import { useMerchantInsights, useMerchantInsightsList } from '../services/api';
+import { useMerchantInsights, useMerchantInsightsList, useMerchants } from '../services/api';
+import { rowUrgency, URGENCY_GROUP, URGENCY_SIGNAL, urgencyMix } from '../lib/urgency';
+import { CAPABILITY, careLabels, careTypes } from '../lib/careLabels';
 import { StatsTabs } from '../components/SectionTabs';
-import { Badge, Button, Card, ErrorState, Modal, PageTitle, Skeleton, Tabs } from '../components/ui';
+import { Badge, Button, Card, ErrorState, Modal, PageTitle, Progress, Skeleton, Tabs } from '../components/ui';
 import { date, noShout, num } from '../lib/format';
 import { outcomeLabel, outcomeTone, sentimentLabel, sentimentTone, topicLabel } from '../lib/quality';
 
@@ -58,12 +60,13 @@ export default function Insights() {
     <StatsTabs value="insights"/>
     {/* Nhóm A/B/C và khu vực nằm cùng hàng với bộ lọc ngày */}
     <DateRangeFilter label="Khoảng thời gian" range={range}>
-      <PillSelect label="Nhóm" value={group} options={[['', 'Tất cả'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} onChange={v => set('group', v)}/>
+      <PillSelect label={CAPABILITY} value={group} options={[['', 'Tất cả'], ...careTypes.map(g => [g, careLabels[g]] as [string, string])]} onChange={v => set('group', v)}/>
       <PillSelect label="Khu vực" value={province} options={[['', 'Tất cả'], ...(data?.provinces ?? []).map(p => [p, p] as [string, string])]} onChange={v => set('province', v)}/>
     </DateRangeFilter>
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       {data.merchants === 0 ? <Card className="section-gap"><div className="card-body"><p className="muted">Không có merchant khớp bộ lọc.</p></div></Card> : <>
         <Health v={data} period={period}/>
+        <UrgencyMix/>
         <div className="grid2 care-tier">
           <Problems v={data} onOpen={key => setOpen({ kind: 'problem', key })}/>
           <Churn v={data} onOpen={key => setOpen({ kind: 'churn', key })}/>
@@ -72,6 +75,21 @@ export default function Insights() {
       </>}
     </>}
   </>;
+}
+
+const URGENCY_COLOR = { A: '#F04438', B: '#F79009', C: '#2E90FA' } as const;
+/** Mức khẩn hiện tại của mọi merchant (không theo bộ lọc ngày): tỷ lệ theo nhóm khẩn và theo tín hiệu nặng nhất. Điểm có phần từ model minh họa. */
+function UrgencyMix() {
+  const { total, groups, leads } = urgencyMix((useMerchants().data?.items ?? []).map(rowUrgency));
+  if (!total) return null;
+  return <Card className="section-gap" title="Mức khẩn hiện tại" description={`${num(total)} merchant · theo nhóm khẩn và tín hiệu nặng nhất của từng merchant`} action={<Badge tone="gray">minh họa</Badge>}>
+    <div className="card-body grid2">
+      <div className="stack"><h4 className="kv-head">Theo nhóm khẩn</h4>
+        {(['A', 'B', 'C'] as const).map(g => <Progress key={g} label={`Nhóm ${g} · ${URGENCY_GROUP[g]} · ${pct(groups[g], total)}`} value={groups[g]} max={total} color={URGENCY_COLOR[g]}/>)}</div>
+      <div className="stack"><h4 className="kv-head">Theo tín hiệu nặng nhất</h4>
+        {leads.map(([code, n]) => <Progress key={code ?? 'none'} label={`${code ? URGENCY_SIGNAL[code] : 'Không có tín hiệu'} · ${pct(n, total)}`} value={n} max={total} color="#7759D2"/>)}</div>
+    </div>
+  </Card>;
 }
 
 /** Thay đổi so với kỳ trước theo số merchant; `upIsBad` tô đỏ khi tăng. */
@@ -86,10 +104,10 @@ function Delta({ now, before, upIsBad, period }: { now: number; before: number |
 function Health({ v, period }: { v: MerchantInsightsView; period: string }) {
   const h = v.health;
   const cards: [InsightPair, string, string, boolean][] = [
-    [h.spoke, 'Merchant có phản hồi', 'nói chuyện với AI hoặc trả lời thông báo · trên mọi merchant', false],
-    [h.negative, 'Cảm xúc tiêu cực', 'cuộc gọi gần nhất tiêu cực · trên merchant đã nói chuyện', true],
-    [h.churn, 'Có tín hiệu rời bỏ', 'muốn ngừng, khiếu nại, doanh thu giảm · trên mọi merchant', true],
-    [h.open, 'Vấn đề chưa xong', 'vấn đề merchant nêu chưa giải quyết · trên merchant có nêu vấn đề', true],
+    [h.spoke, 'Merchant có phản hồi', 'với AI hoặc thông báo', false],
+    [h.negative, 'Cảm xúc tiêu cực', 'trong call hoặc tin nhắn', true],
+    [h.churn, 'Có tín hiệu rời bỏ', 'muốn ngừng, khiếu nại, doanh thu giảm', true],
+    [h.open, 'Vấn đề chưa xong', '', true],
   ];
   return <div className="care-branches care-tier">
     {cards.map(([p, title, hint, bad]) => <div key={title} className="card branch">
@@ -97,7 +115,7 @@ function Health({ v, period }: { v: MerchantInsightsView; period: string }) {
       <span className="branch-value">{pct(p.now, p.base)}</span>
       <span className="branch-count">{big(p.now)}/{big(p.base)} merchant</span>
       <Delta now={p.now} before={p.before} upIsBad={bad} period={period}/>
-      <small className="muted tiny">{hint}</small>
+      {hint && <small className="muted tiny">{hint}</small>}
     </div>)}
   </div>;
 }
@@ -118,7 +136,7 @@ function Row({ title, merchants, before, onClick }: { title: string; merchants: 
 const TOP = 5;
 function Problems({ v, onOpen }: { v: MerchantInsightsView; onOpen: (topic: string) => void }) {
   const [more, setMore] = useState(false), shown = more ? v.problems : v.problems.slice(0, TOP);
-  return <Card title="Merchant đang gặp gì" description="Vấn đề merchant nêu trong cuộc gọi, AI phân loại. Bấm vào một vấn đề để xem chi tiết và từng merchant.">
+  return <Card title="Merchant đang gặp gì" description="Phân loại bằng AI trên nội dung chăm sóc">
     <div className="card-body insight-list">
       {!v.problems.length ? <p className="muted">Không có merchant nào nêu vấn đề trong kỳ.</p>
         : shown.map(p => <Row key={p.topic} title={topicLabel[p.topic]} merchants={p.merchants} before={p.before} onClick={() => onOpen(p.topic)}/>)}
@@ -128,8 +146,7 @@ function Problems({ v, onOpen }: { v: MerchantInsightsView; onOpen: (topic: stri
 }
 
 function Churn({ v, onOpen }: { v: MerchantInsightsView; onOpen: (reason: string) => void }) {
-  const h = v.health.churn;
-  return <Card title="Rủi ro rời bỏ" description={`${big(h.now)} merchant (${pct(h.now, h.base)}) có ít nhất một tín hiệu. Bấm vào một lý do để xem chi tiết và từng merchant.`}>
+  return <Card title="Rủi ro rời bỏ">
     <div className="card-body insight-list">
       {!v.churn.length ? <p className="muted">Không có merchant nào có tín hiệu rời bỏ trong kỳ.</p>
         : v.churn.map(c => <Row key={c.reason} title={CHURN[c.reason][0]} merchants={c.merchants} before={c.before} onClick={() => onOpen(c.reason)}/>)}
@@ -158,7 +175,7 @@ function Detail({ v, open, filters, onClose }: { v: MerchantInsightsView; open: 
         <div className="spread mb8"><strong>Merchant</strong>{data && <small className="muted">{num((page - 1) * data.size + Math.min(1, data.items.length))}–{num((page - 1) * data.size + data.items.length)} / {num(data.total)} · mới nhất trước</small>}</div>
         <div className={`mlist ${isFetching ? 'loading' : ''}`}>{data?.items.map(m => <Link key={m.merchantId} className="mrow" to={'/merchants/' + m.merchantId}>
           <div className="spread"><strong>{noShout(m.storeName)}</strong><span className="inline">{m.outcome && <Badge tone={outcomeTone[m.outcome]}>{outcomeLabel[m.outcome]}</Badge>}{m.sentiment && <Badge tone={sentimentTone[m.sentiment]}>{sentimentLabel[m.sentiment]}</Badge>}<ChevronRight size={15} className="muted"/></span></div>
-          <small className="muted">{m.province} · Nhóm {m.group} · {date(m.at)}</small>
+          <small className="muted">{m.province} · {careLabels[m.group]} · {date(m.at)}</small>
           {m.insight && <p>{m.insight}</p>}
         </Link>)}</div>
         {pages > 1 && <div className="spread mt8"><Button small disabled={page <= 1} onClick={() => setPage(x => x - 1)}>Trang trước</Button><small className="muted">Trang {page}/{pages}</small><Button small disabled={page >= pages} onClick={() => setPage(x => x + 1)}>Trang sau</Button></div>}

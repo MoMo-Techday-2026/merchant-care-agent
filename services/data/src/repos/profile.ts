@@ -1,11 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
-import { randomTraffic, segment, sentimentFrom, type CallRecord, type DeviceConfirmation, type ShopClosed, type EnrichResult, type Group, type MasterData, type MerchantProfile, type RuleConfig, type Sentiment } from "@mca/shared";
+import { randomTraffic, segment, sentimentFrom, urgencyOf, type CallRecord, type DeviceConfirmation, type ShopClosed, type EnrichResult, type Group, type MasterData, type MerchantProfile, type RuleConfig, type Sentiment, type UrgencyInput, type HandoffResult, type HandoffTeam, type MutableCode, type PredictionModel } from "@mca/shared";
 import { row, rows, type Ctx } from "./ctx.js";
 
 const DAY = 86400000;
 interface MRow { id: string; store_name: string; owner_name: string; salutation: string | null; phone: string; id_last4: string; industry: string | null; province: string | null; district: string; owner_birth_year: number | null;
   purchase_channel: MerchantProfile["purchaseChannel"]; app_open_days30: number; purchased_at: string; delivered_at: string | null; mapped_at: string | null; first_txn_at: string | null; churned_at: string | null; master_data: string | null;
-  device_confirmation: string | null; shop_closed: string | null; verify_locked_until?: string | null; group_review?: string | null }
+  device_confirmation: string | null; shop_closed: string | null; verify_locked_until?: string | null; group_review?: string | null;
+  u_preds: string; u_mutes: string; u_tickets: string; // urgency inputs as JSON arrays (folded into the merchants read: no extra statement)
+  j_flags: string; j_ov: string | null; j_evs: string; last_pro: string | null; last_rec: string | null; n_slots: number; n_capped: number }
 interface DevRow { online: number; offline_since: string | null; battery_pct: number | null; connection: string; sim_expires_at: string | null }
 const opt = <K extends string>(k: K, v: string | null) => (v ? { [k]: v } : {}) as { [P in K]?: string };
 
@@ -27,10 +29,22 @@ export function profileOf(db: DatabaseSync, id: string, now: Date, cfg: RuleConf
 export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: RuleConfig): MerchantProfile[] {
   if (!ids.length) return [];
   const j = JSON.stringify(ids), ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString(), at = now.toISOString();
-  const ms = new Map(rows<MRow>(db, `SELECT * FROM merchants WHERE id ${IN}`, j).map(m => [m.id, m]));
-  const flagsOf = by(rows<{ mid: string; flag: string }>(db, `SELECT merchant_id AS mid, flag FROM merchant_flags WHERE merchant_id ${IN}`, j));
-  const ovs = one(rows<{ mid: string; group: Group; reason: string; at: string }>(db, `SELECT merchant_id AS mid, grp AS "group", reason, at FROM group_overrides WHERE merchant_id ${IN}`, j));
-  const evs = by(rows<{ mid: string; kind: string; n: number }>(db, `SELECT merchant_id AS mid, kind, count(*) AS n FROM care_events WHERE merchant_id ${IN} AND at >= ? GROUP BY merchant_id, kind`, j, ago(cfg.historyDays)));
+  // per-merchant scalars and small lists as correlated subqueries of the merchants read (one statement instead of seven on a remote DB).
+  // Urgency inputs: newest prediction per model, newest mute per code, every ticket (urgencyOf reads S2 from them).
+  // Live reservations (n_slots) represent issued attempts, including legacy rows written ahead of the wall clock.
+  const ms = new Map(rows<MRow>(db, `SELECT m.*,
+    (SELECT json_group_array(flag) FROM merchant_flags WHERE merchant_id = m.id) AS j_flags,
+    (SELECT json_object('group', grp, 'reason', reason, 'at', at) FROM group_overrides WHERE merchant_id = m.id) AS j_ov,
+    (SELECT json_group_object(kind, n) FROM (SELECT kind, count(*) AS n FROM care_events WHERE merchant_id = m.id AND at >= ?2 GROUP BY kind)) AS j_evs,
+    (SELECT max(CASE WHEN proactive = 1 THEN at END) FROM touchpoints WHERE merchant_id = m.id) AS last_pro,
+    (SELECT max(CASE WHEN "trigger" = 'recovery' THEN at END) FROM touchpoints WHERE merchant_id = m.id) AS last_rec,
+    (SELECT count(*) FROM calls WHERE merchant_id = m.id AND outbound_slot = 1 AND started_at >= ?3) AS n_slots,
+    (SELECT count(*) FROM touchpoints t WHERE t.merchant_id = m.id AND t.counts_toward_cap = 1 AND t.at BETWEEN ?3 AND ?4
+      AND NOT EXISTS (SELECT 1 FROM calls c WHERE c.id = t.call_id AND c.outbound_slot = 1)) AS n_capped,
+    (SELECT json_group_array(json_array(model, p, scored_at)) FROM (SELECT model, p, scored_at, row_number() OVER (PARTITION BY model ORDER BY scored_at DESC, id DESC) AS rn FROM predictions WHERE merchant_id = m.id) WHERE rn = 1) AS u_preds,
+    (SELECT json_group_array(json_array(code, at)) FROM (SELECT code, max(at) AS at FROM urgency_mutes WHERE merchant_id = m.id GROUP BY code)) AS u_mutes,
+    (SELECT json_group_array(json_array(to_team, reason, created_at, done_at, done_result)) FROM handoffs WHERE merchant_id = m.id) AS u_tickets
+    FROM merchants m WHERE m.id IN (SELECT value FROM json_each(?1))`, j, ago(cfg.historyDays), ago(30), at).map(m => [m.id, m]));
   const devsOf = by(rows<DevRow & { mid: string }>(db, `SELECT merchant_id AS mid, online, offline_since, battery_pct, connection, sim_expires_at FROM devices WHERE merchant_id ${IN} ORDER BY rowid`, j));
   const txns = by(rows<MerchantProfile["transactions"][number] & { mid: string }>(db,
     `SELECT merchant_id AS mid, at, amount, status FROM transactions WHERE merchant_id ${IN} AND at BETWEEN ? AND ? ORDER BY merchant_id, at, rowid`, j, ago(30), at));
@@ -46,28 +60,34 @@ export function profilesOf(db: DatabaseSync, ids: string[], now: Date, cfg: Rule
     i.approved_message AS approvedMessage, row_number() OVER (PARTITION BY im.merchant_id ORDER BY i.resolved_at DESC) AS rn FROM incidents i JOIN incident_merchants im ON im.incident_id = i.id
     WHERE im.merchant_id ${IN} AND i.resolved_at IS NOT NULL) WHERE rn = 1`, j));
   const sents = by(rows<{ mid: string; at: string; sentiment: Sentiment }>(db, `SELECT merchant_id AS mid, at, sentiment FROM touchpoints WHERE merchant_id ${IN} AND sentiment IS NOT NULL ORDER BY merchant_id, at, id`, j));
-  const lasts = one(rows<{ mid: string; pro: string | null; rec: string | null }>(db,
-    `SELECT merchant_id AS mid, max(CASE WHEN proactive = 1 THEN at END) AS pro, max(CASE WHEN "trigger" = 'recovery' THEN at END) AS rec FROM touchpoints WHERE merchant_id ${IN} GROUP BY merchant_id`, j));
-  // Live reservations represent issued attempts, including legacy rows written ahead of the wall clock.
-  const slots = one(rows<{ mid: string; n: number }>(db, `SELECT merchant_id AS mid, count(*) AS n FROM calls WHERE merchant_id ${IN} AND outbound_slot = 1 AND started_at >= ? GROUP BY merchant_id`, j, ago(30)));
-  const capped = one(rows<{ mid: string; n: number }>(db, `SELECT t.merchant_id AS mid, count(*) AS n FROM touchpoints t WHERE t.merchant_id ${IN} AND t.counts_toward_cap = 1 AND t.at BETWEEN ? AND ?
-    AND NOT EXISTS (SELECT 1 FROM calls c WHERE c.id = t.call_id AND c.outbound_slot = 1) GROUP BY t.merchant_id`, j, ago(30), at));
   const logs = by(rows<{ mid: string; id: string; direction: CallRecord["direction"]; at: string; trigger: string; reason: string; tsum: string | null; tsent: Sentiment | null; issue: string | null; action: string | null;
-    self: number | null; outcome: EnrichResult["selfServiceOutcome"] | null; human: number | null; csum: string | null; sat: number | null; dnc: number | null; bg: number | null }>(db,
+    self: number | null; outcome: EnrichResult["selfServiceOutcome"] | null; human: number | null; csum: string | null; sat: number | null; dnc: number | null; bg: number | null; tout: string | null }>(db,
     `SELECT * FROM (SELECT t.merchant_id AS mid, t.call_id AS id, c.direction, t.at, t."trigger", c.reason, t.summary AS tsum, coalesce(t.sentiment, c.sentiment) AS tsent, c.issue, c.action_taken AS action, c.self_resolved AS self,
-       c.self_service_outcome AS outcome, c.needs_human AS human, c.summary AS csum, c.satisfaction AS sat, c.dnc_requested AS dnc, json_extract(c.agent_state, '$.guards.noCharge') AS bg,
+       c.self_service_outcome AS outcome, c.needs_human AS human, c.summary AS csum, c.satisfaction AS sat, c.dnc_requested AS dnc, json_extract(c.agent_state, '$.guards.noCharge') AS bg, t.outcome AS tout,
        row_number() OVER (PARTITION BY t.merchant_id ORDER BY t.at DESC, t.id DESC) AS rn
      FROM touchpoints t JOIN calls c ON c.id = t.call_id WHERE t.merchant_id ${IN}) WHERE rn <= 10 ORDER BY mid, rn DESC`, j));
   return ids.flatMap(id => {
     const m = ms.get(id); if (!m) return [];
-    const flags = new Set((flagsOf.get(id) ?? []).map(r => r.flag)), ov = ovs.get(id), devs = devsOf.get(id) ?? [], transactions = txns.get(id) ?? [];
-    const ev = Object.fromEntries((evs.get(id) ?? []).map(r => [r.kind, r.n])), inc = incs.get(id), closed = closedOf.get(id), sent = sentimentFrom(sents.get(id) ?? [], now, cfg);
-    const lastPro = lasts.get(id)?.pro, lastRec = lasts.get(id)?.rec, proactiveCalls30d = (slots.get(id)?.n ?? 0) + (capped.get(id)?.n ?? 0);
+    const flags = new Set(JSON.parse(m.j_flags) as string[]), ov = m.j_ov ? JSON.parse(m.j_ov) as { group: Group; reason: string; at: string } : undefined, devs = devsOf.get(id) ?? [], transactions = txns.get(id) ?? [];
+    const ev = JSON.parse(m.j_evs) as Record<string, number>, inc = incs.get(id), closed = closedOf.get(id), sent = sentimentFrom(sents.get(id) ?? [], now, cfg);
+    const lastPro = m.last_pro, lastRec = m.last_rec, proactiveCalls30d = m.n_slots + m.n_capped;
+    const answered = new Set((logs.get(id) ?? []).filter(r => r.tout && r.tout !== "no_answer").map(r => r.id));
     const callLog: CallRecord[] = (logs.get(id) ?? []).map(r => ({ id: r.id, direction: r.direction, startedAt: r.at, trigger: r.trigger, reason: r.reason, transcript: [], actions: [], ...(randomTraffic(r.bg, r) ? { background: true } : {}),
       enrich: { issue: (r.issue ?? "none") as EnrichResult["issue"], actionTaken: r.action ?? "", selfResolved: !!r.self, ...(r.outcome ? { selfServiceOutcome: r.outcome } : {}), needsHuman: !!r.human,
         summary: r.csum ?? r.tsum ?? "", sentiment: r.tsent ?? "neutral", satisfaction1to5: r.sat, doNotCallRequested: !!r.dnc } }));
-    return [build(m, flags, ov, ev, devs, transactions, inc, closed, sent, lastPro, lastRec, proactiveCalls30d, callLog, now, cfg)];
+    const p = build(m, flags, ov, ev, devs, transactions, inc, closed, sent, lastPro, lastRec, proactiveCalls30d, callLog, now, cfg);
+    return [{ ...p, urgency: urgencyOf(urgencyInput(p, m, answered, now)) }];
   });
+}
+
+/** The scorer's input from a built profile and its merchants row. The profile's call log has no transcript: an answered call gets a marker line so S2 "Chưa xong" ends at it. */
+function urgencyInput(p: MerchantProfile, m: MRow, answered: Set<string>, now: Date): UrgencyInput {
+  const preds = JSON.parse(m.u_preds) as [PredictionModel, number, string][], mutes = JSON.parse(m.u_mutes) as [MutableCode, string][];
+  const tickets = JSON.parse(m.u_tickets) as [HandoffTeam, string, string, string | null, HandoffResult | null][];
+  return { merchant: { ...p, callLog: p.callLog.map(c => (answered.has(c.id) ? { ...c, transcript: [{ role: "merchant" as const, text: "" }] } : c)) }, label: p.segment!.group, now,
+    predictions: Object.fromEntries(preds.map(([model, pr, scoredAt]) => [model === "churn" ? "M1" : "M2", { p: pr, scoredAt }])),
+    mutes: mutes.map(([code, at]) => ({ code, at })),
+    tickets: tickets.map(([to, reason, createdAt, doneAt, doneResult]) => ({ to, reason, createdAt, doneAt, doneResult })) };
 }
 
 function build(m: MRow, flags: Set<string>, ov: { group: Group; reason: string; at: string } | undefined, ev: Record<string, number>, devs: DevRow[], transactions: MerchantProfile["transactions"],

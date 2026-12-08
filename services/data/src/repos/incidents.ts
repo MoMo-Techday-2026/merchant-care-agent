@@ -123,7 +123,7 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, prof
   }
   /** The channel plan by rule (shared incidentPlan): profiles of the merchants in scope + one read of who already holds a call schedule. No model. */
   function planFor(ids:string[],severity:IncidentSeverity,system?:string,ps=profile.many(ids)):IncidentPlan {
-    const queued=rows<{id:string}>(db,"SELECT DISTINCT merchant_id AS id FROM schedules WHERE status IN ('pending','running') AND merchant_id IN (SELECT value FROM json_each(?))",JSON.stringify(ids)).map(r=>r.id);
+    const queued=rows<{id:string}>(db,"SELECT DISTINCT merchant_id AS id FROM schedules WHERE status IN ('pending','running') AND urgent_code IS NULL AND merchant_id IN (SELECT value FROM json_each(?))",JSON.stringify(ids)).map(r=>r.id); // an urgent row does not block: claim skips it while the incident is open
     const label=INCIDENT_TEMPLATES.find(t=>t.system===system)?.systemLabel??"";
     return incidentPlan(ps,severity,now(),cfg(),new Set([...HERO_IDS,...queued].filter(id=>!isLiveDemo(id)||queued.includes(id))),label,new Set([LIVE_DEMO_ID]));
   }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Speaker, TranscriptBox } from './Transcript';
+import { ChatBubble, Speaker, TranscriptBox } from './Transcript';
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -18,5 +18,16 @@ describe('TranscriptBox', () => {
     expect(html).toContain('AI Call Center</strong><p>Dạ em nghe</p>'); // no stored time: no time shown
     expect(html).toMatch(/role="log"[^>]*aria-label="Nội dung cuộc gọi"|aria-label="Nội dung cuộc gọi"[^>]*role="log"/);
     expect(lines.map(l => l.text)).toEqual(['Dạ em chào chị', 'alo em', 'Dạ em nghe']); // display only: the stored order is untouched
+  });
+
+  it('chat (khung điện thoại Hội thoại realtime): như ứng dụng nhắn tin, câu cũ ở trên, câu mới nhất ở dưới cùng; merchant bên trái, AI bên phải, mỗi bong bóng giữ người nói + giờ', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const lines = [{ role: 'agent' as const, text: 'Dạ em chào chị', at: '2026-11-29T03:00:00Z' }, { role: 'merchant' as const, text: 'alo em', at: '2026-11-29T03:00:07Z' }];
+    const html = renderToStaticMarkup(h(TranscriptBox, { live: true, chat: true }, lines.map((l, i) => h(ChatBubble, { key: i, ...l }))));
+    expect(html.indexOf('Dạ em chào chị')).toBeLessThan(html.indexOf('alo em'));
+    expect(html).toContain('class="chat-row agent bubble-in"');
+    expect(html).toContain('class="chat-row merchant bubble-in"');
+    expect(html).toMatch(/Merchant · <time class="tabular" datetime="2026-11-29T03:00:07Z">10:00:07<\/time>/i);
+    expect(html).toMatch(/role="log"[^>]*aria-label="Nội dung cuộc gọi"|aria-label="Nội dung cuộc gọi"[^>]*role="log"/);
   });
 });

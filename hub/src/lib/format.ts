@@ -1,3 +1,5 @@
+import { careLabels } from './careLabels';
+import type { CareType } from '../types/domain';
 // Sync browser and server clocks so countdowns agree with server-side SLA checks.
 let skew=0;
 export const syncClock=(serverNow:string)=>{const at=Date.parse(serverNow);if(Number.isFinite(at))skew=at-Date.now();};
@@ -30,5 +32,5 @@ export const minutes=(n:number)=>n<60?`${n} phút`:n%60?`${Math.floor(n/60)} gi�
 export const duration=(n:number)=>`${Math.floor(n/60).toString().padStart(2,'0')}:${Math.floor(n%60).toString().padStart(2,'0')}`;
 /** Stored text may still carry internal names; show business wording only. */
 export const plain=(t?:string|null)=>{if(!t)return t??'';const s=t.replace(/^(Enrich|Agent):\s*/,'Qua cuộc gọi AI: ').replace(/Agent Voice/g,'AI gọi').replace(/\bagent\b/gi,'AI').replace(/Dữ liệu seed:\s*/,'').replace(/\s*\(seed\)/,'').replace(/\s*·\s*seed\b/,'').replace(/hoá/g,'hóa').replace(/huỷ/gi,m=>m[0]==='H'?'Hủy':'hủy').replace(/in-app/gi,'trong ứng dụng').replace(/\bRisk\b/g,'Rủi ro').replace(/(\d)\s*(?:đồng|đ)(?![\p{L}])/gu,'$1đ').replace(/\brenew_sim\b/g,'gia hạn SIM').replace(/\breset\b/gi,m=>m[0]==='R'?'Khởi động lại':'khởi động lại').replace(/\boffline\b/gi,'mất kết nối').replace(/\bonline\b/gi,'kết nối').replace(/\bTranscript\b/g,'Lời thoại').replace(/\bdo-not-call\b/gi,'không gọi').replace(/\bMonitoring\b/g,'Hệ thống giám sát').replace(/\bcall-out\b/gi,'cuộc gọi thông báo').replace(/^system$/i,'Hệ thống giám sát').replace(/\bCCCD\b/g,'căn cước').replace(/\bPIC\b/g,'người phụ trách').replace(/\b[Ii]ncidents?\b/g,m=>m[0]==='I'?'Sự cố':'sự cố');const u=noShout(s);return u.charAt(0).toUpperCase()+u.slice(1);};
-/** Audit before/after: no raw true/false; a note that was cut off ends with an ellipsis. */
-export const auditValue=(kind:string,v?:string|null)=>{if(v===null||v===undefined||v==='')return'—';const dnc=kind.startsWith('dnc');if(v==='true'||v==='1')return dnc?'Không gọi':'Bật';if(v==='false'||v==='0')return dnc?'Được gọi':'Tắt';const t=plain(v);return t.length>=60&&!/[.!?…)"”]$/.test(t)?t+'…':t;};
+/** Audit before/after: no raw true/false; a stored capability letter (A/B/C, "auto B") shows in words; a note that was cut off ends with an ellipsis. */
+export const auditValue=(kind:string,v?:string|null)=>{if(v===null||v===undefined||v==='')return'—';const g=kind.startsWith('group_')&&/^(auto )?([ABC])$/.exec(v);if(g)return (g[1]?'Theo luật: ':'')+careLabels[g[2] as CareType];const dnc=kind.startsWith('dnc');if(v==='true'||v==='1')return dnc?'Không gọi':'Bật';if(v==='false'||v==='0')return dnc?'Được gọi':'Tắt';const t=plain(v);return t.length>=60&&!/[.!?…)"”]$/.test(t)?t+'…':t;};

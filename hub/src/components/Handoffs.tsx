@@ -8,13 +8,14 @@ import { useRoleStore } from '../stores';
 import { can } from '../lib/permissions';
 import { Badge, Button, Card, EmptyState, Field, Modal, Select, Sla, useAction } from './ui';
 import { OutcomeBadge, SentimentBadge } from './Quality';
+import { UrgencyChangeView } from './Urgency';
 
 /** Sale/FO handover: the dossier the Callbot hands over, so the person picking it up does not ask the merchant again. */
 function Dossier({ h }: { h: HandoffRow }) {
   const d = h.dossier;
   if (!d) return null;
   return <div className="notice info stack" data-testid="dossier">
-    <strong>Hồ sơ từ cuộc gọi AI · {noShout(d.storeName)} · Nhóm {d.label || '—'}{d.contact && ` · ${d.contact}`}</strong>
+    <strong>Hồ sơ từ cuộc gọi AI · {noShout(d.storeName)} · Khả năng tự xử lý {d.label || '—'}{d.contact && ` · ${d.contact}`}</strong>
     <div><small className="muted">Vấn đề</small><p>{plain(d.issue)}</p></div>
     {!!d.tried.length && <div><small className="muted">AI đã thử</small><ul>{d.tried.map((t,i)=><li key={i}>{plain(t)}</li>)}</ul></div>}
     <div><small className="muted">Vì sao chưa xong</small><p>{plain(d.whyFailed)}</p></div>
@@ -39,7 +40,7 @@ const RESULTS: HandoffResult[] = ['fixed_on_site', 'done_for_merchant', 'merchan
 export const resultLabel = (r: HandoffResult) => r === 'not_done' ? label('ticket_not_done') : label(r);
 
 /** Sale/FO and Telesale tickets: only that team edits (Ops/Admin read only); other tickets follow the AI Call Center right. */
-export const canEditHandoff = (role: Parameters<typeof can>[0], h: HandoffRow) => can(role, h.to === 'FO' ? 'field' : h.to === 'TELESALE' ? 'telesale' : 'ai-calls', 'edit');
+export const canEditHandoff = (role: Parameters<typeof can>[0], h: HandoffRow) => role === 'ADMIN' || can(role, h.to === 'FO' ? 'field' : h.to === 'TELESALE' ? 'telesale' : 'ai-calls', 'edit');
 
 /** bare: chỉ nội dung ca, không khung thẻ và không dòng tiêu đề (dùng trong ngăn chi tiết của trang CS, Sale/FO). */
 export default function Handoffs({ items, bare = false }: { items: HandoffRow[]; queue?: HandoffTeam; bare?: boolean }) {
@@ -52,7 +53,7 @@ export default function Handoffs({ items, bare = false }: { items: HandoffRow[];
   const canEdit = (h: HandoffRow) => canEditHandoff(role, h);
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (closing && result) void run(()=>completeHandoff(closing.id,by,note.trim(),result),h=>h.forwardedToFo==='created'?'Đã đóng ca · Đã chuyển Sale/FO':h.forwardedToFo==='already_open'?'Đã đóng ca · Đã có ca Sale/FO đang xử lý':'Đã đóng ca · đã cập nhật hồ sơ',()=>setClosing(undefined));
+    if (closing && result) void run(()=>completeHandoff(closing.id,by,note.trim(),result),h=>(h.forwardedToFo==='created'?'Đã đóng ca · Đã chuyển Sale/FO':h.forwardedToFo==='already_open'?'Đã đóng ca · Đã có ca Sale/FO đang xử lý':'Đã đóng ca · đã cập nhật hồ sơ')+(h.urgencyChange?` · Điểm khẩn ${h.urgencyChange.before.display} → ${h.urgencyChange.after.display}`:''),()=>setClosing(undefined));
   }
   const list = <>
     {!bare && !items.length && <EmptyState title="Chưa có ca trong hàng đợi" text="Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi."/>}
@@ -68,6 +69,7 @@ export default function Handoffs({ items, bare = false }: { items: HandoffRow[];
       <Dossier h={h}/>
       <TicketInsight h={h}/>
       {h.doneAt && <p className="inline wrap"><Badge tone={h.doneResult==='not_done' ? 'orange' : 'green'}>{h.doneResult ? resultLabel(h.doneResult) : 'Đã đóng'}</Badge>{h.doneNote && <span>{plain(h.doneNote)}</span>}<small className="muted">{date(h.doneAt)}</small></p>}
+      {h.urgencyChange && <UrgencyChangeView change={h.urgencyChange} waitNote/>}
       {h.notifications.map((n,i)=><p className="notice warning" key={i}>{plain(n.message)} {plain(n.recipients.join(', '))} · {date(n.at)}</p>)}
       {!h.doneAt && canEdit(h) && <div className="inline">
         {h.takenAt ? <Button small onClick={()=>{setNote('');setResult('');setClosing(h);}}>Đóng ca</Button> :
@@ -75,7 +77,7 @@ export default function Handoffs({ items, bare = false }: { items: HandoffRow[];
       </div>}
     </article>)}
   </>;
-  const modal = <Modal open={!!closing} title="Đóng ca" description={closing?.to === 'FO' || closing?.to === 'TELESALE' ? 'Kết quả được ghi vào hồ sơ merchant và chấm lại nhóm.' : 'Kết quả được ghi vào hồ sơ merchant.'} onClose={()=>{if(!pending)setClosing(undefined);}}>
+  const modal = <Modal open={!!closing} title="Đóng ca" description={closing?.to === 'FO' || closing?.to === 'TELESALE' ? 'Kết quả được ghi vào hồ sơ merchant và chấm lại khả năng tự xử lý.' : 'Kết quả được ghi vào hồ sơ merchant.'} onClose={()=>{if(!pending)setClosing(undefined);}}>
     <form className="stack" onSubmit={submit}>
       <Field label="Kết quả xử lý"><Select required aria-label="Kết quả xử lý" value={result} options={[['','Chọn kết quả'],...RESULTS.map(r=>[r,resultLabel(r)] as [string,string])]} onChange={e=>setResult(e.target.value as HandoffResult | '')}/></Field>
       <Field label="Ghi chú kết quả"><textarea required minLength={3} maxLength={300} value={note} onChange={e=>setNote(e.target.value)}/></Field>

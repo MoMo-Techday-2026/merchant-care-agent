@@ -36,15 +36,15 @@ describe("calls.finish → regroup (so trước/sau bằng luật)", () => {
     const { db, out } = runCalls(false), last = out.at(-1)!;
     expect(last).toMatchObject({ groupBefore: "B", groupAfter: "C" });
     expect(last.regroup!.changed).toContain("group");
-    expect(last.regroup!.template).toMatch(/^Sau cuộc gọi, luật chấm lại: B nghiêng [AC] \((Cao|Trung bình|Thấp) \d+%\) → C \(/);
+    expect(last.regroup!.template).toMatch(/^Sau cuộc gọi, luật chấm lại: Cần hướng dẫn, nghiêng (tự làm được|cần làm giúp) \((Cao|Trung bình|Thấp) \d+%\) → Cần làm giúp \(/);
     const queueBefore = db.repos.merchants.rows({ review: true }).map(r => r.id).sort();
-    const save = (note: string) => db.repos.calls.saveRegroupNote("user", { note, by: "agent", before: "B nghiêng A · Cao 88%", after: "C · Cao 95%" });
-    expect(save("Nhóm B nghiêng A → C vì ba lần hướng dẫn sửa loa chưa xong.")).toEqual({ saved: true });
+    const save = (note: string) => db.repos.calls.saveRegroupNote("user", { note, by: "agent", before: "Cần hướng dẫn, nghiêng tự làm được · Cao 88%", after: "Cần làm giúp · Cao 95%" });
+    expect(save("Cần hướng dẫn, nghiêng tự làm được → Cần làm giúp vì ba lần hướng dẫn sửa loa chưa xong.")).toEqual({ saved: true });
     expect(save("Lần ghi thứ hai.")).toEqual({ saved: false });
     expect(db.repos.calls.saveRegroupNote("nope", { note: "x", by: "system", before: "", after: "" })).toBeUndefined();
     const logs = db.raw.prepare("SELECT actor, action, before, after, reason FROM audit WHERE action = 'regroup_note'").all().map(r => ({ ...r }));
-    expect(logs).toEqual([{ actor: "AI điều phối", action: "regroup_note", before: "B nghiêng A · Cao 88%", after: "C · Cao 95%", reason: "Nhóm B nghiêng A → C vì ba lần hướng dẫn sửa loa chưa xong." }]);
-    expect(db.raw.prepare("SELECT regroup_note AS n FROM calls WHERE id = 'user'").get()).toEqual({ n: "Nhóm B nghiêng A → C vì ba lần hướng dẫn sửa loa chưa xong." });
+    expect(logs).toEqual([{ actor: "AI điều phối", action: "regroup_note", before: "Cần hướng dẫn, nghiêng tự làm được · Cao 88%", after: "Cần làm giúp · Cao 95%", reason: "Cần hướng dẫn, nghiêng tự làm được → Cần làm giúp vì ba lần hướng dẫn sửa loa chưa xong." }]);
+    expect(db.raw.prepare("SELECT regroup_note AS n FROM calls WHERE id = 'user'").get()).toEqual({ n: "Cần hướng dẫn, nghiêng tự làm được → Cần làm giúp vì ba lần hướng dẫn sửa loa chưa xong." });
     expect(db.repos.merchants.rows({ review: true }).map(r => r.id).sort()).toEqual(queueBefore); // the note never moves the review queue
     let again: CallRegroup | undefined;
     db.repos.calls.finish("user", { enrich: e, enrichFailed: false }, g => { again = g; });
@@ -60,7 +60,7 @@ describe("calls.finish → regroup (so trước/sau bằng luật)", () => {
       expect(!!b.regroup).toBe(c === "user");
     }
     expect((await app.post("/internal/v1/calls/user/finish").set(I).send({ enrich: e, enrichFailed: false }).expect(200)).body.regroup).toBeUndefined();
-    const note = { note: "Sau cuộc gọi, luật chấm lại: B nghiêng A → C.", by: "system", before: "B", after: "C" };
+    const note = { note: "Sau cuộc gọi, luật chấm lại: Cần hướng dẫn, nghiêng tự làm được → Cần làm giúp.", by: "system", before: "B", after: "C" };
     expect((await app.post("/internal/v1/calls/user/regroup-note").set(I).send(note).expect(200)).body).toEqual({ saved: true });
     expect((await app.post("/internal/v1/calls/user/regroup-note").set(I).send(note).expect(200)).body).toEqual({ saved: false });
     await app.post("/internal/v1/calls/nope/regroup-note").set(I).send(note).expect(404);

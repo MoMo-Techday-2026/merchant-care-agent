@@ -10,11 +10,11 @@ import { approvedLine, auditLine, bandLabel, costLine, countCell, fmtThreshold, 
 import { Badge, Button, Card, useAction } from './ui';
 
 export const ANCHOR = 'nguong-duyet';
-const TITLE = 'Ngưỡng duyệt nhóm';
-const SUBTITLE = 'Hệ thống so nhóm AI xếp với nhóm Ops chốt để gợi ý ngưỡng mới; Admin duyệt rồi mới áp dụng.';
+const TITLE = 'Ngưỡng duyệt khả năng tự xử lý';
+const SUBTITLE = 'Hệ thống so nhãn AI xếp với nhãn Ops chốt để gợi ý ngưỡng mới; Admin duyệt rồi mới áp dụng.';
 let scrolledKey = ''; // scroll to the card once per navigation to #nguong-duyet (the card remounts after every settings change)
 
-/** Cấu hình chung › Phân nhóm A/B/C: the review threshold, the Ops decisions behind it, the pending proposal and its history. Sits inside the rules form, so no <form> and only type="button". */
+/** Cấu hình chung › Khả năng tự xử lý: the review threshold, the Ops decisions behind it, the pending proposal and its history. Sits inside the rules form, so no <form> and only type="button". */
 export default function ThresholdCard({ dirty }: { dirty: boolean }) {
   const { data: v, isPending, refetch } = useThreshold();
   const role = useRoleStore(s => s.role), by = useActor(), { run, pending: busy } = useAction(), qc = useQueryClient(), loc = useLocation();
@@ -25,7 +25,7 @@ export default function ThresholdCard({ dirty }: { dirty: boolean }) {
     document.getElementById(ANCHOR)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [v, loc.hash, loc.key]);
   if (!v) return <div id={ANCHOR}><Card title={TITLE} description={SUBTITLE}><div className="card-body">
-    {isPending ? <p className="muted">Đang tải số liệu duyệt nhóm…</p> : <p className="muted">Chưa tải được số liệu duyệt nhóm. <Button small type="button" onClick={() => void refetch()}>Thử lại</Button></p>}
+    {isPending ? <p className="muted">Đang tải số liệu duyệt khả năng tự xử lý…</p> : <p className="muted">Chưa tải được số liệu duyệt khả năng tự xử lý. <Button small type="button" onClick={() => void refetch()}>Thử lại</Button></p>}
   </div></Card></div>;
   return <ThresholdPanel v={v} admin={can(role, 'settings', 'edit')} dirty={dirty} busy={busy}
     onApprove={p => void run(() => approveThreshold(p.id, by), `Đã áp dụng ngưỡng ${fmtThreshold(p.to)}`)}
@@ -50,7 +50,7 @@ export function ThresholdPanel({ v, admin, dirty, busy, onApprove, onReject, onR
   return <div id={ANCHOR}><Card className="nguong-card" description={SUBTITLE}
     title={<span className="inline">{TITLE}{v.illustrative && <Badge tone="gray">minh họa</Badge>}</span>}>
     <div className="card-body stack">
-      <p>Ngưỡng hiện tại: <b>{fmtThreshold(v.current)}</b>. Merchant có độ tin cậy dưới ngưỡng này cần Ops duyệt nhóm.</p>
+      <p>Ngưỡng hiện tại: <b>{fmtThreshold(v.current)}</b>. Merchant có độ tin cậy dưới ngưỡng này cần Ops duyệt khả năng tự xử lý.</p>
       <p className="muted">{auditLine(v)}</p>
 
       {p ? <div className="nguong-proposal stack" aria-live="polite">
@@ -79,9 +79,9 @@ export function ThresholdPanel({ v, admin, dirty, busy, onApprove, onReject, onR
         </> : <p className="muted">Chỉ Admin được duyệt đề xuất này.</p>}
       </div> : <p className="muted">{noPendingLine(v)}</p>}
 
-      <h4 className="kv-head">Lượt Ops duyệt nhóm trong 90 ngày</h4>
+      <h4 className="kv-head">Lượt Ops duyệt khả năng tự xử lý trong 90 ngày</h4>
       <div className="table-container"><div className="table-scroll"><table className="nguong-table">
-        <thead><tr><th>Độ tin cậy</th><th>Số lượt duyệt</th><th>Ops giữ nhóm AI</th><th>Cận dưới 95%</th></tr></thead>
+        <thead><tr><th>Độ tin cậy</th><th>Số lượt duyệt</th><th>Ops giữ nhãn AI</th><th>Cận dưới 95%</th></tr></thead>
         <tbody>{c.bands.map(b => <tr key={b.from} className={sameBand(b, c.deciding) ? 'deciding-row' : undefined}>
           <td>{bandLabel(b)}</td><td>{countCell(b)}</td><td>{keptCell(b)}</td><td>{lowCell(b)}</td>
         </tr>)}</tbody>

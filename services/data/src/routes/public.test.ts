@@ -75,6 +75,14 @@ describe("portal", () => {
     await request(app).patch("/api/v1/merchants/M-000012/dnc").set(H).send({ doNotCall: true, reason: "Lại yêu cầu", ...who }).expect(200);
     expect(db.repos.audit.list("merchant", "M-000012")).toHaveLength(0);
   });
+  it("Admin nhận và đóng được ca của mọi hàng chờ (CS, Sale/FO, Ops)", async () => {
+    const { app, db } = mk(), admin = { by: "VŨ THANH HÀ" };
+    for (const to of ["TELESALE", "FO", "CS_PAYMENT"] as const) {
+      const h = db.repos.handoffs.add({ merchantId: "M-H00002", callId: undefined, to, reason: "Gọi không xử lý được", summary: "Cần người làm" });
+      await request(app).post(`/api/v1/handoffs/${h.id}/take`).set(H).send(admin).expect(200);
+      await request(app).post(`/api/v1/handoffs/${h.id}/done`).set(H).send({ ...admin, note: "Đã xử lý xong cho quán", result: "done_for_merchant" }).expect(200);
+    }
+  });
   it("hàng chờ list + nhận ca (409 lần 2) + done (409 not_taken)", async () => {
     const { app, db } = mk();
     const h = db.repos.handoffs.add({ merchantId: "M-H00002", callId: undefined, to: "CS_PAYMENT", reason: "Số tiền vượt ngưỡng", summary: "Chị hỏi khoản 6 triệu" });
@@ -197,10 +205,10 @@ describe("portal", () => {
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
   });
-  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 66 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
+  it("master-data: catalog 12 nhóm / 79 trường (bộ trường mới + ML prediction); list 66 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
     const { app } = mk();
     const cat = (await request(app).get("/api/v1/master-data/catalog").set(H).expect(200)).body;
-    expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(77); expect(cat.fields[0].key).toBe("mid");
+    expect(cat.groups).toHaveLength(12); expect(cat.fields).toHaveLength(79); expect(cat.fields[0].key).toBe("mid"); expect(cat.groups[0].name).toBe("ML prediction");
     const first = (await request(app).get("/api/v1/master-data").set(H).expect(200)).body;
     expect(first).toMatchObject({ total: 67, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
     expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(7);
@@ -214,6 +222,29 @@ describe("portal", () => {
     const multi = (await request(app).get("/api/v1/master-data?q=M4B-000024").set(H)).body.items[0];
     expect(multi.stores).toHaveLength(3); expect(multi.values.storeCode).toContain(" · "); expect(multi.values.mid).toBe("M4B-000024");
     expect(txt).toContain("Chưa có dữ liệu");
+  });
+  it("master-data nhóm 12: điểm mới nhất trong bảng predictions theo %, cửa hàng có loa mới có điểm pin, merchant chưa được chấm hiện —; không ghi vào master_data", async () => {
+    const { app, db } = mk(), NONE = "Chưa có dữ liệu";
+    const newest = (id: string) => Object.fromEntries(db.repos.urgency.predictions(id).map(x => [x.model, `${Math.round(x.p * 100)}%`]));
+    const rowOf = async (id: string) => (await request(app).get(`/api/v1/master-data?q=${id}`).set(H).expect(200)).body.items.find((x: { id: string }) => x.id === id);
+    // list: every row of a page carries its merchant's newest churn; a single-store merchant with a speaker its newest battery
+    const items = (await request(app).get("/api/v1/master-data?size=50").set(H).expect(200)).body.items as { id: string; values: Record<string, string>; stores: { values: Record<string, string> }[] }[];
+    for (const r of items) expect(r.values.churnPrediction, r.id).toBe(newest(r.id).churn);
+    const one = items.find(r => r.stores.length === 1 && r.values.serial !== NONE)!;
+    expect(one.values.batteryIssuePrediction).toBe(newest(one.id).battery); expect(one.values.batteryIssuePrediction).toMatch(/^\d+%$/);
+    const noSpeaker = (await rowOf("M4B-000015")).stores[0].values; // a store with no speaker yet: battery stays empty
+    expect([noSpeaker.serial, noSpeaker.batteryIssuePrediction]).toEqual([NONE, NONE]);
+    // single merchant (Xem hồ sơ): the newest row wins, not the highest
+    const at = (min: number) => new Date(NOW.getTime() + min * 60_000).toISOString(), ins = db.raw.prepare("INSERT INTO predictions(merchant_id, model, p, reasons, version, scored_at) VALUES(?, ?, ?, '[]', 'minh họa 1.0', ?)");
+    ins.run(one.id, "churn", 0.91, at(-1)); ins.run(one.id, "churn", 0.42, at(0)); ins.run(one.id, "battery", 0.07, at(0));
+    const r = await rowOf(one.id);
+    expect([r.values.churnPrediction, r.values.batteryIssuePrediction, r.stores[0].values.churnPrediction, r.stores[0].values.batteryIssuePrediction]).toEqual(["42%", "7%", "42%", "7%"]);
+    // none yet: registered after the last daily run
+    const reg = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Phạm Thị Hoa", phone: "0912345678", province: "TP. Hồ Chí Minh", district: "Quận 10",
+      ward: "Phường 12", street: "Ba Tháng Hai", houseNumber: "215A", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Tự mua in-app", serial: "MM26-NEW-0001", model: "Y6W", acceptedTerms: true };
+    const id = (await request(app).post("/api/v1/merchants").set(H).send(reg).expect(201)).body.id as string, fresh = await rowOf(id);
+    expect([fresh.values.serial, fresh.values.churnPrediction, fresh.values.batteryIssuePrediction]).toEqual(["MM26-NEW-0001", "—", "—"]);
+    expect(db.raw.prepare("SELECT count(*) AS n FROM merchants WHERE master_data LIKE '%Prediction%'").get()).toEqual({ n: 0 });
   });
   it("master-data: doNotContact theo cờ do_not_call đang sống, không theo master_data", async () => {
     const { app, db } = mk(), dnc = async (id: string) => (await request(app).get(`/api/v1/master-data?q=${id}`).set(H)).body.items[0].values.doNotContact;

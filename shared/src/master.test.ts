@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { MASTER_FIELDS, MASTER_GROUPS } from "./master.js";
 
-// The source column list, verbatim (78 columns: the 77 catalog fields + "Thời điểm tạo" = MasterData.createdAt).
+// The source column list, verbatim (78 columns: the 77 catalog fields + "Thời điểm tạo" = MasterData.createdAt), then group 12 "ML prediction" (2 fields) added after it.
 const LIST_29_11 = `MID
 Nhóm 1 · Mã cửa hàng
 Nhóm 1 · Serial loa
@@ -79,14 +79,27 @@ Nhóm 11 · Lượt FO cài đặt / hướng dẫn (lượt / 90 ngày)
 Nhóm 11 · Lượt đổi loa hỏng (lượt / 90 ngày)
 Nhóm 11 · Lý do FO đến
 Nhóm 11 · Ghi chú Sale
+Nhóm 12 · Prediction churn (%)
+Nhóm 12 · Prediction battery issue (%)
 Thời điểm tạo`.split("\n");
 
-describe("master data catalog (bộ trường mới, 77 trường)", () => {
-  it("77 unique keys in 11 groups", () => {
-    expect(MASTER_FIELDS).toHaveLength(77);
-    expect(new Set(MASTER_FIELDS.map(f => f.key)).size).toBe(77);
-    expect(MASTER_GROUPS.map(g => g.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    expect(MASTER_GROUPS.map(g => MASTER_FIELDS.filter(f => f.group === g.id).length)).toEqual([7, 8, 16, 7, 10, 7, 5, 4, 5, 4, 4]);
+describe("master data catalog (bộ trường mới, 79 trường)", () => {
+  it("79 unique keys in 12 groups (group 12: ML prediction)", () => {
+    expect(MASTER_FIELDS).toHaveLength(79);
+    expect(new Set(MASTER_FIELDS.map(f => f.key)).size).toBe(79);
+    expect(MASTER_GROUPS.map(g => g.id)).toEqual([12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); // ML prediction listed first
+    expect(MASTER_GROUPS.map(g => MASTER_FIELDS.filter(f => f.group === g.id).length)).toEqual([2, 7, 8, 16, 7, 10, 7, 5, 4, 5, 4, 4]);
+    expect(MASTER_FIELDS.filter(f => f.group === 12).map(f => [f.key, f.label, f.scope, f.unit])).toEqual([
+      ["churnPrediction", "Prediction churn", "merchant", "%"], ["batteryIssuePrediction", "Prediction battery issue", "store", "%"]]);
+  });
+  it("group 12 rules quote the p at which the signal alone reaches urgency B / A (threshold ÷ (w × k)), not a fixed flag", () => {
+    const rule = (k: string) => MASTER_FIELDS.find(f => f.key === k)!.rule;
+    expect(rule("churnPrediction")).toContain("từ 37,5% đưa merchant lên mức khẩn B, từ 75% lên mức khẩn A"); // 30 / 80, 60 / 80
+    expect(rule("batteryIssuePrediction")).toContain("từ 42,9% đưa merchant Cần hướng dẫn lên mức khẩn B, từ 85,7% lên mức khẩn A; merchant Cần làm giúp: 34,3% và 68,6%; merchant Tự làm được: 53,6%, không tự lên A");
+    for (const k of ["churnPrediction", "batteryIssuePrediction"]) expect(`${rule(k)} ${MASTER_FIELDS.find(f => f.key === k)!.source}`).not.toMatch(/0,5%|model|mock|test/i);
+    // the illustrative scorer's inputs (plan "Hai điểm ML (minh họa)"), said as illustrative
+    expect([rule("churnPrediction"), rule("batteryIssuePrediction")].every(r => r.includes("điểm minh họa"))).toBe(true);
+    expect(rule("batteryIssuePrediction")).toContain("từ mức pin và lịch sử pin, trạng thái kết nối, dòng loa và giờ cao điểm");
   });
   it("same columns, labels and order as the source list; a unit in the list is the field's unit", () => {
     const cols = LIST_29_11.slice(1, -1).map(h => /^Nhóm (\d+) · (.+?)(?: \(([^()]+)\))?$/.exec(h)!);
@@ -106,7 +119,7 @@ describe("master data catalog (bộ trường mới, 77 trường)", () => {
   });
   it("merchant-scope keys", () => {
     expect(MASTER_FIELDS.filter(f => f.scope === "merchant").map(f => f.key).sort()).toEqual(
-      ["acceptedTerms", "doNotContact", "gender", "mid", "ownerAge", "ownerName", "phone", "phoneModel", "storeCount", "walletId", "monthsOnMoMo", "monthsAsMerchant", "appVersion"].sort());
+      ["acceptedTerms", "doNotContact", "gender", "mid", "ownerAge", "ownerName", "phone", "phoneModel", "storeCount", "walletId", "monthsOnMoMo", "monthsAsMerchant", "appVersion", "churnPrediction"].sort());
   });
   it("numeric fields carry a unit", () => {
     for (const k of ["monthsOnMoMo", "monthsAsMerchant", "mapHours", "mapFailures", "repeatCalls7", "foGuideVisits", "selfRecoveryMinutes", "monthlyRevenue", "pickupRate"])

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { dropArea, dynamicSystem, staticSystem } from "./prompts.js";
 import { ASK_QUESTION, VOICE, VOICE_LEVELS } from "./voiceCard.js";
 import { makeMerchant, makeSegment } from "../../../shared/src/testing.js";
+import { URGENT_TRIGGER } from "@mca/shared";
 
 describe("prompt hồ sơ và việc bot tự làm", () => {
   it("hồ sơ có xưng hô + ngành; luật giọng theo merchant", () => {
@@ -36,6 +37,17 @@ describe("mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép
     expect(r).toContain("hỗ trợ gắn loa vào cửa hàng"); expect(r).toMatch(/cuộc gọi nhắc: MoMo đã gửi merchant hướng dẫn "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước"/);
     expect(r).toMatch(/không hỏi merchant "đang cần em hỗ trợ việc gì"/);
     expect(dynamicSystem(makeMerchant(), "outbound", "nurturing", NOW, { source: "ops", trigger: "nurturing", reason: "Hẹn lại sau khi chủ đi vắng" })).toMatch(/không đọc nguyên văn[^\n]*Hẹn lại sau khi chủ đi vắng/);
+  });
+  it("cuộc gọi khẩn mở đầu bằng tín hiệu nặng nhất: rời bỏ thì hỏi vì sao dạo này giao dịch giảm; tín hiệu khác nói lý do của bước chăm sóc; lý do nội bộ không vào prompt", () => {
+    const urgent = (code: "M1" | "L2") => dynamicSystem(makeMerchant(), "outbound", URGENT_TRIGGER[code], NOW, { source: "plan", trigger: URGENT_TRIGGER[code], reason: "Điểm khẩn 70", urgent: { code, score: 70 } });
+    expect(urgent("M1")).toMatch(/Lý do \(nói với merchant đúng ý này\): dạo này giao dịch qua MoMo của quán giảm, em gọi hỏi thăm vì sao/);
+    expect(urgent("L2")).toMatch(/Lý do \(nói với merchant đúng ý này\): mạng của loa sắp hết hạn\./);
+    expect(urgent("M1")).not.toContain("Điểm khẩn");
+    // group A: the bot does the fix remotely after verification, never step by step; only churn may say "giao dịch giảm"
+    expect(urgent("L2")).toMatch(/cuộc gọi khẩn: MoMo gọi ngay để làm giúp[^\n]*verify_caller[^\n]*remote_reset_device, hoặc renew_sim theo mục Gia hạn SIM[^\n]*Không hướng dẫn merchant làm từng bước/);
+    expect(urgent("M1")).toMatch(/cuộc gọi khẩn[^\n]*giao dịch qua MoMo của quán dạo này giảm/); expect(urgent("L2")).not.toMatch(/dạo này giảm/);
+    expect(dynamicSystem(makeMerchant(), "outbound", "txn_drop", NOW)).not.toContain("cuộc gọi khẩn");
+    expect(dynamicSystem(makeMerchant(), "outbound", "txn_drop", NOW)).toMatch(/Lý do \(nói với merchant đúng ý này\): hỏi thăm việc buôn bán/); // a planned (non-urgent) call keeps its line
   });
   it("sự cố mở → nội dung duyệt nằm sẵn trong hồ sơ; cuộc gọi khác lý do vẫn báo sự cố trước", () => {
     const m = makeMerchant({ openIncident: inc });

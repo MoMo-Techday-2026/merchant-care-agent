@@ -1,4 +1,4 @@
-import type { AgentWrite, CallFinished, CallScenario, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RingStatus, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
+import type { AgentWrite, CallFinished, CallScenario, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RingStatus, RuleConfig, ScheduleRow, ToolAction, Touch, UrgencyChangeRef } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
 import type { CallGuards } from "./tools.js";
 
@@ -38,6 +38,8 @@ export interface DataPort {
   incidentPlan?(q: IncidentPlanQuery): Promise<IncidentPlan | null>;
   /** Điều phối, signal call_regrouped: stores the after-call explanation (first write wins). */
   saveRegroupNote?(id: string, b: { note: string; by: "agent" | "system"; before: string; after: string }): Promise<void>;
+  /** Điều phối, signal urgency_changed (call cause): stores the explanation of finished.urgency (first write wins). Lane B calls it from callService. */
+  saveUrgencyNote?(ref: UrgencyChangeRef, b: { note: string; by: "agent" | "system" }): Promise<void>;
   /** Server-side scheduler: records a Vercel Schedules executionId; first = this delivery is the first one (a repeat does no work). */
   scheduleTick?(executionId: string, scheduledAt: string): Promise<{ first: boolean }>;
 }
@@ -81,6 +83,7 @@ export function httpPort(baseUrl: string, token: string): DataPort {
     saveJudge: async (id, j) => { await call("POST", `/calls/${enc(id)}/judge`, j); },
     incidentPlan: q => call("POST", "/incidents/plan", q) as Promise<IncidentPlan | null>,
     saveRegroupNote: async (id, b) => { await call("POST", `/calls/${enc(id)}/regroup-note`, b); },
+    saveUrgencyNote: async (ref, b) => { await call("POST", "/urgency-note", { ref, ...b }); },
     scheduleTick: (executionId, scheduledAt) => call("POST", "/schedule-ticks", { executionId, scheduledAt }) as Promise<{ first: boolean }>,
     spend: (kind, n, cap) => call("POST", "/spend", { kind, n, ...(cap === undefined || !Number.isFinite(cap) ? {} : { cap }) }) as Promise<{ ok: boolean; left: number }>,
     transcript: async id => {

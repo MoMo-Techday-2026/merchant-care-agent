@@ -40,9 +40,9 @@ Sản phẩm xoay quanh hai khung do đội nghiệp vụ soạn, cả hai nằm
 
 | Nhóm | Định nghĩa | Kênh mặc định | Cách AI nói |
 | --- | --- | --- | --- |
-| **A — Tự xử lý được** | Tự làm khi có hướng dẫn hoặc đường dẫn | Thông báo trong ứng dụng có nút tự làm; chưa làm sau thời gian chờ thì AI gọi nhắc | Ngắn, gửi đường dẫn, không liệt kê từng bước |
-| **B — Tự xử lý được nếu được hỗ trợ** | Làm được khi có người chỉ từng bước | AI gọi hướng dẫn | Báo số bước, đi từng bước, tả màu và nút; kẹt thì đề nghị làm giúp |
-| **C — Không tự xử lý được** | Cần người làm giúp | AI gọi và làm giúp từ xa; không xong thì Sale / FO đến quán | Câu rất ngắn, không bảo tự thao tác, xin đồng ý rồi làm giúp |
+| **A — Tự làm được** | Tự làm khi có hướng dẫn hoặc đường dẫn | Thông báo trong ứng dụng có nút tự làm; chưa làm sau thời gian chờ thì AI gọi nhắc | Ngắn, gửi đường dẫn, không liệt kê từng bước |
+| **B — Cần hướng dẫn** | Làm được khi có người chỉ từng bước | AI gọi hướng dẫn | Báo số bước, đi từng bước, tả màu và nút; kẹt thì đề nghị làm giúp |
+| **C — Cần làm giúp** | Cần người làm giúp | AI gọi và làm giúp từ xa; không xong thì Sale / FO đến quán | Câu rất ngắn, không bảo tự thao tác, xin đồng ý rồi làm giúp |
 
 **Sáu chặng hành trình** (chăm sóc không bắt đầu từ sự cố):
 

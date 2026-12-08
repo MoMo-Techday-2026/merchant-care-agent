@@ -1,4 +1,4 @@
-import { isExplicitDoNotCall, type AgentWrite, type CallScenario, type CallPurpose, type CallFinished, type CallRecord, type CallRegroup, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction } from "@mca/shared";
+import { isExplicitDoNotCall, urgencyChangeTemplate, type AgentWrite, type CallScenario, type CallPurpose, type CallFinished, type CallRecord, type CallRegroup, type EnrichResult, type Handoff, type MerchantProfile, type ToolAction, type UrgencyChange } from "@mca/shared";
 import { CallError, type AgentState, type DataPort } from "./dataPort.js";
 import { DailyCapError, type Llm } from "./llm.js";
 import { setTimeout as wait } from "node:timers/promises";
@@ -137,6 +137,12 @@ export async function finishCall(d: CallDeps, callId: string, deadline?: AbortSi
     const job = regroupFinished(d, callId, regroup);
     if (d.waitUntil) d.waitUntil(job); else void job;
   }
+  // the urgency score moved group or withdrew a signal: Điều phối explains it the same way (signal urgency_changed); a repeat finish returned above
+  const u = finished.urgency;
+  if (u && (u.before.group !== u.after.group || u.withdrawn.length) && !failed && !d.background && d.port.saveUrgencyNote) {
+    const job = urgencyFinished(d, callId, u);
+    if (d.waitUntil) d.waitUntil(job); else void job;
+  }
   return finished;
 }
 
@@ -157,6 +163,23 @@ export async function regroupFinished(d: CallDeps, callId: string, g: CallRegrou
     await d.port.saveRegroupNote!(callId, { note, by, before: `${g.before.label} · ${g.before.level} ${g.before.pct}%`, after: `${g.after.label} · ${g.after.level} ${g.after.pct}%` });
     return by;
   } catch (e) { console.error("regroup_note_save_failed", callId, e instanceof Error ? e.message : e); return "failed"; }
+}
+
+/** Điều phối, signal urgency_changed (call cause): mirrors regroupFinished, with urgencyChangeTemplate as the fallback note. */
+export async function urgencyFinished(d: CallDeps, callId: string, change: UrgencyChange): Promise<"agent" | "system" | "failed"> {
+  let note = urgencyChangeTemplate(change), by: "agent" | "system" = "system";
+  try {
+    if (!d.regroupLlm) throw new Error("no_model");
+    if (await d.autoLow?.()) throw new Error("auto_reserve");
+    note = await handleSignal(d.regroupLlm, { type: "urgency_changed", change }, AbortSignal.timeout(REGROUP_MS)); by = "agent";
+  } catch (e) {
+    const why = e instanceof DailyCapError ? "daily_cap" : e instanceof Error ? e.message : String(e);
+    if (why !== "no_model") console.error("orchestrator_failed", "urgency_changed", callId, why);
+  }
+  try {
+    await d.port.saveUrgencyNote!({ cause: "call", callId }, { note, by });
+    return by;
+  } catch (e) { console.error("urgency_note_save_failed", callId, e instanceof Error ? e.message : e); return "failed"; }
 }
 
 const JUDGE_MS = 90_000;

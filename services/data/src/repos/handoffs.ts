@@ -1,4 +1,7 @@
-import { HANDOFF_RESULT_LABEL, NO_ANSWER_TO_CS, slaFor, vnTime, type TicketInsight, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam, type RuleConfig } from "@mca/shared";
+import { HANDOFF_RESULT_LABEL, isMoneyTicket, NO_ANSWER_TO_CS, slaFor, URGENCY_CONFIG, vnTime, type TicketInsight, type Dossier, type HandoffResult, type DossierInput, type Group, type HandoffPriority, type HandoffRow, type HandoffTeam,
+  type MerchantProfile, type MutableCode, type RuleConfig, type UrgencyChange, type UrgencyCode } from "@mca/shared";
+import type { Recompute } from "./urgency.js";
+import { renewSim, resetDevice } from "./calls.js";
 import { row, rows, run, type Ctx } from "./ctx.js";
 import type { AuditRepo } from "./audit.js";
 import type { InsightRepo } from "./insight.js";
@@ -7,18 +10,24 @@ import { ruleSignal } from "../signals.js";
 import { TITLE } from "./timeline.js";
 
 interface HRow { id: number; merchantId: string; storeName: string; callId: string | null; to: HandoffTeam; reason: string; summary: string; createdAt: string; slaDueAt: string; escalateTo: string;
-  escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done"; priority: HandoffPriority; dossier: string | null; doneResult: HandoffResult | null; doneNote: string | null }
+  escalatedAt: string | null; takenAt: string | null; takenBy: string | null; doneAt: string | null; status: "open" | "taken" | "done"; priority: HandoffPriority; dossier: string | null; doneResult: HandoffResult | null; doneNote: string | null;
+  urgencySignals: string | null; urgencyChange: string | null }
 const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeName, h.call_id AS callId, h.to_team AS "to", h.reason, h.summary, h.created_at AS createdAt, h.sla_due_at AS slaDueAt,
-  h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
+  h.escalate_to AS escalateTo, h.escalated_at AS escalatedAt, h.taken_at AS takenAt, h.taken_by AS takenBy, h.done_at AS doneAt, h.status, h.priority, h.dossier, h.done_result AS doneResult, h.done_note AS doneNote,
+  h.urgency_signals AS urgencySignals, h.urgency_change AS urgencyChange FROM handoffs h JOIN merchants m ON m.id = h.merchant_id`;
 
 /** The Hub prints the recipients right after it (the old text began with the ticket number, read as a count). */
 export const FO_NEXT_STEP = "Đến quán hỗ trợ trực tiếp";
 export const ESCALATED_NOTE = "Quá SLA chưa có người nhận, đã tự báo:";
 type AddInput = { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput;
-  group?: Group | null }; // group: the caller already read the profile (saves a profile read on a shared DB)
+  group?: Group | null; // group: the caller already read the profile (saves a profile read on a shared DB)
+  signals?: UrgencyCode[] }; // the urgency signals this ticket is about (a money ticket is always S2): what a successful close withdraws
 const SEGMENT = / \| Cuộc gọi \d{2}:\d{2} \d{2}\/\d{2}: /;
 
-export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (merchantIds: string[]) => Map<string, Group | null>, cfg: () => RuleConfig, insight?: InsightRepo, ticketInsights?: (hs: { id: number }[]) => Map<number, TicketInsight>) {
+/** `recompute`: urgency.recompute, bound late (the urgency repo is built after this one). */
+export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, profilesOf: (merchantIds: string[]) => MerchantProfile[], cfg: () => RuleConfig, insight?: InsightRepo, ticketInsights?: (hs: { id: number }[]) => Map<number, TicketInsight>,
+  recompute?: Recompute) {
+  const groupsOf = (ids: string[]) => new Map(profilesOf(ids).map(p => [p.id, p.segment?.group ?? null]));
   const groupOf = (merchantId: string) => groupsOf([merchantId]).get(merchantId) ?? null;
   const last4Of = (merchantId: string) => row<{ l: string }>(db, "SELECT id_last4 AS l FROM merchants WHERE id = ?", merchantId)?.l;
   const toRows = (rs: HRow[], at: Date, known?: Map<string, Group | null>): HandoffRow[] => {
@@ -27,9 +36,10 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     for (const n of rows<{ hid: number; at: string; recipients: string; message: string }>(db, "SELECT handoff_id AS hid, at, recipients, message FROM handoff_notifications WHERE handoff_id IN (SELECT value FROM json_each(?)) ORDER BY id", JSON.stringify(rs.map(r => r.id))))
       notes.set(n.hid, [...notes.get(n.hid) ?? [], { at: n.at, recipients: JSON.parse(n.recipients) as string[], message: n.message }]);
     const insights = ticketInsights?.(rs) ?? new Map<number, TicketInsight>(); // insight trong hồ sơ ticket
-    return rs.map(({ status, dossier, ...r }) =>
+    return rs.map(({ status, dossier, urgencySignals, urgencyChange, ...r }) =>
       // overdue = unfinished past its SLA (a claimed case still runs late; "done" never is)
-      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status !== "done" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null, insight: insights.get(r.id) ?? null }));
+      ({ ...r, group: groups.get(r.merchantId) ?? null, team: slaFor(r.to, c).team, overdue: status !== "done" && r.slaDueAt < at.toISOString(), notifications: notes.get(r.id) ?? [], dossier: dossier ? JSON.parse(dossier) as Dossier : null, insight: insights.get(r.id) ?? null,
+        urgencySignals: urgencySignals ? JSON.parse(urgencySignals) as UrgencyCode[] : [], urgencyChange: urgencyChange ? JSON.parse(urgencyChange) as UrgencyChange : null }));
   };
   const get = (id: number) => toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, id), now())[0];
 
@@ -72,8 +82,9 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
       const m = row<{ n: string; l: string }>(db, "SELECT store_name AS n, id_last4 AS l FROM merchants WHERE id = ?", h.merchantId), t = (x: string) => clean(x, m?.l);
       const dossier = h.dossier && JSON.stringify({ issue: t(h.dossier.issue), tried: h.dossier.tried.map(t), whyFailed: t(h.dossier.whyFailed), nextStep: t(h.dossier.nextStep), ...(h.dossier.contact && { contact: t(h.dossier.contact) }),
         merchantId: h.merchantId, storeName: m?.n ?? "", label: group ?? "", callId: h.callId ?? null } satisfies Dossier);
-      const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, priority, dossier) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, t(h.summary), at.toISOString(), new Date(at.getTime() + minutes * 60000).toISOString(), sla.escalateTo, priority, dossier ?? null);
+      const r = run(db, "INSERT INTO handoffs(merchant_id, call_id, incident_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, priority, dossier, urgency_signals) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        h.merchantId, h.callId ?? null, h.incidentId ?? null, h.to, h.reason, t(h.summary), at.toISOString(), new Date(at.getTime() + minutes * 60000).toISOString(), sla.escalateTo, priority, dossier ?? null,
+        JSON.stringify(isMoneyTicket(h) ? ["S2"] : h.signals ?? []));
       return toRows(rows<HRow>(db, `${SELECT} WHERE h.id = ?`, Number(r.lastInsertRowid)), at, new Map([[h.merchantId, group]]))[0]!;
     },
     /** Điều phối, rule path (no model), after a call among `callIds` was not answered: the merchant's last NO_ANSWER_TO_CS decided outbound AI calls all unanswered
@@ -82,10 +93,22 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     noAnswer(callIds: string[]): number {
       let opened = 0;
       for (const { m } of rows<{ m: string }>(db, "SELECT DISTINCT merchant_id AS m FROM calls WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(callIds))) {
-        const last = rows<{ id: string; trigger: string; reason: string; incidentId: string | null; answered: number }>(db, `SELECT c.id, coalesce(json_extract(c.purpose, '$.trigger'), c."trigger") AS "trigger",
-            c.reason, json_extract(c.purpose, '$.incidentId') AS incidentId, EXISTS(SELECT 1 FROM touchpoints t WHERE t.call_id = c.id AND t.channel = 'ai_call' AND t.outcome != 'no_answer') AS answered
+        const last = rows<{ id: string; trigger: string; reason: string; incidentId: string | null; urgent: number; answered: number }>(db, `SELECT c.id, coalesce(json_extract(c.purpose, '$.trigger'), c."trigger") AS "trigger",
+            c.reason, json_extract(c.purpose, '$.incidentId') AS incidentId, json_extract(c.purpose, '$.urgent') IS NOT NULL AS urgent, EXISTS(SELECT 1 FROM touchpoints t WHERE t.call_id = c.id AND t.channel = 'ai_call' AND t.outcome != 'no_answer') AS answered
           FROM calls c WHERE c.merchant_id = ? AND c.direction = 'outbound' AND (EXISTS(SELECT 1 FROM touchpoints t WHERE t.call_id = c.id AND t.channel = 'ai_call')
             OR EXISTS(SELECT 1 FROM ring_invites r WHERE r.id = c.id AND r.status IN ('missed', 'declined'))) ORDER BY c.started_at DESC, c.rowid DESC LIMIT ?`, m, NO_ANSWER_TO_CS);
+        // group A (urgency) and the newest call not answered → Sale/FO goes to the shop at once (one open FO ticket). An open incident keeps its own flow (retries, 3 missed → CS),
+        // never a visit. B/C: the rule below.
+        const pm = last[0] && !last[0].answered && last[0].trigger !== "incident" ? profilesOf([m])[0] : undefined, u = pm?.urgency;
+        if (u?.group === "A" && u.lead && !pm!.openIncident) {
+          if (row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'FO' AND status != 'done'", m)) continue;
+          const name = URGENCY_CONFIG.signals[u.lead].name, c = last[0]!;
+          ruleSignal(c.trigger, m, () => repo.add({ merchantId: m, callId: c.id, to: "FO", reason: c.urgent ? `Không liên lạc được sau cuộc gọi khẩn: ${name}` : `Không liên lạc được, quán đang ở mức khẩn A: ${name}`,
+            signals: [u.lead!], group: pm!.segment?.group ?? null, summary: `Quán ở nhóm A (điểm khẩn ${u.display}) nhưng không nghe máy. Sale/FO đến tận quán.`,
+            dossier: { issue: name, tried: [c.urgent ? "AI gọi khẩn, quán không nghe máy" : "AI gọi, quán không nghe máy"], whyFailed: "Không liên lạc được qua điện thoại", nextStep: FO_NEXT_STEP } }));
+          opened++;
+          continue;
+        }
         if (last.length < NO_ANSWER_TO_CS || last.some(c => c.answered) || row(db, "SELECT 1 FROM handoffs WHERE merchant_id = ? AND to_team = 'CS' AND status != 'done'", m)) continue;
         const c = last[0]!, inc = c.trigger === "incident" ? row<{ id: string; title: string }>(db, c.incidentId
           ? "SELECT id, title FROM incidents WHERE id = ? AND status IN ('NOTIFYING','MITIGATED')"
@@ -111,7 +134,8 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     },
     /** Close with the portal result: K1 ticketResult (+ K5 foGuideVisits and an FO visit for FO), a field/telesale touchpoint, then the insight write-back re-scores. One tx. */
     done(id: number, by: string, note: string, result?: HandoffResult): HandoffRow | "not_taken" | undefined {
-      const h = get(id); if (!h) return undefined;
+      const raw = rows<HRow>(db, `${SELECT} WHERE h.id = ?`, id)[0]; if (!raw) return undefined;
+      const before = profilesOf([raw.merchantId])[0], h = toRows([raw], now(), new Map([[raw.merchantId, before?.segment?.group ?? null]]))[0]!; // one profile read: the group and the urgency before
       return tx(() => {
         const at = now().toISOString();
         const r = run(db, "UPDATE handoffs SET status = 'done', done_at = ?, done_by = ?, done_note = ?, done_result = ? WHERE id = ? AND status = 'taken'", at, by, note, result ?? null, id);
@@ -136,6 +160,14 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
             dossier: { issue: d?.issue ?? h.summary, tried: [...d?.tried ?? [], called], whyFailed: note, nextStep: FO_NEXT_STEP, ...(d?.contact && { contact: d.contact }) } });
           audit.add({ actor: "Lên kế hoạch chăm sóc", entity: "handoff", entityId: String(fo.id), action: "ticket_created", after: "FO", reason: h.reason });
         }
+        // a handled close takes the ticket's own signals out of the sum (ML and battery muted 24 h); "Chưa xong" withdraws nothing
+        const out = result && result !== "not_done" ? h.urgencySignals ?? [] : [];
+        // data-confirmed rules turn off through the data, written as the call tools write it (plan "Luật có dữ liệu xác nhận ngay")
+        if (out.includes("L1") && resetDevice(db, h.merchantId, at))
+          audit.add({ actor: by, entity: "merchant", entityId: h.merchantId, action: "device_reset", before: "Mất kết nối", after: "Đã kết nối", reason: `Đóng ticket: ${note}` });
+        const sim = out.includes("L2") ? renewSim(db, h.merchantId, now(), 12) : undefined; // shortcut: the shortest SIM_PLANS package; take the months from the close form if FO sells longer ones
+        if (sim) audit.add({ actor: by, entity: "merchant", entityId: h.merchantId, action: "sim_renewed", before: sim.before, after: sim.expiresAt, reason: `Đóng ticket: ${note}` });
+        recompute?.(h.merchantId, before?.urgency ?? null, { ref: { cause: "ticket", handoffId: id }, mutes: out.filter((c): c is MutableCode => c === "M1" || c === "M2" || c === "L3"), withdrawn: out });
         return { ...get(id)!, ...(toFo && { forwardedToFo: toFo }) };
       });
     },

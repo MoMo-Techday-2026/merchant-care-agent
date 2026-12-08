@@ -17,8 +17,10 @@ export function recentCEvent(m: MerchantProfile, now: Date): string | undefined 
   return hit && (hit.handedOff?.to === "FO" ? "phải chuyển Sale/FO hỗ trợ" : "hướng dẫn chưa xong");
 }
 
-/** The label in plain words for logs and notes: "A", "C", "B nghiêng A", "B nghiêng C" (replaces "B+" / "B−"). */
-export const labelText = (s: Pick<SegmentResult, "group" | "lean">) => (s.group === "B" && s.lean ? `B nghiêng ${s.lean}` : s.group);
+/** Nhãn khả năng tự xử lý in words (the old A/B/C grouping, renamed: the letters now name the urgency group only). */
+export const CARE_LABEL = { A: "Tự làm được", B: "Cần hướng dẫn", C: "Cần làm giúp" } as const;
+/** The label in words for logs and notes: "Tự làm được", "Cần hướng dẫn, nghiêng cần làm giúp" (never the letter, never "B+" / "B−"). */
+export const labelText = (s: Pick<SegmentResult, "group" | "lean">) => (s.group === "B" && s.lean ? `${CARE_LABEL.B}, nghiêng ${CARE_LABEL[s.lean].toLowerCase()}` : CARE_LABEL[s.group]);
 /** "độ tin cậy Cao 92%" */
 export const confidenceText = (s: Pick<SegmentResult, "confidence">) => `độ tin cậy ${s.confidence.level} ${s.confidence.pct}%`;
 

@@ -137,7 +137,7 @@ ${kbText}`;
 }
 
 export function dynamicSystem(m: MerchantProfile, direction: "outbound" | "inbound", trigger: string, now: Date = new Date(), purpose?: CallPurpose | null): string {
-  const voice = voiceCard(m, direction, trigger, now), salutation = m.salutation?.replace(/\s*\/\s*/g, " ");
+  const voice = voiceCard(m, direction, trigger, now, purpose?.urgent?.code), salutation = m.salutation?.replace(/\s*\/\s*/g, " ");
   const profile = { // `m` is the profile frozen at call start, so this block is identical on every turn
     storeName: m.storeName, ownerName: m.ownerName, salutation, industry: m.industry, district: m.district,
     voice, sentimentHistory: m.sentimentHistory,
@@ -166,7 +166,9 @@ function purposeLine(m: MerchantProfile, trigger: string, p?: CallPurpose | null
   const incident = toTell(m, trigger) ? "\nMerchant đang bị ảnh hưởng bởi sự cố hệ thống trong hồ sơ (openIncident): sau câu chào, báo sự cố trước theo approvedMessage và etaText, rồi mới nói lý do gọi." : "";
   const again = update(m, trigger) ? "\nĐây là cuộc gọi cập nhật: merchant đã nghe MoMo báo sự cố này rồi (openIncident.notified). Sau câu chào, nói ngắn em gọi lại về sự cố đã báo, nói giờ khắc phục theo etaText (trống thì không nêu giờ), trấn an ngắn theo đúng ý approvedMessage, rồi hỏi quán có cần em hỗ trợ gì thêm không. Không đọc lại toàn bộ thông báo lần đầu; không thêm nguyên nhân, giờ hay lời hứa nào khác." : "";
   const recovered = trigger === "recovery" ? `\nĐây là cuộc gọi sau sự cố: ${m.lastIncident ? "sự cố trong resolvedIncident" : "sự cố hệ thống MoMo vừa qua"} đã được khắc phục. Sau câu chào, báo ngắn sự cố đó đã được khắc phục và xin lỗi ngắn vì đã làm gián đoạn việc bán hàng, rồi hỏi quán giờ nhận thanh toán và loa đọc tiền đã bình thường chưa. Bình thường thì cảm ơn và chào; còn trục trặc thì hỗ trợ như cuộc gọi thường (kiểm tra loa, giao việc khi cần). Không hứa bồi thường, quà, ưu đãi hay giờ giấc gì mới.` : "";
-  return reminder + ops + incident + again + recovered;
+  // plan: an urgent (group A) call does the fix for the merchant; the capability label only sets the pace
+  const urgent = p?.urgent ? `\nĐây là cuộc gọi khẩn: MoMo gọi ngay để làm giúp quán; phần này thắng phần ai thao tác của mục Mức hướng dẫn, còn xác thực, báo giá và xin đồng ý giữ nguyên.${p.urgent.code === "M1" ? " Được nói đúng lý do gọi ở trên (giao dịch qua MoMo của quán dạo này giảm, không nêu con số) và hỏi vì sao." : ""} Việc làm được từ xa (loa không kêu hay lúc kêu lúc không, mạng của loa hết hạn): xác thực bằng verify_caller, gọi get_device_status, rồi đề nghị em làm giúp từ xa ngay, không hỏi đèn hay nhờ merchant kiểm tra gì thêm (đọc lại việc sẽ làm, merchant đồng ý mới gọi remote_reset_device, hoặc renew_sim theo mục Gia hạn SIM), xong thì play_test_sound và hỏi merchant có nghe không. Không hướng dẫn merchant làm từng bước, không gửi đường dẫn tự làm; voiceLevel chỉ quyết định nhịp nói và độ dài câu. Làm từ xa không được thì giao người theo mục Việc cần người.` : "";
+  return reminder + ops + incident + again + recovered + urgent;
 }
 
 /** An open incident is told first only until the merchant has been notified of it (one notice per incident). */

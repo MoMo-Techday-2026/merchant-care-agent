@@ -16,10 +16,11 @@ describe("cổng tín hiệu của dịch vụ dữ liệu (dispatchSignal)", ()
   it("đường agent chuyển tiếp tới AI, không chạy mã luật; thiếu bộ xử lý của đúng đường thì báo lỗi", () => {
     const rule = vi.fn(() => "rule"), ai = vi.fn(() => "agent");
     const signals: Signal[] = [{ type: "merchant_registered", merchantId: "M-1" }, { type: "incident_created", incidentId: "INC-1" },
-      { type: "call_regrouped", callId: "c", regroup: {} as never }, { type: "threshold_proposal", input: {} as never }];
+      { type: "call_regrouped", callId: "c", regroup: {} as never }, { type: "threshold_proposal", input: {} as never },
+      { type: "urgency_changed", ref: { cause: "rescore", rescoreId: 1 }, change: {} as never }];
     expect(signals.map(s => s.type)).toEqual([...AGENT_SIGNALS]);
     for (const s of signals) expect(dispatchSignal(s, { rule, agent: ai })).toBe("agent");
-    expect([rule.mock.calls.length, ai.mock.calls.length]).toEqual([0, 4]);
+    expect([rule.mock.calls.length, ai.mock.calls.length]).toEqual([0, 5]);
     expect(() => dispatchSignal({ type: "sim_expiring", merchantId: "M-1" }, { agent: ai })).toThrow("no_rule_handler:sim_expiring");
     expect(() => dispatchSignal({ type: "merchant_registered", merchantId: "M-1" }, { rule })).toThrow("no_agent_handler:merchant_registered");
   });

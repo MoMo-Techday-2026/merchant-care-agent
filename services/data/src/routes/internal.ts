@@ -54,7 +54,7 @@ const FinishBody = z.object({
 
 /** Data writes for the AI service, authenticated with x-internal-token. */
 export function registerInternal(r: Router, db: Db) {
-  const { profile, settings, calls, merchants, schedules, handoffs, audit } = db.repos;
+  const { profile, settings, calls, merchants, schedules, handoffs, audit, urgency } = db.repos;
   const bad = (res: Response) => res.status(400).json({ error: "bad_request" });
   const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
@@ -94,6 +94,7 @@ export function registerInternal(r: Router, db: Db) {
   r.post("/schedules/claim", (req, res) => {
     const p = z.object({ hold: z.string().min(3).max(300).optional() }).safeParse(req.body);
     if (!p.success) return bad(res);
+    urgency.daily(); // both ticks (Vercel schedule, open Hub) come here: the 02:00 daily scoring runs first, so an urgent call it creates can be claimed now
     res.json({ claimed: schedules.claim(p.data.hold) });
   });
   r.post("/schedules/:id/result", (req, res) => {
@@ -162,5 +163,12 @@ export function registerInternal(r: Router, db: Db) {
     const p = z.object({ note: z.string().trim().min(1).max(400), by: z.enum(["agent", "system"]), before: z.string().max(60), after: z.string().max(60) }).strict().safeParse(req.body);
     if (!p.success) return bad(res);
     const r = calls.saveRegroupNote(req.params.id!, p.data); return r ? res.json(r) : notFound(res);
+  });
+  // Điều phối, signal urgency_changed (call cause, from the ai service): the explanation (agent) or the template (system); first write wins. Lane A implements saveNote.
+  r.post("/urgency-note", (req, res) => {
+    const Ref = z.discriminatedUnion("cause", [z.object({ cause: z.literal("call"), callId: z.string().min(1).max(100) }).strict(),
+      z.object({ cause: z.literal("ticket"), handoffId: z.number().int().positive() }).strict(), z.object({ cause: z.literal("rescore"), rescoreId: z.number().int().positive() }).strict()]);
+    const p = z.object({ ref: Ref, note: z.string().trim().min(1).max(600), by: z.enum(["agent", "system"]) }).strict().safeParse(req.body); if (!p.success) return bad(res);
+    return db.repos.urgency.saveNote(p.data.ref, { text: p.data.note, by: p.data.by, at: db.now().toISOString() }) ? res.json({ ok: true }) : notFound(res);
   });
 }

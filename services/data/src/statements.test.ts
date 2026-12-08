@@ -57,6 +57,10 @@ describe(`statement budget (< ${BUDGET} per request)`, () => {
     const reg = { storeName: "Bánh Mì Cô Hoa", industry: "Ăn uống", businessType: "Hộ kinh doanh", ownerName: "Phạm Thị Hoa", phone: "0912345678", province: "TP. Hồ Chí Minh", district: "Quận 10",
       ward: "Phường 12", street: "Ba Tháng Hai", houseNumber: "215A", addressType: "Địa chỉ cố định", operator: "Chủ cửa hàng", purchaseChannel: "Tự mua in-app", serial: "MM26-NEW-0001", model: "Y6W", acceptedTerms: true };
     await measure("register merchant + orchestrator", async () => { await request(app).post("/api/v1/merchants").set(H).send(reg).expect(201); await Promise.all(work); });
+    // urgency: "Chấm lại ngay" (answers with the note) and a ticket close (recompute in the tx, note in the background)
+    await measure("rescore + note", () => request(app).post("/api/v1/merchants/M-H00005/rescore").set(H).send({ by: "Lan" }).expect(200));
+    const t = db.repos.handoffs.add({ merchantId: "M-H00005", to: "CS_PAYMENT", reason: "Tiền chưa về", summary: "s" }); db.repos.handoffs.take(t.id, "Lan");
+    await measure("handoff done + urgency note", async () => { await request(app).post(`/api/v1/handoffs/${t.id}/done`).set(H).send({ by: "Lan", note: "Tiền đã về", result: "done_for_merchant" }).expect(200); await Promise.all(work); });
     console.log(JSON.stringify(seen, null, 1));
     expect(Object.entries(seen).filter(([, n]) => n >= BUDGET)).toEqual([]);
   });

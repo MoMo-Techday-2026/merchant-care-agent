@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { CARE_LABEL, CONFIG, confidenceText, labelText, noticeFirst, scoreAbc, slaFor, type Dossier, type Group, type MasterData, type MasterValues, type MerchantProfile, type RuleConfig, type SegmentResult } from "@mca/shared";
+import { CONFIG, confidenceText, labelText, noticeFirst, scoreAbc, slaFor, type Dossier, type Group, type MasterData, type MasterValues, type MerchantProfile, type RuleConfig, type SegmentResult } from "@mca/shared";
 import { HEROES, SIM_STORY } from "./heroes.js";
 import { ARCHETYPE_OF, m4b30, masterFor, type M4bRow } from "./archetype.js";
 import { SEED_TICKETS } from "./tickets.js";
@@ -29,6 +29,10 @@ export interface SeedMerchant {
   receipts?: { at: Off; amount: number }[];
   touchpoints: { at: Off; channel: "ai_call" | "in_app" | "soundbox" | "telesale" | "field"; trigger: string; proactive: boolean; outcome?: string; sentiment?: "positive" | "neutral" | "negative" | null; summary?: string; callId?: string; incidentId?: string }[];
   calls: SeedCall[]; handoffs: SeedHandoff[]; master?: MasterData;
+  /** Inserted after every merchant's touchpoints (seed/noti.ts picks its sample taps by touchpoint id). */
+  lateTouchpoints?: SeedMerchant["touchpoints"];
+  /** Hand-set newest daily scores (the live-phone hero); its daily history is written by urgency.seedHistory (repos/urgency.ts dailyHistory). */
+  predictions?: { model: "churn" | "battery"; p: number; reasons: string[] }[];
 }
 export interface SeedIncident { id: string; title: string; description: string; severity: "P1" | "P2" | "P3" | "P4"; system: string;
   status: "PENDING_APPROVAL" | "NOTIFYING" | "MITIGATED" | "RESOLVED" | "FOLLOWING_UP" | "CLOSED" | "REJECTED"; scope: object; etaText: string; approvedMessage: string; soundboxText: string; inappTitle: string; inappBody: string;
@@ -81,13 +85,13 @@ const WELCOME_TEXT = "Chào mừng anh/chị dùng loa MoMo: hướng dẫn gắ
 const NEW_WELCOME = (speaker: boolean): SeedMerchant["touchpoints"] => [{ at: day(1), channel: "in_app", trigger: "welcome", proactive: true, outcome: "sent", summary: WELCOME_TEXT },
   ...(speaker ? [{ at: day(1), channel: "soundbox" as const, trigger: "welcome", proactive: true, outcome: "sent", summary: SOUNDBOX_WELCOME }] : [])];
 const SEED_ORCHESTRATIONS: [id: string, atMin: number, note: string][] = [
-  ["M4B-88590026EB", -1440, "Nhóm B nghiêng A, độ tin cậy thấp: chị tự đăng ký và tự mua loa trong app, chưa có lịch sử dùng loa. Lượt đầu gửi thông báo hướng dẫn gắn loa qua app và loa; chưa làm xong thì AI gọi hướng dẫn sau 2 ngày."],
-  ["M4B-AF9D005450", -1440, "Nhóm B nghiêng A vì chị tự đăng ký, tự mua loa trong app nhưng hồ sơ còn ít dữ liệu nên độ tin cậy thấp. Thông báo hướng dẫn gắn loa đã gửi, sau 2 ngày chưa gắn xong thì AI gọi hướng dẫn."],
-  ["M-000001", -5760, "Nhóm B: chị tự thao tác tiền tốt nhưng từng gọi lại cùng lỗi và cần FO hướng dẫn, loa mua qua Sale. Lượt đầu AI gọi hướng dẫn gắn loa từng bước, chưa xong thì chuyển Sale/FO kèm hồ sơ."],
-  ["M-000008", -2880, "Nhóm B vì anh tự rút tiền, tạo QR được nhưng Sale đăng ký hộ và đã cần FO hướng dẫn. Lượt đầu gửi tin chào mừng trong app và AI gọi hướng dẫn map loa."],
+  ["M4B-88590026EB", -1440, "Cần hướng dẫn, nghiêng tự làm được, độ tin cậy thấp: chị tự đăng ký và tự mua loa trong app, chưa có lịch sử dùng loa. Lượt đầu gửi thông báo hướng dẫn gắn loa qua app và loa; chưa làm xong thì AI gọi hướng dẫn sau 2 ngày."],
+  ["M4B-AF9D005450", -1440, "Cần hướng dẫn, nghiêng tự làm được vì chị tự đăng ký, tự mua loa trong app nhưng hồ sơ còn ít dữ liệu nên độ tin cậy thấp. Thông báo hướng dẫn gắn loa đã gửi, sau 2 ngày chưa gắn xong thì AI gọi hướng dẫn."],
+  ["M-000001", -5760, "Cần hướng dẫn: chị tự thao tác tiền tốt nhưng từng gọi lại cùng lỗi và cần FO hướng dẫn, loa mua qua Sale. Lượt đầu AI gọi hướng dẫn gắn loa từng bước, chưa xong thì chuyển Sale/FO kèm hồ sơ."],
+  ["M-000008", -2880, "Cần hướng dẫn vì anh tự rút tiền, tạo QR được nhưng Sale đăng ký hộ và đã cần FO hướng dẫn. Lượt đầu gửi tin chào mừng trong app và AI gọi hướng dẫn map loa."],
 ];
 
-const TABLES = ["review_labels", "review_samples", "orchestrations", "schedules", "handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
+const TABLES = ["urgency_mutes", "predictions", "urgency_rescores", "review_labels", "review_samples", "orchestrations", "schedules", "handoff_notifications", "handoffs", "touchpoints", "care_events", "call_actions", "call_lines", "calls", "incident_events", "incident_merchants", "incidents",
   "group_overrides", "merchant_flags", "devices", "transactions", "merchants", "users"];
 /** Children first (owner_user_id has no CASCADE). Settings and their audit rows survive. Caller wraps this in a tx. */
 export function clearAll(db: DatabaseSync): void {
@@ -114,9 +118,10 @@ const RECEIPT = 35_000, HOUR = 3600_000;
 /** An unfinished sample ticket's deadline is at least this long after the reset (reset 08:00 → nothing past SLA before 12:00, so a 10:00 recording is not full of "Quá SLA"). */
 export const SEED_SLA_HOLD_MIN = 240;
 /** Caller wraps in a tx. Inserts users → merchants (heroes + the 29 of loc29.json + the 30 v13 rows + 3 threshold-story rows) → children, offsets re-based on `now`.
- * `only`: just these merchants and their own rows (a hero added after the DB was seeded); users, incidents, tickets, schedules, notices and the extra call history stay as they are. */
-export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only?: ReadonlySet<string>): number {
-  const data = loc29(), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
+ * `only`: just these merchants and their own rows (a hero added after the DB was seeded); users, incidents, tickets, schedules, notices and the extra call history stay as they are.
+ * `openIncidents` false: no incident running yet: each incident still open (not CLOSED / REJECTED) is seeded as a fresh draft waiting for approval, without its notices; the closed ones stay as history. */
+export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only?: ReadonlySet<string>, openIncidents = true): number {
+  const data = loc29(), skipped = new Set(openIncidents ? [] : data.incidents.filter(i => i.status !== "CLOSED" && i.status !== "REJECTED").map(i => i.id)), merchants = [...[...HEROES, ...data.merchants].map(m => ({ ...m, master: m.master ?? masterFor(ARCHETYPE_OF[m.id], { ...m, serial: m.devices[0]?.serial, model: m.devices[0]?.model,
     connection: m.devices[0]?.connection, doNotCall: m.flags.some(f => f.flag === "do_not_call") }, HERO_PATCH[m.id]) })), ...[...m4b30(), ...calibrationRows()].map(fromM4b)].filter(m => !only || only.has(m.id));
   const iso = (t: Off) => new Date(now.getTime() + t.offsetMin * 60000).toISOString(), opt = (t?: Off) => (t ? iso(t) : null);
   const held = (due: string, done: boolean) => (done ? due : new Date(Math.max(Date.parse(due), now.getTime() + SEED_SLA_HOLD_MIN * 60000)).toISOString());
@@ -141,7 +146,7 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only
   const insInc = run(`INSERT INTO incidents(id, title, description, severity, system, status, scope, eta_text, approved_message, soundbox_text, inapp_title, inapp_body, created_by, created_at, updated_at,
     started_at, mitigated_at, resolved_at, closed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const insIncM = run("INSERT INTO incident_merchants(incident_id, merchant_id) VALUES(?,?)");
-  const insIncEv = run("INSERT INTO incident_events(incident_id, at, \"by\", action, to_status, reason) VALUES(?,?,?, 'status', ?, ?)");
+  const insIncEv = run("INSERT INTO incident_events(incident_id, at, \"by\", action, to_status, reason) VALUES(?,?,?,?,?,?)");
   const insTp = run(`INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   const insH = run(`INSERT INTO handoffs(merchant_id, call_id, to_team, reason, summary, created_at, sla_due_at, escalate_to, taken_at, taken_by, escalated_at, done_at, status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
   const insHn = run("INSERT INTO handoff_notifications(handoff_id, at, recipients, message) VALUES(?,?,?,?)");
@@ -170,22 +175,31 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only
       c.lines.forEach((l, i) => insLine(c.id, i, l.role, l.text, new Date(new Date(start).getTime() + l.sec * 1000).toISOString()));
     }
   }
-  for (const i of only ? [] : data.incidents) {
+  const ops = data.users.find(u => u.role === "OPS_TEAM")!.name; // the Hub's Ops actor (actorOf): an Admin or another Ops approves its drafts (approve() refuses the creator)
+  for (const s of only ? [] : data.incidents) {
+    // a skipped incident is seeded as incidents.create leaves a new one: waiting for approval, its scope resolved at read time (anh Tân joins it), no merchant attached,
+    // one "created" event; created minutes before the reset, P1 newest
+    const at = { offsetMin: -Number(s.severity[1]) }, i: SeedIncident = skipped.has(s.id) ? { ...s, status: "PENDING_APPROVAL", createdBy: ops, createdAt: at, startedAt: at,
+      mitigatedAt: undefined, resolvedAt: undefined, closedAt: undefined, merchantIds: [], timeline: [] } : s;
     const last = i.closedAt ?? i.resolvedAt ?? i.mitigatedAt ?? i.startedAt ?? i.createdAt;
     insInc(i.id, i.title, i.description, i.severity, i.system, i.status, JSON.stringify(i.scope), i.etaText, i.approvedMessage, i.soundboxText, i.inappTitle, i.inappBody, i.createdBy, iso(i.createdAt), iso(last),
       opt(i.startedAt), opt(i.mitigatedAt), opt(i.resolvedAt), opt(i.closedAt));
     for (const id of i.merchantIds) insIncM(i.id, id);
-    for (const e of i.timeline) insIncEv(i.id, iso(e.at), e.by ?? null, i.status, e.label);
+    for (const e of i.timeline) insIncEv(i.id, iso(e.at), e.by ?? null, "status", i.status, e.label);
+    if (skipped.has(i.id)) insIncEv(i.id, iso(at), ops, "created", i.status, null);
   }
   const NOT_COUNTED = ["incident", "recovery"];
+  // a skipped incident's notices go with it (so do seed/noti.ts's taps on them, which it picks from these rows)
+  const tp = (m: SeedMerchant, t: SeedMerchant["touchpoints"][number]) => t.incidentId && skipped.has(t.incidentId) ? undefined : insTp(m.id, iso(t.at), t.channel, t.trigger, t.proactive ? 1 : 0, t.proactive && t.channel === "ai_call" && !NOT_COUNTED.includes(t.trigger) ? 1 : 0,
+    t.outcome ?? null, t.sentiment ?? null, t.summary ?? null, t.callId ?? null, t.incidentId ?? null);
   for (const m of merchants) {
-    for (const t of m.touchpoints) insTp(m.id, iso(t.at), t.channel, t.trigger, t.proactive ? 1 : 0, t.proactive && t.channel === "ai_call" && !NOT_COUNTED.includes(t.trigger) ? 1 : 0,
-      t.outcome ?? null, t.sentiment ?? null, t.summary ?? null, t.callId ?? null, t.incidentId ?? null);
+    for (const t of m.touchpoints) tp(m, t);
     for (const h of m.handoffs) {
       const idx = insH(m.id, h.callId ?? null, h.to, h.reason, h.summary, iso(h.createdAt), held(iso(h.slaDueAt), h.status === "done"), h.escalateTo, opt(h.takenAt), h.takenBy ?? null, opt(h.escalatedAt), opt(h.doneAt), h.status);
       for (const n of h.notifications) insHn(idx, iso(n.at), JSON.stringify(n.recipients), n.message); // handoff row index, swapped for its rowid at flush
     }
   }
+  for (const m of merchants) for (const t of m.lateTouchpoints ?? []) tp(m, t);
   const flush = () => {
     for (const q of queue) {
       if (q === insHn.q) for (const r of q.rows) r[0] = insH.q.ids![r[0] as number]!;
@@ -209,8 +223,8 @@ export function seed(db: DatabaseSync, now: Date, cfg: RuleConfig = CONFIG, only
   for (const [id, min, note] of SEED_ORCHESTRATIONS) {
     const m = merchants.find(x => x.id === id)!, r = scoreAbc(m.master);
     const route = noticeFirst({ master: m.master } as MerchantProfile, { group: r.label, lean: r.lean, confidence: r.confidence } as SegmentResult, "welcome") ? "notify" : "call"; // = routeFor (none of these is DNC / holdout / C)
-    const label = `${labelText({ group: r.label, lean: r.lean })} · ${CARE_LABEL[r.label]} · ${confidenceText(r)}`, inApp = m.touchpoints.find(t => t.channel === "in_app" && t.trigger === "welcome")!.summary;
-    const steps = [{ agent: "Phân nhóm tự xử lý", text: `Nhóm ${label}` }, { agent: "Lên kế hoạch chăm sóc", text: note }, { agent: "AI thao tác hệ thống", text: `Đã gửi thông báo trong app MoMo: “${inApp}”` },
+    const label = `${labelText({ group: r.label, lean: r.lean })} · ${confidenceText(r)}`, inApp = m.touchpoints.find(t => t.channel === "in_app" && t.trigger === "welcome")!.summary;
+    const steps = [{ agent: "Khả năng tự xử lý", text: label }, { agent: "Lên kế hoạch chăm sóc", text: note }, { agent: "AI thao tác hệ thống", text: `Đã gửi thông báo trong app MoMo: “${inApp}”` },
       route === "notify" ? { agent: "AI thao tác hệ thống", text: SOUNDBOX_WELCOME }
         : { agent: "Cuộc gọi AI", text: `Đã xếp cuộc gọi hướng dẫn, gọi trong khung giờ ${cfg.callWindow.startHour}:00–${cfg.callWindow.endHour}:00; chưa xử lý được thì chuyển Sale/FO kèm hồ sơ` },
       { agent: "Cập nhật hồ sơ", text: "Đã ghi kết quả điều phối vào nhật ký hồ sơ merchant" }];

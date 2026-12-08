@@ -19,12 +19,12 @@ describe('thẻ "Bot đã làm"', () => {
       { icon: '🔄', text: 'Khởi động lại loa từ xa · loa đã kết nối lại' },
       { icon: '📩', text: 'Đã gửi link Cài Wi-Fi (trong ứng dụng)' },
       { icon: '🎫', text: 'Ticket CS #42 · SLA trong 4 giờ', to: '/queues/telesale' },
-      { icon: '🎫', text: 'Ticket Sale / FO · SLA trong 48 giờ', to: '/queues/field' },
+      { icon: '🎫', text: 'Ticket Sale/FO · SLA trong 48 giờ', to: '/queues/field' },
       { icon: '🎫', text: 'Ticket Rủi ro #7 (đã mở trước) · SLA trong 15 phút', to: '/ai-calls?tab=handoffs' },
     ]);
   });
   it('chip kịch bản', () => {
-    expect(scriptChip({ group: 'B', reason: 'Loa offline lúc đang bán', salutation: 'chị Ba' })).toBe('Nhóm B · Loa offline lúc đang bán · Xưng chị Ba');
+    expect(scriptChip({ group: 'B', reason: 'Loa offline lúc đang bán', salutation: 'chị Ba' })).toBe('Cần hướng dẫn · Loa offline lúc đang bán · Xưng chị Ba');
     expect(scriptChip({ group: null, reason: 'Merchant gọi tổng đài' })).toBe('Merchant gọi tổng đài');
   });
 });

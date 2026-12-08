@@ -29,14 +29,14 @@ describe("calibrate: rule", () => {
     expect(c.bands.map(b => [b.from, b.to, b.n, b.kept])).toEqual([[0, 54, 18, 12], [55, 59, 14, 10], [60, 64, 33, 28], [65, 69, 50, 48], [70, 74, 31, 30], [75, 79, 18, 18], [80, 84, 6, 6], [85, 100, 4, 4]]);
     expect([c.counted, c.audit, c.seeded, c.reference, c.stale]).toEqual([174, 59, 174, 6, 0]);
     expect(c.deciding).toBe(c.below);
-    expect(c.reason).toBe("Ở độ tin cậy 65–69%, Ops giữ nhóm AI 48/50 lượt duyệt; cận dưới 95% là 87%, đạt mức 80% để hạ ngưỡng.");
+    expect(c.reason).toBe("Ở độ tin cậy 65–69%, Ops giữ nhãn AI 48/50 lượt duyệt; cận dưới 95% là 87%, đạt mức 80% để hạ ngưỡng.");
     const c2 = calibrate([...shape(), live()], 0.7, NOW, SEED);
     expect([c2.code, c2.below.n, c2.below.kept]).toEqual(["lower", 51, 49]); expect(c2.below.low).toBeCloseTo(0.868, 3);
   });
   it("65% → keep (no back-and-forth); 60% → raise 65%; 75% → lower 70%; 85% → not enough labels", () => {
     const ls = [...shape(), live()], at = (t: number) => calibrate(ls, t, NOW, SEED);
     expect([at(0.65).code, at(0.65).proposed]).toEqual(["keep", null]);
-    expect(at(0.65).reason).toBe("Ngưỡng 65% đang phù hợp: ở 60–64% cận dưới 95% là 69%, chưa đạt 80% để hạ; ở 65–69% Ops giữ nhóm AI 96%, không cần nâng.");
+    expect(at(0.65).reason).toBe("Ngưỡng 65% đang phù hợp: ở 60–64% cận dưới 95% là 69%, chưa đạt 80% để hạ; ở 65–69% Ops giữ nhãn AI 96%, không cần nâng.");
     expect([at(0.6).code, at(0.6).proposed]).toEqual(["raise", 0.65]);
     expect([at(0.75).code, at(0.75).proposed]).toEqual(["lower", 0.7]);
     expect([at(0.85).code, at(0.85).proposed]).toEqual(["not_enough_labels", null]);
@@ -81,7 +81,7 @@ describe("calibrate: inputs", () => {
     expect(calibrate(shape(), 0.7, NOW)).toMatchObject({ code: "not_enough_labels", counted: 0, sources: ["ops"] }); // seeded history only counts when asked for
     const stale = calibrate(base.map(l => ({ ...l, modelVersion: "deadbeef" })), 0.7, NOW);
     expect([stale.code, stale.stale, stale.counted]).toEqual(["not_enough_labels", 30, 0]);
-    expect(stale.reason).toMatch(/ 30 lượt cũ thuộc mô hình chấm nhóm trước nên không tính\.$/);
+    expect(stale.reason).toMatch(/ 30 lượt cũ thuộc mô hình chấm nhãn trước nên không tính\.$/);
     const odd = calibrate([L(66, false, { explicit: false }), L(66, false, { merchantId: "x", queue: "none", explicit: false }), L(66, false, { merchantId: "y", queue: "none" })], 0.7, NOW);
     expect([odd.counted, odd.reference, odd.below.n]).toEqual([0, 2, 0]);
     const day = calibrate([L(66, false, { at: ago(0, 2) }), L(66, true, { at: ago(0, 1) }), L(66, true, { at: ago(1, 0) })], 0.7, NOW); // same VN day twice: the later one wins
@@ -98,7 +98,7 @@ describe("calibrate: inputs", () => {
     expect(calibrate([...shape(), ...three], 0.7, NOW, SEED)).toMatchObject({ code: "raise", proposed: 0.75, above: { n: 34, kept: 30 } });
     const audits = Array.from({ length: 30 }, (_, i) => L(66 + (i % 4), i < 25, { merchantId: `Z${i}`, queue: "audit" }));
     expect(calibrate(audits, 0.65, NOW)).toMatchObject({ code: "raise", proposed: 0.7, seeded: 0, audit: 30 });
-    expect(calibrate(audits, 0.65, NOW).reason).toBe("Ở độ tin cậy 65–69%, Ops chỉ giữ nhóm AI 25/30 lượt duyệt (83%), dưới mức 90% nên cần nâng ngưỡng.");
+    expect(calibrate(audits, 0.65, NOW).reason).toBe("Ở độ tin cậy 65–69%, Ops chỉ giữ nhãn AI 25/30 lượt duyệt (83%), dưới mức 90% nên cần nâng ngưỡng.");
   });
   it("wilsonLow", () => {
     expect(wilsonLow(48, 50)).toBeCloseTo(0.865, 3); expect(wilsonLow(0, 0)).toBeNull(); expect(wilsonLow(30, 30)!).toBeLessThan(1);
@@ -121,14 +121,14 @@ describe("rationale", () => {
     expect(raise.deciding).toEqual({ from: 70, to: 74, n: 34, kept: 30, ratePct: 88, lowPct: expect.any(Number) });
   });
   it("the template is 2 sentences and passes the checker, for lower and raise", () => {
-    expect(thresholdRationale(lower)).toBe("Trong 90 ngày qua, ở độ tin cậy 65–69% Ops giữ nguyên nhóm AI 49/51 lượt duyệt (96%, cận dưới 95% là 87%, từ 80% trở lên). "
-      + "Hạ ngưỡng từ 70% xuống 65% thì merchant có độ tin cậy 65–69% không cần Ops duyệt nhóm nữa; merchant dưới 65% vẫn do Ops duyệt.");
-    expect(thresholdRationale(raise)).toBe("Trong 90 ngày qua, ở độ tin cậy 70–74% Ops chỉ giữ nguyên nhóm AI 30/34 lượt duyệt (88%, dưới mức 90%). "
-      + "Nâng ngưỡng từ 70% lên 75% thì merchant có độ tin cậy 70–74% quay lại hàng chờ để Ops duyệt nhóm.");
+    expect(thresholdRationale(lower)).toBe("Trong 90 ngày qua, ở độ tin cậy 65–69% Ops giữ nguyên nhãn AI 49/51 lượt duyệt (96%, cận dưới 95% là 87%, từ 80% trở lên). "
+      + "Hạ ngưỡng từ 70% xuống 65% thì merchant có độ tin cậy 65–69% không cần Ops duyệt khả năng tự xử lý nữa; merchant dưới 65% vẫn do Ops duyệt.");
+    expect(thresholdRationale(raise)).toBe("Trong 90 ngày qua, ở độ tin cậy 70–74% Ops chỉ giữ nguyên nhãn AI 30/34 lượt duyệt (88%, dưới mức 90%). "
+      + "Nâng ngưỡng từ 70% lên 75% thì merchant có độ tin cậy 70–74% quay lại hàng chờ để Ops duyệt khả năng tự xử lý.");
     expect([checkThresholdRationale(thresholdRationale(lower), lower), checkThresholdRationale(thresholdRationale(raise), raise)]).toEqual([null, null]);
   });
   it("the checker rejects leaks, wrong numbers, wrong direction, too many sentences, too long; accepts NFD", () => {
-    const ok = "Ở độ tin cậy 65–69% Ops giữ nhóm AI 49/51 lượt duyệt, cận dưới 95% là 87%. Hạ ngưỡng từ 70% xuống 65% thì merchant 65–69% không cần duyệt nhóm nữa.";
+    const ok = "Ở độ tin cậy 65–69% Ops giữ nhãn AI 49/51 lượt duyệt, cận dưới 95% là 87%. Hạ ngưỡng từ 70% xuống 65% thì merchant 65–69% không cần duyệt khả năng tự xử lý nữa.";
     const chk = (t: string, i: ThresholdAgentInput = lower) => checkThresholdRationale(t, i);
     expect(chk(ok)).toBeNull();
     expect(chk(ok.normalize("NFD"))).toBeNull();
@@ -136,7 +136,7 @@ describe("rationale", () => {
     expect(chk(ok.replace("Ở độ", "Theo thong_ke_nhan, ở độ"))).toBe("leak");
     expect(chk(ok.replace("Hạ ngưỡng", "Hạ lowConfidence"))).toBe("leak");
     expect(chk(ok.replace("merchant 65–69%", "hồ sơ 65–69%"))).toBe("leak");
-    expect(chk(ok.replace("Ops giữ nhóm AI 49/51", "giu_nhom_AI/so_luot_duyet là 49/51"))).toBe("leak");
+    expect(chk(ok.replace("Ops giữ nhãn AI 49/51", "giu_nhom_AI/so_luot_duyet là 49/51"))).toBe("leak");
     expect(chk(ok.replace("Ở độ", "Agent Insight thấy ở độ"))).toBe("leak");
     expect(chk(ok.replace("49/51", "49 trên 51"))).toBe("missing");
     expect(chk(ok.replace("65% thì", "60% thì"))).toBe("missing");
@@ -150,7 +150,7 @@ describe("rationale", () => {
     expect(chk(ok.replace("nữa.", "nữa. Ops yên tâm."))).toBe("sentences");
     expect(chk(ok + " ".repeat(10) + "x".repeat(400))).toBe("length");
     expect(chk("Hạ 70% 65% 49/51")).toBe("length");
-    const r = "Ở độ tin cậy 70–74% Ops chỉ giữ nhóm AI 30/34 lượt duyệt (88%). Nâng ngưỡng từ 70% lên 75% để Ops duyệt lại nhóm các merchant này.";
+    const r = "Ở độ tin cậy 70–74% Ops chỉ giữ nhãn AI 30/34 lượt duyệt (88%). Nâng ngưỡng từ 70% lên 75% để Ops duyệt lại nhãn các merchant này.";
     expect([chk(r, raise), chk(r.replace("Nâng", "Hạ"), raise), chk(r.replace("duyệt lại", "giảm bớt"), raise)]).toEqual([null, "direction", "direction"]);
   });
   it("fmtThreshold: percent, float-safe", () => { expect([fmtThreshold(0.65), fmtThreshold(0.7), fmtThreshold(0.7 - 0.05), fmtThreshold(0.55)]).toEqual(["65%", "70%", "65%", "55%"]); });

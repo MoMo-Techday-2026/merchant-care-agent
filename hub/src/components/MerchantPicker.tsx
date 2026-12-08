@@ -2,7 +2,10 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { Search } from 'lucide-react';
 import type { MerchantRow } from '@mca/shared';
 import { fold, noShout } from '../lib/format';
-import { Badge, Button } from './ui';
+import { Button } from './ui';
+import GroupPill from './GroupPill';
+import { UrgencyPill } from './Urgency';
+import { rowUrgency } from '../lib/urgency';
 
 /** Rows matching a free-text query (store name without diacritics, id, or the last digits of the masked phone), planned rows first. */
 export function pickerMatches(rows: MerchantRow[], query: string, planned: (row: MerchantRow) => boolean): MerchantRow[] {
@@ -28,7 +31,7 @@ export default function MerchantPicker({ label, rows, value, onPick, disabled, p
 
   if (picked && !open) return <div className="field"><span>{label}</span>
     <div className="picker-picked inline wrap"><strong>{noShout(picked.storeName)}</strong>
-      <span className="muted">{picked.id} · {picked.phoneMasked}</span><Badge value={picked.group}/>
+      <span className="muted">{picked.id} · {picked.phoneMasked}</span><UrgencyPill u={rowUrgency(picked)}/><GroupPill m={picked}/>
       <Button small variant="ghost" disabled={disabled} onClick={() => { setOpen(true); setActive(0); }}>Đổi</Button></div></div>;
 
   function key(e: KeyboardEvent<HTMLInputElement>) {
@@ -50,7 +53,7 @@ export default function MerchantPicker({ label, rows, value, onPick, disabled, p
         className={'picker-option' + (i === active ? ' active' : '')}
         onMouseDown={e => { e.preventDefault(); choose(row); }} onMouseEnter={() => setActive(i)}>
         <span><strong>{noShout(row.storeName)}</strong> <span className="muted">· {row.id} · {row.phoneMasked}</span></span>
-        <span className="inline"><Badge value={row.group}/><span className="muted">{reasonOf(row)}</span></span></li>)
+        <span className="inline"><UrgencyPill u={rowUrgency(row)}/><GroupPill m={row}/><span className="muted">{reasonOf(row)}</span></span></li>)
         : <li className="picker-empty muted">{query.trim() ? `Không có merchant khớp “${query.trim()}”` : 'Chưa có merchant'}</li>}
     </ul>}
   </div>;

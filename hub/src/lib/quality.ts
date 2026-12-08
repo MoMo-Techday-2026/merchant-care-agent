@@ -8,4 +8,4 @@ export const topicLabel: Record<CallTopic, string> = { speaker_offline: 'Loa kh�
 export const sentimentLabel: Record<Sentiment, string> = { positive: 'Tích cực', neutral: 'Bình thường', negative: 'Tiêu cực' };
 export const sentimentTone: Record<Sentiment, string> = { positive: 'green', neutral: 'gray', negative: 'red' };
 export const sentimentColor: Record<Sentiment, string> = { positive: '#2E9E6A', neutral: '#98A2B3', negative: '#E5484D' };
-export const channelLabel: Record<ResolutionRow['channel'], string> = { notice: 'Thông báo', ai_call: 'AI Call Center', telesale: 'CS', field: 'Sale / FO' };
+export const channelLabel: Record<ResolutionRow['channel'], string> = { notice: 'Thông báo', ai_call: 'AI Call Center', telesale: 'CS', field: 'Sale/FO' };

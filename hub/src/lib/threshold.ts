@@ -1,4 +1,4 @@
-// Ngưỡng duyệt nhóm: chữ và số hiển thị, tính từ ThresholdView của data service (không tự tính lại luật).
+// Ngưỡng duyệt khả năng tự xử lý: chữ và số hiển thị, tính từ ThresholdView của data service (không tự tính lại luật).
 import type {ThresholdBand,ThresholdProposalView,ThresholdView} from '@mca/shared';
 import {date,personName} from './format';
 
@@ -21,23 +21,23 @@ export const lowCell=(b:ThresholdBand)=>b.low===null?'—':pctOf(b.low);
 export const sameBand=(a:{from:number;to:number},b?:{from:number;to:number}|null)=>!!b&&a.from===b.from&&a.to===b.to;
 
 export const proposalTitle=(p:ThresholdProposalView)=>`Hệ thống đề xuất: ${verb(p)} ngưỡng ${arrow(p)}`;
-export const impactLine=(i:NonNullable<ThresholdView['impact']>)=>`Hàng chờ duyệt nhóm: ${i.now} → ${i.after} merchant`;
+export const impactLine=(i:NonNullable<ThresholdView['impact']>)=>`Hàng chờ duyệt khả năng tự xử lý: ${i.now} → ${i.after} merchant`;
 /** What the change costs: merchants that skip (or return to) the review, and for a lowering the expected misses from the deciding band's change rate. */
 export function costLine(p:ThresholdProposalView,i:NonNullable<ThresholdView['impact']>):string{
  if(!i.moved)return 'Hàng chờ hiện tại không đổi; ngưỡng mới áp dụng cho merchant đăng ký sau hoặc có độ tin cậy thay đổi.';
  if(p.direction==='raise')return `Quay lại bước duyệt: ${i.moved} merchant.`;
  const head=`Không còn qua bước duyệt: ${i.moved} merchant`;
  if(i.changePct===null)return head+'.';
- const miss=i.moved*i.changePct/100,why=`ở dải ${p.deciding.from}–${p.deciding.to}%, Ops đổi nhóm AI ở ${i.changePct}% số lượt duyệt`;
- return miss<1?`${head}; dự kiến gần như không có merchant nào bị xếp sai nhóm (${why}).`:`${head}; khoảng ${Math.round(miss)} merchant có thể bị xếp sai nhóm (${why}).`;
+ const miss=i.moved*i.changePct/100,why=`ở dải ${p.deciding.from}–${p.deciding.to}%, Ops đổi nhãn AI ở ${i.changePct}% số lượt duyệt`;
+ return miss<1?`${head}; dự kiến gần như không có merchant nào bị xếp sai nhãn (${why}).`:`${head}; khoảng ${Math.round(miss)} merchant có thể bị xếp sai nhãn (${why}).`;
 }
 /** No pending proposal: say why, so an empty block never looks broken. */
 export function noPendingLine(v:ThresholdView):string{
  const c=v.calibration,last=v.history[0];
  if(c.code==='lower'||c.code==='raise'){
-  if(last?.status==='reverted')return 'Vừa hoàn tác; hệ thống chỉ đề xuất lại sau lần Ops chốt nhóm tiếp theo.';
+  if(last?.status==='reverted')return 'Vừa hoàn tác; hệ thống chỉ đề xuất lại sau lần Ops chốt nhãn tiếp theo.';
   if(last?.status==='rejected'&&cutOf(last.from)===c.cut&&c.proposed!==null&&cutOf(last.to)===cutOf(c.proposed))return 'Đề xuất gần nhất đã bị từ chối; hệ thống chỉ đề xuất lại khi số lượt duyệt ở dải quyết định thay đổi.';
-  return 'Hệ thống sẽ đề xuất sau lần Ops chốt nhóm tiếp theo.';
+  return 'Hệ thống sẽ đề xuất sau lần Ops chốt nhãn tiếp theo.';
  }
  return `Chưa có đề xuất mới. ${c.reason}`;
 }
@@ -50,8 +50,8 @@ export function queueHint(v:ThresholdView):string|null{
 /** What a proposal says (70|65); a newer row with the same values (new deciding numbers) is not news. */
 export const proposalKey=(p:{from:number;to:number}|null|undefined)=>p?`${cutOf(p.from)}|${cutOf(p.to)}`:null;
 /** Toast when a proposal with new values appears; `prevKey` undefined = first load (never toasts), null = loaded with nothing pending. */
-export const newProposalToast=(prevKey:string|null|undefined,v:ThresholdView)=>v.pending&&prevKey!==undefined&&proposalKey(v.pending)!==prevKey?`Hệ thống có đề xuất mới: ${verb(v.pending)} ngưỡng duyệt nhóm ${arrow(v.pending)}`:null;
-export const bellLine=(p:ThresholdProposalView)=>`Đề xuất đổi ngưỡng duyệt nhóm ${arrow(p)}`;
+export const newProposalToast=(prevKey:string|null|undefined,v:ThresholdView)=>v.pending&&prevKey!==undefined&&proposalKey(v.pending)!==prevKey?`Hệ thống có đề xuất mới: ${verb(v.pending)} ngưỡng duyệt khả năng tự xử lý ${arrow(v.pending)}`:null;
+export const bellLine=(p:ThresholdProposalView)=>`Đề xuất đổi ngưỡng duyệt khả năng tự xử lý ${arrow(p)}`;
 
 export const statusLabel:Record<ThresholdProposalView['status'],string>={pending:'Chờ duyệt',approved:'Đã duyệt',rejected:'Đã từ chối',reverted:'Đã hoàn tác',superseded:'Đã thay thế'};
 export const statusTone:Record<ThresholdProposalView['status'],string>={pending:'orange',approved:'green',rejected:'red',reverted:'gray',superseded:'gray'};
@@ -65,11 +65,11 @@ export const approvedLine=(p:ThresholdProposalView)=>p.decidedAt?`Đã duyệt${
 export const historyLine=(p:ThresholdProposalView)=>`${statusLabel[p.status]} · ${historyParts(p)}`;
 /** Footnote under the band table: what is counted and the rule, in plain words. */
 export function footnote(v:ThresholdView):string[]{
- const c=v.calibration,lines=[`Chỉ tính lượt Ops tự chọn nhóm trong hàng chờ${c.audit?`, gồm ${c.audit} lượt kiểm ngẫu nhiên`:''}. Hạ ngưỡng khi dải ngay dưới ngưỡng có từ ${RULE.minLabels} lượt và cận dưới 95% từ ${RULE.lowerLowPct}%; nâng khi dải ngay trên ngưỡng có từ ${RULE.minLabels} lượt và Ops giữ nhóm AI dưới ${RULE.raiseTargetPct}%.`];
- if(c.reference)lines.push(`${c.reference} lượt đổi nhóm ngoài hàng chờ chỉ để tham khảo, không tính.`);
- if(c.stale)lines.push(`${c.stale} lượt cũ thuộc mô hình chấm nhóm trước nên không tính.`);
+ const c=v.calibration,lines=[`Chỉ tính lượt Ops tự chọn nhãn trong hàng chờ${c.audit?`, gồm ${c.audit} lượt kiểm ngẫu nhiên`:''}. Hạ ngưỡng khi dải ngay dưới ngưỡng có từ ${RULE.minLabels} lượt và cận dưới 95% từ ${RULE.lowerLowPct}%; nâng khi dải ngay trên ngưỡng có từ ${RULE.minLabels} lượt và Ops giữ nhãn AI dưới ${RULE.raiseTargetPct}%.`];
+ if(c.reference)lines.push(`${c.reference} lượt đổi nhãn ngoài hàng chờ chỉ để tham khảo, không tính.`);
+ if(c.stale)lines.push(`${c.stale} lượt cũ thuộc mô hình chấm nhãn trước nên không tính.`);
  return lines;
 }
 export const auditLine=(v:ThresholdView)=>v.audit.ratePct>0
- ?`Mỗi ngày hệ thống chọn ngẫu nhiên ${v.audit.ratePct}% merchant trên ngưỡng (hôm nay ${v.audit.today} merchant) để Ops kiểm, đo độ chính xác của nhóm AI.`
+ ?`Mỗi ngày hệ thống chọn ngẫu nhiên ${v.audit.ratePct}% merchant trên ngưỡng (hôm nay ${v.audit.today} merchant) để Ops kiểm, đo độ chính xác của nhãn AI.`
  :'Kiểm ngẫu nhiên đang tắt: hệ thống không chọn thêm merchant trên ngưỡng để Ops kiểm.';

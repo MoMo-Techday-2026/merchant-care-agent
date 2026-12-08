@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fourDigits, opusRate, sttEncoding, transcribe } from "./stt.js";
+import { fixTerms, fourDigits, opusRate, sttEncoding, transcribe } from "./stt.js";
 
 const ENDPOINT = "https://speech.googleapis.com/v1/speech:recognize";
 /** Minimal Opus stream: the OpusHead identification header with the given input rate. */
@@ -52,6 +52,13 @@ describe("transcribe", () => {
     });
   });
 
+  it("fixTerms: \"ticket\" heard as \"tích cực\" after tạo / mở / lập, other uses of \"tích cực\" stay", () => {
+    expect(fixTerms("Tôi cần bạn tạo tích cực giúp tôi.")).toBe("Tôi cần bạn tạo ticket giúp tôi.");
+    expect(fixTerms("Em tạo giúp anh một tích kê nha")).toBe("Em tạo giúp anh một ticket nha");
+    expect(fixTerms("Mở cái tích cực cho quán")).toBe("Mở cái ticket cho quán");
+    expect(fixTerms("Thái độ nhân viên rất tích cực.")).toBe("Thái độ nhân viên rất tích cực.");
+    expect(fixTerms("Anh sống tích cực lắm")).toBe("Anh sống tích cực lắm");
+  });
   it("fourDigits: the one run of digits and Vietnamese digit words that makes exactly 4, written as those 4 digits", () => {
     expect(["Gia 300 một em.", "3 0 0 1.", "Ba, không, không, một.", "Số cuối là 3002.", "Sáu bảy tám tư", "Dạ 30001 em.", "Chị không nhớ số.", "3001 hay 3002", "Tiền 200.000 về chưa"].map(fourDigits))
       .toEqual(["Gia 3001 em.", "3001.", "3001.", "Số cuối là 3002.", "6784", null, null, null, null]);
