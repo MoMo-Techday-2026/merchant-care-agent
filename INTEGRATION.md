@@ -37,16 +37,16 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 
 | Method | Đường dẫn | Mục đích | Tham số / body |
 |--------|-----------|----------|----------------|
-| GET | `/merchants` | Danh sách merchant kèm nhóm, lý do, lượt chăm sóc kế tiếp | `group=A\|B\|C`, `q` (tên, mã), `review=1` (chỉ merchant cần duyệt nhóm) |
-| POST | `/merchants` | Đăng ký merchant mới; hệ thống chấm nhóm tạm và điều phối | `NewMerchantBody` |
+| GET | `/merchants` | Danh sách merchant kèm nhãn khả năng tự xử lý, lý do, điểm khẩn và nhóm mức khẩn (`urgency`), lượt chăm sóc kế tiếp | `group=A\|B\|C` lọc theo nhãn khả năng tự xử lý (A Tự làm được, B Cần hướng dẫn, C Cần làm giúp), không lọc theo mức khẩn; `q` (tên, mã), `review=1` (chỉ merchant cần duyệt khả năng tự xử lý) |
+| POST | `/merchants` | Đăng ký merchant mới; hệ thống chấm khả năng tự xử lý tạm và điều phối | `NewMerchantBody` |
 | GET | `/merchants/lookup` | Tìm nhanh theo mã, tên hoặc ba số cuối điện thoại | `q` |
-| GET | `/merchants/:id` | Hồ sơ hợp nhất (`Merchant360`): hồ sơ, kết quả phân nhóm, quyết định chăm sóc, thiết bị, lần chạm | — |
+| GET | `/merchants/:id` | Hồ sơ hợp nhất (`Merchant360`): hồ sơ, khả năng tự xử lý, điểm khẩn, quyết định chăm sóc, thiết bị, lần chạm | — |
 | GET | `/merchants/:id/timeline` | Dòng thời gian chăm sóc | — |
-| PATCH | `/merchants/:id/group` | Sửa nhóm, hoặc đưa về theo luật | `{ group: "A"\|"B"\|"C"\|null, reason, by }` (`null` = về theo luật) |
+| PATCH | `/merchants/:id/group` | Sửa nhãn khả năng tự xử lý (A Tự làm được, B Cần hướng dẫn, C Cần làm giúp), hoặc đưa về theo luật | `{ group: "A"\|"B"\|"C"\|null, reason, by }` (`null` = về theo luật) |
 | PATCH | `/merchants/:id/dnc` | Đưa vào / gỡ khỏi danh sách không gọi | `{ doNotCall, reason, by }` |
 | PATCH | `/merchants/:id/verify-lock` | Mở khoá xác minh sớm | `{ reason, by }` |
 | GET | `/dnc` | Danh sách không gọi | — |
-| GET | `/master-data` | Bảng dữ liệu merchant theo trang | `q`, `source`, `group`, `page`, `size` (tối đa 50) |
+| GET | `/master-data` | Bảng dữ liệu merchant theo trang | `q`, `source`, `group` (nhãn khả năng tự xử lý), `page`, `size` (tối đa 50) |
 | GET | `/master-data/catalog` | Danh mục nhóm dữ liệu và trường | — |
 
 ### Cuộc gọi, thông báo, lịch gọi
@@ -86,7 +86,7 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 |--------|-----------|----------|
 | GET | `/views/dashboard` | Số liệu trang Thống kê |
 | GET | `/views/care`, `/views/care/list` | Điều phối chăm sóc: tổng hợp và danh sách |
-| GET | `/views/insights` | Insight theo chủ đề cuộc gọi (`period=today\|7\|30`, `group`, `province`) |
+| GET | `/views/insights` | Insight theo chủ đề cuộc gọi (`period=today\|7\|30`, `group` theo nhãn khả năng tự xử lý, `province`) |
 | GET | `/views/merchant-insights`, `/views/merchant-insights/list` | Merchant cần chú ý |
 | GET / PUT | `/settings` | Đọc / sửa luật chăm sóc. PUT: `{ rules, reason, by }` |
 | GET | `/users` | Người dùng mẫu theo vai trò |
@@ -145,13 +145,13 @@ Phản hồi là luồng sự kiện, mỗi sự kiện có trường `type`:
 
 | `type` | Nội dung |
 |--------|----------|
-| `voice` | `rate`: tốc độ đọc theo nhóm của merchant, dùng cho `/tts` |
+| `voice` | `rate`: tốc độ đọc theo khả năng tự xử lý và hồ sơ của merchant, dùng cho `/tts` |
 | `say` | `text`: một câu AI nói; phát ngay khi nhận |
 | `tool` | `name`, `input`, `result`, `isError`: một thao tác hệ thống vừa chạy |
 | `handoff` | `handoff`: ca chuyển người (đội, lý do, mức khẩn, hạn) |
 | `error` | `code`: `busy` \| `api` \| `refusal` \| `daily_cap` |
 | `end` | `seq` mới và `ended` (cuộc gọi đã kết thúc hay chưa) |
-| `enriched` | Sau khi cuộc gọi kết thúc: kết quả cập nhật hồ sơ, nhóm trước và sau |
+| `enriched` | Sau khi cuộc gọi kết thúc: kết quả cập nhật hồ sơ, nhãn khả năng tự xử lý trước và sau |
 
 Một cuộc gọi chỉ chạy một lượt tại một thời điểm (`409 call_busy`); một merchant chỉ có một cuộc gọi mở (`409 merchant_busy`).
 
@@ -261,7 +261,7 @@ Bản MVP không nối hệ thống nào của MoMo: dữ liệu merchant là fi
 | Giao thức | Hệ thống | Dùng cho |
 |-----------|----------|----------|
 | REST | M4B Merchant Profile API | Hồ sơ merchant khi cần đọc tức thời |
-| gRPC | Dịch vụ điểm và hồ sơ miền Merchant | Đọc và ghi nhãn A / B / C như một điểm mô hình theo merchant |
+| gRPC | Dịch vụ điểm và hồ sơ miền Merchant | Đọc và ghi nhãn khả năng tự xử lý và điểm khẩn như điểm mô hình theo merchant |
 | gRPC | Quản lý thiết bị, SIM | Các công cụ `get_device_status`, `remote_reset_device`, `renew_sim`, `play_test_sound` |
 | gRPC | Đối soát thanh toán | Công cụ `get_recent_transactions` |
 

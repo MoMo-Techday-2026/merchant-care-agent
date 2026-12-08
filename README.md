@@ -4,12 +4,12 @@ Trợ lý AI chăm sóc chủ động merchant dùng loa thanh toán MoMo
 
 Argus giúp MoMo chăm sóc chủ quán trước khi họ phải gọi lên tổng đài. Hệ thống làm bốn việc nối tiếp nhau:
 
-1. Argus xếp mỗi merchant vào một trong ba nhóm theo khả năng tự xử lý: nhóm A tự làm được, nhóm B làm được khi có người hướng dẫn, nhóm C cần người làm giúp.
-2. Dựa vào nhóm đó, Argus chọn cách chăm sóc phù hợp: gửi thông báo trong ứng dụng, hoặc gọi điện bằng giọng nói tiếng Việt.
+1. Argus đánh giá khả năng tự xử lý của mỗi merchant theo ba mức: Tự làm được, Cần hướng dẫn (làm được khi có người hướng dẫn) và Cần làm giúp. Song song, Argus chấm điểm khẩn từ 0 đến 100 và xếp merchant vào nhóm A / B / C theo mức khẩn: nhóm A từ 60 điểm, nhóm B từ 30 đến 59 điểm, nhóm C dưới 30 điểm.
+2. Dựa vào khả năng tự xử lý, Argus chọn cách chăm sóc phù hợp: gửi thông báo trong ứng dụng, hoặc gọi điện bằng giọng nói tiếng Việt.
 3. Trong cuộc gọi, Argus có thể thao tác trực tiếp trên hệ thống thay cho merchant, ví dụ kiểm tra loa hoặc gia hạn SIM, sau khi merchant đã đồng ý.
 4. Sau mỗi lần chăm sóc, Argus ghi kết quả vào hồ sơ để lần sau chăm sóc đúng hơn.
 
-Bên trong có bốn agent: Điều phối là cổng nhận mọi tín hiệu chăm sóc (đường luật không tốn token, đường agent dùng mô hình qua công cụ) và giải thích, Callbot gọi điện, Cập nhật hồ sơ ghi kết quả sau cuộc gọi, Đánh giá chấm cuộc gọi độc lập. Nhóm, kênh và danh sách gọi do bộ luật quyết định, không do mô hình.
+Bên trong có bốn agent: Điều phối là cổng nhận mọi tín hiệu chăm sóc (đường luật không tốn token, đường agent dùng mô hình qua công cụ) và giải thích, Callbot gọi điện, Cập nhật hồ sơ ghi kết quả sau cuộc gọi, Đánh giá chấm cuộc gọi độc lập. Khả năng tự xử lý, điểm khẩn, kênh và danh sách gọi do bộ luật quyết định, không do mô hình.
 
 Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gian lận, khiếu nại) trên trang quản trị **Merchant Care Hub**.
 
@@ -23,7 +23,7 @@ Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gia
 | **Hiểu hệ thống được xây như thế nào** | [`ARCHITECTURE.md`](ARCHITECTURE.md), sau đó [`docs/user-flow.md`](docs/user-flow.md) |
 | **Chạy sản phẩm trên máy hoặc triển khai** | [`docs/runbook.md`](docs/runbook.md) |
 | **Gọi API hoặc tích hợp với Argus** | [`INTEGRATION.md`](INTEGRATION.md), kèm file `shared/src/api.ts` |
-| **Sửa luật phân nhóm, luật chăm sóc hoặc luật chuyển người** | [`RULE_ENGINE.md`](RULE_ENGINE.md), thư mục `shared/src/` và bộ chấm thử `services/ai/eval/` |
+| **Sửa luật khả năng tự xử lý, điểm khẩn, luật chăm sóc hoặc luật chuyển người** | [`RULE_ENGINE.md`](RULE_ENGINE.md), thư mục `shared/src/` và bộ chấm thử `services/ai/eval/` |
 | **Sửa cách AI nói chuyện trong cuộc gọi** | [`ARCHITECTURE.md`](ARCHITECTURE.md#ai-làm-được-gì), thư mục `services/ai/src/agents/` (đúng bốn agent) và [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
 | **Biết bản MVP còn thiếu gì và nên làm gì tiếp** | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
 | **Trình diễn sản phẩm** | [`docs/runbook.md`](docs/runbook.md#thứ-tự-trình-diễn) |
@@ -37,7 +37,7 @@ Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gia
 | [`docs/user-flow.md`](docs/user-flow.md) | Các bước người dùng đi qua, các trường hợp lỗi và những quyết định đã chốt |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Tổng quan hệ thống: các dịch vụ, dữ liệu đi qua đâu, vì sao chọn công nghệ này, và hướng đưa lên nền tảng nội bộ của MoMo |
 | [`INTEGRATION.md`](INTEGRATION.md) | Danh sách API, định dạng dữ liệu gửi và nhận, các mã lỗi |
-| [`RULE_ENGINE.md`](RULE_ENGINE.md) | Giải thích chi tiết các luật: cách phân nhóm A / B / C, cách chọn kênh chăm sóc, khi nào chuyển cho nhân viên |
+| [`RULE_ENGINE.md`](RULE_ENGINE.md) | Giải thích chi tiết các luật: cách chấm khả năng tự xử lý và điểm khẩn (nhóm A / B / C theo mức khẩn), cách chọn kênh chăm sóc, khi nào chuyển cho nhân viên |
 | [`docs/runbook.md`](docs/runbook.md) | Hướng dẫn chạy trên máy, biến môi trường, kiểm thử, xử lý lỗi thường gặp, triển khai và thứ tự trình diễn |
 | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) | Các giới hạn kỹ thuật của bản MVP và những việc cần làm để đưa vào vận hành thật |
 | [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) | Bản rà soát phần giọng nói và lộ trình cải tiến |
@@ -127,7 +127,7 @@ git push origin HEAD:refs/for/master
 
 | Vai trò | Phụ trách |
 |---------|-----------|
-| Sản phẩm và nghiệp vụ | Khung giải pháp, cách phân nhóm merchant, luật chăm sóc và kịch bản |
+| Sản phẩm và nghiệp vụ | Khung giải pháp, cách đánh giá khả năng tự xử lý và mức khẩn của merchant, luật chăm sóc và kịch bản |
 | Giao diện | Thiết kế và xây giao diện Merchant Care Hub |
 | Dịch vụ và AI | Dịch vụ dữ liệu, dịch vụ AI, giọng nói, bộ chấm thử và triển khai |
 

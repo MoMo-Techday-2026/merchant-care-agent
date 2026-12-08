@@ -2,9 +2,9 @@
 
 ## Overview
 
-Argus - Merchant Care Loop E2E là hệ thống **chăm sóc chủ động merchant dùng loa thanh toán**, thuộc miền Merchant (Growth / Care). Hệ thống phân nhóm merchant theo khả năng tự xử lý, lên kế hoạch chăm sóc, thực hiện qua thông báo trong ứng dụng hoặc cuộc gọi AI, và ghi kết quả ngược về hồ sơ.
+Argus - Merchant Care Loop E2E là hệ thống **chăm sóc chủ động merchant dùng loa thanh toán**, thuộc miền Merchant (Growth / Care). Hệ thống đánh giá khả năng tự xử lý của từng merchant, chấm điểm khẩn để xếp merchant vào nhóm A / B / C theo mức khẩn, lên kế hoạch chăm sóc, thực hiện qua thông báo trong ứng dụng hoặc cuộc gọi AI, và ghi kết quả ngược về hồ sơ.
 
-**Bộ luật trong `shared/`** là phần quyết định chính: luật cứng và điểm 27 tín hiệu cho ra nhóm A / B / C; luật chăm sóc chọn kênh và thời điểm; luật chuyển người chạy trước mô hình. Mô hình ngôn ngữ chỉ làm phần cần hiểu lời nói.
+**Bộ luật trong `shared/`** là phần quyết định chính: 3 luật cứng và điểm 27 tín hiệu cho ra khả năng tự xử lý (Tự làm được / Cần hướng dẫn / Cần làm giúp); điểm khẩn 0–100 từ 11 tín hiệu cho ra nhóm A / B / C (mức khẩn); luật chăm sóc chọn kênh và thời điểm; luật chuyển người chạy trước mô hình. Mô hình ngôn ngữ chỉ làm phần cần hiểu lời nói.
 
 Hệ thống gồm ba phần tách riêng: **Merchant Care Hub** (giao diện), **data-service** (hồ sơ, luật, lịch, ticket) và **ai-service** (hội thoại, công cụ, cập nhật hồ sơ). Bên ngoài, ai-service gọi **Claude** (hội thoại) và **Google Cloud Speech** (đọc, nghe).
 
@@ -28,13 +28,13 @@ Hub dùng HTTP và SSE. Data-service sở hữu cơ sở dữ liệu (SQLite, ho
 | Data | 8081 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DB_PATH` (mặc định `/tmp/mca-p3.db`, chỉ cho chạy local và Cloud Run), `DB_DRIVER`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ADMIN_CODE`, `MERCHANT_VIEW_CODE`, `CALL_WINDOW`, `SIM_TRAFFIC`, `SIM_MAX_ACTIVE`, `SCHEDULE_MAX_ACTIVE`, `SIM_INTERVAL_SEC`, `REPLAY_ACTIVE` |
 | AI | 8082 | `ACCESS_CODE`, `INTERNAL_TOKEN`, `DATA_URL`, `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, `AUTO_MODEL`, `SIM_MODEL`, `SCHEDULE_DAILY_CAP`, `GOOGLE_API_KEY`, `TTS_VOICE`, `TTS_DAILY_CHARS`, `TTS_DISABLED`, `STT_DAILY_SECONDS` |
 
-Luồng một cuộc gọi: Hub bắt đầu cuộc gọi → dịch vụ dữ liệu trả hồ sơ và chặn cuộc gọi chồng → dịch vụ AI chạy luật cố định (lừa đảo, mất tiền, tiền chưa về, muốn rời, khiếu nại, xin gặp người) → mô hình hiểu câu nói và gọi công cụ qua API nội bộ → kết thúc thì cập nhật hồ sơ, chấm lại nhóm, chấm chất lượng. Sơ đồ đầy đủ: [user flow](docs/user-flow.md).
+Luồng một cuộc gọi: Hub bắt đầu cuộc gọi → dịch vụ dữ liệu trả hồ sơ và chặn cuộc gọi chồng → dịch vụ AI chạy luật cố định (lừa đảo, mất tiền, tiền chưa về, muốn rời, khiếu nại, xin gặp người) → mô hình hiểu câu nói và gọi công cụ qua API nội bộ → kết thúc thì cập nhật hồ sơ, chấm lại khả năng tự xử lý và điểm khẩn, chấm chất lượng. Sơ đồ đầy đủ: [user flow](docs/user-flow.md).
 
 ### Trạng thái triển khai
 
 | Phần | Trạng thái |
 | --- | --- |
-| Hồ sơ merchant, phân nhóm A / B / C, sửa nhóm, chấm lại nhóm | Có trong bản này. |
+| Hồ sơ merchant, khả năng tự xử lý và việc sửa nhãn này, điểm khẩn và nhóm A / B / C (mức khẩn), chấm lại sau cuộc gọi | Có trong bản này. |
 | Đăng ký merchant mới và điều phối tự động | Có trong bản này. |
 | Kế hoạch chăm sóc, rào chắn gọi chủ động, thông báo, gọi nhắc, lịch gọi | Có trong bản này. |
 | Cuộc gọi AI bằng giọng nói, công cụ, xác minh, chuyển người kèm hồ sơ | Có trong bản này. |
@@ -57,14 +57,14 @@ Lựa chọn của bản MVP. Lựa chọn khi lên nền tảng nội bộ: m�
 | **Turso (libSQL)** | Cơ sở dữ liệu dùng chung của bản deploy: hồ sơ, cuộc gọi, ticket, trạng thái cuộc gọi, hạn mức ngày | Phân tích, truy vấn nặng |
 | **Bộ nhớ tiến trình** | Khoá lượt gọi, cửa sổ giới hạn tần suất, bộ nhớ đệm âm thanh | Bất cứ thứ gì phải đúng trên nhiều phiên |
 | **File JSON trong kho mã** | Dữ liệu mẫu, thư viện cuộc gọi phát lại | Dữ liệu thật, dữ liệu cá nhân |
-| **Claude API** | Hội thoại, gọi công cụ, kết quả có cấu trúc | Quyết định việc nhạy cảm (tiền, gian lận), phân nhóm |
+| **Claude API** | Hội thoại, gọi công cụ, kết quả có cấu trúc | Quyết định việc nhạy cảm (tiền, gian lận), chấm khả năng tự xử lý hay điểm khẩn |
 | **Google Cloud Speech** | Đọc (Text-to-Speech) và nghe (Speech-to-Text) tiếng Việt | Phát hiện hết lượt (làm ở trình duyệt) |
 
 ### Language split
 
 | Ngôn ngữ / gói | Dùng cho | Lý do |
 |----------------|----------|-------|
-| **TypeScript `shared/`** | Kiểu dữ liệu, hợp đồng API, mô hình phân nhóm, luật chăm sóc, luật chuyển người | Một định nghĩa cho cả ba phần; hàm thuần, kiểm thử không cần hạ tầng |
+| **TypeScript `shared/`** | Kiểu dữ liệu, hợp đồng API, mô hình khả năng tự xử lý, điểm khẩn, luật chăm sóc, luật chuyển người | Một định nghĩa cho cả ba phần; hàm thuần, kiểm thử không cần hạ tầng |
 | **TypeScript `services/http/`** | Tầng HTTP dùng chung: mã truy cập, giới hạn tần suất, token nội bộ | Hai dịch vụ cùng một lớp bảo vệ |
 | **TypeScript `services/data/`** | Sở hữu cơ sở dữ liệu, migration, repository, API công khai và nội bộ | Chỉ một nơi ghi dữ liệu |
 | **TypeScript `services/ai/`** | Agent, công cụ, giọng nói, bộ chấm thử | Tách khỏi dữ liệu để thay mô hình mà không đụng lưu trữ |
@@ -102,7 +102,7 @@ Cấu trúc thư mục:
 │   ├── http/            # Tầng HTTP dùng chung: mã truy cập, giới hạn tần suất, token nội bộ
 │   ├── data/            # Dịch vụ dữ liệu: routes/ (công khai, nội bộ), repos/, migrations/, seed/
 │   └── ai/              # Dịch vụ AI: agents/ (4 agent: Điều phối · Callbot · Cập nhật hồ sơ · Đánh giá), sim/ (merchant mô phỏng), lib/, tools.ts, kb/, tts.ts, stt.ts, eval/
-├── shared/              # Mã dùng chung: abc.ts (phân nhóm), config.ts (luật), journey.ts (kế hoạch), escalation.ts (chuyển người), handoff.ts, master.ts
+├── shared/              # Mã dùng chung: abc.ts (khả năng tự xử lý), urgency.ts (điểm khẩn, nhóm A / B / C), config.ts (luật), journey.ts (kế hoạch), escalation.ts (chuyển người), handoff.ts, master.ts
 ├── api/                 # Điểm vào của hàm Vercel: chạy cả hai dịch vụ trong một hàm
 ├── seed/                # Ghi dữ liệu mẫu
 ├── docs/                # Brief, PRD, user flow, runbook, rà soát giọng nói, hướng cải tiến
@@ -135,7 +135,7 @@ Cấu trúc thư mục:
 
 | Giao thức | Dịch vụ | Mục đích |
 |-----------|---------|----------|
-| REST / JSON | data-service `/api/v1` | Hồ sơ, phân nhóm, kế hoạch chăm sóc, ticket, sự cố, lịch gọi, cấu hình |
+| REST / JSON | data-service `/api/v1` | Hồ sơ, khả năng tự xử lý, điểm khẩn, kế hoạch chăm sóc, ticket, sự cố, lịch gọi, cấu hình |
 | REST + SSE | ai-service `/api/ai` | Lượt hội thoại (truyền từng đoạn), đọc, nghe, soạn nội dung |
 | REST / JSON | data-service `/internal/v1` | Chỉ cho ai-service: ngữ cảnh agent, ghi lượt gọi, thao tác thiết bị, ticket |
 | HTTPS | Claude API, Google Cloud Speech | Bên ngoài |
@@ -160,7 +160,7 @@ flowchart TD
     subgraph Backend["Một hàm Node (MVP) · hai dịch vụ"]
         DATA["data-service<br/>/api/v1 · /internal/v1<br/>hồ sơ · luật · lịch · ticket · hạn mức"]
         AI["ai-service<br/>/api/ai<br/>4 agent: Điều phối · Callbot · Cập nhật hồ sơ · Đánh giá"]
-        SHARED["shared/<br/>phân nhóm · luật chăm sóc · luật chuyển người"]
+        SHARED["shared/<br/>khả năng tự xử lý · điểm khẩn · luật chăm sóc · luật chuyển người"]
     end
 
     DB[("SQLite / Turso")]
@@ -191,10 +191,11 @@ Mọi mục dưới đây chạy thật trong bản này (Claude qua `services/a
 - **Thao tác hệ thống ngay trong cuộc gọi**: kiểm tra loa, phát âm thanh thử ra loa, khởi động lại loa từ xa, gia hạn SIM (một lần mỗi cuộc gọi), xem giao dịch gần đây, kiểm tra sự cố đang mở, tra cứu hướng dẫn, gửi link tự xử lý, tạo ticket, đặt lịch Sale/FO đến quán, ghi nhận merchant không muốn được gọi. Hub hiện từng thao tác đã thực hiện.
 - **Xác minh chủ cửa hàng** bằng 4 số cuối căn cước công dân trước khi đọc giao dịch, gia hạn SIM, khởi động lại loa hoặc gửi link; sai 3 lần thì chuyển người.
 - **Chuyển người đúng lúc**: luật cố định chạy trước model (nghi lừa đảo → Rủi ro; mất tiền, tranh chấp, số tiền lớn → CS thanh toán; muốn rời → Giữ chân; khiếu nại, xin gặp người → CS). Mỗi ca có hạn xử lý, quá hạn tự báo trưởng nhóm.
-- **Ghi kết quả sau cuộc gọi**: tóm tắt, vấn đề, cảm xúc, mức hài lòng, merchant đã tự làm được hay chưa; cập nhật hồ sơ và chấm lại nhóm tự xử lý (luật chấm ngay khi ghi, trong cùng một transaction). Khi nhóm, dải tin cậy, hàng chờ duyệt hoặc kênh chăm sóc đổi, Điều phối nhận tín hiệu `call_regrouped` và viết một câu giải thích vào Nhật ký thay đổi của merchant (làn tự động; còn 10 lượt thì dùng câu mẫu). Ca chuyển Sale/FO kèm hồ sơ: vấn đề, AI đã thử gì, vì sao chưa xong, bước tiếp theo.
-- **Phân nhóm tự xử lý A/B/C** theo mô hình 27 tín hiệu và 3 luật cứng, kèm lý do.
+- **Ghi kết quả sau cuộc gọi**: tóm tắt, vấn đề, cảm xúc, mức hài lòng, merchant đã tự làm được hay chưa; cập nhật hồ sơ và chấm lại khả năng tự xử lý (luật chấm ngay khi ghi, trong cùng một transaction). Khi nhãn khả năng tự xử lý, dải tin cậy, hàng chờ duyệt hoặc kênh chăm sóc đổi, Điều phối nhận tín hiệu `call_regrouped` và viết một câu giải thích vào Nhật ký thay đổi của merchant (làn tự động; còn 10 lượt thì dùng câu mẫu). Ca chuyển Sale/FO kèm hồ sơ: vấn đề, AI đã thử gì, vì sao chưa xong, bước tiếp theo.
+- **Khả năng tự xử lý** (Tự làm được / Cần hướng dẫn / Cần làm giúp) theo mô hình 27 tín hiệu và 3 luật cứng (`shared/src/abc.ts`), kèm độ tin cậy và lý do. Nhãn này không còn được gọi là nhóm: nó chỉ chọn kênh chăm sóc, nhịp nói trong cuộc gọi và hệ số k của điểm khẩn.
+- **Điểm khẩn và nhóm A / B / C theo mức khẩn** (`shared/src/urgency.ts`): điểm 0–100 từ 11 tín hiệu, gồm hai điểm dự đoán minh họa (tính bằng công thức trên dữ liệu mẫu) và chín luật trên thiết bị, giao dịch, ticket và sự cố. Nhóm A từ 60 điểm, nhóm B từ 30 đến 59 điểm, nhóm C dưới 30 điểm.
 - **Lên kế hoạch chăm sóc**: chọn kênh (tin trong ứng dụng hoặc AI gọi), lý do, nhịp theo cảm xúc, khung giờ gọi, tối đa 2 cuộc gọi chủ động trong 30 ngày, tôn trọng danh sách không gọi và nhóm đối chứng; kiểm tra merchant đã làm xong sau khi nhận tin, chưa xong thì gọi nhắc.
-- **Điều phối = cổng nhận tín hiệu: đường luật (0 token) + đường agent (LLM qua tool).** Mọi tín hiệu chăm sóc đi qua một cổng: `pathOf()` (`shared/src/signals.ts`) chọn đường, `dispatchSignal()` (`services/data/src/signals.ts`) chạy đường đó. Đường luật chạy đúng mã luật có sẵn (thông báo trong ứng dụng, lịch gọi, cuộc gọi nền) và không đánh thức mô hình; đường agent chuyển sang `handleSignal` của dịch vụ AI, mỗi loại tín hiệu một việc với bộ công cụ riêng. `merchant_registered`: bộ chấm chọn nhóm và lượt chăm sóc đầu tiên, Điều phối viết ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh (thông báo trong ứng dụng và loa cho mọi merchant trong phạm vi, tối đa 5 cuộc AI gọi cho P1 hoặc 3 cho P2, ưu tiên nhóm C); Điều phối đọc kế hoạch qua hai công cụ (`pham_vi_su_co`, `ke_hoach_kenh`, chỉ thấy số, không thấy mã merchant), soạn kịch bản AI gọi, câu loa đọc, tin trong ứng dụng và hai câu giải thích kế hoạch cho người duyệt; người phụ trách sửa và duyệt, duyệt xong thì hệ thống tính lại kế hoạch và gửi theo đó. `threshold_proposal`: hệ thống tính giá trị ngưỡng đề xuất, Điều phối viết lý do cho Admin. `call_regrouped`: sau cuộc gọi, luật đã chấm lại; chỉ khi có thay đổi đáng kể Điều phối mới viết lời giải thích, điểm và nhóm vẫn 100% do luật. `urgency_changed`: điểm khẩn của merchant đổi (chấm lại, cuộc gọi kết thúc, ticket đóng); luật đã tính điểm, Điều phối viết hai câu giải thích vì sao điểm đổi.
+- **Điều phối = cổng nhận tín hiệu: đường luật (0 token) + đường agent (LLM qua tool).** Mọi tín hiệu chăm sóc đi qua một cổng: `pathOf()` (`shared/src/signals.ts`) chọn đường, `dispatchSignal()` (`services/data/src/signals.ts`) chạy đường đó. Đường luật chạy đúng mã luật có sẵn (thông báo trong ứng dụng, lịch gọi, cuộc gọi nền) và không đánh thức mô hình; đường agent chuyển sang `handleSignal` của dịch vụ AI, mỗi loại tín hiệu một việc với bộ công cụ riêng. `merchant_registered`: bộ chấm cho nhãn khả năng tự xử lý và chọn lượt chăm sóc đầu tiên, Điều phối viết ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh (thông báo trong ứng dụng và loa cho mọi merchant trong phạm vi, tối đa 5 cuộc AI gọi cho P1 hoặc 3 cho P2, ưu tiên merchant Cần làm giúp); Điều phối đọc kế hoạch qua hai công cụ (`pham_vi_su_co`, `ke_hoach_kenh`, chỉ thấy số, không thấy mã merchant), soạn kịch bản AI gọi, câu loa đọc, tin trong ứng dụng và hai câu giải thích kế hoạch cho người duyệt; người phụ trách sửa và duyệt, duyệt xong thì hệ thống tính lại kế hoạch và gửi theo đó. `threshold_proposal`: hệ thống tính giá trị ngưỡng đề xuất, Điều phối viết lý do cho Admin. `call_regrouped`: sau cuộc gọi, luật đã chấm lại; chỉ khi có thay đổi đáng kể Điều phối mới viết lời giải thích, nhãn và độ tin cậy vẫn 100% do luật. `urgency_changed`: điểm khẩn của merchant đổi (chấm lại, cuộc gọi kết thúc, ticket đóng); luật đã tính điểm, Điều phối viết hai câu giải thích vì sao điểm đổi.
 - **Tín hiệu hành trình** (12 loại: sự cố, hỏi lại sau sự cố, loa mất kết nối khi vẫn bán, SIM sắp hết hạn, pin yếu, giao dịch tụt, chào mừng, nhắc gắn loa, kiểm tra giao dịch đầu, hỏi thăm sau giao dịch đầu, giữ chân, hỏi thăm định kỳ) đi đường luật của cổng: `planTouch` trong `shared/src/journey.ts` chọn, dịch vụ dữ liệu thực thi, 0 token. `planTouch` không phải công cụ của mô hình (kiểm thử `services/ai/src/arch.test.ts` khoá điều này).
 
 ---
@@ -210,11 +211,11 @@ Bản MVP chạy ngoài hạ tầng nội bộ. Bảng dưới là **đề xuấ
 | Ngôn ngữ | TypeScript / Node.js | Nền tảng nội bộ dùng Kotlin cho dịch vụ gRPC độ trễ thấp và Python cho job ML. **Cần quyết định:** chuyển phần luật (`shared/`) và data-service sang Kotlin, hay xin ngoại lệ runtime cho dịch vụ AI và giọng nói |
 | Build | npm workspaces | Target Bazel trong monorepo; format trước khi commit |
 | Review | Nhánh + pull request | Gerrit: một commit một review, amend, rebase `origin/master` |
-| Trạng thái merchant bền | Bảng `merchants`, `merchant_flags`, `group_overrides` | **HBase** cho hồ sơ chăm sóc; nhãn A / B / C lưu như một điểm mô hình theo merchant |
+| Trạng thái merchant bền | Bảng `merchants`, `merchant_flags`, `group_overrides` | **HBase** cho hồ sơ chăm sóc; nhãn khả năng tự xử lý và điểm khẩn lưu như điểm mô hình theo merchant |
 | Tìm kiếm merchant | `LIKE` trên SQLite | **Elasticsearch** |
-| Log vận hành, tính tín hiệu | Bảng `calls`, `call_lines`, `care_events`, `audit` | **BigQuery / Lakehouse**: log phân vùng theo ngày; SQL tính 27 tín hiệu có phiên bản |
+| Log vận hành, tính tín hiệu | Bảng `calls`, `call_lines`, `care_events`, `audit` | **BigQuery / Lakehouse**: log phân vùng theo ngày; SQL tính 27 tín hiệu khả năng tự xử lý, có phiên bản |
 | Nguồn dữ liệu merchant | File JSON mẫu | **M4B**: sự kiện qua Kafka, hồ sơ qua Merchant Profile API |
-| Việc theo lịch | Hub kích mỗi 15 giây | **Airflow DAG** (chấm nhóm hằng ngày, lập kế hoạch chăm sóc) + consumer Kafka cho sự kiện thời gian thực |
+| Việc theo lịch | Hub kích mỗi 15 giây | **Airflow DAG** (chấm khả năng tự xử lý và điểm khẩn hằng ngày, lập kế hoạch chăm sóc) + consumer Kafka cho sự kiện thời gian thực |
 | Nhóm đối chứng | Cờ `holdout` trong cơ sở dữ liệu | Cơ chế thử nghiệm dùng chung của nền tảng (gating theo experiment), mặc định darklaunch sau cờ |
 | PII | Che bằng biểu thức chính quy ở tầng API | Mã hoá trường PII bằng Vault Transit; không log điện thoại, căn cước, họ tên dạng rõ; SQL trả PII phải che hoặc gộp |
 | Mô hình ngôn ngữ | Gọi thẳng Claude API bằng khoá riêng | Theo chính sách dữ liệu nội bộ; đánh giá dịch vụ LLM dùng chung của công ty cho dữ liệu thật |
