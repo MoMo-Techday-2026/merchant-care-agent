@@ -121,6 +121,14 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     expect(ev(r.text, "handoff").some(e => e.handoff.to === "CS_PAYMENT")).toBe(over);
   });
 
+  it("lý do gọi lạ (vd tình huống sự cố cũ 'payment_error') → 400; lý do hợp lệ mở cuộc gọi với lý do đó", async () => {
+    const { app, kit } = await mk(llm);
+    await turn(app, { callId: uuid(), scenario: "payment_error" }).expect(400, { error: "bad_request" });
+    await data(kit).post("/internal/v1/calls/x1/start").set({ "x-internal-token": "t" }).send({ merchantId: "M-000002", scenario: "speaker_offline" }).expect(400);
+    const callId = uuid();
+    await turn(app, { callId, merchantId: "M-000002", scenario: "checkin" }).expect(200);
+    expect((await data(kit).get(`/api/v1/calls/${callId}`).set(D).expect(200)).body).toMatchObject({ trigger: "nurturing", reason: "Hỏi thăm" });
+  });
   it("đóng sau lời chào tính lượt gọi, chưa tính kết nối hay hỗ trợ incident", async () => {
     const { app, db } = await mk(llm);
     const incident = db.repos.incidents.create({

@@ -1,11 +1,12 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Map as MapIcon, MapPin, Search, Users } from 'lucide-react';
+import CaseMap, { type CaseTone } from '../components/CaseMap';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { HandoffRow } from '@mca/shared';
-import { acceptHandoff, useActor, useHandoffs } from '../services/api';
+import { acceptHandoff, useActor, useHandoffs, useMerchants } from '../services/api';
 import { date, noShout, now, num, plain, relative } from '../lib/format';
 import { useRoleStore } from '../stores';
-import { Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, useAction } from '../components/ui';
+import { Badge, Button, DataTable, ErrorState, Modal, PageTitle, Skeleton, useAction } from '../components/ui';
 import Handoffs, { canEditHandoff, resultLabel } from '../components/Handoffs';
 import { DateRangeFilter, useDateRange } from '../components/DateRange';
 import { PillSelect, SortSelect } from '../components/Filters';
@@ -30,6 +31,8 @@ function left(due: string) {
   const t = a >= 1440 ? `${Math.floor(a / 1440)} ngày` : a >= 60 ? `${Math.floor(a / 60)}h${a % 60 ? ` ${a % 60}m` : ''}` : `${a}m`;
   return m < 0 ? `quá ${t}` : `còn ${t}`;
 }
+/** Màu ghim trên bản đồ: cùng màu chấm trạng thái; ca khẩn chưa đóng cũng đỏ. */
+const caseTone = (h: HandoffRow): CaseTone => h.doneAt ? 'gray' : late(h) || h.priority === 'urgent' ? 'red' : h.takenAt ? 'blue' : 'orange';
 function Status({ h }: { h: HandoffRow }) {
   const [text, tone, sub]: [string, string, string] = h.doneAt ? ['Đã đóng', 'gray', h.doneResult ? resultLabel(h.doneResult) : date(h.doneAt)]
     : late(h) ? ['Quá hạn', 'red', `${h.takenAt ? 'Đã nhận' : 'Chưa nhận'} · ${left(h.slaDueAt)}`]
@@ -39,7 +42,7 @@ function Status({ h }: { h: HandoffRow }) {
 }
 
 export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
-  const fo = queue === 'FIELD', title = fo ? 'Sale / FO' : 'CS';
+  const fo = queue === 'FIELD', title = fo ? 'Sale/FO (offline)' : 'CS/telesale (online)';
   const [params, setParams] = useSearchParams();
   const range = useDateRange();
   const { data, isPending, refetch } = useHandoffs();
@@ -73,27 +76,33 @@ export default function Queues({ queue }: { queue: 'TELESALE' | 'FIELD' }) {
       ? <Button small variant="primary" disabled={pending} onClick={() => void run(() => acceptHandoff(h.id, by), `Đã nhận ca · ${noShout(h.storeName)}`)}>Nhận ca</Button>
       : <Button small onClick={() => open(h)}>Xem</Button> },
   ];
+  const showMap = fo && params.get('map') === '1', merchants = useMerchants().data?.items ?? [];
+  const urgentChip = <button type="button" className={`chip-toggle ${urgent ? 'on' : ''}`} aria-pressed={urgent} onClick={() => filter('urgent', urgent ? '' : '1')}>Chỉ ca khẩn</button>;
   return <>
-    <PageTitle title={title}/>
-    <p className="muted mb16">{fo ? 'Ca cần Sale/FO đến tận điểm bán: AI hoặc CS đã thử từ xa nhưng chưa xong.' : 'Ca AI chuyển cho các đội ở văn phòng (CS, CS thanh toán, Rủi ro, Giữ chân…) kèm hồ sơ cuộc gọi.'} Bấm một ca để xem hồ sơ và nhận hoặc đóng ca.</p>
-    <DateRangeFilter label="Ngày tạo ca" range={range}/>
+    <PageTitle title={title} actions={fo && <Button variant={showMap ? 'primary' : 'secondary'} aria-pressed={showMap} onClick={() => filter('map', showMap ? '' : '1')}>
+      <MapIcon size={15}/> {showMap ? 'Ẩn bản đồ' : 'Xem case trên bản đồ'}</Button>}/>
+    <div className="queue-toolbar">
+      <label className="search-box page-search"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc vấn đề" aria-label="Tìm ca"/></label>
+      <DateRangeFilter label="Ngày tạo ca" range={range}>
+        {!fo && <PillSelect label="Đội" value={team} options={[['', 'Tất cả'], ...teams.map(t => [t, t] as [string, string])]} onChange={v => filter('team', v)}/>}
+        {urgentChip}</DateRangeFilter>
+    </div>
+    {fo && <div className="team-size" aria-label="Quy mô đội Sale/FO (minh họa)">
+      <Badge tone="gray">minh họa</Badge>
+      <div className="team-size-box"><Users size={18}/><span>Tổng số sale</span><strong>{num(450)}</strong></div>
+      <div className="team-size-box"><MapPin size={18}/><span>Tổng số FO</span><strong>{num(10)}</strong></div>
+    </div>}
     {isPending ? <Skeleton/> : !data ? <ErrorState onRetry={() => void refetch()}/> : <>
       <div className="stat-tiles section-gap">
         {TILES.map(([k, name, hint]) => <button key={k} type="button" className={`ladder-step ${view === k ? 'on' : ''}`} aria-pressed={view === k} onClick={() => filter('view', k === 'open' ? '' : k)}>
           <span className="ladder-name">{name}</span><strong className={k === 'late' && count(k) ? 'late' : ''}>{num(count(k))} <span className="ladder-unit">ca</span></strong><small>{hint}</small>
         </button>)}
       </div>
-      <div className="list-toolbar">
-        <label className="search-box"><Search size={16}/><input value={params.get('q') ?? ''} onChange={e => filter('q', e.target.value)} placeholder="Tìm theo tên, mã merchant hoặc vấn đề" aria-label="Tìm ca"/></label>
-        <div className="toolbar-filters">
-          {!fo && <PillSelect label="Đội" value={team} options={[['', 'Tất cả'], ...teams.map(t => [t, t] as [string, string])]} onChange={v => filter('team', v)}/>}
-          <button type="button" className={`chip-toggle ${urgent ? 'on' : ''}`} aria-pressed={urgent} onClick={() => filter('urgent', urgent ? '' : '1')}>Chỉ ca khẩn</button>
-        </div>
-      </div>
+      {showMap && <CaseMap cases={items} merchants={merchants} tone={caseTone} onOpen={open}/>}
       <div className="list-head"><span><b>{num(items.length)}</b> ca {TILES.find(t => t[0] === view)![1].toLowerCase()}{range.text && <span className="muted"> · tạo {range.text}</span>}</span>
         <SortSelect value={sort} options={SORTS} onChange={v => filter('sort', v)}/>
       </div>
-      <DataTable key={view + sort} className="merchant-table" data={items} columns={columns} pageParam="trang"
+      <DataTable key={view + sort} className="merchant-table" data={items} columns={columns} pageParam="trang" onRowClick={open}
         empty={view === 'done' ? { title: 'Chưa có ca đã đóng', text: 'Thử chọn khoảng ngày khác.' } : { title: 'Không có ca đang chờ', text: 'Khi AI cần người hỗ trợ, ca mới hiện ở đây kèm hồ sơ cuộc gọi.' }}/>
       {selected && <Modal open drawer onClose={() => filter('ca', '')} title={noShout(selected.storeName)} description={`${selected.team} · tạo ${date(selected.createdAt)}`}>
         <div className="stack">

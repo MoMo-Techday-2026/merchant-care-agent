@@ -1,4 +1,4 @@
-import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision } from "./types.js";
+import type { CallRecord, DeviceConfirmation, Dossier, EnrichResult, Group, Handoff, HandoffPriority, MerchantProfile, Sentiment, SegmentResult, ShopClosed, Stage, Touch, TouchDecision, TouchTrigger } from "./types.js";
 import type { RuleConfig } from "./config.js";
 import type { MasterField, MasterGroup, MasterKey } from "./master.js";
 import type { CallJudge, CallOutcome, CallQuality, CallReview, CallTopic, JudgeAgreement } from "./quality.js";
@@ -268,3 +268,10 @@ export type TimelineTone = "green" | "orange" | "blue" | "gray";
 export interface TimelineStep { at: string; actor: string; text: string; result: string | null; tone: TimelineTone; callId: string | null }
 export interface TimelineCase { key: string; kind: "incident" | "proactive" | "inbound" | "handoff"; title: string; status: "done" | "open" | "watch"; from: string; to: string; steps: TimelineStep[] }
 export interface TimelineView { cases: TimelineCase[] }
+/** Gọi trực tiếp · lý do gọi ra chọn trước (Ops chọn): chỉ những việc chăm sóc có thật trong dữ liệu luật đã biết. Không có tình huống "sự cố": sự cố chỉ đến từ trang Sự cố đã duyệt. */
+export const CALL_SCENARIOS = {
+  sim_expiring: { kind: "nurture", label: "SIM sắp hết hạn", trigger: "sim_expiring", note: "SIM trong loa của quán sắp hết hạn, nhắc merchant gia hạn để loa không mất kết nối." },
+  checkin: { kind: "nurture", label: "Hỏi thăm", trigger: "nurturing", note: "Hỏi thăm định kỳ tình hình kinh doanh và việc dùng loa của quán." },
+} as const satisfies Record<string, { kind: "nurture"; label: string; trigger: TouchTrigger; note: string }>;
+export type CallScenario = keyof typeof CALL_SCENARIOS;
+export const CALL_SCENARIO_KEYS = Object.keys(CALL_SCENARIOS) as CallScenario[];

@@ -1,6 +1,6 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch, SIGNAL_ANSWERS, type CallRegroup } from "@mca/shared";
+import { CALL_OUTCOMES, CALL_SCENARIO_KEYS, type CallScenario, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch, SIGNAL_ANSWERS, type CallRegroup } from "@mca/shared";
 import type { Db } from "../db.js";
 import { HttpErr } from "../repos/ctx.js";
 import { clean } from "../pii.js";
@@ -73,9 +73,9 @@ export function registerInternal(r: Router, db: Db) {
     return res.json({ doNotCall: true });
   });
   r.post("/calls/:id/start", (req, res) => {
-    const p = z.object({ merchantId: z.string().min(1).max(40) }).safeParse(req.body);
+    const p = z.object({ merchantId: z.string().min(1).max(40), scenario: z.enum(CALL_SCENARIO_KEYS as [CallScenario, ...CallScenario[]]).optional() }).safeParse(req.body);
     if (!p.success) return bad(res);
-    try { return res.json(calls.startOutbound(req.params.id, p.data.merchantId)); }
+    try { return res.json(calls.startOutbound(req.params.id, p.data.merchantId, p.data.scenario)); }
     catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, ...(e.detail && { message: e.detail }) }); throw e; }
   });
   r.post("/devices/:merchantId/test-sound", (req, res) => {

@@ -2,7 +2,7 @@ import { actionKb, mockKb } from "./kb/mock.js";
 import express, { type Response, type Router } from "express";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
-import type { IncidentPlan, ThresholdAgentInput } from "@mca/shared";
+import { CALL_SCENARIO_KEYS, type CallScenario, type IncidentPlan, type ThresholdAgentInput } from "@mca/shared";
 import { createLlm, dailyBudget, DailyCapError, limitLlm, type Budget, type Llm } from "./llm.js";
 import type { KbEntry } from "./kb/search.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -17,7 +17,8 @@ import { autoPlay, CallError, finishCall, openTurn, runTurn, withLock, type Wire
 
 const readJson = <T>(rel: string, fallback: T): T => { try { return JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")); } catch { return fallback; } };
 
-const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]), utterance: z.string().trim().min(1).max(1000).nullable(), seq: z.number().int().min(0).max(200) });
+const TurnBody = z.object({ callId: z.string().uuid(), merchantId: z.string().min(1).max(40), direction: z.enum(["outbound", "inbound"]), utterance: z.string().trim().min(1).max(1000).nullable(), seq: z.number().int().min(0).max(200),
+  scenario: z.enum(CALL_SCENARIO_KEYS as [CallScenario, ...CallScenario[]]).optional() });
 const MerchantRef = z.object({ merchantId: z.string().min(1).max(40) });
 const pct = z.number().int().min(0).max(100), count = z.number().int().min(0).max(1_000_000);
 /** CONTRACT (threshold mode): numbers and one direction word only; an unknown key anywhere is refused, so no id, name or Ops reason can ride along. */

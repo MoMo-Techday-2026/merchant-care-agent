@@ -1,4 +1,4 @@
-import type { AgentWrite, CallFinished, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
+import type { AgentWrite, CallFinished, CallScenario, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
 import type { CallGuards } from "./tools.js";
 
@@ -17,7 +17,7 @@ export class CallError extends Error { constructor(readonly status: number, read
 
 export interface DataPort {
   context(merchantId: string, direction: "outbound" | "inbound"): Promise<AgentContext | null>;
-  startOutbound(id: string, merchantId: string): Promise<StoredCall | null>;
+  startOutbound(id: string, merchantId: string, scenario?: CallScenario): Promise<StoredCall | null>;
   markDoNotCall(merchantId: string, reason: string, unverified?: boolean): Promise<void>; // unverified: an inbound caller who never passed the owner check
   getCall(id: string): Promise<StoredCall | null>;
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
@@ -54,7 +54,7 @@ export function httpPort(baseUrl: string, token: string): DataPort {
   const enc = encodeURIComponent;
   return {
     context: (id, direction) => call("GET", `/agent-context/${enc(id)}?direction=${direction}`) as Promise<AgentContext | null>,
-    startOutbound: (id, merchantId) => call("POST", `/calls/${enc(id)}/start`, { merchantId }) as Promise<StoredCall | null>,
+    startOutbound: (id, merchantId, scenario) => call("POST", `/calls/${enc(id)}/start`, { merchantId, ...(scenario && { scenario }) }) as Promise<StoredCall | null>,
     markDoNotCall: async (merchantId, reason, unverified) => {
       if (!(await call("POST", `/agent-context/${enc(merchantId)}/dnc`, { reason, ...(unverified ? { unverified: true } : {}) }))) throw new CallError(404, "not_found");
     },

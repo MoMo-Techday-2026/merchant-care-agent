@@ -4,7 +4,8 @@ import { Grid3x3, MessageCircle, Mic, MicOff, MoreHorizontal, Phone, Video, Voic
 /** Who the merchant sees calling: MoMo's care line, whichever side dialled. */
 export const CALLER = { name: 'Chăm sóc chủ quán MoMo', number: '1900 5454 41' };
 
-export type PhoneState = 'idle' | 'ringing' | 'dialing' | 'connecting' | 'active' | 'ended';
+/** standby: a merchant is picked but nobody has called yet (the lock screen waits for the call). */
+export type PhoneState = 'idle' | 'standby' | 'ringing' | 'dialing' | 'connecting' | 'active' | 'ended';
 
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
@@ -29,6 +30,7 @@ function useClock() {
   useEffect(() => { const i = setInterval(() => setT(fmt()), 15_000); return () => clearInterval(i); }, []);
   return t;
 }
+const today = () => new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
 /** Keyboard on the answer slider: each separate → / ↑ press moves the knob a quarter and the 4th press answers.
  *  A held key (auto-repeat), Enter and Space do nothing, so no single key press places a call; ← / ↓ go back a step, Esc / Home back to the start. */
@@ -89,26 +91,32 @@ function Key({ icon: Icon, label, onClick, active, disabled, tone }: { icon: typ
 }
 
 /** An iPhone showing MoMo's care line calling (or being called), driven by the call in ConversationPanel. Buttons without a matching action in the browser call stay greyed. */
-export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, speaker, onSpeaker, muted, onMute, speaking }: {
+export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, speaker, onSpeaker, muted, onMute, speaking, battery = 86, lockHint }: {
   state: PhoneState; status?: string; onAnswer: () => void; onEnd: () => void; canStart: boolean;
   speaker?: boolean; onSpeaker?: () => void; muted: boolean; onMute?: () => void; speaking?: boolean;
+  /** Phone battery shown inside the status-bar icon. */ battery?: number;
+  /** Line under the lock-screen clock (idle / standby). */ lockHint?: string;
 }) {
   const sec = useTimer(state), clock = useClock();
   const top = state === 'active' ? mmss(sec) : state === 'ringing' ? 'Cuộc gọi đến…' : state === 'dialing' ? 'Sẵn sàng gọi' : state === 'connecting' ? 'đang gọi…'
-    : state === 'ended' ? `Cuộc gọi kết thúc · ${mmss(sec)}` : 'Chọn merchant để bắt đầu';
+    : state === 'ended' ? `Cuộc gọi kết thúc · ${mmss(sec)}` : state === 'standby' ? 'Chờ cuộc gọi' : 'Chọn merchant để bắt đầu';
   const inCall = state === 'active' || state === 'connecting';
   return <div className="iphone" aria-label={`Màn hình điện thoại merchant: ${CALLER.name}, ${top}`}>
     <div className="iphone-screen">
       <div className="iphone-status"><span>{clock}</span><span className="iphone-island" aria-hidden="true">{inCall && <i/>}</span>
-        <span className="iphone-icons" aria-hidden="true"><b className="sig"><i/><i/><i/><i/></b><b className="bat"/></span></div>
-      <div className="iphone-caller">
+        <span className="iphone-icons" aria-hidden="true"><b className="sig"><i/><i/><i/><i/></b><b className={`bat ${battery <= 20 ? 'low' : ''}`}>{Math.round(battery)}</b></span></div>
+      {state === 'idle' || state === 'standby' ? <div className="iphone-lock">
+        <small>{today()}</small>
+        <strong>{clock}</strong>
+        <p>{lockHint ?? top}</p>
+      </div> : <div className="iphone-caller">
         <small className={state === 'ended' ? 'ended' : ''}>{top}</small>
         <h2>{CALLER.name}</h2>
         <p>{CALLER.number}</p>
         {state === 'active' && status && <span className={`iphone-live ${speaking ? 'speaking' : ''}`}>{speaking ? <span className="eq" aria-hidden="true"><i/><i/><i/><i/></span> : <span className="live-dot" aria-hidden="true"/>}{status}</span>}
-      </div>
+      </div>}
       <div className="iphone-bottom">
-        {state === 'ringing' || state === 'idle' ? <>
+        {state === 'idle' || state === 'standby' ? <span className="iphone-lock-foot" aria-hidden="true"/> : state === 'ringing' ? <>
           <div className="iphone-pair"><div className="iphone-mini"><span><MessageCircle size={18}/></span>Tin nhắn</div><div className="iphone-mini"><span><Voicemail size={18}/></span>Thư thoại</div></div>
           <SlideToAnswer onAnswer={onAnswer} disabled={!canStart}/>
         </> : state === 'dialing' ? <div className="iphone-grid single">

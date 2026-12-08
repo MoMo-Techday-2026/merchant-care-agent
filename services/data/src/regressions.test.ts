@@ -298,3 +298,18 @@ describe("Tạo sự cố từ file CSV", () => {
     await request(app).post("/api/v1/incidents").set(P).set("Idempotency-Key", "csv-long").send(body(ids, "x".repeat(121))).expect(400);
   });
 });
+
+describe("Gọi trực tiếp: lý do gọi chọn trước khi gọi", () => {
+  it("a picked reason opens the call with its trigger and an Ops note, outside the 30-day cap, through the signal gateway; DNC and holdout are never called; no incident reason exists", async () => {
+    const { db } = mk(() => NOW), { calls, merchants } = db.repos;
+    const { SIGNAL_COUNTS } = await import("./signals.js"), before = SIGNAL_COUNTS.rule;
+    expect(calls.startOutbound("sc1", "M-000002", "sim_expiring")).toMatchObject({ trigger: "sim_expiring", reason: "SIM sắp hết hạn", purpose: { source: "ops", trigger: "sim_expiring" } });
+    expect(calls.startOutbound("sc2", "M-000004", "checkin")).toMatchObject({ trigger: "nurturing", purpose: { source: "ops" } });
+    expect(SIGNAL_COUNTS.rule - before).toBe(2); // each through the gateway's rule path
+    merchants.setDnc("M-000005", true, "test", "test");
+    expect(() => calls.startOutbound("sc3", "M-000005", "checkin")).toThrow();
+    db.raw.prepare("INSERT INTO merchant_flags(merchant_id, flag, set_at) VALUES ('M-000006', 'holdout', ?)").run(NOW.toISOString());
+    expect(() => calls.startOutbound("sc4", "M-000006", "checkin")).toThrow("no_call_planned");
+    expect(() => calls.startOutbound("sc5", "M-000007", "payment_error" as never)).not.toThrow(); // an unknown reason is ignored by the repo (the routes refuse it: 400)
+  });
+});
