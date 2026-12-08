@@ -105,7 +105,7 @@ Cấu trúc thư mục:
 ├── shared/              # Mã dùng chung: abc.ts (phân nhóm), config.ts (luật), journey.ts (kế hoạch), escalation.ts (chuyển người), handoff.ts, master.ts
 ├── api/                 # Điểm vào của hàm Vercel: chạy cả hai dịch vụ trong một hàm
 ├── seed/                # Ghi dữ liệu mẫu
-├── docs/                # Brief, PRD, user flow, rà soát kiến trúc, thiết kế và kế hoạch
+├── docs/                # Brief, PRD, user flow, runbook, rà soát giọng nói, hướng cải tiến
 ├── Dockerfile           # Ba đích: data, ai, hub
 ├── docker-compose.yml
 └── vercel.json
