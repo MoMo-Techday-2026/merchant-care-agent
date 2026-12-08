@@ -1500,3 +1500,58 @@ tbody tr.row-click,tbody tr:has(td a[href]),tbody tr:has(td .cell-btn){cursor:po
 .live-row.with-notes>.call-live{height:100%}
 .live-row .merchant-notes{height:100%}
 .live-row .merchant-notes>.notes-card:last-child{flex:1}
+
+/* Điều phối chăm sóc · ma trận: cột = 4 bước leo thang, hàng = Case sự cố / Chăm sóc nuôi dưỡng (mỗi hàng một khung bao cả 4 bước) */
+.care-matrix{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+.care-matrix-row{display:grid;grid-template-columns:170px minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr);gap:8px;align-items:stretch;padding:10px;border:1px solid transparent;border-radius:18px}
+.care-matrix-row.head{padding-top:0;padding-bottom:0;align-items:end}
+.care-matrix-row .ladder-arrow{align-self:center;justify-self:center}
+.care-matrix-step{display:flex;flex-direction:column;gap:2px;padding:0 4px 2px}
+.care-matrix-step .ladder-name{font-size:14px;font-weight:700;color:#1F1F24}
+.care-matrix-step small{color:var(--muted);font-size:12px!important;line-height:1.5}
+.care-matrix-label{display:flex;align-items:center;gap:7px;padding:0 6px;font-size:13px;font-weight:700}
+.care-matrix-cell{display:flex;align-items:center;padding:12px 16px;border:1px solid;border-radius:13px;font:inherit;color:inherit;text-align:left;cursor:pointer;
+  transition:transform .35s var(--lift-ease),box-shadow .25s var(--ds-ease),background .25s var(--ds-ease),border-color .25s var(--ds-ease)}
+.care-matrix-cell:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(43,51,59,.08)}
+.care-matrix-cell strong{font-size:26px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums}
+.care-matrix-row.incident{background:linear-gradient(160deg,rgba(255,241,240,.92),rgba(254,228,226,.78));border-color:#FECDCA;box-shadow:var(--glass-shadow)}
+.care-matrix-row.incident .care-matrix-label,.care-matrix-row.incident strong{color:#B42318}
+.care-matrix-row.incident .care-matrix-cell{background:rgba(255,255,255,.6);border-color:#FECDCA}
+.care-matrix-row.incident .care-matrix-cell.on{border-color:#F04438;background:#fff;box-shadow:0 0 0 3px rgba(240,68,56,.18)}
+.care-matrix-row.care{background:var(--glass-sheen),var(--glass-fill);border-color:var(--glass-line);box-shadow:var(--glass-shadow);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
+.care-matrix-row.care .care-matrix-label{color:#067647}
+.care-matrix-row.care strong{color:#1F1F24}
+.care-matrix-row.care .care-matrix-cell{background:rgba(255,255,255,.72);border-color:rgba(230,230,234,.9)}
+.care-matrix-row.care .care-matrix-cell.on{background:linear-gradient(160deg,rgba(255,236,246,.9),rgba(255,214,234,.55));border-color:rgba(216,44,139,.45);box-shadow:0 0 0 3px var(--ds-p15)}
+@media (max-width:1100px){.care-matrix-row{grid-template-columns:120px minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr) 16px minmax(0,1fr);gap:6px}}
+.care-matrix-row{grid-template-columns:190px minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr)}
+.care-matrix-row.head{align-items:start}
+.care-matrix-row.head .ladder-arrow{align-self:start;margin-top:2px}
+.care-matrix-label{white-space:nowrap}
+
+/* Menu bên: 3 khung nhóm (Kênh chăm sóc, Tổng quan, Cấu hình) trắng hơn một chút */
+.nav-group{background:var(--glass-sheen),linear-gradient(160deg,rgba(255,255,255,.96) 0%,rgba(255,252,254,.86) 100%)}
+
+/* Điều phối chăm sóc: tên mỗi bước trong một khung */
+.care-matrix-row.head{align-items:stretch}
+.care-matrix-row.head .ladder-arrow{align-self:center;margin-top:0}
+.care-matrix-step{padding:12px 14px;border-radius:14px;background:var(--glass-sheen),var(--glass-fill);border:1px solid var(--glass-line);box-shadow:var(--glass-shadow);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur)}
+
+/* số case sự cố tăng: nhấp nháy trong lúc đếm */
+@keyframes count-blink{0%,100%{opacity:1;text-shadow:0 0 0 rgba(240,68,56,0)}50%{opacity:.35;text-shadow:0 0 14px rgba(240,68,56,.55)}}
+@keyframes count-ring{0%,100%{box-shadow:0 0 0 0 rgba(240,68,56,0)}50%{box-shadow:0 0 0 5px rgba(240,68,56,.22)}}
+.count-up.counting{animation:count-blink .9s ease-in-out infinite}
+.care-matrix-cell:has(.count-up.counting){border-color:#F04438;animation:count-ring .9s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.count-up.counting,.care-matrix-cell:has(.count-up.counting){animation:none}}
+
+/* Giai đoạn sự cố (2 giờ sau khi tạo sự cố): số cạnh menu là tam giác đỏ nhấp nháy nhẹ; thanh trên cùng có nhãn báo */
+@keyframes phase-pulse{0%,100%{opacity:1}50%{opacity:.55}}
+.nav-count.tri,.nav-link.active .nav-count.tri{position:relative;display:inline-grid;place-items:end center;min-width:0;width:26px;height:22px;padding:0 0 2px;border-radius:0;
+  background:#F04438;color:#fff;clip-path:polygon(50% 0,100% 100%,0 100%);box-shadow:none;animation:phase-pulse 1.6s ease-in-out infinite}
+.nav-count.tri span{font-size:10px;font-weight:800;line-height:12px}
+.incident-phase{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:1px solid #FECDCA;background:linear-gradient(160deg,#FFF1F0,#FEE4E2);
+  color:#B42318;font-weight:700;font-size:14px;text-decoration:none;animation:phase-pulse 1.6s ease-in-out infinite}
+.incident-phase:hover{background:#FEE4E2}
+@media (prefers-reduced-motion:reduce){.nav-count.tri,.incident-phase{animation:none}}
+.nav-count.tri,.nav-link.active .nav-count.tri{width:30px;height:26px;padding-bottom:3px}
+.nav-count.tri span{font-size:11px;line-height:13px}
