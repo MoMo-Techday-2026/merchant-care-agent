@@ -6,7 +6,7 @@ import { readSse } from './sse';
 import { toolLine } from '../lib/callActions';
 import { now } from '../lib/format';
 import { callerVerified, finalizeStep, onRejected, settle } from './turn';
-import { bargeInSupported, createSpeechQueue, listenOnce, pausePlayback, releaseMic, soundsUnfinished, sttSupported, voiceFlag, VoiceInputError, type AudioOutput } from './voice';
+import { bargeInSupported, createSpeechQueue, diagTurn, lastSpoken, marks, phoneDiag, listenOnce, pausePlayback, releaseMic, soundsUnfinished, sttSupported, voiceFlag, VoiceInputError, type AudioOutput } from './voice';
 
 export type Direction = 'inbound' | 'outbound';
 export const MAX_UTTERANCE_LENGTH = 1000;
@@ -257,7 +257,7 @@ export function useCall(initialVoice = false) {
   function update(s: Session, seq: number, ended: boolean) {
     s.seq=seq;
     s.ended=ended;
-    if (ended) {stopListening();releaseMic();}
+    if (ended) {stopListening();releaseMic();phoneDiag('end');}
     setCall({...s});
   }
 
@@ -333,6 +333,7 @@ export function useCall(initialVoice = false) {
     const add=(line: Line)=>{lines.push(line); if(active.current===s)setPending([...lines]);};
     if (utterance!==null) add({role:'merchant',text:utterance,at:now().toISOString()});
     askedForId.current=false;
+    marks.reply=marks.audio=undefined;
     setRetry(undefined);
     setStatus(voiceEnabled.current ? 'Đang xử lý…' : 'AI đang trả lời…');
     const response=await post('/api/ai/calls/turn',{callId:s.id,merchantId:s.merchantId,direction:s.direction,utterance,seq:s.seq,...(s.scenario&&s.direction==='outbound'&&{scenario:s.scenario})}).catch(()=>null);
@@ -368,6 +369,7 @@ export function useCall(initialVoice = false) {
       }
       if (event==='voice' && typeof data.rate==='number') s.rate=data.rate;
       if (event==='say' && typeof data.text==='string') {
+        marks.reply??=Date.now();
         const text=data.text, joined=typeof data.line==='string' ? lines.map(line=>line.role).lastIndexOf('agent') : -1;
         const at=joined>=0 ? lines[joined]!.at : now().toISOString(); // a joined line keeps the time its opening was said
         if (joined>=0) lines.splice(joined,1); // the opening and the clip that continues it are one line (heard as two)
@@ -384,6 +386,8 @@ export function useCall(initialVoice = false) {
     }).catch(()=>undefined);
     await audio?.drain();
     if (active.current!==s || capped) return 'lost';
+    const cut=!!audio && playback.current!==audio; // a barge-in or Ngắt lời stopped the AI's voice during this turn
+    diagTurn();
     if (audio && playback.current===audio) stopPlayback();
     const outcome=settle(events);
     setPending([]);
@@ -393,6 +397,18 @@ export function useCall(initialVoice = false) {
     if (transfer) setHandoff(transfer);
     setCommitted(current=>[...current,...lines]);
     lastAgent.current=lines.filter(line=>line.role==='agent').at(-1)?.text ?? lastAgent.current;
+    // the turn ends the call: talk in the pause before its closing line (a handoff's is held until the end commits) cancelled it, and the
+    // merchant's words have no turn left; the closing is still said, mic off, then the call ends
+    const goodbye=lines.filter(line=>line.role==='agent').at(-1)?.text;
+    if (outcome.ended && cut && goodbye && goodbye!==lastSpoken() && voiceEnabled.current && !s.ending) {
+      stopListening();
+      const bye: ReturnType<typeof createSpeechQueue>=createSpeechQueue(playing=>{ if (active.current===s && playback.current===bye) setSpeaking(playing); },()=>s.rate);
+      playback.current=bye;
+      bye.enqueue(goodbye);
+      await bye.drain();
+      if (active.current!==s) return 'lost';
+      if (playback.current===bye) stopPlayback();
+    }
     update(s,outcome.seq,outcome.ended);
     if (result) finish(s,result);
     else if (s.ended) await awaitFinished(s);

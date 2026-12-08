@@ -3,6 +3,7 @@ export const setCode = (c: string) => sessionStorage.setItem("mca.code", c);
 /** The live phone (/phone) holds no access code: its session token, and the open call its voice requests belong to. */
 let phone: { session?: string; call?: string } = {};
 export const setPhone = (p: { session?: string; call?: string }) => { phone = { ...phone, ...p }; };
+export const onPhone = () => !!phone.session;
 const auth = (): Record<string, string> => ({ "x-access-code": code(), ...(phone.session ? { "x-phone-session": phone.session } : {}), ...(phone.call ? { "x-call-id": phone.call } : {}) });
 const MSG: Record<string, string> = { no_call_planned: "Merchant hiện chưa có kế hoạch AI gọi", call_mismatch: "Cuộc gọi thuộc merchant khác", call_busy: "Cuộc gọi đang xử lý", merchant_busy: "Merchant đang trong một cuộc gọi khác, thử lại sau ít phút", busy: "Hệ thống đang bận", bad_scope: "Không có merchant phù hợp với phạm vi đã chọn", bad_request: "Dữ liệu không hợp lệ, vui lòng kiểm tra các trường", not_found: "Không tìm thấy", already_taken: "Ca đã có người nhận", not_taken: "Cần nhận ca trước khi đóng",
   access_code: "Sai mã truy cập", rate_limit: "Hệ thống đang bận, thử lại sau ít phút", daily_cap: "Đã hết lượt dùng hôm nay", version_conflict: "Dữ liệu vừa được người khác cập nhật, tải lại rồi thử lại",

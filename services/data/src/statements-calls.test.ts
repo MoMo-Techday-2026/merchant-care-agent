@@ -115,6 +115,7 @@ export async function scenario() {
 afterEach(() => { vi.unstubAllEnvs(); });
 describe(`statement budget, call / tick / replay / incident paths under worst-case load (< ${BUDGET} per request)`, () => {
   it("every step stays under budget and succeeds", async () => {
+    vi.stubEnv("SCHEDULE_MAX_ACTIVE", "100"); // the claim walks every due row (worst case), not stopped by the simulated-call cap
     const { seen, bodies, db } = await scenario();
     console.log(JSON.stringify(seen, null, 1));
     expect(Object.entries(bodies).filter(([, b]) => (b as { status: number }).status >= 300).map(([k, b]) => [k, b])).toEqual([]);
