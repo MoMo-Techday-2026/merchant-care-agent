@@ -55,14 +55,14 @@ export default function CaseMap({ cases, merchants, tone, onOpen }: { cases: Han
     else m.fitBounds(VIETNAM);
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <Card title={<span className="inline"><MapPin size={18}/>Case trên bản đồ</span>} className="case-map-card"
-    description={`${pins.length} case đang hiển thị${missing ? ` · ${missing} case chưa xác định được vị trí` : ''} · vị trí theo quận/huyện của merchant`}>
+  return <Card title={<span className="inline"><MapPin size={18}/>Ca trên bản đồ</span>} className="case-map-card"
+    description={`${pins.length} ca đang hiển thị${missing ? ` · ${missing} ca chưa xác định được vị trí` : ''} · vị trí theo quận/huyện của merchant`}>
     <div className="card-body case-map-body">
-      <div className="case-map" ref={box} aria-label="Bản đồ case Sale/FO"/>
+      <div className="case-map" ref={box} aria-label="Bản đồ ca Sale/FO"/>
       <aside className="case-map-side">
         <div className="case-legend">{(Object.keys(TONE_TEXT) as CaseTone[]).map(t => <span key={t}><span className={`status-dot ${t}`}/>{TONE_TEXT[t]}</span>)}</div>
         {picked ? <PickedCase h={picked} row={rows.get(picked.merchantId)} tone={tone(picked)} onOpen={() => onOpen(picked)}/>
-          : <p className="muted tiny">Bấm vào một ghim trên bản đồ để xem case.</p>}
+          : <p className="muted tiny">Bấm vào một ghim trên bản đồ để xem ca.</p>}
       </aside>
     </div>
   </Card>;

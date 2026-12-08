@@ -197,10 +197,10 @@ describe("portal", () => {
     expect(inc.items.length).toBe(5); expect(typeof inc.serverNow).toBe("string");
     await request(app).get(`/api/v1/merchants/lookup?q=${"x".repeat(41)}`).set(H).expect(400);
   });
-  it("master-data: catalog 11 nhóm / 77 trường (bộ trường mới); list 66 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
+  it("master-data: catalog 12 nhóm / 79 trường (bộ trường mới + ML prediction); list 66 dòng, phân trang, zod; mask; nhiều cửa hàng", async () => {
     const { app } = mk();
     const cat = (await request(app).get("/api/v1/master-data/catalog").set(H).expect(200)).body;
-    expect(cat.groups).toHaveLength(11); expect(cat.fields).toHaveLength(77); expect(cat.fields[0].key).toBe("mid");
+    expect(cat.groups).toHaveLength(12); expect(cat.fields).toHaveLength(79); expect(cat.fields[0].key).toBe("mid");
     const first = (await request(app).get("/api/v1/master-data").set(H).expect(200)).body;
     expect(first).toMatchObject({ total: 67, page: 1, size: 20 }); expect(first.items).toHaveLength(20);
     expect((await request(app).get("/api/v1/master-data?page=4&size=20").set(H)).body.items).toHaveLength(7);

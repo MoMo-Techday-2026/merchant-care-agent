@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { now, num } from '../lib/format';
+import { useIncidents } from '../services/api';
 import { Badge, Card, Tabs } from './ui';
 
-/** Nguồn ghi nhận sự cố. Số minh họa: chưa nối nguồn thật (ticket CS, nhóm hỗ trợ merchant, dữ liệu thanh toán). */
+/** Nguồn ghi nhận sự cố. CS, nhóm hỗ trợ merchant, dữ liệu thanh toán: số minh họa, chưa nối nguồn thật.
+ * Incident nhập tay: số thật, đếm sự cố tạo bằng nút "Tạo sự cố" theo giờ tạo (mọi trạng thái), nên tạo xong một sự cố thì đường này và đường Tất cả tăng ngay. */
 const SOURCES = [
   { key: 'cs', name: 'CS', color: '#3F8FED', base: 1.6 },
   { key: 'happy', name: 'Nhóm hỗ trợ merchant', color: '#D82C8B', base: 1.1 },
   { key: 'payment', name: 'Dữ liệu thanh toán', color: '#F79009', base: 2.2 },
 ] as const;
 type Source = (typeof SOURCES)[number]['key'];
-const FILTERS: [string, string][] = [['all', 'Tất cả'], ...SOURCES.map(s => [s.key, s.name] as [string, string])];
+const MANUAL = { key: 'manual', name: 'Incident nhập tay', color: '#7759D2' } as const, HOUR = 3_600_000;
+const LINES = [...SOURCES, MANUAL];
+const FILTERS: [string, string][] = [['all', 'Tất cả'], ...LINES.map(s => [s.key, s.name] as [string, string])];
 
 /** Cùng giờ, cùng nguồn → cùng số (ổn định giữa các lần render); ban ngày nhiều hơn ban đêm. */
 function sample(source: Source, at: Date) {
@@ -23,17 +27,20 @@ function sample(source: Source, at: Date) {
 
 /** Sự cố được raise theo giờ, 24 giờ gần nhất: chỉ đếm số, không nêu sự cố nào. */
 export default function IncidentHourly() {
-  const [filter, setFilter] = useState('all');
-  const end = Math.floor(now().getTime() / 3_600_000) * 3_600_000;
-  const data = useMemo(() => Array.from({ length: 24 }, (_, i) => {
-    const at = new Date(end - (23 - i) * 3_600_000), row: Record<string, number | string> = { hour: `${String((at.getUTCHours() + 7) % 24).padStart(2, '0')}:00` };
-    let all = 0; for (const s of SOURCES) { const n = sample(s.key, at); row[s.key] = n; all += n; }
-    row.all = all; return row;
-  }), [end]);
-  const line = filter === 'all' ? { key: 'all', name: 'Tất cả', color: '#2B333B' } : SOURCES.find(s => s.key === filter)!;
+  const [filter, setFilter] = useState('all'), incidents = useIncidents().data?.items;
+  const end = Math.floor(now().getTime() / HOUR) * HOUR;
+  const data = useMemo(() => {
+    const created = (incidents ?? []).map(i => Date.parse(i.createdAt));
+    return Array.from({ length: 24 }, (_, i) => {
+      const at = new Date(end - (23 - i) * HOUR), row: Record<string, number | string> = { hour: `${String((at.getUTCHours() + 7) % 24).padStart(2, '0')}:00` };
+      let all = 0; for (const s of SOURCES) { const n = sample(s.key, at); row[s.key] = n; all += n; }
+      row.manual = created.filter(t => t >= at.getTime() && t < at.getTime() + HOUR).length; // giờ cuối = giờ hiện tại, gồm sự cố vừa tạo
+      row.all = all + (row.manual as number); return row;
+    });
+  }, [end, incidents]);
+  const line = filter === 'all' ? { key: 'all', name: 'Tất cả', color: '#2B333B' } : LINES.find(s => s.key === filter)!;
   const total = data.reduce((n, r) => n + (r[line.key] as number), 0);
-  return <Card title={<span className="inline wrap">Sự cố ghi nhận theo giờ<Badge tone="gray">minh họa</Badge></span>}
-    description="Số sự cố ghi nhận mỗi giờ theo nguồn, không nêu là sự cố nào"
+  return <Card title={<span className="inline wrap">Sự cố ghi nhận theo giờ{filter !== 'manual' && <Badge tone="gray">minh họa</Badge>}</span>}
     action={<Tabs items={FILTERS} value={filter} onChange={setFilter}/>}>
     <div className="card-body incident-hourly"><div className="chart" style={{ height: 240 }} aria-label={`Số sự cố được raise theo giờ, ${line.name}`}>
       <ResponsiveContainer><LineChart data={data} margin={{ left: 0, right: 18, top: 12, bottom: 0 }}>

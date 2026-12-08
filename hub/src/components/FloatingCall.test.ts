@@ -21,8 +21,8 @@ describe('FloatingCall', () => {
     expect(html).toMatch(/aria-label="Tắt"/);
   });
   it('không hiện ở tab Gọi trực tiếp (điện thoại đã có trên trang) và khi không có cuộc gọi', () => {
-    expect(at('/ai-calls')).toBe('');
     expect(at('/ai-calls?tab=live')).toBe('');
+    expect(at('/ai-calls')).toContain('Cuộc gọi đang diễn ra'); // mở trang thì vào tab đầu (Đang diễn ra); Gọi trực tiếp (BGK demo) nằm cuối
     expect(at('/ai-calls?tab=logs')).toContain('Cuộc gọi đang diễn ra');
     state.call = undefined;
     expect(at('/dashboard')).toBe('');

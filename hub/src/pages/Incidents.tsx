@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronUp, LoaderCircle, Plus } from 'lucide-react';
 import { scopePreview } from '../lib/scopePreview';
 import type { IncidentNextStatus, IncidentStatus, IncidentView } from '@mca/shared';
@@ -15,6 +15,8 @@ import { backTo, RETURNING } from '../lib/backTo';
 import { Badge, Button, Card, DataTable, EmptyState, ErrorState, Field, PageTitle, Skeleton, Tabs, useAction } from '../components/ui';
 import { FieldSelect } from '../components/Filters';
 import IncidentHourly from '../components/IncidentHourly';
+import IncidentFlowModal, { useCareSteps, type IncidentFlowState } from '../components/IncidentFlow';
+import { countsOf } from '../components/CareMatrix';
 import { merchantColumns } from './Merchants';
 import IncidentMessageFields, { messageTooLong } from '../components/IncidentMessage';
 export { default as IncidentCreate } from './IncidentCreate';
@@ -117,6 +119,7 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
   const [draftError,setDraftError]=useState('');
   const [note,setNote]=useState<string|null>(null);
   const by=actor;
+  const care=useCareSteps(); // ma trận Điều phối lúc chưa duyệt: popup sau khi duyệt so với số này
 
   async function suggest() {
     setDrafting(true);setDraftError('');
@@ -129,8 +132,10 @@ function ApprovalForm({incident}: {incident:IncidentView}) {
   function submit(e:FormEvent) {
     e.preventDefault();
     const {approvedMessage,soundboxText,inapp}=message;
+    // duyệt: sang chi tiết sự cố kèm popup luồng điều phối chăm sóc (số trước lúc duyệt + những gì vừa gửi)
+    const incidentFlow:IncidentFlowState|undefined=action==='approve'?{before:care&&countsOf(care),notified:n,speaker:scope.plan?.speaker.length??0,calls}:undefined;
     void run(()=>approveIncident(incident.id,version,action,by,reason.trim()||undefined,
-      action==='approve'?{approvedMessage,soundboxText,inapp}:undefined),'Đã cập nhật sự cố',()=>navigate('/incidents/'+incident.id));
+      action==='approve'?{approvedMessage,soundboxText,inapp}:undefined),'Đã cập nhật sự cố',()=>navigate('/incidents/'+incident.id,incidentFlow&&{state:{incidentFlow}}));
   }
   const mayEdit=can(role,'incidents','edit')&&incident.status==='PENDING_APPROVAL';
   const scope=useScope(incident),n=scope.plan?.inApp.length??incident.affectedCount,calls=scope.plan?.call.proposed.length??0;
@@ -175,6 +180,7 @@ export function IncidentDetail() {
   const actor=useActor();
   const {run,pending}=useAction();
   const scope=useScope(inc);
+  const loc=useLocation(),navigate=useNavigate(),flow=(loc.state as {incidentFlow?:IncidentFlowState}|null)?.incidentFlow; // vừa duyệt xong (từ trang duyệt)
   if (isPending)return <Skeleton/>;
   if(!inc)return error&&'status' in error&&error.status===404?<EmptyState title="Không tìm thấy sự cố" text="Mã sự cố không đúng hoặc đã bị xóa."/>:<ErrorState onRetry={()=>void refetch()}/>;
   const affected=merchants.filter(m=>inc.affectedMerchantIds.includes(m.id));
@@ -214,6 +220,7 @@ export function IncidentDetail() {
         <strong>{plain(item.label)}</strong><small>{date(item.at)} · {plain(item.by)||'Hệ thống'}</small>{item.reason&&<p>{plain(item.reason)}</p>}
       </li>)}</ol>:<span className="muted">Chưa có nhật ký.</span>}</div></Card>
     </div>
+    {flow&&!waiting&&<IncidentFlowModal title={inc.title} affected={inc.affectedCount} flow={flow} onClose={()=>navigate(loc.pathname+loc.search,{replace:true,state:null})}/>}
     <div className="section-gap">{waiting?<ScopeCard incident={inc} s={scope}/>:<Card title={`Merchant bị ảnh hưởng · ${num(affected.length)}`}>
       {affected.length?<DataTable className="merchant-table" data={affected} columns={cols} pageSize={10} pageParam="trang"/>:<div className="card-body"><span className="muted">Chưa có merchant được gắn.</span></div>}
     </Card>}</div>

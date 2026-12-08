@@ -49,7 +49,7 @@ export default function Register() {
       if (r.status === 201 && body?.id) {
         await client.invalidateQueries();
         toast.success('Đã đăng ký cửa hàng');
-        nav('/master-data?tab=merchants&q=' + encodeURIComponent(body.id));
+        nav('/master-data?tab=urgent&q=' + encodeURIComponent(body.id));
       } else if (r.status === 409) setError({ text: 'Số điện thoại này đã đăng ký cửa hàng.', id: body?.id });
       else if (r.status === 400 && body?.fields) {
         setErrors(body.fields);

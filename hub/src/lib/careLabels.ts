@@ -1,7 +1,12 @@
 import type {CareType,Channel} from '../types/domain';
 export const careTypes:CareType[]=['A','B','C'];
-export const careLabels:Record<CareType,string>={A:'Tự xử lý được',B:'Tự xử lý được nếu được hỗ trợ',C:'Không tự xử lý được'};
+export const careLabels:Record<CareType,string>={A:'Tự làm được',B:'Cần hướng dẫn',C:'Cần làm giúp'}; // khớp CARE_LABEL (shared/src/orchestrate.ts)
 export const careDefinitions:Record<CareType,string>={A:'Nhận tin trong ứng dụng có nút tự làm.',B:'AI gọi ngắn và hướng dẫn; bí một lần thì hỗ trợ như nhóm C.',C:'AI gọi, trấn an và làm giúp từ xa; chưa xong thì chuyển CS hoặc Sale/FO. Không yêu cầu merchant tự thao tác.'};
+/** Tab "Mức độ urgent" (Dữ liệu merchant): cùng dữ liệu nhóm A/B/C, mức urgent cũng gọi là A / B / C: A Khẩn, B Hơi khẩn, C Bình thường. */
+export const urgencyLabels:Record<CareType,string>={A:'Khẩn',B:'Hơi khẩn',C:'Bình thường'};
+/** Màu mức urgent: A đỏ · B cam · C xanh biển (lớp .u-red / .u-orange / .u-blue trong style.css; urgencyColors cho tia sáng ở GroupFlow và biểu đồ theo ngày). */
+export const urgencyTone:Record<CareType,'red'|'orange'|'blue'>={A:'red',B:'orange',C:'blue'};
+export const urgencyColors:Record<CareType,string>={A:'#F04438',B:'#F79009',C:'#2E90FA'};
 export const careColors:Record<CareType,string>={A:'#1E9E57',B:'#E5A800',C:'#D93A42'}; // A xanh lá · B vàng · C đỏ (khớp .g-A/.g-B/.g-C trong style.css)
 export const careChannels:Record<CareType,Channel[]>={A:['INAPP'],B:['AI_CALL'],C:['AI_CALL','TELESALE']}; // C: the AI calls first; CS only when that call cannot finish
 /** Model v2: the label in plain words ("B nghiêng A" replaces B+/B−). */

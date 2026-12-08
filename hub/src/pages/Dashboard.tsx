@@ -22,7 +22,7 @@ const REASON_LABEL: Record<CareReason, string> = { incident: 'Sự cố hệ th�
 const REASON_HINT: Record<CareReason, string> = { incident: 'Báo sự cố, hướng dẫn xử lý và hỏi thăm sau sự cố', device: 'Loa mất kết nối khi đang bán, pin yếu, SIM sắp hết hạn', txn: 'Giao dịch giảm hoặc bất thường so với thường ngày', onboarding: 'Chào mừng, nhắc map loa, kiểm tra và hỏi thăm sau giao dịch đầu tiên', nurturing: 'Hỏi thăm, nhắc tính năng định kỳ, giữ chân merchant ngừng dùng loa', other: 'Lý do khác' };
 /** Bị động: nhóm chủ đề cuộc gọi vào, cùng cách gọi với tầng chủ động. */
 const PASSIVE_LABEL: Record<CarePassiveGroup, string> = { device: 'Loa gặp vấn đề', money: 'Tiền & giao dịch', incident: 'Sự cố hệ thống', account: 'Hồ sơ hộ kinh doanh', complaint: 'Khiếu nại, rủi ro, muốn ngừng', question: 'Hỏi cách dùng', other: 'Chưa phân loại' };
-const CHANNEL: Record<CareChannel, [string, string]> = { notice: ['Thông báo', '/noti'], ai_call: ['AI Call Center', '/ai-calls'], telesale: ['CS', '/queues/telesale'], field: ['Sale / FO', '/queues/field'] };
+const CHANNEL: Record<CareChannel, [string, string]> = { notice: ['Thông báo', '/noti'], ai_call: ['AI Call Center', '/ai-calls'], telesale: ['CS', '/queues/telesale'], field: ['Sale/FO', '/queues/field'] };
 const STATUS_COLOR = { done: '#2E9E6A', inProgress: '#3F8FED', waitingHuman: '#F79009', notContacted: '#D92D20' };
 
 export default function Dashboard() {
@@ -74,7 +74,7 @@ function TodayStrip() {
   return <section className="today-strip section-gap" aria-label="Việc cần làm hôm nay">
     <strong><Clock size={17}/>Việc cần làm hôm nay</strong>
     <Link to={p1[0] ? '/incidents/' + p1[0].id + '/approve' : '/incidents'}><Badge tone="red">{p1.length}</Badge> sự cố P1 chờ duyệt</Link>
-    <Link to="/master-data?tab=merchants&review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
+    <Link to="/master-data?tab=urgent&review=1"><Badge tone="purple">{data?.review ?? 0}</Badge> merchant chờ duyệt nhóm</Link>
     <Link to="/queues/telesale?view=waiting"><Badge tone="orange">{cs}</Badge> ca CS chờ nhận</Link>
     <Link to="/queues/field?view=waiting"><Badge tone="orange">{fo}</Badge> ca Sale/FO chờ nhận</Link>
     {!!late.length && <Link to={lateFo > late.length - lateFo ? '/queues/field?view=late' : '/queues/telesale?view=late'}><Badge tone="red">{late.length}</Badge> ca quá hạn</Link>}
@@ -340,7 +340,7 @@ function Tier3({ v, mode, setMode }: { v: CareView; mode: CareMode; setMode: (m:
   const steps = v.channels[mode].filter(r => mode !== 'passive' || r.channel !== 'notice');
   return <>
     <div className="spread tier-head care-tier">
-      <div><strong>Chất lượng từng kênh · {mode === 'passive' ? 'Bị động' : 'Chủ động'}</strong>{FLOW[mode] && <p className="muted tiny mt4">{FLOW[mode]}</p>}</div>
+      <div><strong>Chất lượng từng kênh</strong>{FLOW[mode] && <p className="muted tiny mt4">{FLOW[mode]}</p>}</div>
       <Tabs items={[['active', 'Chủ động'], ['passive', 'Bị động']]} value={mode} onChange={m => setMode(m as CareMode)}/>
     </div>
     {mode === 'passive' && <div className="flow-start"><PhoneIncoming size={15}/>Merchant gọi vào <b>{num(v.passive.merchants)}</b> merchant · <b>{num(v.passive.calls)}</b> cuộc gọi</div>}

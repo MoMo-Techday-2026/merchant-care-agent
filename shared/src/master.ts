@@ -1,24 +1,27 @@
-/** Master data, current field set: 77 fields in 11 groups, in the source file's column order (MID first; "Thời điểm tạo" is MasterData.createdAt).
+/** Master data, current field set: 79 fields in 12 groups, in the source file's column order (MID first; "Thời điểm tạo" is MasterData.createdAt).
+ * Group 12 "ML prediction" (churn 30 ngày, vấn đề pin): model outputs, not scored into A/B/C. Its fields come after the source list, but the group is listed FIRST
+ * in MASTER_GROUPS (catalog and raw table show groups in array order and number them by position, so it reads as group 1; ids stay stable).
  * Keys/labels/units follow the Hub catalog so the Master Data screen lines up. Stored as ONE JSON column per merchant (merchants.master_data).
  * Value conventions: a blank source cell → key absent; fields with a `unit` → numbers; enums keep the exact Vietnamese source strings ("Tự xử lý", "Cần FO",
  * "Tự trước hạn"); "3 / 5", "14:00–16:00", "4.5.2" stay strings; merchant-scope keys live in `profile`, store-scope keys in each `stores[i].data`;
  * `mid` is never stored (it is merchants.id). The v13 → current field set change (keys renamed, dropped) is migration 021 for stored rows and convert-v13.ts for the seed. */
 export type MasterValue = string | number | boolean | null;
-export interface MasterGroup { id: number; name: string; short: string; description: string }
+export interface MasterGroup { id: number; name: string; short: string }
 export interface MasterField { key: string; label: string; group: number; source: string; use: string; rule: string; scope: "merchant" | "store"; unit?: string }
 
 export const MASTER_GROUPS: readonly MasterGroup[] = [
-  { id: 1, name: "Định danh và khóa nối", short: "Định danh", description: "Liên kết merchant, cửa hàng và thiết bị theo MID. Khóa nối không phải feature phân nhóm." },
-  { id: 2, name: "Nhân khẩu học, hồ sơ chủ ví", short: "Hồ sơ chủ ví", description: "Chỉ bổ sung bối cảnh; ưu tiên hành vi quan sát được. Tuổi cần pháp chế duyệt, giới tính không sử dụng." },
-  { id: 3, name: "Hồ sơ cửa hàng", short: "Cửa hàng", description: "Phân biệt chủ ví, người sử dụng thường xuyên và loại hình kinh doanh." },
-  { id: 4, name: "Kênh mua và onboarding", short: "Kênh & onboarding", description: "Tách thông tin khai báo lúc đăng ký khỏi các mốc map loa và kích hoạt quan sát được." },
-  { id: 5, name: "Event trong app MoMo", short: "Event trong app", description: "Các hành vi tự hoàn thành là tín hiệu mạnh về khả năng tự phục vụ." },
-  { id: 6, name: "Hành vi giao dịch", short: "Giao dịch", description: "Khả năng tự thao tác tiền dùng cho phân nhóm; tần suất và biến động dùng ưu tiên chạm." },
-  { id: 7, name: "Thiết bị loa và SIM", short: "Loa & SIM", description: "Chuẩn hóa theo dòng MT, WL, Y6W, Y6G; trạng thái kết nối và mức pin chỉ kích hoạt chăm sóc." },
-  { id: 8, name: "Lịch sử hỗ trợ", short: "Hỗ trợ", description: "Đo kết quả tự xử lý và mức hỗ trợ cần thiết cho cùng một vấn đề." },
-  { id: 9, name: "Lịch sử liên hệ chủ động", short: "Liên hệ chủ động", description: "Tối ưu kênh, người nhận và khung giờ. Yêu cầu ngừng liên hệ là guardrail bắt buộc." },
-  { id: 10, name: "Nội dung hội thoại", short: "Hội thoại", description: "Tín hiệu cần có ngữ cảnh. Sentiment dùng điều chỉnh nhịp chạm, không quyết định nhóm." },
-  { id: 11, name: "FO và Sale", short: "FO & Sale", description: "Chỉ tính lượt cài đặt hoặc hướng dẫn. Ghi chú Sale được chấm theo từ khóa." },
+  { id: 12, name: "ML prediction", short: "ML prediction" },
+  { id: 1, name: "Định danh và liên kết", short: "Định danh" },
+  { id: 2, name: "Nhân khẩu học, hồ sơ user", short: "Hồ sơ user" },
+  { id: 3, name: "Hồ sơ cửa hàng", short: "Cửa hàng" },
+  { id: 4, name: "Kênh mua và onboarding", short: "Kênh & onboarding" },
+  { id: 5, name: "Event trong app MoMo", short: "Event trong app" },
+  { id: 6, name: "Hành vi giao dịch", short: "Giao dịch" },
+  { id: 7, name: "Thiết bị loa và SIM", short: "Loa & SIM" },
+  { id: 8, name: "Lịch sử hỗ trợ", short: "Hỗ trợ" },
+  { id: 9, name: "Lịch sử liên hệ chủ động", short: "Liên hệ chủ động" },
+  { id: 10, name: "Nội dung hội thoại", short: "Hội thoại" },
+  { id: 11, name: "FO và Sale", short: "FO & Sale" },
 ];
 // Same order as the source column list. Rule texts follow the table "Trường nào được chấm" (no placeholder or simulation wording in UI texts).
 const FIELDS = [
@@ -99,6 +102,8 @@ const FIELDS = [
   { key: "foHardwareVisits", label: "Lượt đổi loa hỏng", group: 11, source: "FO / CRM", use: "Không sử dụng", rule: "Không suy luận khả năng từ việc đổi thiết bị hỏng.", scope: "store", unit: "lượt / 90 ngày" },
   { key: "foReason", label: "Lý do FO đến", group: 11, source: "FO / CRM", use: "Phân nhóm", rule: "Chỉ cài đặt, hướng dẫn mới là tín hiệu.", scope: "store" },
   { key: "saleNote", label: "Ghi chú Sale", group: 11, source: "Sale / CRM", use: "Phân nhóm", rule: "Chấm theo từ khóa: “người nhà”, “thao tác hộ”, “từng bước”, “không tự” nghiêng C; “tự sử dụng”, “tự dùng”, “rành” nghiêng A.", scope: "store" },
+  { key: "churnPrediction", label: "Prediction churn", group: 12, source: "Churn model 30 ngày / Lakehouse", use: "Ưu tiên chạm", rule: "Khả năng merchant churn trong 30 ngày tới; trên 0,5% thì gắn cờ để ưu tiên chạm. Không xếp nhóm.", scope: "merchant", unit: "%" },
+  { key: "batteryIssuePrediction", label: "Prediction battery issue", group: 12, source: "ML model / Device telemetry", use: "Kích hoạt chăm sóc", rule: "Khả năng loa có vấn đề với pin; dùng để chủ động nhắc sạc hoặc kiểm tra pin. Cửa hàng chưa có loa để trống. Không xếp nhóm.", scope: "store", unit: "%" },
 ] as const satisfies readonly MasterField[];
 
 export type MasterKey = (typeof FIELDS)[number]["key"];

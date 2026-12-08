@@ -11,7 +11,6 @@ import { Badge, Card, DataTable, ErrorState, Field, PageTitle, Skeleton, useActi
 import { SettingsTabs } from '../components/SectionTabs';
 import NotiSettings from '../components/NotiSettings';
 import SaveBar from '../components/SaveBar';
-import ThresholdCard from '../components/ThresholdCard';
 
 const groups: {title: string; fields: [string,string][]}[] = [
   {title:'Phân nhóm A/B/C (chấm điểm 27 tín hiệu)',fields:[['historyDays','Cửa sổ lịch sử (ngày)'],['lowConfidence','Ngưỡng duyệt nhóm (%)'],['auditRatePct','Tỉ lệ kiểm ngẫu nhiên (%)']]},
@@ -28,7 +27,7 @@ const groups: {title: string; fields: [string,string][]}[] = [
   ]},
   {title:'Chuyển người & SLA',fields:[
     ['amountHandoffThreshold','Ngưỡng chuyển CS thanh toán (đ)'],['slaMinutes.CS_PAYMENT','CS thanh toán (phút)'],['slaMinutes.RISK','Rủi ro (phút)'],
-    ['slaMinutes.CS','CS chung (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale / FO (phút)'],
+    ['slaMinutes.CS','CS chung (phút)'],['slaMinutes.RETENTION','Giữ chân (phút)'],['slaMinutes.FO','Sale/FO (phút)'],
     ['slaMinutes.TELESALE','CS (phút)'],['slaMinutes.INCIDENT_P1','Sự cố P1 (phút)'],['urgentSlaMinutes','Ca khẩn: mất tiền / gian lận (phút)'],
   ]},
 ];
@@ -90,7 +89,7 @@ function RulesForm({ settings, edit }: { settings: SettingsView; edit: boolean }
         {typeof values[key]==='boolean' ? <input type="checkbox" disabled={!edit || pending} checked={values[key] as boolean} onChange={e=>setValues({...values,[key]:e.target.checked})}/> :
           <div className={`unit-input ${changed.includes(key)?'changed':''}`}><input type="number" required min="0" max={key==='maxProactiveCalls30d'?2:key==='auditRatePct'?20:PERCENT.has(key)?100:undefined} step={key==='auditRatePct'?1:'any'} disabled={!edit || pending} value={values[key] as string} onChange={e=>setValues({...values,[key]:e.target.value})}/>{unit&&<span>{unit}</span>}</div>}
       </Field>;})}
-    </div></Card>{g===groups[0] && <ThresholdCard dirty={changed.length>0}/>}</Fragment>)}
+    </div></Card></Fragment>)}
     {edit && <SaveBar count={changed.length} reason={reason} onReason={setReason} onReset={()=>{setValues(initial);setReason('');}} pending={pending} disabled={!!invalid(values)} error={invalid(values)}/>}
   </form>;
 }

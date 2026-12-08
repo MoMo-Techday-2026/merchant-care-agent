@@ -30,7 +30,7 @@ describe("Agent Điều phối, tín hiệu merchant_registered", () => {
   it("gọi engine chấm điểm và quy tắc điều phối làm công cụ, rồi trả ghi chú cho nhân viên", async () => {
     const { llm, seen } = scripted([["phan_loai"], ["dieu_phoi"], "**Nhóm B nghiêng C**, độ tin cậy Thấp vì mới đăng ký.\nLượt đầu: AI gọi hướng dẫn."]);
     expect(await orchestrate(llm, ctx)).toBe("Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
-    expect(results(seen[1]!)).toMatchObject([{ id: "tu-phan_loai", group: "B", lean: "C", confidence: { level: "Thấp", pct: 50 }, careLabel: "Tự xử lý được nếu được hỗ trợ" }]);
+    expect(results(seen[1]!)).toMatchObject([{ id: "tu-phan_loai", group: "B", lean: "C", confidence: { level: "Thấp", pct: 50 }, careLabel: "Cần hướng dẫn" }]);
     expect(results(seen[2]!)).toMatchObject([{ id: "tu-dieu_phoi", route: "call", action: expect.stringContaining("cuộc gọi hướng dẫn") }]);
   });
 

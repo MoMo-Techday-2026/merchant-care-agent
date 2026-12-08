@@ -14,14 +14,15 @@ import ConversationPanel from '../components/ConversationPanel';
 import LiveBoard from '../components/LiveBoard';
 import { can } from '../lib/permissions';
 import { useRoleStore } from '../stores';
+import { TERMS } from '../lib/terms';
 
 export default function AiCalls() {
   const [params,setParams]=useSearchParams();
-  const tabs=[['live','Gọi trực tiếp'],['board','Đang diễn ra'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi']];
+  const tabs=[['board','Đang diễn ra'],['logs','Lịch sử cuộc gọi'],['schedules','Lịch gọi'],['dnc','Danh sách không gọi'],['live','Gọi trực tiếp (BGK demo)']];
   if(params.get('tab')==='handoffs')return <Navigate to="/queues/telesale" replace/>; // ca chuyển người nay ở trang CS và Sale/FO
-  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??'live'; // Gọi trực tiếp là tab đầu và mặc định (Merchant 360 cũng mở thẳng cuộc gọi)
+  const tab=tabs.find(t=>t[0]===params.get('tab'))?.[0]??'board'; // Gọi trực tiếp (BGK demo) nằm cuối; mở trang thì vào tab đầu
   return <>
-    <PageTitle title="AI Call Center"/>
+    <PageTitle title={TERMS.aiCallNav}/>
     <Tabs items={tabs} value={tab}/>
     {tab==='live' ? <ConversationPanel key={params.get('merchantId')} initialMerchant={params.get('merchantId')??undefined}/> :
       <div className="section-gap">{tab==='board'?<LiveBoard onCall={()=>{const next=new URLSearchParams(params);next.set('tab','live');setParams(next);}}/>:tab==='logs'?<History/>:tab==='schedules'?<Schedules/>:<DncList/>}</div>}
@@ -103,7 +104,7 @@ function Schedules() {
     {accessorKey:'storeName',header:'Merchant',cell:({row:{original:s}})=><Link className="link" to={'/merchants/'+s.merchantId}>{noShout(s.storeName)}</Link>},
     {accessorKey:'dueAt',header:'Giờ hẹn',cell:({row})=>date(row.original.dueAt)},
     {accessorKey:'reason',header:'Lý do',cell:({row})=>plain(row.original.reason)},
-    {accessorKey:'status',header:'Trạng thái',cell:({row:{original:s}})=><><Badge tone={scheduleTone[s.status]}>{label(s.status)}</Badge>{s.note&&<small className="muted"> {s.note}</small>}</>},
+    {accessorKey:'status',header:'Trạng thái',cell:({row:{original:s}})=><span className="cell-2l"><span><Badge tone={scheduleTone[s.status]}>{label(s.status)}</Badge></span>{s.note&&<small className="muted">{s.note}</small>}</span>},
     {accessorKey:'createdBy',header:'Người tạo',cell:({row})=>plain(row.original.createdBy)},
     {id:'action',header:'',cell:({row:{original:s}})=>s.callId&&s.status!=='running'?<span className="inline"><Button small onClick={()=>{const next=new URLSearchParams(params);next.set('callId',s.callId!);setParams(next);}}>Xem</Button></span>
       :s.status==='pending'&&editable?<Button small disabled={pending} onClick={()=>void run(()=>cancelSchedule(s.id,by),'Đã hủy lịch')}>Hủy</Button>:null},

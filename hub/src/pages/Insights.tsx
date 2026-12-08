@@ -86,10 +86,10 @@ function Delta({ now, before, upIsBad, period }: { now: number; before: number |
 function Health({ v, period }: { v: MerchantInsightsView; period: string }) {
   const h = v.health;
   const cards: [InsightPair, string, string, boolean][] = [
-    [h.spoke, 'Merchant có phản hồi', 'nói chuyện với AI hoặc trả lời thông báo · trên mọi merchant', false],
-    [h.negative, 'Cảm xúc tiêu cực', 'cuộc gọi gần nhất tiêu cực · trên merchant đã nói chuyện', true],
-    [h.churn, 'Có tín hiệu rời bỏ', 'muốn ngừng, khiếu nại, doanh thu giảm · trên mọi merchant', true],
-    [h.open, 'Vấn đề chưa xong', 'vấn đề merchant nêu chưa giải quyết · trên merchant có nêu vấn đề', true],
+    [h.spoke, 'Merchant có phản hồi', 'với AI hoặc thông báo', false],
+    [h.negative, 'Cảm xúc tiêu cực', 'trong call hoặc tin nhắn', true],
+    [h.churn, 'Có tín hiệu rời bỏ', 'muốn ngừng, khiếu nại, doanh thu giảm', true],
+    [h.open, 'Vấn đề chưa xong', '', true],
   ];
   return <div className="care-branches care-tier">
     {cards.map(([p, title, hint, bad]) => <div key={title} className="card branch">
@@ -97,7 +97,7 @@ function Health({ v, period }: { v: MerchantInsightsView; period: string }) {
       <span className="branch-value">{pct(p.now, p.base)}</span>
       <span className="branch-count">{big(p.now)}/{big(p.base)} merchant</span>
       <Delta now={p.now} before={p.before} upIsBad={bad} period={period}/>
-      <small className="muted tiny">{hint}</small>
+      {hint && <small className="muted tiny">{hint}</small>}
     </div>)}
   </div>;
 }
@@ -118,7 +118,7 @@ function Row({ title, merchants, before, onClick }: { title: string; merchants: 
 const TOP = 5;
 function Problems({ v, onOpen }: { v: MerchantInsightsView; onOpen: (topic: string) => void }) {
   const [more, setMore] = useState(false), shown = more ? v.problems : v.problems.slice(0, TOP);
-  return <Card title="Merchant đang gặp gì" description="Vấn đề merchant nêu trong cuộc gọi, AI phân loại. Bấm vào một vấn đề để xem chi tiết và từng merchant.">
+  return <Card title="Merchant đang gặp gì" description="Phân loại bằng AI trên nội dung chăm sóc">
     <div className="card-body insight-list">
       {!v.problems.length ? <p className="muted">Không có merchant nào nêu vấn đề trong kỳ.</p>
         : shown.map(p => <Row key={p.topic} title={topicLabel[p.topic]} merchants={p.merchants} before={p.before} onClick={() => onOpen(p.topic)}/>)}
@@ -128,8 +128,7 @@ function Problems({ v, onOpen }: { v: MerchantInsightsView; onOpen: (topic: stri
 }
 
 function Churn({ v, onOpen }: { v: MerchantInsightsView; onOpen: (reason: string) => void }) {
-  const h = v.health.churn;
-  return <Card title="Rủi ro rời bỏ" description={`${big(h.now)} merchant (${pct(h.now, h.base)}) có ít nhất một tín hiệu. Bấm vào một lý do để xem chi tiết và từng merchant.`}>
+  return <Card title="Rủi ro rời bỏ">
     <div className="card-body insight-list">
       {!v.churn.length ? <p className="muted">Không có merchant nào có tín hiệu rời bỏ trong kỳ.</p>
         : v.churn.map(c => <Row key={c.reason} title={CHURN[c.reason][0]} merchants={c.merchants} before={c.before} onClick={() => onOpen(c.reason)}/>)}

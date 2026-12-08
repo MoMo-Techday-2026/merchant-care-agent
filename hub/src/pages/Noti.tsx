@@ -95,21 +95,21 @@ function Log({ v }: { v: NotiLogView }) {
       </div>
     </div>
     {items.length ? <DataTable data={items} pageParam="trang" columns={[
-      { accessorKey: 'at', header: 'Lúc gửi', cell: ({ row }) => date(row.original.at) },
-      { accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: r } }) => <Link className="link" to={'/merchants/' + encodeURIComponent(r.merchantId)}><strong>{noShout(r.storeName)}</strong><br/><small className="muted">{r.merchantId}</small></Link> },
-      { accessorKey: 'kind', header: 'Loại', cell: ({ row: { original: r } }) => <span><Badge tone="gray">{r.kind}</Badge><br/><small className="muted">{r.title}</small></span> },
+      { accessorKey: 'at', header: 'Lúc gửi', cell: ({ row }) => { const [time, day] = date(row.original.at).split(' '); return <span className="cell-2l"><span>{day}</span><small className="muted">{time}</small></span>; } }, // ngày trên, giờ dưới (như Lịch sử cuộc gọi)
+      { accessorKey: 'storeName', header: 'Merchant', cell: ({ row: { original: r } }) => <Link className="link nowrap" to={'/merchants/' + encodeURIComponent(r.merchantId)}><strong>{noShout(r.storeName)}</strong><br/><small className="muted">{r.merchantId}</small></Link> },
+      { accessorKey: 'kind', header: 'Loại', cell: ({ row: { original: r } }) => <span className="nowrap"><Badge tone="gray">{r.kind}</Badge><br/><small className="muted">{r.title}</small></span> },
       { accessorKey: 'channel', header: 'Kênh', cell: ({ row: { original: r } }) => <Badge tone={r.channel === 'in_app' ? 'blue' : 'yellow'}>{r.channel === 'in_app' ? 'Trong ứng dụng' : 'Loa'}</Badge> },
       { id: 'content', header: 'Nội dung', cell: ({ row: { original: r } }) => <Content r={r}/> },
       { id: 'tap', header: 'Lượt bấm', cell: ({ row: { original: r } }) => r.responseLabel
         ? <span><Badge tone={r.response === 'yes' ? 'green' : 'gray'}>{r.responseLabel}</Badge><br/><small className="muted">{date(r.responseAt)}</small></span>
         : <span className="muted">{r.buttons ? 'Chưa bấm' : 'Không có nút'}</span> },
-      { accessorKey: 'outcome', header: 'Kết quả', cell: ({ row: { original: r } }) => <Badge tone={outcomeTone(r.outcome)}>{label(r.outcome ?? 'sent')}</Badge> },
+      { accessorKey: 'outcome', header: 'Kết quả', cell: ({ row: { original: r } }) => <span className="wrap-badges"><Badge tone={outcomeTone(r.outcome)}>{label(r.outcome ?? 'sent')}</Badge></span> },
     ]}/> : <EmptyState title="Không có thông báo khớp bộ lọc" text="Đổi loại, kênh, lượt bấm hoặc từ khóa để xem thêm thông báo."/>}
   </Card>;
 }
 
 function Content({ r }: { r: NotiLogRow }) {
-  return <div style={{ whiteSpace: 'normal', minWidth: 240, maxWidth: 380, lineHeight: 1.5 }}>
+  return <div style={{ whiteSpace: 'normal', minWidth: 220, maxWidth: 320, lineHeight: 1.5 }}>
     <span>{r.text ?? r.title}</span>
     {r.buttons && <div className="mt4"><small className="muted">{r.ask}</small><div className="inline wrap mt4"><Badge tone="purple">{r.buttons.yes}</Badge><Badge tone="gray">{r.buttons.no}</Badge></div></div>}
   </div>;
