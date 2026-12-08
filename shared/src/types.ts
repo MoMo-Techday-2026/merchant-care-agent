@@ -22,8 +22,9 @@ export interface MerchantProfile {
   device: { soundboxOnline: boolean; offlineSinceDays: number; simExpiresInDays: number; batteryPct: number; simExpiresAt?: string }; // simExpiresAt: earliest SIM expiry (renew_sim extends it)
   lifecycle: { purchasedAt: string; deliveredAt?: string; mappedAt?: string; firstTxnAt?: string; churnedAt?: string };
   transactions: Transaction[];
-  openIncident?: { id: string; title: string; approvedMessage: string; etaText: string; inapp?: { title: string; body: string }; notified?: boolean }; // inapp: the PIC-approved in-app notice; notified: the merchant already got this incident's notice
+  openIncident?: { id: string; title: string; approvedMessage: string; etaText: string; inapp?: { title: string; body: string }; notified?: boolean }; // inapp: the PIC-approved in-app notice; notified: the merchant already heard of this incident (an answered incident call; a merchant not on its call list: the in-app notice)
   lastIncidentClosedAt?: string;
+  lastIncident?: { id: string; title: string; approvedMessage: string }; // the newest resolved incident: what a recovery call says was fixed
   lastRecoveryAt?: string;              // newest post-incident (recovery) touch; pauses nurturing
   lastProactiveTouchAt?: string;
   proactiveCalls30d?: number;

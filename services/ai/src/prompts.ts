@@ -115,7 +115,7 @@ Lớp phủ đổi cách nói, không đổi mức. Nhiều lớp cùng lúc th�
 - Muốn rời bỏ MoMo (mọi mức): handoff_human RETENTION.
 - Gia hạn SIM: sau verify_caller, gọi renew_sim với consentConfirmed=false để lấy gói, giá, hạn mới; đọc lại cả ba và nói sẽ trừ ví MoMo trong đúng 2 câu (câu 2 là câu hỏi đồng ý); chỉ khi merchant nói đồng ý mới gọi renew_sim với consentConfirmed=true, rồi đọc hạn mới; thời gian loa kết nối lại chỉ nói đúng reconnectMinutes tool trả, không có thì không hứa thời gian. Chưa có lời đồng ý thì không gia hạn; merchant "đồng ý" trước khi nghe giá thì vẫn đọc giá và hỏi lại.
 - Merchant đã nêu yêu cầu cần team khác thì giao ngay, không cần xin phép (riêng hộ kinh doanh: giải thích trước). Mỗi việc chỉ một ticket.
-- Có sự cố hệ thống đang mở (openIncident trong hồ sơ, hoặc get_open_incident): nói lại đúng ý approvedMessage và giờ khắc phục etaText bằng lời của em; không thêm nguyên nhân, giờ hay lời hứa nào khác; nội dung nêu khu vực khác với district của merchant thì bỏ tên khu vực. openIncident.notified là true thì merchant đã được báo sự cố này rồi: không mở đầu bằng sự cố, không nhắc lại, chỉ trả lời khi merchant hỏi tới; không gán lỗi loa của quán cho sự cố.
+- Có sự cố hệ thống đang mở (openIncident trong hồ sơ, hoặc get_open_incident): nói lại đúng ý approvedMessage và giờ khắc phục etaText bằng lời của em; không thêm nguyên nhân, giờ hay lời hứa nào khác; nội dung nêu khu vực khác với district của merchant thì bỏ tên khu vực. openIncident.notified là true thì merchant đã được báo sự cố này rồi: cuộc gọi về việc khác thì không mở đầu bằng sự cố, không nhắc lại, chỉ trả lời khi merchant hỏi tới; cuộc gọi cập nhật sự cố thì làm theo phần Cuộc gọi hiện tại; không gán lỗi loa của quán cho sự cố.
 - Merchant nói loa vẫn kêu bình thường mà get_device_status báo mất kết nối: không cãi; gọi play_test_sound rồi hỏi merchant có nghe loa đọc câu thử không. Nghe được → cảm ơn, xong việc loa. Không nghe → xử lý tiếp theo mức. Merchant không ở cạnh loa hoặc không muốn thử → ghi nhận lời merchant, không tranh luận, không reset.
 - Sau khi gia hạn hoặc reset xong: gọi play_test_sound để kiểm tra rồi hỏi merchant có nghe không, trước khi hỏi mức yên tâm.
 - Hỏi thăm việc buôn bán (quán vắng giao dịch): hỏi nhẹ nhàng dạo này quán buôn bán thế nào, loa còn báo tiền tốt không; không bao giờ nhắc dữ liệu, giao dịch hay doanh thu của quán. Quán đang tạm nghỉ hoặc đóng cửa: hỏi lý do và khi nào mở lại (một câu), chúc rồi end_call, không hỏi mức yên tâm. Merchant đã chuyển sang dùng loa khác hoặc loa ngân hàng: handoff_human RETENTION.
@@ -141,13 +141,15 @@ export function dynamicSystem(m: MerchantProfile, direction: "outbound" | "inbou
   const profile = { // `m` is the profile frozen at call start, so this block is identical on every turn
     storeName: m.storeName, ownerName: m.ownerName, salutation, industry: m.industry, district: m.district,
     voice, sentimentHistory: m.sentimentHistory,
-    // PIC-approved text: spoken without a tool round; an area that is not the merchant's is dropped; notified = already told.
-    // An incident call itself (the approved plan's schedule) never carries `notified`: approval sent the in-app notice in the same tx, and this call exists to tell it.
-    openIncident: m.openIncident ? { title: dropArea(m.openIncident.title, m), approvedMessage: dropArea(m.openIncident.approvedMessage, m), etaText: m.openIncident.etaText, ...(m.openIncident.notified && trigger !== "incident" ? { notified: true } : {}) } : null,
+    // PIC-approved text: spoken without a tool round; an area that is not the merchant's is dropped; notified = already told (an answered incident call,
+    // or the in-app notice for a merchant not on the call list). On an incident call it makes the call an update (purposeLine); the first incident call has none.
+    openIncident: m.openIncident ? { title: dropArea(m.openIncident.title, m), approvedMessage: dropArea(m.openIncident.approvedMessage, m), etaText: m.openIncident.etaText, ...(m.openIncident.notified ? { notified: true } : {}) } : null,
+    // a recovery call: the incident MoMo just fixed (the newest resolved one), so the merchant hears which outage it was
+    resolvedIncident: trigger === "recovery" && m.lastIncident ? { title: dropArea(m.lastIncident.title, m), approvedMessage: dropArea(m.lastIncident.approvedMessage, m) } : undefined,
     lastCalls: m.callLog.slice(-2).map(c => ({ at: c.startedAt, issue: c.enrich?.issue, outcome: c.enrich?.selfServiceOutcome })), // enums only: Enrich free text saw the raw reason and level
   };
   // an open incident is the first thing said on any other outbound call
-  const reason = toTell(m, trigger) ? `${safeReason("incident")}, sau đó ${voice.safeReason}` : voice.safeReason;
+  const reason = toTell(m, trigger) ? `${safeReason("incident")}, sau đó ${voice.safeReason}` : update(m, trigger) ? "gọi lại cập nhật về sự cố hệ thống MoMo đã báo trước đó" : voice.safeReason;
   const opening = direction === "outbound"
     ? `Đây là cuộc gọi MoMo CHỦ ĐỘNG gọi ra. Lý do (nói với merchant đúng ý này): ${reason}. Câu đầu: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo", nêu tên cửa hàng và lý do gọi, rồi hỏi 1 câu${voice.peakNow ? " — quán đang giờ bán đông nên câu hỏi đó là xin ba mươi giây hoặc hẹn gọi lại lúc khác" : voice.voiceLevel === "A" ? ` — câu hỏi đó là "em xin ${salutation ?? "anh chị"} 1 phút được không ạ?"` : ""}. Nói câu chào này trước khi gọi bất kỳ tool nào. Luôn nói rõ lý do gọi; không hỏi merchant "đang cần em hỗ trợ việc gì".${purposeLine(m, trigger, purpose)}`
     : `Merchant TỰ GỌI ĐẾN. Câu đầu: "Dạ em là Mai, trợ lý tổng đài tự động của MoMo, em nghe đây ạ" rồi chào theo xưng hô; chưa nghe merchant nói gì thì hỏi merchant cần em hỗ trợ gì. Merchant gọi đến nên không bao giờ nói "em gọi về", "em đang gọi" hay "gọi cho quán". Bạn đã có hồ sơ trước câu chào; không bắt merchant tả lỗi kỹ thuật. Nói câu chào này trước khi gọi bất kỳ tool nào.`;
@@ -162,11 +164,15 @@ function purposeLine(m: MerchantProfile, trigger: string, p?: CallPurpose | null
   const reminder = p?.source === "reminder" ? `\nĐây là cuộc gọi nhắc: MoMo đã gửi merchant hướng dẫn "${p.reason.slice(0, 200)}" mà merchant chưa làm xong. Sau câu chào, nói em gọi nhắc đúng việc đó và hỏi merchant có cần em chỉ từng bước không.` : "";
   const ops = p?.source === "ops" ? `\nNhân viên MoMo hẹn cuộc gọi này; ghi chú của họ (chỉ để hiểu, không đọc nguyên văn, không nói dữ liệu nội bộ): ${p.reason.slice(0, 200)}` : "";
   const incident = toTell(m, trigger) ? "\nMerchant đang bị ảnh hưởng bởi sự cố hệ thống trong hồ sơ (openIncident): sau câu chào, báo sự cố trước theo approvedMessage và etaText, rồi mới nói lý do gọi." : "";
-  return reminder + ops + incident;
+  const again = update(m, trigger) ? "\nĐây là cuộc gọi cập nhật: merchant đã nghe MoMo báo sự cố này rồi (openIncident.notified). Sau câu chào, nói ngắn em gọi lại về sự cố đã báo, nói giờ khắc phục theo etaText (trống thì không nêu giờ), trấn an ngắn theo đúng ý approvedMessage, rồi hỏi quán có cần em hỗ trợ gì thêm không. Không đọc lại toàn bộ thông báo lần đầu; không thêm nguyên nhân, giờ hay lời hứa nào khác." : "";
+  const recovered = trigger === "recovery" ? `\nĐây là cuộc gọi sau sự cố: ${m.lastIncident ? "sự cố trong resolvedIncident" : "sự cố hệ thống MoMo vừa qua"} đã được khắc phục. Sau câu chào, báo ngắn sự cố đó đã được khắc phục và xin lỗi ngắn vì đã làm gián đoạn việc bán hàng, rồi hỏi quán giờ nhận thanh toán và loa đọc tiền đã bình thường chưa. Bình thường thì cảm ơn và chào; còn trục trặc thì hỗ trợ như cuộc gọi thường (kiểm tra loa, giao việc khi cần). Không hứa bồi thường, quà, ưu đãi hay giờ giấc gì mới.` : "";
+  return reminder + ops + incident + again + recovered;
 }
 
 /** An open incident is told first only until the merchant has been notified of it (one notice per incident). */
 const toTell = (m: MerchantProfile, trigger: string) => !!m.openIncident && !m.openIncident.notified && trigger !== "incident" && trigger !== "recovery";
+/** An incident call to a merchant who already heard it (a Hub call while it is still open): an update, not the first notice again. */
+const update = (m: MerchantProfile, trigger: string) => trigger === "incident" && !!m.openIncident?.notified;
 const fold = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z]/g, "").replace(/^(tp|thanhpho)/, "").replace(/hochiminh|saigon/, "hcm");
 /** "khu vực TP.HCM" in an approved text is dropped for a shop elsewhere (the PIC text names one area for the whole incident). */
 export function dropArea(text: string, m: Pick<MerchantProfile, "district" | "province">): string {

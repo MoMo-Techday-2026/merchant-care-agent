@@ -147,8 +147,9 @@ it("duyệt P1 gửi theo kế hoạch trong một transaction: thông báo cho 
     expect(done.timeline.at(-1)).toMatchObject({ by: "Hệ thống", label: "Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 15 · loa đọc 13 · 5 cuộc gọi AI đã xếp" });
     expect(done.progress).toMatchObject({ inappSent: 15, soundboxPlayed: 13, called: 0 });
     expect(db.repos.handoffs.list(false, "INCIDENT_P1").filter(h => h.reason === before.title)).toHaveLength(1);
-    // nothing is left for background traffic or Ops schedules to turn into an incident call
-    for (const p of db.repos.profile.many(done.affectedMerchantIds)) expect(planTouch(p, demoNow(), db.repos.settings.get()).touch?.trigger, p.id).not.toBe("incident");
+    // the call list stays on the incident until a call is answered (its schedules carry it; background traffic never turns it into a call);
+    // every other merchant heard it from the notice, so nothing else is planned for them while it is open
+    for (const p of db.repos.profile.many(done.affectedMerchantIds)) expect(planTouch(p, demoNow(), db.repos.settings.get()).touch?.trigger ?? null, p.id).toBe(plan.call.proposed.includes(p.id) ? "incident" : null);
   } finally { db.close(); }
 });
 

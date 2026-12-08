@@ -133,7 +133,7 @@ export default function PhoneCall({ state, status, onAnswer, onEnd, canStart, sp
         <small>{today()}</small>
         <strong>{clock}</strong>
         {home ?? <p>{lockHint ?? top}</p>}
-      </div> : <div className="iphone-caller">
+      </div> : <div className={`iphone-caller${state === 'ringing' ? ' ringing' : ''}`}>
         <small className={state === 'ended' ? 'ended' : ''}>{top}</small>
         <h2>{CALLER.name}</h2>
         <p>{CALLER.number}</p>

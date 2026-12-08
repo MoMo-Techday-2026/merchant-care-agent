@@ -112,12 +112,15 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
   }
   const callMerchant = async (id: string) => (await port.getCall(id))?.merchantId;
   const openPhoneCalls = new Map<string, number>(); // callId → until: voice in/out of an open phone call, re-checked every 30 s (one data read, not one per sentence)
-  async function phoneVoice(req: express.Request, res: Response): Promise<boolean> {
+  // afterEnd (TTS only): the AI's goodbye is fetched while its turn commits the end (a handoff's line even after it), so an ended call of
+  // the phone's merchant may still be read aloud; its mic (STT) stops at the end. The daily TTS budget bounds it like any other line.
+  async function phoneVoice(req: express.Request, res: Response, afterEnd = false): Promise<boolean> {
     if (!res.locals.phone) return true;
     const id = req.get("x-call-id") ?? "", t = Date.now();
     if ((openPhoneCalls.get(id) ?? 0) > t) return true;
     const c = id ? await port.getCall(id).catch(() => null) : null;
-    if (!c || !isLiveDemo(c.merchantId) || c.ended) { res.status(403).json({ error: "phone_scope" }); return false; }
+    if (!c || !isLiveDemo(c.merchantId) || (c.ended && !afterEnd)) { res.status(403).json({ error: "phone_scope" }); return false; }
+    if (c.ended) return true; // not cached: the cache would let the mic in too
     if (openPhoneCalls.size > 200) openPhoneCalls.clear();
     openPhoneCalls.set(id, t + 30_000);
     return true;
@@ -179,8 +182,8 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     try {
       const m = (await port.context(s.merchantId, "outbound"))?.profile;
       if (!m) throw new CallError(404, "not_found");
-      // an approved incident's call (incident plan): the simulated merchant declines paid actions, like background traffic, so no incident call charges a wallet
-      const persona = s.purpose?.trigger === "incident" ? backgroundPersona(personaFor(m)) : personaFor(m);
+      // an approved incident's call (incident plan) or its "fixed" call: the simulated merchant declines paid actions, like background traffic, so no system call charges a wallet
+      const persona = s.purpose?.trigger === "incident" || s.purpose?.trigger === "recovery" ? backgroundPersona(personaFor(m)) : personaFor(m);
       await autoPlay({ ...cd, llm: auto.llm }, s.callId, s.merchantId, persona, deadline, { sim: simAuto, paceUntil: paceUntil() });
     } catch (e) {
       console.error("scheduled_call_failed", e);
@@ -240,12 +243,12 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
         try { plan = await port.incidentPlan(q); } catch (e) { failed = true; console.error("incident_plan_failed", e instanceof Error ? e.message : e); }
         if (!failed && plan === null && "incidentId" in q) throw new CallError(404, "not_found"); // only an unknown id is a 404; a data-service error drafts without a plan
       }
-      const draft = await handleSignal(llm, { type: "incident_created", incident: b.incident, plan, affectedCount: plan?.total ?? b.affectedCount }, AbortSignal.timeout(60_000));
+      const draft = await handleSignal(llm, { type: "incident_created", incident: b.incident, plan, affectedCount: plan?.total ?? b.affectedCount }, AbortSignal.timeout(120_000));
       res.json({ ...draft, plan, by: "agent" });
     } catch (e) { if (!(e instanceof DailyCapError) && !(e instanceof CallError)) console.error("orchestrator_failed", "incident_created", e instanceof Error ? e.message : e); fail(res, e); }
   });
   r.post("/tts", async (req, res) => { // mounted at exactly /tts: guard excludes it from the per-minute limit
-    if (!(await phoneVoice(req, res))) return;
+    if (!(await phoneVoice(req, res, true))) return;
     const t = z.object({ text: z.string().min(1).max(600), rate: z.number().min(0.8).max(1.1).optional() }).safeParse(req.body); if (!t.success) return bad(res);
     const closed = new AbortController();
     res.on("close", () => closed.abort()); // barge-in or hang-up: stop the Google request

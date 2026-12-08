@@ -23,6 +23,9 @@ describe('trượt để trả lời', () => {
     expect(html).not.toMatch(/<button[^>]*aria-label="Trượt để trả lời"/);
     const off = renderToStaticMarkup(h(PhoneCall, { state: 'ringing', onAnswer: () => {}, onEnd: () => {}, canStart: false, muted: false }));
     expect(off).toMatch(/<div role="slider" tabindex="-1" aria-disabled="true"/);
+    expect(html).toContain('class="iphone-caller ringing"'); // the incoming-call screen buzzes like a vibrating phone (CSS phone-buzz)
+    const live = renderToStaticMarkup(h(PhoneCall, { state: 'active', onAnswer: () => {}, onEnd: () => {}, canStart: false, muted: false }));
+    expect(live).toContain('class="iphone-caller"'); // only while ringing
     const lock = renderToStaticMarkup(h(PhoneCall, { state: 'standby', onAnswer: () => {}, onEnd: () => {}, canStart: false, muted: false, battery: 72 }));
     expect(lock).not.toMatch(/role="slider"/); // no call yet: the lock screen has nothing to answer
     expect(lock).toMatch(/class="bat ">72</);

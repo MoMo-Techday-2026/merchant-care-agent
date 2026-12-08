@@ -539,7 +539,7 @@ describe("routes", () => {
     const model: Llm = { ...llm, streamTurn(p, onText) { seen.push(JSON.stringify(p.system[1])); // dynamic block only: the static rules list "giảm" as a forbidden word
        return llm.streamTurn(p, onText); } };
     const { kit } = await mk(llm);
-    const app = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm: model, port: kit.port }) });
+    const app = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm: model, kb: [], port: kit.port }) });
     await turn(app, { callId: uuid() }).expect(200);
     expect(seen[0]).toContain("loa báo tiền đang không có mạng"); expect(seen[0]).not.toMatch(/Loa offline|giảm/);
   });
@@ -680,7 +680,7 @@ describe("Điều phối sau cuộc gọi (tín hiệu call_regrouped)", { timeo
 });
 
 describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout: 20_000 }, () => {
-  it("lịch sự cố: merchant mô phỏng từ chối việc mất tiền (như lưu lượng nền); lịch Ops thường thì không", async () => {
+  it("lịch sự cố: merchant mô phỏng từ chối việc mất tiền (như lưu lượng nền); lịch Ops cho quán đã nghe báo là cuộc gọi cập nhật sự cố; lịch Ops thường thì không", async () => {
     const prompts: string[] = [];
     const sim: Llm = { ...llm, async text(p) { prompts.push(p.system); return "Dạ ổn em"; } };
     const kit = await startData(() => NOW); kits.push(kit);
@@ -701,10 +701,23 @@ describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout
     expect(prompts.every(p => p.includes(DECLINE_PAID))).toBe(true);
     expect(kit.db.repos.incidents.get(inc.id)!.progress.called).toBe(1); // the call counts for the incident
     kit.db.raw.exec("DELETE FROM schedules WHERE status = 'pending'");
+    // an Ops call to a merchant already told about a still-open incident (here a seeded one) stays on the incident route: an incident update
+    const told = kit.db.repos.profile.get("M-000002")!.openIncident!;
+    expect(told.notified).toBe(true);
     schedules.create(["M-000002"], NOW.toISOString(), "Ops hẹn gọi", "Lan Ops");
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: "M-000002", purpose: { source: "ops", trigger: "incident", incidentId: told.id } });
+    // an ordinary Ops call (a merchant outside the incident): no incident persona
+    const plain = (kit.db.raw.prepare("SELECT id FROM merchants WHERE id LIKE 'M-0%' AND id NOT IN (SELECT merchant_id FROM incident_merchants) AND id NOT IN (SELECT merchant_id FROM merchant_flags) ORDER BY id LIMIT 1").get() as { id: string }).id;
+    schedules.create([plain], NOW.toISOString(), "Ops hẹn gọi", "Lan Ops");
     prompts.length = 0;
-    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: "M-000002" });
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: plain });
     expect(prompts.length).toBeGreaterThan(0); expect(prompts.some(p => p.includes(DECLINE_PAID))).toBe(false);
+    // the incident is resolved: the "fixed" call to the merchant the first call reached is a system call too, the simulated merchant declines paid actions
+    kit.db.raw.exec("DELETE FROM schedules WHERE status = 'pending'");
+    incidents.status(inc.id, "RESOLVED", incidents.get(inc.id)!.version, "PIC B");
+    prompts.length = 0;
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: r.ran.merchantId, purpose: { trigger: "recovery", incidentId: inc.id } });
+    expect(prompts.length).toBeGreaterThan(0); expect(prompts.every(p => p.includes(DECLINE_PAID))).toBe(true);
   });
 });
 

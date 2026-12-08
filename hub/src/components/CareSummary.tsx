@@ -47,7 +47,7 @@ export default function CareSummary({ view }: { view: Merchant360 }) {
     {segment.stores.map(s => <div className="spread" key={s.code}><span>{`Cửa hàng ${s.code}`}</span><span className="inline"><Badge value={s.group}>{`Nhóm riêng ${groupText(s)}`}</Badge><small className="muted">{s.why}</small></span></div>)}
     <div className="plan-box">
       <div><small>Kế hoạch tiếp theo</small><p>{decision.touch && <strong>{decision.touch.channel === 'ai_call' ? 'AI gọi' : 'Gửi thông báo'} · </strong>}{plan}</p></div>
-      <div className="plan-when"><small>Lần chăm sóc kế tiếp</small><p>{!nextNurtureAt ? <span className="muted">Chưa có lịch</span> : due ? <><strong className="warning-text">Đã đến hạn</strong> <small className="muted">từ {day(nextNurtureAt)}</small></> : <strong>{day(nextNurtureAt)}</strong>}</p></div>
+      <div className="plan-when"><small>Lần chăm sóc kế tiếp</small><p>{view.merchant.openIncident ? <span className="muted">Sau khi sự cố được khắc phục</span> : !nextNurtureAt ? <span className="muted">Chưa có lịch</span> : due ? <><strong className="warning-text">Đã đến hạn</strong> <small className="muted">từ {day(nextNurtureAt)}</small></> : <strong>{day(nextNurtureAt)}</strong>}</p></div>
     </div>
   </div></Card>;
 }

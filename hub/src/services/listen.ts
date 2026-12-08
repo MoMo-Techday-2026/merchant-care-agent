@@ -5,8 +5,10 @@ export type ListenLine = { role: 'agent' | 'merchant'; text: string; at?: string
 export const typingMs = (text: string) => Math.min(3000, Math.max(800, text.length * 35));
 /** A muted agent line stays on its own for about the time it takes to read it. */
 export const readMs = (text: string) => Math.min(8000, Math.max(1500, text.length * 60));
-/** Joining mid-call: the history shows at once and pacing starts at the newest exchange (from its merchant line). */
-export const catchUp = (lines: ListenLine[]) => Math.max(0, lines.map(l => l.role).lastIndexOf('merchant'));
+/** One transcript read by a listener. Joining (every read until the first one made after opening, so a cached view counts too): every line already
+ * said shows at once, nothing is replayed. After that only the lines past `seen` are new, and they are played (paced). */
+export const listenStep = (lines: ListenLine[], seen: number, joining: boolean): { show?: ListenLine[]; play: ListenLine[] } =>
+  joining ? { show: lines, play: [] } : { play: lines.slice(seen) };
 
 /** Board cards newest call first, ties by id (the server's order); a card fading out keeps its place. */
 export const newestFirst = <T extends { call: { startedAt: string; id: string } }>(cards: T[]) =>
@@ -43,28 +45,33 @@ export interface ListenIo {
   onBusy(busy: boolean): void;
 }
 
-/** Plays lines strictly in order however fast they arrive: an agent line shows and is spoken until its audio ends (muted: reading time); a merchant line shows typing dots first and is never spoken. */
+/** Plays lines strictly in order: an agent line shows and is spoken until its audio ends (muted: reading time); a merchant line shows typing dots first and
+ * is never spoken. The panel keeps up with the call: once a newer turn arrives, the lines of earlier turns still playing or waiting show at once,
+ * unpaced and unspoken (audio already playing goes on), and only the newest turn is paced. */
 export function createListenPlayer(io: ListenIo) {
-  const queue: ListenLine[] = [], stop = new AbortController();
-  let running = false;
+  const queue: { line: ListenLine; turn: number }[] = [], stop = new AbortController();
+  let running = false, turn = 0, skip = new AbortController();
+  const behind = (t: number) => t < turn || stop.signal.aborted;
+  const until = (p: Promise<void>, signal: AbortSignal) => Promise.race([p, new Promise<void>(done => signal.addEventListener('abort', () => done(), { once: true }))]);
   async function pump() {
     if (running) return;
     running = true;
     io.onBusy(true);
     while (queue.length && !stop.signal.aborted) {
-      const line = queue.shift()!;
+      const { line, turn: t } = queue.shift()!, cut = skip.signal;
       if (line.role === 'merchant') {
-        io.onTyping(true);
-        await io.wait(typingMs(line.text), stop.signal);
-        io.onTyping(false);
+        if (!behind(t)) { io.onTyping(true); await until(io.wait(typingMs(line.text), cut), cut); io.onTyping(false); }
         if (!stop.signal.aborted) io.onLine(line);
       } else {
         io.onLine(line);
-        await (io.muted() ? io.wait(readMs(line.text), stop.signal) : io.speak(line.text));
+        if (!behind(t)) await until(io.muted() ? io.wait(readMs(line.text), cut) : io.speak(line.text), cut);
       }
     }
     running = false;
     if (!stop.signal.aborted) io.onBusy(false);
   }
-  return { push(lines: ListenLine[]) { queue.push(...lines); void pump(); }, stop: () => stop.abort() };
+  return {
+    push(lines: ListenLine[]) { if (!lines.length) return; turn++; skip.abort(); skip = new AbortController(); queue.push(...lines.map(line => ({ line, turn }))); void pump(); },
+    stop: () => { stop.abort(); skip.abort(); },
+  };
 }

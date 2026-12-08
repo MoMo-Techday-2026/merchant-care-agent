@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createRuntime, type Runtime } from "../../../api/index.js";
-import { careTick } from "../../../api/schedule-tick.js";
+import { careTick, tickLog } from "../../../api/schedule-tick.js";
 import type { Llm } from "./llm.js";
 
 // Vercel Schedules "care-tick" (api/schedule-tick.ts → runtime.tick → ai internal /schedules/tick): due schedules only, never background traffic.
@@ -68,5 +68,15 @@ describe("Vercel Schedules care-tick", { timeout: 30_000 }, () => {
     const s = await schedules(rt);
     expect(s.items.filter(x => x.status === "pending" && x.note === "Hết hạn mức gọi tự động hôm nay").length).toBeGreaterThanOrEqual(2);
     expect(n).toBe(before);
+  });
+});
+
+describe("care_tick log line", () => {
+  it("keeps the outcome and ids, never the schedule's reason or purpose (Ops free text)", () => {
+    const ran = { id: 7, merchantId: "M-000001", callId: "c1", reason: "Gọi lại cho chị Lan số 09xx", purpose: { source: "ops", trigger: "incident", reason: "ghi chú Ops" }, status: "done" };
+    expect(tickLog({ ran })).toEqual({ ran: { id: 7, callId: "c1", status: "done" } });
+    expect(JSON.stringify(tickLog({ ran }))).not.toMatch(/Lan|ghi chú/);
+    expect(tickLog({ ran: null })).toEqual({ ran: null });
+    expect(tickLog({ skipped: "late" })).toEqual({ skipped: "late" });
   });
 });

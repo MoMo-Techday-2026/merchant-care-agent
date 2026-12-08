@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardColumns, callOver, catchUp, createListenPlayer, listenStatus, newestFirst, readMs, typingMs, type ListenLine } from "./listen.js";
+import { boardColumns, callOver, createListenPlayer, listenStatus, listenStep, newestFirst, readMs, typingMs, type ListenLine } from "./listen.js";
 import { tickWork } from "./api.js";
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -16,7 +16,8 @@ function harness(muted = false) {
     onBusy: busy => log.push(`busy:${busy}`),
   });
   const finish = async () => { pending.shift()!.done(); await tick(); };
-  return { log, player, finish, pending };
+  const release = async (what: string) => { pending.splice(pending.findIndex(p => p.what === what), 1)[0]!.done(); await tick(); };
+  return { log, player, finish, release, pending };
 }
 const m = (text: string): ListenLine => ({ role: "merchant", text }), a = (text: string): ListenLine => ({ role: "agent", text });
 
@@ -27,23 +28,32 @@ describe("listen pacing", () => {
     expect(typingMs("x".repeat(500))).toBe(3000);
     expect(readMs("x")).toBe(1500); expect(readMs("x".repeat(1000))).toBe(8000);
   });
-  it("đúng thứ tự: merchant gõ rồi mới hiện; câu agent tiếp theo chỉ hiện khi audio câu trước kết thúc", async () => {
+  it("đúng thứ tự trong một lượt: merchant gõ rồi mới hiện; câu agent tiếp theo chỉ hiện khi audio câu trước kết thúc", async () => {
     const { log, player, finish } = harness();
     player.push([m("alo em"), a("Dạ em nghe"), a("Chị cần gì ạ")]);
     await tick();
     expect(log).toEqual(["busy:true", "typing:true", `wait:${typingMs("alo em")}`]);
     await finish();
     expect(log.slice(3)).toEqual(["typing:false", "show:merchant:alo em", "show:agent:Dạ em nghe", "speak:Dạ em nghe"]);
-    player.push([m("ok")]); // arrives while the AI talks: waits its turn
-    await tick();
-    expect(log).toHaveLength(7);
     await finish();
     expect(log.slice(7)).toEqual(["show:agent:Chị cần gì ạ", "speak:Chị cần gì ạ"]);
     await finish();
-    expect(log.slice(9)).toEqual(["typing:true", "wait:800"]);
-    await finish();
-    expect(log.slice(11)).toEqual(["typing:false", "show:merchant:ok", "busy:false"]);
+    expect(log.slice(9)).toEqual(["busy:false"]);
     expect(log.filter(e => e.startsWith("speak:"))).toEqual(["speak:Dạ em nghe", "speak:Chị cần gì ạ"]); // merchant lines are never spoken
+  });
+  it("theo kịp cuộc gọi: lượt mới tới khi lượt trước còn đang phát → phần còn lại của lượt trước hiện ngay, không đọc; chỉ lượt mới được phát", async () => {
+    const { log, player, finish, release } = harness();
+    player.push([m("alo em"), a("Dạ em nghe"), a("Chị cần gì ạ")]);
+    await tick(); await finish();
+    expect(log.at(-1)).toBe("speak:Dạ em nghe"); // the AI is still talking…
+    player.push([m("ok"), a("Dạ")]); // …when the call's next turn arrives
+    await tick();
+    expect(log.slice(7)).toEqual(["show:agent:Chị cần gì ạ", "typing:true", "wait:800"]); // the earlier turn's last line at once, unspoken
+    await release("wait:800");
+    expect(log.slice(10)).toEqual(["typing:false", "show:merchant:ok", "show:agent:Dạ", "speak:Dạ"]);
+    await release("speak:Dạ");
+    expect(log.at(-1)).toBe("busy:false");
+    expect(log.filter(e => e.startsWith("speak:"))).toEqual(["speak:Dạ em nghe", "speak:Dạ"]);
   });
   it("tắt tiếng: câu agent chờ thời gian đọc, không gọi TTS", async () => {
     const { log, player, finish } = harness(true);
@@ -61,9 +71,11 @@ describe("listen pacing", () => {
     await finish();
     expect(log).toEqual(["busy:true", "typing:true", "wait:800", "typing:false"]);
   });
-  it("vào giữa cuộc gọi: phát lại từ câu merchant mới nhất", () => {
-    expect(catchUp([a("chào"), a("cần gì")])).toBe(0);
-    expect(catchUp([a("chào"), m("loa im"), a("dạ"), m("ừ"), a("xong")])).toBe(3);
+  it("vào giữa cuộc gọi: mọi câu đã nói hiện ngay, không phát lại; chỉ câu nói sau đó mới được phát", () => {
+    const said = [a("chào"), m("loa im"), a("dạ")];
+    expect(listenStep(said, 0, true)).toEqual({ show: said, play: [] }); // joining (a cached view, then the first fresh read): all at once
+    expect(listenStep([...said, m("ừ"), a("xong")], 3, false)).toEqual({ play: [m("ừ"), a("xong")] }); // said after joining: paced
+    expect(listenStep(said, 3, false)).toEqual({ play: [] });
   });
 });
 

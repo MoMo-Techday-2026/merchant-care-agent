@@ -23,6 +23,14 @@ describe("prompt hồ sơ và việc bot tự làm", () => {
 describe("mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép được", () => {
   const NOW = new Date("2026-11-28T05:00:00Z");
   const inc = { id: "INC-1", title: "Chậm báo biến động số dư", approvedMessage: "MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn", etaText: "trước 15 giờ" };
+  it("cuộc gọi sau sự cố: nói sự cố nào đã khắc phục, xin lỗi, hỏi thanh toán và loa đã bình thường chưa; không hứa gì thêm", () => {
+    const m = makeMerchant({ lastIncidentClosedAt: NOW.toISOString(), lastIncident: { id: "INC-1", title: "Gián đoạn thanh toán QR", approvedMessage: "MoMo đang xử lý lỗi thanh toán QR." } });
+    const d = dynamicSystem(m, "outbound", "recovery", NOW, { source: "plan", trigger: "recovery", reason: "Báo sự cố đã khắc phục", incidentId: "INC-1" });
+    expect(d).toContain('"resolvedIncident":{"title":"Gián đoạn thanh toán QR"');
+    expect(d).toMatch(/đã được khắc phục[^\n]*xin lỗi[^\n]*thanh toán và loa[^\n]*Không hứa bồi thường/);
+    expect(dynamicSystem(m, "outbound", "nurturing", NOW)).not.toContain("resolvedIncident"); // only on the recovery call
+  });
+
   it("cuộc gọi nhắc nói đúng việc đã nhắn; ghi chú Ops chỉ để hiểu; không hỏi 'đang cần em hỗ trợ việc gì'", () => {
     const r = dynamicSystem(makeMerchant(), "outbound", "map_reminder", NOW, { source: "reminder", trigger: "map_reminder", reason: "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước" });
     expect(r).toContain("hỗ trợ gắn loa vào cửa hàng"); expect(r).toMatch(/cuộc gọi nhắc: MoMo đã gửi merchant hướng dẫn "Nhắc gắn loa vào cửa hàng, kèm hướng dẫn từng bước"/);
@@ -36,11 +44,16 @@ describe("mục đích cuộc gọi, sự cố, xưng hô, ví dụ không chép
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toMatch(/báo sự cố trước theo approvedMessage/);
     expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain("Lý do (nói với merchant đúng ý này): báo về sự cố hệ thống MoMo đang khắc phục, sau đó hỏi thăm định kỳ.");
   });
-  it("cuộc gọi sự cố theo kế hoạch đã duyệt (thông báo trong ứng dụng đã gửi lúc duyệt) → hồ sơ KHÔNG có notified, vẫn có approvedMessage để nói", () => {
-    const m = makeMerchant({ openIncident: { ...inc, notified: true } });
-    const d = dynamicSystem(m, "outbound", "incident", NOW, { source: "plan", trigger: "incident", reason: "Gọi báo sự cố", incidentId: "INC-1" });
-    expect(d).toContain('"approvedMessage":"MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn"'); expect(d).not.toContain('"notified":true');
-    expect(dynamicSystem(m, "outbound", "nurturing", NOW)).toContain('"notified":true'); // any other call keeps it
+  it("cuộc gọi sự cố lần đầu (merchant chưa nghe) → không có notified, nói approvedMessage; đã nghe rồi (Hub gọi lại khi sự cố còn mở) → cuộc gọi cập nhật, không đọc lại thông báo", () => {
+    const purpose = { source: "plan", trigger: "incident", reason: "Gọi báo sự cố", incidentId: "INC-1" } as const;
+    const first = dynamicSystem(makeMerchant({ openIncident: inc }), "outbound", "incident", NOW, purpose);
+    expect(first).toContain('"approvedMessage":"MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn"'); expect(first).not.toContain('"notified":true');
+    expect(first).not.toMatch(/cuộc gọi cập nhật/); expect(first).toContain("Lý do (nói với merchant đúng ý này): báo về sự cố hệ thống MoMo đang khắc phục.");
+    const again = dynamicSystem(makeMerchant({ openIncident: { ...inc, notified: true } }), "outbound", "incident", NOW, { source: "manual", trigger: "incident", reason: "Sự cố đang mở", incidentId: "INC-1" });
+    expect(again).toContain('"notified":true'); expect(again).toContain('"approvedMessage":"MoMo đang khắc phục chậm báo số dư, tiền vẫn an toàn"');
+    expect(again).toContain("Lý do (nói với merchant đúng ý này): gọi lại cập nhật về sự cố hệ thống MoMo đã báo trước đó.");
+    expect(again).toMatch(/Đây là cuộc gọi cập nhật[^\n]*Không đọc lại toàn bộ thông báo lần đầu; không thêm nguyên nhân, giờ hay lời hứa nào khác/);
+    expect(staticSystem("")).toMatch(/openIncident\.notified là true[^\n]*cuộc gọi cập nhật sự cố thì làm theo phần Cuộc gọi hiện tại/);
   });
   it("sự cố đã báo rồi → cuộc gọi sau mở bằng lý do của chính nó; hồ sơ đánh dấu notified", () => {
     const m = makeMerchant({ openIncident: { ...inc, notified: true } });

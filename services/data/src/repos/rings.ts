@@ -1,7 +1,9 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { isLiveDemo, LIVE_DEMO_ID, RING_MS, type CallScenario, type PhoneState } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
+import { retryIncidentCalls } from "./incidents.js";
 import type { CallsRepo } from "./calls.js";
+import type { HandoffsRepo } from "./handoffs.js";
 import type { ProfileRepo } from "./profile.js";
 
 export const MISSED = "Không nghe máy", DECLINED = "Chủ quán từ chối cuộc gọi";
@@ -12,7 +14,7 @@ export type Unlock = { token: string } | { error: "phone_passcode"; left: number
 
 /** The live phone (/phone): an outbound call to the liveDemo merchant rings a real phone instead of running the simulated merchant.
  * The call row exists from the first ring (so the merchant is busy and the Hub can follow it); answering starts the call's time limit. */
-export function ringsRepo({ db, now, tx }: Ctx, calls: CallsRepo, profile: ProfileRepo) {
+export function ringsRepo({ db, now, tx }: Ctx, calls: CallsRepo, profile: ProfileRepo, handoffs: Pick<HandoffsRepo, "noAnswer">) {
   /** Ringing → `status` for these calls (only those still ringing: an answer that won the race keeps its call), then close their call and schedule with `note`. */
   function close(ids: string[], status: "missed" | "declined", note: string) {
     const j = JSON.stringify(ids), at = now().toISOString();
@@ -20,6 +22,8 @@ export function ringsRepo({ db, now, tx }: Ctx, calls: CallsRepo, profile: Profi
     if (!closed.length) return 0;
     calls.closeIncomplete(closed, note);
     run(db, `UPDATE schedules SET status = 'failed', note = ?, updated_at = ? WHERE status = 'running' AND call_id ${IN}`, note, at, JSON.stringify(closed));
+    retryIncidentCalls(db, now(), closed); // an incident the merchant has not heard yet is called again (Điều phối, rule path)
+    handoffs.noAnswer(closed); // NO_ANSWER_TO_CS unanswered calls in a row → one CS ticket
     return closed.length;
   }
   /** Rings past RING_MS become "Không nghe máy". Called by every read of the phone and by the schedule claim: one read when nothing expired. */
