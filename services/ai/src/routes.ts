@@ -182,8 +182,8 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
     try {
       const m = (await port.context(s.merchantId, "outbound"))?.profile;
       if (!m) throw new CallError(404, "not_found");
-      // an approved incident's call (incident plan): the simulated merchant declines paid actions, like background traffic, so no incident call charges a wallet
-      const persona = s.purpose?.trigger === "incident" ? backgroundPersona(personaFor(m)) : personaFor(m);
+      // an approved incident's call (incident plan) or its "fixed" call: the simulated merchant declines paid actions, like background traffic, so no system call charges a wallet
+      const persona = s.purpose?.trigger === "incident" || s.purpose?.trigger === "recovery" ? backgroundPersona(personaFor(m)) : personaFor(m);
       await autoPlay({ ...cd, llm: auto.llm }, s.callId, s.merchantId, persona, deadline, { sim: simAuto, paceUntil: paceUntil() });
     } catch (e) {
       console.error("scheduled_call_failed", e);
@@ -243,7 +243,7 @@ export function registerRoutes(r: Router, deps: { llm?: Llm; simLlm?: Llm; kb?: 
         try { plan = await port.incidentPlan(q); } catch (e) { failed = true; console.error("incident_plan_failed", e instanceof Error ? e.message : e); }
         if (!failed && plan === null && "incidentId" in q) throw new CallError(404, "not_found"); // only an unknown id is a 404; a data-service error drafts without a plan
       }
-      const draft = await handleSignal(llm, { type: "incident_created", incident: b.incident, plan, affectedCount: plan?.total ?? b.affectedCount }, AbortSignal.timeout(60_000));
+      const draft = await handleSignal(llm, { type: "incident_created", incident: b.incident, plan, affectedCount: plan?.total ?? b.affectedCount }, AbortSignal.timeout(120_000));
       res.json({ ...draft, plan, by: "agent" });
     } catch (e) { if (!(e instanceof DailyCapError) && !(e instanceof CallError)) console.error("orchestrator_failed", "incident_created", e instanceof Error ? e.message : e); fail(res, e); }
   });

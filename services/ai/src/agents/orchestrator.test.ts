@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { CONFIG, demoNow, thresholdRationale, type CallRegroup, type IncidentPlan, type ThresholdAgentInput } from "@mca/shared";
 import { makeMerchant } from "../../../../shared/src/testing.js";
-import { handleSignal, IncidentDraftLimits, incidentTools, orchestrate, orchestrateAfterCall, orchestrateIncident, orchestrateThreshold, OrchestratorError, regroupTools, ROLE, thresholdStats } from "./orchestrator.js";
+import { checkRegroupNote, handleSignal, IncidentDraftLimits, incidentTools, orchestrate, orchestrateAfterCall, orchestrateIncident, orchestrateThreshold, OrchestratorError, regroupTools, ROLE, thresholdStats } from "./orchestrator.js";
 import type { AgentContext } from "../dataPort.js";
 import type { Llm, TurnMsg } from "../llm.js";
 
@@ -230,6 +230,12 @@ const RNOTE = "Sau cuộc gọi merchant chuyển từ B nghiêng A sang A, đ�
 const score: Call = { name: "phan_loai" }, route: Call = { name: "dieu_phoi" }, write = (note = RNOTE): Call => ({ name: "ghi_ly_do", input: { note } });
 
 describe("Agent Điều phối, tín hiệu call_regrouped (sau cuộc gọi)", () => {
+  it("ghi chú được nêu số có trong tín hiệu (vd 12 phút), không được bịa số khác", () => {
+    const g: CallRegroup = { ...REGROUP, signals: ["Thời gian xử lý sự cố: 12 phút (điểm cộng)"] }, t = regroupTools(g);
+    const note = (n: number) => `Sau cuộc gọi merchant chuyển từ B nghiêng A sang A, độ tin cậy 74%, vì sự cố được xử lý trong ${n} phút.`;
+    expect(checkRegroupNote(note(12), g, t)).toBeNull();
+    expect(checkRegroupNote(note(15), g, t)?.problem).toBe("number");
+  });
   it("đọc hai công cụ rồi ghi ở lượt sau: 2 lần gọi model; công cụ chỉ có nhãn, phần trăm và tín hiệu bằng lời", async () => {
     const { llm, seen } = scriptedT([[score, route], [write()]]);
     expect(await orchestrateAfterCall(llm, REGROUP)).toBe(RNOTE);

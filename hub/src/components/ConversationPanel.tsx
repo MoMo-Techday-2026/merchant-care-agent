@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import type { CallFinished, CallScenario, Merchant360, MerchantRow, ToolAction } from '@mca/shared';
 import { isLiveDemo } from '../lib/livePhone';
@@ -82,11 +82,13 @@ export function KnowledgeCard({ result, storeName }: { result: CallFinished; sto
   return <Card title="Kiến thức về merchant được cập nhật" description={groupLine(result, storeName)}><div className="card-body"><KnowledgeBody result={result}/></div></Card>;
 }
 
+/** Call ids whose post-call pop was shown, for the page's lifetime: switching tabs (a remount) or the live board does not show it again. */
+const popped = new Set<string>();
 /** Right after a call ends: a short "đổi nhóm" pop (only when the group changed), then the insight in a dialog. Shown once per call:
  * `key` is the call id (the polled result object changes on every poll). */
 export function usePostCall(key: string | undefined, finished: CallFinished | undefined) {
-  const [shown, setShown] = useState<{ key: string; result: CallFinished }>(), seen = useRef<string>();
-  useEffect(() => { if (shouldPop(seen.current, key, finished)) { seen.current = key; setShown({ key: key!, result: finished! }); } }, [key, finished]);
+  const [shown, setShown] = useState<{ key: string; result: CallFinished }>();
+  useEffect(() => { if (shouldPop(popped, key, finished)) { popped.add(key!); setShown({ key: key!, result: finished! }); } }, [key, finished]);
   return { ...shown, close: () => setShown(undefined) };
 }
 
@@ -125,7 +127,7 @@ export function ActionCards({ actions }: { actions: ToolAction[] }) {
 }
 
 export default function ConversationPanel({ initialMerchant }: { initialMerchant?: string }) {
-  const {call,muted,toggleMute,seen:shown}=useSharedCall(); // the call outlives this tab: other screens show it in the floating phone
+  const {call,muted,toggleMute}=useSharedCall(); // the call outlives this tab: other screens show it in the floating phone
   const [direction,setDirection]=useState<Direction>(call.call?.direction??'outbound'); // mở sẵn MoMo gọi ra; merchant chỉ được chọn sẵn khi URL có merchantId (initialMerchant), để không ai gọi nhầm
   const [merchantId,setMerchantId]=useState(call.call?.merchantId??initialMerchant??'');
   const [query,setQuery]=useState('');
@@ -133,7 +135,7 @@ export default function ConversationPanel({ initialMerchant }: { initialMerchant
   const [lookupBusy,setLookupBusy]=useState(false);
   const [message,setMessage]=useState('');
   const [error,setError]=useState('');
-  const [guide,setGuide]=useState(true); // shown each time the tab opens, for a first-time tester
+  const [guide,setGuide]=useState(false); // opened by "Hướng dẫn": no demo guide over the tab on its own
   const [scenario,setScenario]=useState<CallScenario>();
   const [dialed,setDialed]=useState(false); // "Gọi điện": only then does the merchant's phone ring
   const m=useMerchant(call.call?.merchantId??merchantId).data;

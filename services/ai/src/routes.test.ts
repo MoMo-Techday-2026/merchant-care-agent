@@ -539,7 +539,7 @@ describe("routes", () => {
     const model: Llm = { ...llm, streamTurn(p, onText) { seen.push(JSON.stringify(p.system[1])); // dynamic block only: the static rules list "giảm" as a forbidden word
        return llm.streamTurn(p, onText); } };
     const { kit } = await mk(llm);
-    const app = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm: model, port: kit.port }) });
+    const app = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm: model, kb: [], port: kit.port }) });
     await turn(app, { callId: uuid() }).expect(200);
     expect(seen[0]).toContain("loa báo tiền đang không có mạng"); expect(seen[0]).not.toMatch(/Loa offline|giảm/);
   });
@@ -712,6 +712,12 @@ describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout
     prompts.length = 0;
     expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: plain });
     expect(prompts.length).toBeGreaterThan(0); expect(prompts.some(p => p.includes(DECLINE_PAID))).toBe(false);
+    // the incident is resolved: the "fixed" call to the merchant the first call reached is a system call too, the simulated merchant declines paid actions
+    kit.db.raw.exec("DELETE FROM schedules WHERE status = 'pending'");
+    incidents.status(inc.id, "RESOLVED", incidents.get(inc.id)!.version, "PIC B");
+    prompts.length = 0;
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: r.ran.merchantId, purpose: { trigger: "recovery", incidentId: inc.id } });
+    expect(prompts.length).toBeGreaterThan(0); expect(prompts.every(p => p.includes(DECLINE_PAID))).toBe(true);
   });
 });
 

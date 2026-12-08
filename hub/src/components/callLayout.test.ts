@@ -21,3 +21,9 @@ describe('call result cards sit above the transcript', () => {
     expect(src('../style.css')).toContain('.call-side.on-call>.call-results{order:-2}');
   });
 });
+
+describe('Gọi trực tiếp tab', () => {
+  it('opens on the call, not on the demo guide (the "Hướng dẫn" button opens it)', () => {
+    expect(src('./ConversationPanel.tsx')).toMatch(/const \[guide,setGuide\]=useState\(false\)/);
+  });
+});

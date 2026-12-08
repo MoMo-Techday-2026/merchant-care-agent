@@ -263,8 +263,10 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       });
     },
     trafficDue,
-    /** One read: does this merchant have a due pending schedule (the phone's poll claims only then). */
-    hasDue: (merchantId: string) => !!row(db, "SELECT 1 FROM schedules WHERE merchant_id = ? AND status = 'pending' AND due_at <= ? LIMIT 1", merchantId, now().toISOString()),
+    /** One read: does this merchant have a due pending schedule (the phone's poll claims only then). False while the merchant is on an open call:
+     * claim would skip it anyway (busy), so the phone's 1 s poll does not take the write lock during a call. */
+    hasDue: (merchantId: string) => !!row(db, "SELECT 1 FROM schedules WHERE merchant_id = ?1 AND status = 'pending' AND due_at <= ?2 AND NOT EXISTS(SELECT 1 FROM calls WHERE merchant_id = ?1 AND ended = 0 AND started_at >= ?3) LIMIT 1",
+      merchantId, now().toISOString(), calls.openSince()),
     /** Server-side scheduler idempotency: true only for the first delivery of an executionId. */
     tickOnce(executionId: string, scheduledAt: string): boolean {
       return tx(() => {

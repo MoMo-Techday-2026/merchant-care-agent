@@ -105,6 +105,37 @@ describe("sự cố còn mở: ưu tiên tới khi khắc phục", () => {
     } finally { db.close(); }
   });
 
+  it("khắc phục khi lịch gọi lại còn chờ → lịch bị hủy; sự cố mới vẫn xếp gọi anh Tân", () => {
+    const { db, clock, approve, plan } = mk();
+    try {
+      approve();
+      clock.t += 6_000;
+      db.repos.rings.decline(db.repos.schedules.claim(undefined, TAN)!.callId);
+      expect(plan(TAN).map(s => s.status)).toEqual(["failed", "pending"]);
+      db.repos.incidents.status(P1_HN, "RESOLVED", db.repos.incidents.get(P1_HN)!.version, "PIC B");
+      expect(plan(TAN).map(s => s.status)).toEqual(["failed", "cancelled"]);
+      clock.t += 30_000; // a judge creates the next incident before the old retry would have been due
+      const other = (db.raw.prepare("SELECT id FROM merchants WHERE id != ? ORDER BY id LIMIT 1").get(TAN) as { id: string }).id;
+      const b = db.repos.incidents.create({ title: "Sự cố B", description: "d", severity: "P2", system: "QR_PAYMENT", scope: { merchantIds: [other] }, approvedMessage: "m",
+        soundboxText: "s", inapp: { title: "t", body: "b" }, by: "Judge" } as never, "k-b");
+      db.repos.incidents.approve(b.id, { action: "approve", expectedVersion: b.version, by: "PIC B" });
+      expect(db.raw.prepare(`SELECT status FROM schedules WHERE merchant_id = ? AND json_extract(purpose, '$.incidentId') = ?`).all(TAN, b.id).map(r => (r as { status: string }).status)).toEqual(["pending"]);
+    } finally { db.close(); }
+  });
+
+  it("đang trong cuộc gọi → phone không thấy lịch tới hạn (không giành khóa ghi mỗi giây)", () => {
+    const { db, clock, approve } = mk();
+    try {
+      approve();
+      clock.t += 6_000;
+      expect(db.repos.schedules.hasDue(TAN)).toBe(true);
+      const { callId } = db.repos.rings.dial(); // anh Tân on his own call
+      db.repos.calls.commitTurn(callId, { expectedSeq: 0, merchantId: TAN, direction: "inbound", trigger: "inbound", reason: "r", startedAt: new Date(clock.t).toISOString(), agentState: {},
+        lines: [{ role: "merchant", text: "alo" }], actions: [], ended: false, patch: {} } as never);
+      expect(db.repos.schedules.hasDue(TAN)).toBe(false);
+    } finally { db.close(); }
+  });
+
   it("sự cố khắc phục trước cuộc gọi thứ 3 → không chuyển CS", () => {
     const { db, clock, approve } = mk();
     try {
@@ -191,6 +222,21 @@ describe("không liên lạc được → CS", () => {
       expect(cs(b)).toEqual([]);
       call(b, false, 4);
       expect(cs(b)).toEqual([]); // an answered call in the last three resets the count
+    } finally { db.close(); }
+  });
+
+  it("ticket CS đã xong → anh Tân tự gọi rồi cúp máy không nói gì: không mở ticket CS thứ hai", () => {
+    const { db, clock } = mk();
+    try {
+      const cs = () => db.repos.handoffs.forMerchant(TAN).filter(h => h.to === "CS");
+      for (let i = 0; i < NO_ANSWER_TO_CS; i++) { db.repos.rings.decline(db.repos.rings.ringOutbound(TAN).callId); clock.t += 60_000; }
+      expect(cs()).toHaveLength(1);
+      db.repos.handoffs.take(cs()[0]!.id, "cs"); db.repos.handoffs.done(cs()[0]!.id, "cs", "đã gọi");
+      const { callId } = db.repos.rings.dial();
+      db.repos.calls.commitTurn(callId, { expectedSeq: 0, merchantId: TAN, direction: "inbound", trigger: "inbound", reason: "r", startedAt: new Date(clock.t).toISOString(), agentState: {},
+        lines: [{ role: "agent", text: "Dạ em nghe" }], actions: [], ended: true, patch: {} } as never);
+      db.repos.calls.finish(callId, { enrich: { issue: "none", actionTaken: "", selfResolved: false, needsHuman: false, summary: "x", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false }, enrichFailed: false } as never);
+      expect(cs()).toHaveLength(1);
     } finally { db.close(); }
   });
 });

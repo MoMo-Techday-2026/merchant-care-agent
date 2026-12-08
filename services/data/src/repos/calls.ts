@@ -281,7 +281,7 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, sentiment, summary, call_id, incident_id) VALUES(?,?, 'ai_call', ?,?,?,?,?,?,?,?)`,
           m.id, c.startedAt, c.purpose?.trigger === "recovery" ? "recovery" : c.trigger, proactive ? 1 : 0, counted ? 1 : 0, outcome, reached && !f.enrichFailed ? e.sentiment : null, e.summary, id, incident); // a scheduled recovery call ("scheduled") ends the recovery window too (journey.ts reads it here)
         if (!reached && incident) retryIncidentCalls(db, now(), [id]); // picked up with no word: the incident is still untold, Điều phối plans the next call
-        if (!reached && !background) handoffs.noAnswer([id]); // NO_ANSWER_TO_CS unanswered calls in a row → one CS ticket
+        if (!reached && !background && c.direction === "outbound") handoffs.noAnswer([id]); // NO_ANSWER_TO_CS unanswered calls in a row → one CS ticket (only our calls count: the merchant's own silent dial is not "unreachable")
         const audits: AuditInput[] = [], at = now().toISOString();
         // the speaker confirmation and a shop closure (simulated background traffic writes neither)
         const said = background ? undefined : e.deviceConfirmation, saved = m.deviceConfirmation;
