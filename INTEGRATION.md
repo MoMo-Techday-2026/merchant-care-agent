@@ -76,7 +76,8 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 | GET | `/incidents/catalog` | Danh mục hệ thống, phạm vi chọn được | — |
 | GET | `/incidents/:id` | Một sự cố kèm phạm vi và nhật ký | — |
 | POST | `/incidents` | Tạo sự cố chờ duyệt | Header `Idempotency-Key`; body `IncidentInput` (tiêu đề, mức, hệ thống, phạm vi, nội dung ba kênh) |
-| POST | `/incidents/:id/approve` | Duyệt hoặc từ chối nội dung | Người duyệt phải khác người tạo |
+| POST | `/incidents/plan` | Kế hoạch kênh theo luật, không dùng AI: số merchant nhận thông báo, loa đọc, danh sách đề xuất cho AI gọi | `{ scope, severity, system? }` (trang tạo) hoặc `{ incidentId }` (trang duyệt); trả `IncidentPlan`, mã lạ thì `404` |
+| POST | `/incidents/:id/approve` | Duyệt hoặc từ chối nội dung. Duyệt là gửi theo kế hoạch tính lại ngay lúc đó, trong một transaction: thông báo trong ứng dụng cho mọi merchant trong phạm vi (trừ merchant đang giữ vì nghi gian lận), loa cho loa đang kết nối, lịch gọi cho danh sách đề xuất, ca P1, một dòng nhật ký có các con số đã gửi | Người duyệt phải khác người tạo; `calls: false` thì chỉ gửi thông báo và loa, không xếp cuộc gọi |
 | POST | `/incidents/:id/status` | Chuyển trạng thái | `{ status, expectedVersion, by }` |
 
 ### Tổng hợp và cấu hình
@@ -101,10 +102,11 @@ Kiểu dữ liệu đầy đủ của mọi phản hồi nằm ở `shared/src/a
 | POST | `/calls/:id/end` | Kết thúc cuộc gọi, cập nhật hồ sơ | — | Kết quả sau cuộc gọi |
 | POST | `/tts` | Đọc một câu | `{ text (≤ 600 ký tự), rate? (0,8–1,1) }` | `200 audio/mpeg`; `204` khi không có khoá hoặc hết hạn mức |
 | POST | `/stt` | Nhận dạng một đoạn ghi âm | Âm thanh thô, `Content-Type` theo định dạng ghi | `{ text }`; `503 stt_unavailable`; `429 stt_budget` |
-| POST | `/segment/explain` | Giải thích nhóm bằng lời | `{ merchantId }` | `{ text }` |
-| POST | `/orchestrate` | Điều phối merchant mới, soạn ghi chú | `{ merchantId }` | `{ status, note }` |
-| POST | `/incidents/draft` | Soạn nội dung báo sự cố | `{ incident: { title, description, etaText }, affectedCount }` | Bản nháp ba kênh |
-| POST | `/schedules/run-due` | Chạy một việc đến hạn (Hub gọi mỗi 15 giây) | — | Việc đã chạy hoặc lý do giữ chờ |
+| POST | `/orchestrate` | Route nội bộ (`/internal/v1`, kèm `x-internal-token`), không mở ra ngoài. Điều phối nhận hai loại tín hiệu ở đây: `merchant_registered` (soạn ghi chú) và `threshold_proposal` (viết lý do ngưỡng) | `{ merchantId }` hoặc `{ mode: "threshold", input }` | `{ status, note }` hoặc `{ status, value, rationale }` |
+| POST | `/internal/v1/calls/:id/regroup-note` (dịch vụ dữ liệu, nội bộ) | Điều phối, tín hiệu `call_regrouped`: lưu lời giải thích sau cuộc gọi; lần ghi đầu tiên thắng và thêm một dòng `regroup_note` vào nhật ký merchant | `{ note, by: "agent" \| "system", before, after }` | `{ saved }` |
+| POST | `/incidents/draft` | Điều phối nhận tín hiệu `incident_created` và soạn nội dung báo sự cố (không ghi gì; kế hoạch kênh do luật tính ở `POST /api/v1/incidents/plan`, dịch vụ AI đọc qua route nội bộ `POST /internal/v1/incidents/plan`) | `{ incident: { title, description, etaText }, affectedCount }`, thêm tuỳ chọn `incidentId` (trang duyệt) hoặc `scope` + `severity` + `system` (trang tạo); body cũ vẫn hợp lệ | `{ speakerText, inAppTitle, inAppBody, callScript, note, plan, by }`; `note` là hai câu giải thích kế hoạch cho người duyệt, `null` khi không có kế hoạch; `incidentId` lạ thì `404`; lỗi model `502 agent_failed`, hết hạn mức `429 daily_cap` |
+| POST | `/schedules/run-due` | Chạy một việc đến hạn (Hub gọi mỗi 15 giây); không có việc thì một bước lưu lượng nền | — | Việc đã chạy hoặc lý do giữ chờ |
+| POST | `/internal/v1/schedules/tick` (nội bộ, chỉ lịch `care-tick` của Vercel gọi qua `api/schedule-tick.ts`) | Chỉ chạy một việc đến hạn, không bao giờ lưu lượng nền; lặp `executionId` hoặc trễ quá 2 phút thì bỏ qua; tắt bằng biến `CARE_TICK=off` hoặc `vercel schedules disable care-tick` | `{ executionId, scheduledAt }` | `{ ran }` hoặc `{ skipped: "duplicate" \| "late" }` |
 
 ### `POST /calls/turn`
 

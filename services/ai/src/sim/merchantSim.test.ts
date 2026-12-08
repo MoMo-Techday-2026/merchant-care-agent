@@ -55,4 +55,14 @@ describe("inboundIssue: lý do merchant gọi lên lấy từ dữ liệu của 
     expect(new Set(issues.map(i => i.kind))).toEqual(new Set(["hkd", "info", "incident", "soundbox", "sim", "payment"]));
     for (const text of [...issues.flatMap(i => [i.fact, i.goal]), DECLINE_PAID, "Chị không muốn mất tiền đâu em, để chị tự làm sau", "Gia hạn có mất tiền không em? Thôi để chị tự làm", "Thôi khỏi, chị không muốn bị trừ tiền đâu"]) expect(checkEscalation({ text, misunderstandCount: 0 }), text).toBeNull();
   });
+  it("merchant sim trả 1 câu, bỏ ngoặc kép", async () => {
+    const llm: Llm = { async streamTurn() { throw new Error("n/a"); }, async parse() { throw new Error("n/a"); }, async text() { return '"Dạ loa vẫn im em ơi"'; } };
+    const call = { id: "c", direction: "outbound" as const, startedAt: NOW.toISOString(), trigger: "t", transcript: [{ role: "agent" as const, text: "Chào chị" }], actions: [] };
+    expect(await merchantReply(llm, { style: "s", facts: [], goal: "g" }, call)).toBe("Dạ loa vẫn im em ơi");
+  });
+  it("merchant sim từ chối câu rỗng", async () => {
+    const llm: Llm = { async streamTurn() { throw new Error("n/a"); }, async parse() { throw new Error("n/a"); }, async text() { return '""'; } };
+    const call = { id: "c", direction: "outbound" as const, startedAt: NOW.toISOString(), trigger: "t", transcript: [{ role: "agent" as const, text: "Chào chị" }], actions: [] };
+    await expect(merchantReply(llm, { style: "s", facts: [], goal: "g" }, call)).rejects.toThrow("empty_utterance");
+  });
 });

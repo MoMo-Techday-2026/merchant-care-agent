@@ -78,7 +78,7 @@ Lựa chọn của bản MVP. Lựa chọn khi lên nền tảng nội bộ: m�
 - **Một chủ sở hữu dữ liệu**: chỉ data-service mở cơ sở dữ liệu. ai-service đọc ghi qua một cổng (`services/ai/src/dataPort.ts`) gọi `/internal/v1` kèm `x-internal-token`.
 - **Luật trước, mô hình sau**: luật chuyển người (`shared/src/escalation.ts`) chạy trước mỗi lượt; điều kiện của công cụ (đã xác minh, đã đồng ý) kiểm ở máy chủ, không dựa vào prompt.
 - **Trạng thái cuộc gọi do ai-service định nghĩa, data-service lưu**: `calls.agent_state` là JSON không trong suốt với data-service, kèm số thứ tự lượt `seq` để chống ghi đè (409 `stale_seq`).
-- **Kết quả có cấu trúc**: cập nhật hồ sơ, chấm độc lập, soạn sự cố trả về đối tượng kiểm bằng zod; phần mô hình không được tin (ví dụ trạng thái xác minh) tính lại bằng mã.
+- **Kết quả có cấu trúc**: cập nhật hồ sơ và chấm độc lập trả về đối tượng kiểm bằng zod; phần mô hình không được tin (ví dụ trạng thái xác minh) tính lại bằng mã. Soạn sự cố là công cụ nộp `soan_noi_dung` có kiểm phía server: không lộ tên nội bộ hay mức độ, không hứa bồi hoàn, không bịa số, và số trong lời giải thích phải khớp kế hoạch của luật.
 - **Repository theo miền**: `services/data/src/repos/` mỗi file một miền (merchants, calls, handoffs, incidents, schedules, noti, spend…).
 - **Fake thay mock trong kiểm thử**: ai-service kiểm thử với cổng dữ liệu giả (`services/ai/src/data.testkit.ts`) và mô hình giả; data-service kiểm thử trên SQLite trong bộ nhớ.
 
@@ -87,7 +87,7 @@ Lựa chọn của bản MVP. Lựa chọn khi lên nền tảng nội bộ: m�
 | Thành phần | Quy ước |
 |------------|---------|
 | **Công cụ cho cuộc gọi** | Khai báo trong `services/ai/src/tools.ts` (`TOOL_DEFS`, mô tả, điều kiện) → route nội bộ ở `services/data/src/routes/internal.ts` → tên nghiệp vụ hiển thị ở Hub → kịch bản trong `services/ai/eval/` |
-| **Agent mới** | `services/ai/src/agents/<tên>.ts` + file kiểm thử cùng thư mục; nhận `Llm` qua tham số để thay được mô hình giả |
+| **Agent mới** | `services/ai/src/agents/` cố định bốn agent (Điều phối, Callbot, Cập nhật hồ sơ, Đánh giá), khoá bằng `services/ai/src/arch.test.ts`. Việc mới của AI là một việc của một trong bốn agent đó, không thêm file agent. Agent nhận `Llm` qua tham số để thay được mô hình giả. Phía merchant mô phỏng để ở `services/ai/src/sim/`, hàm tiện ích để ở `services/ai/src/lib/`. |
 | **Luật hoặc ngưỡng** | `shared/src/config.ts` (giá trị mặc định) → hiển thị ở Cấu hình chung → cập nhật [`RULE_ENGINE.md`](RULE_ENGINE.md) |
 | **Bảng hoặc cột** | File mới `services/data/migrations/NNN_<mô tả>.sql` (không sửa file cũ) → repository → kiểu trong `shared/src/api.ts` |
 | **API công khai** | `services/data/src/routes/public.ts` với lược đồ zod cho body và query → kiểu trong `shared/src/api.ts` → cập nhật [`INTEGRATION.md`](INTEGRATION.md) |
@@ -101,7 +101,7 @@ Cấu trúc thư mục:
 ├── services/
 │   ├── http/            # Tầng HTTP dùng chung: mã truy cập, giới hạn tần suất, token nội bộ
 │   ├── data/            # Dịch vụ dữ liệu: routes/ (công khai, nội bộ), repos/, migrations/, seed/
-│   └── ai/              # Dịch vụ AI: agents/ (cuộc gọi, cập nhật hồ sơ, điều phối, chấm độc lập…), tools.ts, kb/, tts.ts, stt.ts, eval/
+│   └── ai/              # Dịch vụ AI: agents/ (4 agent: Điều phối · Callbot · Cập nhật hồ sơ · Đánh giá), sim/ (merchant mô phỏng), lib/, tools.ts, kb/, tts.ts, stt.ts, eval/
 ├── shared/              # Mã dùng chung: abc.ts (phân nhóm), config.ts (luật), journey.ts (kế hoạch), escalation.ts (chuyển người), handoff.ts, master.ts
 ├── api/                 # Điểm vào của hàm Vercel: chạy cả hai dịch vụ trong một hàm
 ├── seed/                # Ghi dữ liệu mẫu
@@ -159,7 +159,7 @@ flowchart TD
 
     subgraph Backend["Một hàm Node (MVP) · hai dịch vụ"]
         DATA["data-service<br/>/api/v1 · /internal/v1<br/>hồ sơ · luật · lịch · ticket · hạn mức"]
-        AI["ai-service<br/>/api/ai<br/>agent cuộc gọi · công cụ · cập nhật hồ sơ · chấm"]
+        AI["ai-service<br/>/api/ai<br/>4 agent: Điều phối · Callbot · Cập nhật hồ sơ · Đánh giá"]
         SHARED["shared/<br/>phân nhóm · luật chăm sóc · luật chuyển người"]
     end
 
@@ -191,11 +191,11 @@ Mọi mục dưới đây chạy thật trong bản này (Claude qua `services/a
 - **Thao tác hệ thống ngay trong cuộc gọi**: kiểm tra loa, phát âm thanh thử ra loa, khởi động lại loa từ xa, gia hạn SIM (một lần mỗi cuộc gọi), xem giao dịch gần đây, kiểm tra sự cố đang mở, tra cứu hướng dẫn, gửi link tự xử lý, tạo ticket, đặt lịch Sale/FO đến quán, ghi nhận merchant không muốn được gọi. Hub hiện từng thao tác đã thực hiện.
 - **Xác minh chủ cửa hàng** bằng 4 số cuối căn cước công dân trước khi đọc giao dịch, gia hạn SIM, khởi động lại loa hoặc gửi link; sai 3 lần thì chuyển người.
 - **Chuyển người đúng lúc**: luật cố định chạy trước model (nghi lừa đảo → Rủi ro; mất tiền, tranh chấp, số tiền lớn → CS thanh toán; muốn rời → Giữ chân; khiếu nại, xin gặp người → CS). Mỗi ca có hạn xử lý, quá hạn tự báo trưởng nhóm.
-- **Ghi kết quả sau cuộc gọi**: tóm tắt, vấn đề, cảm xúc, mức hài lòng, merchant đã tự làm được hay chưa; cập nhật hồ sơ và chấm lại nhóm tự xử lý. Ca chuyển Sale/FO kèm hồ sơ: vấn đề, AI đã thử gì, vì sao chưa xong, bước tiếp theo.
-- **Phân nhóm tự xử lý A/B/C** theo mô hình 27 tín hiệu và 3 luật cứng, kèm lý do; giải thích nhóm bằng lời cho Ops.
+- **Ghi kết quả sau cuộc gọi**: tóm tắt, vấn đề, cảm xúc, mức hài lòng, merchant đã tự làm được hay chưa; cập nhật hồ sơ và chấm lại nhóm tự xử lý (luật chấm ngay khi ghi, trong cùng một transaction). Khi nhóm, dải tin cậy, hàng chờ duyệt hoặc kênh chăm sóc đổi, Điều phối nhận tín hiệu `call_regrouped` và viết một câu giải thích vào Nhật ký thay đổi của merchant (làn tự động; còn 10 lượt thì dùng câu mẫu). Ca chuyển Sale/FO kèm hồ sơ: vấn đề, AI đã thử gì, vì sao chưa xong, bước tiếp theo.
+- **Phân nhóm tự xử lý A/B/C** theo mô hình 27 tín hiệu và 3 luật cứng, kèm lý do.
 - **Lên kế hoạch chăm sóc**: chọn kênh (tin trong ứng dụng hoặc AI gọi), lý do, nhịp theo cảm xúc, khung giờ gọi, tối đa 2 cuộc gọi chủ động trong 30 ngày, tôn trọng danh sách không gọi và nhóm đối chứng; kiểm tra merchant đã làm xong sau khi nhận tin, chưa xong thì gọi nhắc.
-- **Điều phối merchant mới đăng ký**: chấm nhóm tạm, chọn lượt chăm sóc đầu tiên và ghi chú cho Ops.
-- **Soạn thông báo sự cố**: kịch bản AI gọi, câu loa đọc và tin trong ứng dụng; PIC duyệt trước khi gửi, rồi AI báo từng merchant theo nhóm.
+- **Điều phối = cổng nhận tín hiệu: đường luật (0 token) + đường agent (LLM qua tool).** Mọi tín hiệu chăm sóc đi qua một cổng: `pathOf()` (`shared/src/signals.ts`) chọn đường, `dispatchSignal()` (`services/data/src/signals.ts`) chạy đường đó. Đường luật chạy đúng mã luật có sẵn (thông báo trong ứng dụng, lịch gọi, cuộc gọi nền) và không đánh thức mô hình; đường agent chuyển sang `handleSignal` của dịch vụ AI, mỗi loại tín hiệu một việc với bộ công cụ riêng. `merchant_registered`: bộ chấm chọn nhóm và lượt chăm sóc đầu tiên, Điều phối viết ghi chú cho Ops. `incident_created`: luật lập kế hoạch kênh (thông báo trong ứng dụng và loa cho mọi merchant trong phạm vi, tối đa 5 cuộc AI gọi cho P1 hoặc 3 cho P2, ưu tiên nhóm C); Điều phối đọc kế hoạch qua hai công cụ (`pham_vi_su_co`, `ke_hoach_kenh`, chỉ thấy số, không thấy mã merchant), soạn kịch bản AI gọi, câu loa đọc, tin trong ứng dụng và hai câu giải thích kế hoạch cho người duyệt; người phụ trách sửa và duyệt, duyệt xong thì hệ thống tính lại kế hoạch và gửi theo đó. `threshold_proposal`: hệ thống tính giá trị ngưỡng đề xuất, Điều phối viết lý do cho Admin. `call_regrouped`: sau cuộc gọi, luật đã chấm lại; chỉ khi có thay đổi đáng kể Điều phối mới viết lời giải thích, điểm và nhóm vẫn 100% do luật.
+- **Tín hiệu hành trình** (12 loại: sự cố, hỏi lại sau sự cố, loa mất kết nối khi vẫn bán, SIM sắp hết hạn, pin yếu, giao dịch tụt, chào mừng, nhắc gắn loa, kiểm tra giao dịch đầu, hỏi thăm sau giao dịch đầu, giữ chân, hỏi thăm định kỳ) đi đường luật của cổng: `planTouch` trong `shared/src/journey.ts` chọn, dịch vụ dữ liệu thực thi, 0 token. `planTouch` không phải công cụ của mô hình (kiểm thử `services/ai/src/arch.test.ts` khoá điều này).
 
 ---
 
@@ -230,14 +230,14 @@ Các bước và điều kiện đi tiếp: [`docs/IMPROVEMENTS.md`](docs/IMPROV
 
 Các chi tiết về thời điểm và lịch chạy không nhìn thấy được từ cấu trúc mã:
 
-- **Không có tiến trình nền.** Lịch gọi và cuộc gọi nền chỉ chạy khi có ít nhất một Hub đang mở: Hub gọi `POST /api/ai/schedules/run-due` mỗi 15 giây; mỗi nhịp nhận tối đa một việc đến hạn (nhận việc và giữ chỗ cuộc gọi trong một transaction).
+- **Hai nhịp chạy việc.** Hub đang mở gọi `POST /api/ai/schedules/run-due` mỗi 15 giây; mỗi nhịp nhận tối đa một việc đến hạn (nhận việc và giữ chỗ cuộc gọi trong một transaction), hết việc thì chạy một bước lưu lượng nền. Trên Vercel (gói Pro) còn có lịch `care-tick` chạy mỗi phút ở phía máy chủ (`api/schedule-tick.ts`, hàm riêng tư chỉ Vercel Schedules gọi được): nó chỉ chạy việc đến hạn (lịch Ops, cuộc gọi sự cố đã duyệt) qua đúng đường nhận việc đó, không bao giờ khởi động lưu lượng nền, bỏ qua lần giao lặp cùng `executionId` và lần giao trễ quá 2 phút. Lưu lượng nền vẫn chỉ chạy khi có Hub đang hiện.
 - **Khung giờ gọi** tính theo giờ Việt Nam: 08:00–21:00 cho sự cố, thiết bị, hướng dẫn ban đầu; 08:00–17:00 cho hỏi thăm, giao dịch tụt, giữ chân. `CALL_WINDOW=off` bỏ khung giờ cho cuộc gọi tự động; gọi trực tiếp từ Hub không bị khung giờ chặn.
 - **Hạn mức ngày** (`live`, `auto`, `tts`, `stt`) lưu ở bảng `spend`, dùng chung mọi phiên, reset theo ngày lịch Việt Nam. Cuộc gọi tự động và việc chấm sau cuộc gọi dùng hạn mức `auto`, không ăn vào hạn mức cuộc gọi trực tiếp.
 - **Mô hình theo loại cuộc gọi:** cuộc gọi người bấm dùng `CLAUDE_MODEL`; cuộc gọi theo lịch, cuộc gọi nền và bước cập nhật hồ sơ dùng `AUTO_MODEL`; merchant mô phỏng dùng `SIM_MODEL`; chấm độc lập dùng `JUDGE_MODEL`.
 - **Luật đóng băng lúc bắt đầu cuộc gọi:** hồ sơ và cấu hình luật được chụp vào `agent_state` ở lượt đầu; sửa Cấu hình chung chỉ có hiệu lực với cuộc gọi bắt đầu sau đó.
 - **Cuộc gọi nền** chọn merchant ít được gọi gần đây nhất, không bao giờ trừ ví (merchant mô phỏng luôn từ chối trả tiền), và bỏ qua nhóm merchant dành cho trình diễn.
 - **Cuộc gọi phát lại** trên tab Đang diễn ra là hàm thuần của giờ hệ thống trên thư viện lời thoại có sẵn: mọi phiên hiện cùng một bảng, không gọi mô hình, không đổi dữ liệu merchant.
-- **Báo sự cố** mỗi merchant một lần cho mỗi sự cố; hỏi lại một lần trong 24–72 giờ tính từ lúc **Đã xử lý** (không phải lúc đóng), rồi tạm dừng hỏi thăm 14 ngày.
+- **Báo sự cố** mỗi merchant một lần cho mỗi sự cố, ngay lúc duyệt và theo kế hoạch kênh do luật tính (`shared/src/incidentPlan.ts`); lưu lượng nền và lịch Ops không gọi báo sự cố. Hỏi lại một lần trong 24–72 giờ tính từ lúc **Đã xử lý** (không phải lúc đóng), rồi tạm dừng hỏi thăm 14 ngày.
 - **Khoá xác minh** đếm số lần sai theo merchant xuyên các cuộc gọi: 3 lần liên tiếp khoá 5 phút.
 - **Câu công bố mở đầu** được tổng hợp sẵn khi phiên khởi động (`FAST_OPENING`), nên AI nói ngay khi nhấc máy; bộ nhớ đệm âm thanh nằm trong từng phiên.
 - **Bản serverless không có `/healthz`**: đường dẫn này trả trang Hub (mã 200); kiểm tra bằng `/api/v1/...` kèm mã truy cập.

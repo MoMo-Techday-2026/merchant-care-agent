@@ -10,14 +10,21 @@ import { waitUntil } from "@vercel/functions";
 import { createApp } from "@mca/http";
 import { envNum, type ThresholdAgentInput } from "@mca/shared";
 import { aiOrchestrator, aiThreshold, createDataApp } from "../services/data/src/app.js";
-import { openDb } from "../services/data/src/db.js";
+import { openDb, type Db } from "../services/data/src/db.js";
 import { COSTLY_ROUTES, registerRoutes } from "../services/ai/src/routes.js";
 import { httpPort } from "../services/ai/src/dataPort.js";
 import type { Llm } from "../services/ai/src/llm.js";
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => void;
+/** The in-instance apps: `handler` serves the public APIs; `tick` is the server-side scheduler's run (api/schedule-tick.ts): due schedules only, never background traffic. */
+export interface Runtime { handler: Handler; tick(m: { executionId: string; scheduledAt: Date }): Promise<unknown>; db: Db } // db: read-only use in integration tests
 
 export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Promise<Handler> {
+  return (await createRuntime(o)).handler;
+}
+
+/** `ai`: extra models for tests (the merchant side, the judge, the after-call explanation); deployed, each comes from its env model. */
+export async function createRuntime(o: { llm?: Llm; dbPath?: string; ai?: { simLlm?: Llm; judgeLlm?: Llm; regroupLlm?: Llm } } = {}): Promise<Runtime> {
   process.on("unhandledRejection", e => console.error("unhandledRejection", e));
   const env = process.env, accessCode = env.ACCESS_CODE;
   if (!accessCode) throw new Error("ACCESS_CODE is required");
@@ -29,25 +36,35 @@ export async function createHandler(o: { llm?: Llm; dbPath?: string } = {}): Pro
   const orchestrate = (id: string) => aiOrchestrator(aiUrl, internalToken)(id);
   // kill switches: THRESHOLD_TRIGGER=off stops new review-threshold proposals, THRESHOLD_AGENT=off keeps their template rationale
   const threshold = { trigger: env.THRESHOLD_TRIGGER !== "off", agent: env.THRESHOLD_AGENT === "off" ? undefined : (input: ThresholdAgentInput) => aiThreshold(aiUrl, internalToken)(input) };
-  const data = createDataApp({ db: openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db"), internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, ...limits });
+  const db = openDb(o.dbPath ?? env.DB_PATH ?? "/tmp/mca.db");
+  const data = createDataApp({ db, internalToken, adminCode: env.ADMIN_CODE || undefined, orchestrate, waitUntil, threshold, ...limits });
   const server = data.listen(0, "127.0.0.1");
   await once(server, "listening");
   server.unref();
   const port = httpPort(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, internalToken);
   const internal = express.Router({ strict: true, caseSensitive: true }); // the orchestrator agent: reached by the data app on localhost only
   // every route that spends Claude or Google also has its own per-IP window (COST_PER_MINUTE, /tts included); the daily caps are shared across instances in the DB
-  const ai = createApp({ ...limits, costly: COSTLY_ROUTES, costPerMinute: envNum(env.COST_PER_MINUTE, 120), mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, port, dailyCap: limits.dailyCap,
+  const ai = createApp({ ...limits, costly: COSTLY_ROUTES, costPerMinute: envNum(env.COST_PER_MINUTE, 120), mount: "/api/ai", internalToken, internal: r => r.use(internal), routes: r => registerRoutes(r, { llm: o.llm, ...o.ai, port, dailyCap: limits.dailyCap,
     scheduleCap: envNum(env.SCHEDULE_DAILY_CAP, 300), ttsDailyChars: envNum(env.TTS_DAILY_CHARS, 200_000), sttDailySeconds: envNum(env.STT_DAILY_SECONDS, 3600), internal, waitUntil }) });
   const aiServer = ai.listen(0, "127.0.0.1");
   await once(aiServer, "listening");
   aiServer.unref();
   aiUrl = `http://127.0.0.1:${(aiServer.address() as AddressInfo).port}`;
-  return (req, res) => {
+  const handler: Handler = (req, res) => {
     const url = req.url ?? "";
     if (url.startsWith("/api/ai/")) return ai(req, res);
     if (url.startsWith("/api/v1/")) return data(req, res);
     res.writeHead(404, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "not_found" })); // /internal, /healthz: never public
   };
+  // in-instance call to the ai app's internal route (localhost + this instance's token), like the data app's orchestrator calls
+  const tick: Runtime["tick"] = async m => {
+    const r = await fetch(`${aiUrl}/internal/v1/schedules/tick`, { method: "POST", signal: AbortSignal.timeout(290_000), headers: { "x-internal-token": internalToken, "content-type": "application/json" },
+      body: JSON.stringify({ executionId: m.executionId, scheduledAt: m.scheduledAt.toISOString() }) });
+    const body = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(`schedule_tick ${r.status} ${JSON.stringify(body)}`); // a 500 in the schedule's execution history
+    return body;
+  };
+  return { handler, tick, db };
 }
 
 

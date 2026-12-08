@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk"; // Callbot: the calling agent (one per call, inbound or outbound); speaks, runs its tools, hands off to a person. File kept as call.ts.
 import { VERIFY_LOCK, checkEscalation, durationVi, isExplicitDoNotCall, reportedPaymentAmount, type AgentWriteBody, type CallPurpose, type Handoff, type MerchantProfile, type RuleConfig } from "@mca/shared";
 import { DailyCapError, type Llm, type TurnMsg } from "../llm.js";
 import { TOOL_DEFS, TRIED, VERIFY_LOCKED, cleanText, dossierOf, runTool, ticketPriority, type CallGuards, type CallSession } from "../tools.js";
@@ -247,7 +247,7 @@ export async function runCallTurn(llm: Llm, kb: KbEntry[], req: CallTurnRequest,
     if (e instanceof DailyCapError) emit({ type: "error", code: "daily_cap" });
     else if (e instanceof Anthropic.RateLimitError) emit({ type: "error", code: "busy", retry: "resend previous llmMessages" }); // client must NOT adopt end.llmMessages
     else {
-      if (!(e instanceof Anthropic.APIError)) console.error(e);
+      if (!(e instanceof Anthropic.APIError)) console.error("callbot_failed", e);
       if (!s.ended) handoff({ to: "CS", reason: "Lỗi hệ thống" });
       emit({ type: "error", code: "api" });
     }

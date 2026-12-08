@@ -1,10 +1,11 @@
 import type { Response, Router } from "express";
 import { z } from "zod";
-import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch, SIGNAL_ANSWERS } from "@mca/shared";
+import { CALL_OUTCOMES, CALL_TOPICS, DEVICE_CONFIRMATIONS, planTouch, SIGNAL_ANSWERS, type CallRegroup } from "@mca/shared";
 import type { Db } from "../db.js";
 import { HttpErr } from "../repos/ctx.js";
 import { clean } from "../pii.js";
 import { SPEND_KINDS } from "../repos/spend.js";
+import { PlanBody } from "./public.js";
 
 const Line = z.object({ role: z.enum(["agent", "merchant"]), text: z.string().max(4000) });
 const Text = (max: number) => z.string().trim().min(1).max(max);
@@ -102,6 +103,17 @@ export function registerInternal(r: Router, db: Db) {
     return s ? res.json(s) : notFound(res);
   });
 
+  // the orchestrator agent's incident job reads the channel plan by rule (same function as the Hub and the approval)
+  r.post("/incidents/plan", (req, res) => {
+    const b = PlanBody.safeParse(req.body); if (!b.success) return bad(res);
+    const plan = db.repos.incidents.plan(b.data); return plan ? res.json(plan) : notFound(res); // a read for the incident_created job, not a signal of its own
+  });
+  // Vercel Schedules: one row per executionId, so a repeated delivery of the same occurrence does no work (rows older than a day are pruned)
+  r.post("/schedule-ticks", (req, res) => {
+    const p = z.object({ executionId: z.string().min(1).max(200), scheduledAt: z.iso.datetime() }).strict().safeParse(req.body);
+    if (!p.success) return bad(res);
+    res.json({ first: schedules.tickOnce(p.data.executionId, p.data.scheduledAt) });
+  });
   // background traffic on the same tick. claim = one tx (when + who + call row); close = a run that could not finish.
   r.post("/traffic/claim", (req, res) => {
     const p = z.object({ hold: z.boolean() }).safeParse(req.body);
@@ -138,11 +150,17 @@ export function registerInternal(r: Router, db: Db) {
 
   r.post("/calls/:id/finish", (req, res) => {
     const p = FinishBody.safeParse(req.body); if (!p.success) return bad(res);
-    const f = calls.finish(req.params.id!, { enrich: p.data.enrich, enrichFailed: p.data.enrichFailed, handoff: p.data.handoff });
-    return f ? res.json(f) : notFound(res);
+    let regroup: CallRegroup | undefined; // Điều phối, call_regrouped: only on this first finish, only when the rules changed something that matters
+    const f = calls.finish(req.params.id!, { enrich: p.data.enrich, enrichFailed: p.data.enrichFailed, handoff: p.data.handoff }, g => { regroup = g; });
+    return f ? res.json({ ...f, ...(regroup && { regroup }) }) : notFound(res);
   });
   r.post("/calls/:id/judge", (req, res) => { // the independent judge's scores, after the call is finished
     const p = JudgeBody.safeParse(req.body); if (!p.success) return bad(res);
     return db.repos.quality.saveJudge(req.params.id!, p.data) ? res.json({ ok: true }) : notFound(res);
+  });
+  r.post("/calls/:id/regroup-note", (req, res) => { // Điều phối, signal call_regrouped: the explanation (agent) or the rule template (system); first write wins
+    const p = z.object({ note: z.string().trim().min(1).max(400), by: z.enum(["agent", "system"]), before: z.string().max(60), after: z.string().max(60) }).strict().safeParse(req.body);
+    if (!p.success) return bad(res);
+    const r = calls.saveRegroupNote(req.params.id!, p.data); return r ? res.json(r) : notFound(res);
   });
 }

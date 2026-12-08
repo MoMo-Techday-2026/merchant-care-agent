@@ -12,7 +12,8 @@ const SELECT = `SELECT h.id, h.merchant_id AS merchantId, m.store_name AS storeN
 /** The Hub prints the recipients right after it (the old text began with the ticket number, read as a count). */
 export const FO_NEXT_STEP = "Đến quán hỗ trợ trực tiếp";
 export const ESCALATED_NOTE = "Quá SLA chưa có người nhận, đã tự báo:";
-type AddInput = { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput };
+type AddInput = { merchantId: string; callId?: string; incidentId?: string; to: HandoffTeam; reason: string; summary: string; slaMinutes?: number; priority?: HandoffPriority; dossier?: DossierInput;
+  group?: Group | null }; // group: the caller already read the profile (saves a profile read on a shared DB)
 const SEGMENT = / \| Cuộc gọi \d{2}:\d{2} \d{2}\/\d{2}: /;
 
 export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (merchantIds: string[]) => Map<string, Group | null>, cfg: () => RuleConfig, insight?: InsightRepo, ticketInsights?: (hs: { id: number }[]) => Map<number, TicketInsight>) {
@@ -65,7 +66,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
     add(h: AddInput): HandoffRow {
       const at = now(), c = cfg(), sla = slaFor(h.to, c), priority = h.priority ?? "normal";
       const minutes = priority === "urgent" ? Math.min(h.slaMinutes ?? sla.minutes, c.urgentSlaMinutes) : h.slaMinutes ?? sla.minutes;
-      const group = groupOf(h.merchantId); // once: the dossier label and the returned row share it
+      const group = h.group !== undefined ? h.group : groupOf(h.merchantId); // once: the dossier label and the returned row share it
       const m = row<{ n: string; l: string }>(db, "SELECT store_name AS n, id_last4 AS l FROM merchants WHERE id = ?", h.merchantId), t = (x: string) => clean(x, m?.l);
       const dossier = h.dossier && JSON.stringify({ issue: t(h.dossier.issue), tried: h.dossier.tried.map(t), whyFailed: t(h.dossier.whyFailed), nextStep: t(h.dossier.nextStep), ...(h.dossier.contact && { contact: t(h.dossier.contact) }),
         merchantId: h.merchantId, storeName: m?.n ?? "", label: group ?? "", callId: h.callId ?? null } satisfies Dossier);
@@ -84,7 +85,7 @@ export function handoffsRepo({ db, now, tx }: Ctx, audit: AuditRepo, groupsOf: (
       const r = run(db, "UPDATE handoffs SET status = 'taken', taken_at = ?, taken_by = ? WHERE id = ? AND status = 'open'", now().toISOString(), by, id);
       return r.changes === 0 ? (get(id) ? "taken" : undefined) : get(id);
     },
-    /** Close with the portal result: K1 ticketResult (+ K5 foGuideVisits and an FO visit for FO), a field/telesale touchpoint, then Agent Insight re-scores. One tx. */
+    /** Close with the portal result: K1 ticketResult (+ K5 foGuideVisits and an FO visit for FO), a field/telesale touchpoint, then the insight write-back re-scores. One tx. */
     done(id: number, by: string, note: string, result?: HandoffResult): HandoffRow | "not_taken" | undefined {
       const h = get(id); if (!h) return undefined;
       return tx(() => {

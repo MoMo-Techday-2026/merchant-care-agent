@@ -7,6 +7,7 @@ import { CONFIG, demoNow, thresholdRationale, type ThresholdAgentInput } from "@
 import { openTurn, paceMs, runTurn } from "./callService.js";
 import { registerRoutes } from "./routes.js";
 import { OPENING } from "./agents/call.js";
+import { DECLINE_PAID } from "./sim/merchantSim.js";
 import type { Llm, TurnMsg } from "./llm.js";
 
 const llm: Llm = {
@@ -23,7 +24,7 @@ type Kit = Awaited<ReturnType<typeof startData>>;
 const mk = async (l: Llm, kit?: Kit) => {
   if (!kit) { kit = await startData(() => NOW); kits.push(kit); }
   const port = kit.port;
-  return { kit, db: kit.db, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", llm: /^\/(calls\/turn|merchant-sim|segment\/explain|incidents\/draft|calls\/[^/]+\/end)$/,
+  return { kit, db: kit.db, app: createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", llm: /^\/(calls\/turn|merchant-sim|incidents\/draft|calls\/[^/]+\/end)$/,
     routes: r => registerRoutes(r, { llm: l, kb: [], tts: async () => null, port }) }) };
 };
 const data = (kit: Kit) => request(kit.url);
@@ -128,6 +129,7 @@ describe("call (server-held)", { timeout: 20_000 }, () => { // each test boots a
     }, "no-answer");
     expect(incident.startedAt).toBe(NOW.toISOString());
     db.repos.incidents.approve(incident.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
+    db.raw.prepare("DELETE FROM touchpoints WHERE merchant_id = 'M-H00001' AND incident_id = ? AND channel = 'in_app'").run(incident.id); // not yet told (approval sent the notice): the manual call is the incident call
     const before = db.repos.views.dashboard().affected.cared;
     const id = uuid();
     await turn(app, { callId: id }).expect(200);
@@ -394,11 +396,6 @@ describe("one-shot routes", () => {
     await turn(app, { callId, merchantId: "constructor", direction: "inbound", utterance: "alo" }).expect(200);
     await request(app).post("/api/ai/merchant-sim").set(H).send({ callId }).expect(404); // removed: the simulated merchant reads its CCCD digits, a public oracle for the secret
   });
-  it("segment/explain theo merchantId; id lạ → 404", async () => {
-    const { app, kit } = await mk(llm);
-    await request(app).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(200);
-    await request(app).post("/api/ai/segment/explain").set(H).send({ merchantId: "nope" }).expect(404);
-  });
 });
 
 describe("routes", () => {
@@ -424,8 +421,8 @@ describe("routes", () => {
     await request(b).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204); // another instance sees the same count
     await request(server()).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204); // a restarted instance too
     expect(seen).toEqual([false, true, true]);
-    await request(a).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(200); // the one Claude call of the day
-    await request(b).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(429, { error: "daily_cap" });
+    await turn(a, { callId: uuid(), merchantId: "M-H00001" }).expect(200); // the one Claude call of the day (a call's opening turn)
+    await turn(b, { callId: uuid(), merchantId: "M-H00002" }).expect(429, { error: "daily_cap" });
     expect(kit.db.raw.prepare("SELECT kind, used FROM spend ORDER BY kind").all().map(r => ({ ...r }))).toEqual([{ kind: "live", used: 1 }, { kind: "tts", used: 8 }]);
   });
   it("bộ đếm hạn mức lỗi mạng/CSDL → ghi log và vẫn chạy (lượt AI, giọng đọc); chỉ chặn khi CSDL báo vượt hạn mức", async () => {
@@ -437,11 +434,11 @@ describe("routes", () => {
       const tts = vi.fn(async (_t: string, _s?: AbortSignal) => Buffer.from("x"));
       const a = createApp({ accessCode: "c", dailyCap: 100, perMinute: 100, mount: "/api/ai", routes: r => registerRoutes(r, { llm, kb: [], tts, port, ttsDailyChars: 12, dailyCap: 5 }) });
       await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(200);
-      await request(a).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(200);
+      await turn(a, { callId: uuid(), merchantId: "M-H00001" }).expect(200);
       expect(err.mock.calls.some(c => c[0] === "budget_unavailable")).toBe(true);
       mode = "over";
       await request(a).post("/api/ai/tts").set(H).send({ text: "xin chào" }).expect(204);
-      await request(a).post("/api/ai/segment/explain").set(H).send({ merchantId: "M-H00001" }).expect(429, { error: "daily_cap" });
+      await turn(a, { callId: uuid(), merchantId: "M-H00002" }).expect(429, { error: "daily_cap" });
     } finally { err.mockRestore(); }
   });
   it("tts nhận rate 0.8–1.1 và chuyển tiếp; rate 2 → 400", async () => {
@@ -570,6 +567,133 @@ describe("schedules/run-due", () => {
     expect(r.ran.status).toBe("failed");
     expect(db.repos.schedules.list().find(x => x.id === r.ran.id)).toMatchObject({ status: "failed", note: "Cuộc gọi lỗi" });
     expect(db.repos.calls.get(r.ran.callId)!.ended).toBe(true);
+  });
+});
+
+describe("POST /incidents/draft: Điều phối, tín hiệu incident_created", { timeout: 20_000 }, () => {
+  const TEXTS = { speakerText: "MoMo thông báo: thanh toán quét mã đang chậm, dự kiến ổn định trước 14:00.", inAppTitle: "Thanh toán QR đang chậm",
+    inAppBody: "Giao dịch không mất, tiền vào ví khi hệ thống ổn định.", callScript: "Thanh toán quét mã đang chậm. Tiền vẫn vào ví. Dự kiến ổn định trước 14:00." };
+  const incident = { title: "Gián đoạn thanh toán QR tại Hà Nội", description: "Giao dịch quét mã QR đang chậm", etaText: "trước 14:00 hôm nay" };
+  /** Reads both tools, then submits a note built from the plan numbers it read (as a model would). */
+  const agent = (): Llm => {
+    let numbers: { total: number; inApp: number; speaker: number; proposed: number; eligible: number } | null = null;
+    return { ...llm, async streamTurn(p) {
+      if (p.messages.length === 1) { numbers = null; const uses = ["pham_vi_su_co", "ke_hoach_kenh"].map(name => ({ id: `t-${name}`, name, input: {} })); return { stopReason: "tool_use", content: uses.map(u => ({ type: "tool_use", ...u })), toolUses: uses }; }
+      const res = (p.messages.at(-1)!.content as { content: string }[]).map(r => JSON.parse(r.content));
+      if (!res[1].chua_co_pham_vi) numbers = { total: res[0].tong_merchant, inApp: res[1].thong_bao_trong_ung_dung, speaker: res[1].loa_doc, proposed: res[1].ai_goi.de_xuat, eligible: res[1].ai_goi.du_dieu_kien };
+      const note = numbers ? `Sự cố ảnh hưởng ${numbers.total} merchant, ${numbers.inApp} merchant nhận thông báo trong ứng dụng và ${numbers.speaker} loa sẽ đọc. Luật đề xuất AI gọi ${numbers.proposed} merchant trên ${numbers.eligible} merchant đủ điều kiện, ưu tiên nhóm C, và mở ca trực.` : "";
+      const u = { id: "t-submit", name: "soan_noi_dung", input: { ...TEXTS, note } };
+      return { stopReason: "tool_use", content: [{ type: "tool_use", ...u }], toolUses: [u] };
+    } };
+  };
+  it("body cũ (incident + affectedCount): 200 với 4 trường cũ, không có kế hoạch nên note null", async () => {
+    const { app } = await mk(agent());
+    const r = (await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 3 }).expect(200)).body;
+    expect(r).toEqual({ ...TEXTS, note: null, plan: null, by: "agent" });
+  });
+  it("scope + severity (trang tạo) và incidentId (trang duyệt): kế hoạch trùng route chỉ dùng luật của dịch vụ dữ liệu; lời giải thích có đúng số", async () => {
+    const { app, kit } = await mk(agent());
+    const plan = (await data(kit).post("/api/v1/incidents/plan").set(D).send({ incidentId: "INC-2026-1125-04" }).expect(200)).body;
+    const byId = (await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 1, incidentId: "INC-2026-1125-04" }).expect(200)).body;
+    expect(byId.plan).toEqual(plan);
+    expect(byId.note).toBe("Sự cố ảnh hưởng 14 merchant, 14 merchant nhận thông báo trong ứng dụng và 12 loa sẽ đọc. Luật đề xuất AI gọi 5 merchant trên 7 merchant đủ điều kiện, ưu tiên nhóm C, và mở ca trực.");
+    const byScope = (await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 0, scope: { provinces: ["Hà Nội"] }, severity: "P1", system: "QR_PAYMENT" }).expect(200)).body;
+    expect(byScope.plan).toEqual((await data(kit).post("/api/v1/incidents/plan").set(D).send({ scope: { provinces: ["Hà Nội"] }, severity: "P1", system: "QR_PAYMENT" }).expect(200)).body);
+    await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 1, incidentId: "INC-nope" }).expect(404, { error: "not_found" });
+    await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 1, incidentId: "INC-2026-1125-04", scope: {} }).expect(400);
+  });
+  it("dịch vụ dữ liệu lỗi khi lấy kế hoạch theo incidentId → vẫn soạn (không kế hoạch, note null), không trả 404", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const kit = await startData(() => NOW); kits.push(kit);
+      const port = { ...kit.port, incidentPlan: async () => { throw new Error("data GET /incidents/plan: 500"); } };
+      const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: agent(), kb: [], tts: async () => null, port }) });
+      const r = (await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 3, incidentId: "INC-2026-1125-04" }).expect(200)).body;
+      expect(r).toEqual({ ...TEXTS, note: null, plan: null, by: "agent" });
+      expect(err.mock.calls.map(c => c[0])).toEqual(["incident_plan_failed"]);
+    } finally { err.mockRestore(); }
+  });
+  it("model lỗi → 502 agent_failed; hết hạn mức → 429 daily_cap (như cũ)", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const { app } = await mk({ ...llm, async streamTurn() { throw new Error("boom"); } });
+      await request(app).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 3 }).expect(502, { error: "agent_failed" });
+      expect(err.mock.calls.some(c => c[0] === "orchestrator_failed" && c[1] === "incident_created")).toBe(true);
+      const kit = await startData(() => NOW); kits.push(kit);
+      const capped = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: agent(), kb: [], tts: async () => null, port: kit.port, dailyCap: 0 }) });
+      await request(capped).post("/api/ai/incidents/draft").set(H).send({ incident, affectedCount: 3 }).expect(429, { error: "daily_cap" });
+    } finally { err.mockRestore(); }
+  });
+});
+
+describe("Điều phối sau cuộc gọi (tín hiệu call_regrouped)", { timeout: 20_000 }, () => {
+  const G = { before: { label: "B nghiêng A", level: "Cao", pct: 88, queued: false, route: "call" }, after: { label: "A", level: "Trung bình", pct: 74, queued: false, route: "notify" },
+    changed: ["group", "band", "route"], threshold: 70, signals: [], template: "Sau cuộc gọi, luật chấm lại: B nghiêng A (Cao 88%) → A (Trung bình 74%)." } as const;
+  const NOTE = "Merchant chuyển từ B nghiêng A sang A, độ tin cậy 74%. Kênh mới là gửi thông báo hướng dẫn trước.";
+  const writer = () => { let n = 0; const llmR: Llm = { ...llm, async streamTurn(p) { n++;
+    const uses = p.messages.length === 1 ? [{ id: "a", name: "phan_loai", input: {} }, { id: "b", name: "dieu_phoi", input: {} }] : [{ id: "c", name: "ghi_ly_do", input: { note: NOTE } }];
+    return { stopReason: "tool_use", content: uses.map(u => ({ type: "tool_use", ...u })), toolUses: uses }; } }; return { llmR, calls: () => n }; };
+  const setup = async (o: { regroup?: boolean; regroupLlm?: Llm; scheduleCap?: number }) => {
+    const kit = await startData(() => NOW); kits.push(kit);
+    const saved: { id: string; b: unknown }[] = [], jobs: Promise<unknown>[] = [];
+    const port = { ...kit.port, finish: async (id: string, f: Parameters<typeof kit.port.finish>[1]) => ({ ...(await kit.port.finish(id, f)), ...(o.regroup ? { regroup: G } : {}) }),
+      saveRegroupNote: async (id: string, b: unknown) => { saved.push({ id, b }); } };
+    const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm: endTurn, kb: [], tts: async () => null, port: port as never,
+      regroupLlm: o.regroupLlm, scheduleCap: o.scheduleCap, waitUntil: p => { jobs.push(p); } }) });
+    return { app, saved, settle: () => Promise.all(jobs) };
+  };
+  it("có thay đổi: Điều phối viết đúng một lời giải thích (2 lượt model, làn tự động); /end lần hai không chạy lại; thẻ kết quả cuộc gọi không đổi", async () => {
+    const w = writer(), { app, saved, settle } = await setup({ regroup: true, regroupLlm: w.llmR }), callId = uuid();
+    const r = await turn(app, { callId }).expect(200);
+    expect(ev(r.text, "enriched")[0]).not.toHaveProperty("regroup");
+    await request(app).post(`/api/ai/calls/${callId}/end`).set(H).send({}).expect(200);
+    await settle();
+    expect(saved).toEqual([{ id: callId, b: { note: NOTE, by: "agent", before: "B nghiêng A · Cao 88%", after: "A · Trung bình 74%" } }]);
+    expect(w.calls()).toBe(2);
+  });
+  it("không có thay đổi (như Bình Minh B → B): không gọi model, không ghi gì", async () => {
+    const w = writer(), { app, saved, settle } = await setup({ regroup: false, regroupLlm: w.llmR });
+    await turn(app, { callId: uuid() }).expect(200); await settle();
+    expect([w.calls(), saved.length]).toEqual([0, 0]);
+  });
+  it("làn tự động còn ≤ 10 lượt: nhường cho lý do ngưỡng, lưu câu mẫu (Hệ thống), không gọi model; không truyền model thì cũng lưu câu mẫu", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const w = writer(), low = await setup({ regroup: true, regroupLlm: w.llmR, scheduleCap: 8 });
+      await turn(low.app, { callId: uuid() }).expect(200); await low.settle();
+      expect(low.saved.map(s => s.b)).toEqual([{ note: G.template, by: "system", before: "B nghiêng A · Cao 88%", after: "A · Trung bình 74%" }]);
+      expect(w.calls()).toBe(0);
+      expect(err.mock.calls.some(c => c[0] === "orchestrator_failed" && c[1] === "call_regrouped" && c[3] === "auto_reserve")).toBe(true);
+      const none = await setup({ regroup: true });
+      await turn(none.app, { callId: uuid() }).expect(200); await none.settle();
+      expect(none.saved.map(s => (s.b as { by: string }).by)).toEqual(["system"]);
+    } finally { err.mockRestore(); }
+  });
+});
+
+describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout: 20_000 }, () => {
+  it("lịch sự cố: merchant mô phỏng từ chối việc mất tiền (như lưu lượng nền); lịch Ops thường thì không", async () => {
+    const prompts: string[] = [];
+    const sim: Llm = { ...llm, async text(p) { prompts.push(p.system); return "Dạ ổn em"; } };
+    const kit = await startData(() => NOW); kits.push(kit);
+    kit.db.raw.exec("DELETE FROM schedules");
+    const app = createApp({ accessCode: "c", dailyCap: 1000, perMinute: 1000, mount: "/api/ai", routes: r => registerRoutes(r, { llm, simLlm: sim, kb: [], tts: async () => null, port: kit.port }) });
+    const { incidents, schedules } = kit.db.repos;
+    const inc = incidents.create({ title: "Gián đoạn thanh toán QR", description: "", severity: "P1", system: "QR_PAYMENT", scope: { provinces: ["Hà Nội"] }, by: "Ops A",
+      approvedMessage: "MoMo đang xử lý.", soundboxText: "Thanh toán QR đang chậm.", inapp: { title: "QR chậm", body: "MoMo đang xử lý" } }, "hn");
+    const done = incidents.approve(inc.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
+    const queued = schedules.list().filter(s => s.status === "pending");
+    expect(queued).toHaveLength(5); expect(done.timeline.at(-1)!.label).toMatch(/5 cuộc gọi AI đã xếp$/);
+    const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
+    expect(r.ran).toMatchObject({ status: "done", purpose: { trigger: "incident", incidentId: inc.id } });
+    expect(prompts.length).toBeGreaterThan(0);
+    expect(prompts.every(p => p.includes(DECLINE_PAID))).toBe(true);
+    expect(kit.db.repos.incidents.get(inc.id)!.progress.called).toBe(1); // the call counts for the incident
+    kit.db.raw.exec("DELETE FROM schedules WHERE status = 'pending'");
+    schedules.create(["M-000002"], NOW.toISOString(), "Ops hẹn gọi", "Lan Ops");
+    prompts.length = 0;
+    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "done", merchantId: "M-000002" });
+    expect(prompts.length).toBeGreaterThan(0); expect(prompts.some(p => p.includes(DECLINE_PAID))).toBe(false);
   });
 });
 

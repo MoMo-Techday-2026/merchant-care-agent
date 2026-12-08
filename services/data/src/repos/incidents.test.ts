@@ -45,7 +45,13 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
     const { body: approved } = await approve({ action: "approve", expectedVersion: 2, by: "PIC B", message: "Loa sẽ kết nối lại lúc 14:00." }).expect(200);
     expect(approved).toMatchObject({ status: "NOTIFYING", affectedMerchantIds: ["M-H00001"], affectedCount: 1, version: 3 });
     expect(db.repos.profile.get("M-H00001")!.openIncident?.approvedMessage).toBe("Loa sẽ kết nối lại lúc 14:00.");
-    expect(planTouch(db.repos.profile.get("M-H00001")!, now).touch?.trigger).toBe("incident");
+    // approval sent the notice to the whole scope: no incident touch is left for the plan; the hero gets in-app + speaker, never a call schedule
+    expect(planTouch(db.repos.profile.get("M-H00001")!, now).touch?.trigger).not.toBe("incident");
+    expect(db.repos.profile.get("M-H00001")!.openIncident?.notified).toBe(true);
+    expect(db.repos.profile.get("M-H00001")!.device.soundboxOnline).toBe(false); // the hero's speaker is offline in the seed: in-app only, the speaker is counted, not sent
+    expect(db.raw.prepare("SELECT channel, summary FROM touchpoints WHERE incident_id = ? ORDER BY channel").all(created.id).map(r => ({ ...r })))
+      .toEqual([{ channel: "in_app", summary: "Loa mất kết nối: MoMo đang xử lý" }]);
+    expect(db.raw.prepare("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?").get(created.id)).toEqual({ n: 0 });
     expect(db.repos.profile.get("M-H00002")!.openIncident).toBeUndefined();
     expect(db.repos.handoffs.list(false,"INCIDENT_P1")).toEqual([expect.objectContaining({
       merchantId: "M-H00001", slaDueAt: new Date(now.getTime()+15*60_000).toISOString(),
@@ -65,7 +71,7 @@ it("duyệt incident theo phạm vi, chống duyệt trùng và tạo ca P1 đú
     await status("FOLLOWING_UP",4).expect(200);
     await status("CLOSED",5).expect(200);
     const result=(await app.get(path + "/" + created.id).set(access).expect(200)).body;
-    expect(result.timeline).toHaveLength(6);
+    expect(result.timeline).toHaveLength(7); // + "Gửi theo kế hoạch đã duyệt"
   } finally {
     db.close();
   }
@@ -96,3 +102,63 @@ it("catalog dùng dữ liệu seed, create kiểm tra scope và reason", async (
     db.close();
   }
 });
+
+const P1_HN = "INC-2026-1125-04"; // seed: "Gián đoạn thanh toán QR tại Hà Nội", P1, waiting for approval
+const ids = (db: ReturnType<typeof openDb>, sql: string, ...a: string[]) => (db.raw.prepare(sql).all(...a) as { m: string }[]).map(r => r.m);
+
+it("kế hoạch kênh P1 Hà Nội theo luật: 14 merchant (A 6, B 4, C 4), 12 loa đang kết nối + 2 mất kết nối, đề xuất gọi 5 trên 7 đủ điều kiện, có ca P1", async () => {
+  const db = openDb(":memory:", demoNow);
+  try {
+    const app = request(createDataApp({ db, accessCode: "demo", internalToken: "token" }));
+    const plan = (await app.post("/api/v1/incidents/plan").set(access).send({ incidentId: P1_HN }).expect(200)).body;
+    expect({ ...plan, inApp: plan.inApp.length, speaker: plan.speaker.length, call: { ...plan.call, proposed: plan.call.proposed.length } }).toEqual({
+      severity: "P1", systemLabel: "Thanh toán QR", total: 14, byGroup: { A: 6, B: 4, C: 4 }, inApp: 14, speaker: 12, speakerOffline: 2, noContact: 0,
+      call: { proposed: 5, eligible: 7, held: 1, cap: 5, reason: null }, handoffP1: true });
+    // the create page asks by scope + severity: same rule, same numbers
+    const byScope = (await app.post("/api/v1/incidents/plan").set(access).send({ scope: { provinces: ["Hà Nội"] }, severity: "P1", system: "QR_PAYMENT" }).expect(200)).body;
+    expect(byScope).toEqual(plan);
+    expect((await app.post("/api/v1/incidents/plan").set(access).send({ scope: { provinces: ["Hà Nội"] }, severity: "P3" }).expect(200)).body.call).toMatchObject({ proposed: [], cap: 0, reason: "severity" });
+    await app.post("/api/v1/incidents/plan").set(access).send({ incidentId: "INC-nope" }).expect(404);
+    await app.post("/api/v1/incidents/plan").set(access).send({ incidentId: P1_HN, severity: "P1" }).expect(400);
+    await app.post("/api/v1/incidents/plan").send({ incidentId: P1_HN }).expect(401);
+    await request(createDataApp({ db, accessCode: "demo", internalToken: "token" })).post("/internal/v1/incidents/plan").set("x-internal-token", "token").send({ incidentId: P1_HN }).expect(200, plan);
+  } finally { db.close(); }
+});
+
+it("duyệt P1 gửi theo kế hoạch trong một transaction: thông báo cho mọi merchant, loa cho loa đang kết nối, lịch gọi đúng danh sách đề xuất (≤ 5, không hero), nhật ký có số đã gửi", async () => {
+  const db = openDb(":memory:", demoNow);
+  try {
+    const app = request(createDataApp({ db, accessCode: "demo", internalToken: "token" }));
+    const plan = (await app.post("/api/v1/incidents/plan").set(access).send({ incidentId: P1_HN }).expect(200)).body;
+    const before = db.repos.incidents.get(P1_HN)!;
+    const { body: done } = await app.post(`/api/v1/incidents/${P1_HN}/approve`).set(access).send({ action: "approve", expectedVersion: before.version, by: "PIC B" }).expect(200);
+    expect(done.status).toBe("NOTIFYING");
+    expect(ids(db, "SELECT merchant_id AS m FROM touchpoints WHERE incident_id = ? AND channel = 'in_app' ORDER BY merchant_id", P1_HN)).toEqual([...plan.inApp].sort());
+    expect(ids(db, "SELECT merchant_id AS m FROM touchpoints WHERE incident_id = ? AND channel = 'soundbox' ORDER BY merchant_id", P1_HN)).toEqual([...plan.speaker].sort());
+    const queued = db.raw.prepare("SELECT merchant_id AS m, created_by AS by, purpose, status FROM schedules WHERE json_extract(purpose, '$.incidentId') = ? ORDER BY id").all(P1_HN) as { m: string; by: string; purpose: string; status: string }[];
+    expect(queued.map(q => q.m)).toEqual(plan.call.proposed);
+    expect(queued.length).toBeLessThanOrEqual(5);
+    expect(queued.every(q => q.status === "pending" && q.by === "Lên kế hoạch chăm sóc" && JSON.parse(q.purpose).trigger === "incident" && JSON.parse(q.purpose).source === "plan")).toBe(true);
+    expect(queued.some(q => q.m.startsWith("M-H"))).toBe(false);
+    expect(done.timeline.at(-1)).toMatchObject({ by: "Hệ thống", label: "Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 14 · loa đọc 12 · 5 cuộc gọi AI đã xếp" });
+    expect(done.progress).toMatchObject({ inappSent: 14, soundboxPlayed: 12, called: 0 });
+    expect(db.repos.handoffs.list(false, "INCIDENT_P1").filter(h => h.reason === before.title)).toHaveLength(1);
+    // nothing is left for background traffic or Ops schedules to turn into an incident call
+    for (const p of db.repos.profile.many(done.affectedMerchantIds)) expect(planTouch(p, demoNow(), db.repos.settings.get()).touch?.trigger, p.id).not.toBe("incident");
+  } finally { db.close(); }
+});
+
+it("calls: false → chỉ thông báo và loa, không lịch gọi; P3 → không lịch gọi", async () => {
+  for (const [severity, calls] of [["P1", false], ["P3", undefined]] as const) {
+    const db = openDb(":memory:", demoNow);
+    try {
+      const app = request(createDataApp({ db, accessCode: "demo", internalToken: "token" }));
+      const { body: inc } = await app.post("/api/v1/incidents").set(access).set("Idempotency-Key", "k").send({ ...input, severity, scope: { provinces: ["Hà Nội"] } }).expect(200);
+      const { body: done } = await app.post(`/api/v1/incidents/${inc.id}/approve`).set(access).send({ action: "approve", expectedVersion: 1, by: "PIC B", ...(calls === false ? { calls } : {}) }).expect(200);
+      expect(db.raw.prepare("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ?").get(inc.id)).toEqual({ n: 0 });
+      expect(done.progress.inappSent).toBe(14);
+      expect(done.timeline.at(-1).label).toBe("Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng 14 · loa đọc 12 · 0 cuộc gọi AI đã xếp");
+    } finally { db.close(); }
+  }
+});
+

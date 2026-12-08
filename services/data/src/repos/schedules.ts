@@ -6,6 +6,7 @@ import type { CallsRepo } from "./calls.js";
 import type { ProfileRepo } from "./profile.js";
 import type { InsightRepo, InsightWrite } from "./insight.js";
 import { readNoti, type NotiOverrides } from "./notiConfig.js";
+import { dispatchSignal, ruleSignal } from "../signals.js";
 
 const COLS = `s.id, s.merchant_id AS merchantId, m.store_name AS storeName, s.due_at AS dueAt, s.reason, s.status, s.note, s.call_id AS callId,
   s.created_by AS createdBy, s.created_at AS createdAt, s.updated_at AS updatedAt FROM schedules s JOIN merchants m ON m.id = s.merchant_id`;
@@ -46,9 +47,15 @@ const FIXES: Record<string, { sql: string; value?: (at: Date) => string; patch: 
 };
 const FIX_OF: Record<string, keyof typeof FIXES> = { welcome: "map", map_reminder: "map", sim_expiring: "sim", soundbox_offline_while_selling: "online", battery_low: "battery" };
 
-/** An Ops call is about the open incident first (unless the merchant already got that notice), else what the plan would do now, else a routine check-in. */
-const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleConfig): CallPurpose => m.openIncident && !m.openIncident.notified
-  ? { source: "ops", trigger: "incident", reason, incidentId: m.openIncident.id } : { source: "ops", trigger: planTouch(m, at, rules).touch?.trigger ?? "nurturing", reason };
+/** An Ops call is about what the plan would do now, else a routine check-in. Never an incident call: those come only from the approved incident plan
+ * (incidents.ts approve → schedules with purpose.trigger "incident"), or from the merchant's own "Gọi cho tôi". */
+const opsPurpose = (m: MerchantProfile, reason: string, at: Date, rules: RuleConfig): CallPurpose => {
+  const t = planTouch(m, at, rules).touch?.trigger;
+  const purpose = (): CallPurpose => ({ source: "ops", trigger: t && t !== "incident" ? t : "nurturing", reason });
+  return t ? dispatchSignal({ type: t, merchantId: m.id }, { rule: purpose }) : purpose(); // journey signal: rule path, no model
+};
+/** What claim() hands the runner: `purpose` lets it run an incident call with the decline-paid persona (the simulated merchant never agrees to pay). */
+export interface ScheduleClaim { id: number; callId: string; merchantId: string; purpose: CallPurpose }
 
 /** Ops-scheduled outbound calls. The ai-service claims one due row per tick and runs it as a simulated call. */
 export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls: CallsRepo, cfg: () => RuleConfig, onReplay: () => Set<string> = () => new Set(), insight?: InsightRepo) {
@@ -77,10 +84,15 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
    * An incident notice is one per incident (`sentBefore("incident:<id>")`), carries the PIC-approved in-app text and the incident id (its "Đã gửi in-app" counter), and like an incident call does not restart the cadence. */
   function inAppRow(p: MerchantProfile, at: Date, rules: RuleConfig, sentBefore: (key: string) => boolean, waves: NotiOverrides = {}): Param[] | null {
     const touch = planTouch(p, at, rules).touch, inc = touch?.trigger === "incident" ? p.openIncident : undefined;
-    if (touch?.channel !== "in_app" || waves[touch.trigger]?.enabled === false || sentBefore(inc ? `incident:${inc.id}` : touch.trigger)) return null; // Cấu hình › Tin nhắn chăm sóc: a wave switched off sends nothing
-    const approved = inc && ([inc.inapp?.title, inc.inapp?.body].filter(Boolean).join(": ") || inc.approvedMessage);
-    const text = approved || (!p.lifecycle.deliveredAt && NO_SPEAKER_TEXT[touch.trigger]) || (waves[touch.trigger]?.text || IN_APP_TEXT[touch.trigger] || "Tin nhắn chăm sóc trong app MoMo");
-    return [p.id, at.toISOString(), touch.trigger, text, (FOLLOW_UP_TRIGGERS as readonly string[]).includes(touch.trigger) ? 1 : 0, inc?.id ?? null, touch.trigger === "incident" || touch.trigger === "recovery" ? 0 : 1];
+    // an incident approved since the channel plan went in has already notified its whole scope; for an older one, the notice goes in-app whatever the channel (no background incident call)
+    if (!touch) return null;
+    // the journey signal the rules picked enters Điều phối's gateway on the rule path: the existing in-app code below, no model
+    return dispatchSignal({ type: touch.trigger, merchantId: p.id }, { rule: () => {
+      if ((touch.channel !== "in_app" && !inc) || waves[touch.trigger]?.enabled === false || sentBefore(inc ? `incident:${inc.id}` : touch.trigger)) return null; // Cấu hình › Tin nhắn chăm sóc: a wave switched off sends nothing
+      const approved = inc && ([inc.inapp?.title, inc.inapp?.body].filter(Boolean).join(": ") || inc.approvedMessage);
+      const text = approved || (!p.lifecycle.deliveredAt && NO_SPEAKER_TEXT[touch.trigger]) || (waves[touch.trigger]?.text || IN_APP_TEXT[touch.trigger] || "Tin nhắn chăm sóc trong app MoMo");
+      return [p.id, at.toISOString(), touch.trigger, text, (FOLLOW_UP_TRIGGERS as readonly string[]).includes(touch.trigger) ? 1 : 0, inc?.id ?? null, touch.trigger === "incident" || touch.trigger === "recovery" ? 0 : 1];
+    } });
   }
   const insertInApp = (rs: Param[][]) => { if (rs.length) run(db, `INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up, incident_id)
     SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), 'in_app', json_extract(value, '$[2]'), json_extract(value, '$[6]'), 0, 'sent', json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]') FROM json_each(?) ORDER BY key`, JSON.stringify(rs)); };
@@ -93,7 +105,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
     return r ? String(r[3]) : null;
   }
   /** Done check: a guidance notification older than inAppFollowupMinutes is checked against the data once.
-   * Done → outcome self_done + Agent Insight K8 (pushOpens, deepLinkCompleted) + re-score, unless the bot or FO fixed it after the notification (remote reset, SIM renewal, an AI call or a
+   * Done → outcome self_done + insight write-back K8 (pushOpens, deepLinkCompleted) + re-score, unless the bot or FO fixed it after the notification (remote reset, SIM renewal, an AI call or a
    * field visit): done_by_agent, no K8. Not done → outcome not_done + an AI reminder call queued (guardrails apply at claim), only for merchants registered through M4B: a seeded
    * merchant's reminder would be an unattended call that can charge or file urgent tickets, so it ends at not_done_no_call.
    * Every read happens first and the decisions run in memory in notification order (a merchant's later notification sees its earlier fix / re-score); the writes then go out batched. */
@@ -117,7 +129,8 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       const queued = new Set(mids.filter(id => facts.get(id)?.queued)), fixes = new Map<keyof typeof FIXES, Set<string>>(), outcomes = new Map<string, number[]>();
       const writes: InsightWrite[] = [], reminders: Param[][] = [], iso = at.toISOString();
       const outcome = (o: string, id: number) => outcomes.set(o, [...outcomes.get(o) ?? [], id]);
-      for (const t of due) {
+      // each due notice is its journey signal re-checked on the rule path (done, or a reminder call queued); no model
+      for (const t of due) ruleSignal(t.trigger, t.merchantId, () => {
         let p = ps.get(t.merchantId)!;
         const fix = FIX_OF[t.trigger];
         if (stillOpen(t.trigger, p, rules) && !facts.get(t.merchantId)?.registered && (t.id * 2654435761) % 100 < FOLLOW_RATE(p)) {
@@ -125,20 +138,20 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         }
         if (!stillOpen(t.trigger, p, rules)) {
           const simulated = !!fix && !!fixes.get(fix)?.has(t.merchantId); // the merchant's own (simulated) fix, this pass
-          if (!simulated && (facts.get(t.merchantId)?.agentAt ?? "") > t.at) { outcome("done_by_agent", t.id); continue; } // not the merchant's doing: no K8 credit
+          if (!simulated && (facts.get(t.merchantId)?.agentAt ?? "") > t.at) { outcome("done_by_agent", t.id); return; } // not the merchant's doing: no K8 credit
           outcome("self_done", t.id);
           const r = insight?.apply(p, { inc: { pushOpens: 1, deepLinkCompleted: 1 }, ...(t.trigger === "sim_expiring" && { set: { simRenewal: "Tự trước hạn" } }) },
             `Merchant làm xong từ thông báo hướng dẫn: ${t.summary ?? t.trigger}`);
           if (r) { ps.set(p.id, r.profile); writes.push(r.write); }
-          continue;
+          return;
         }
         const exclusion = outboundExclusion(p), call = !exclusion && !!facts.get(t.merchantId)?.registered;
         outcome(call ? "not_done" : "not_done_no_call", t.id); // DNC / holdout / fraud hear only in-app (docx guardrail); seeded merchants get no unattended reminder call
-        if (!call || queued.has(t.merchantId)) continue;
+        if (!call || queued.has(t.merchantId)) return;
         queued.add(t.merchantId);
         reminders.push([t.merchantId, `Gọi nhắc sau thông báo chưa làm: ${t.summary ?? t.trigger}`.slice(0, 300),
           JSON.stringify({ source: "reminder", trigger: t.trigger as TouchTrigger, reason: t.summary ?? t.trigger } satisfies CallPurpose)]);
-      }
+      });
       for (const [fix, ids] of fixes) { const f = FIXES[fix]!; run(db, f.sql, JSON.stringify([...ids]), ...(f.value ? [f.value(at)] : [])); }
       for (const [o, ids] of outcomes) run(db, `UPDATE touchpoints SET outcome = ? WHERE id ${IN}`, o, JSON.stringify(ids));
       insight?.save(writes);
@@ -202,7 +215,7 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
       });
     },
     /** Reserve the call and claim the schedule in one SQLite transaction. `hold`: the runner has no budget, so runnable rows stay pending with this note. */
-    claim(hold?: string): { id: number; callId: string; merchantId: string } | null {
+    claim(hold?: string): ScheduleClaim | null {
       return tx(() => {
         const at = now(), rules = cfg();
         recoverExpired();
@@ -211,32 +224,44 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         const due = dueRows(); if (!due.length) return null;
         const mids = [...new Set(due.map(s => s.merchantId))], ps = new Map(profile.many(mids).map(p => [p.id, p]));
         const busy = onCall(mids, new Date(at.getTime() - rules.maxCallMinutes * 60_000).toISOString());
+        // the schedule's own incident still open? (the profile's openIncident is the newest one: a merchant in a later incident still gets the earlier incident's call)
+        const incidentOpen = (m: MerchantProfile, id?: string) => id ? !!row(db, "SELECT 1 FROM incidents WHERE id = ? AND status IN ('NOTIFYING','MITIGATED')", id) : !!m.openIncident;
         const marks = new Map<string, number[]>(); // [status, note] → schedule ids, one UPDATE each
         const mark = (id: number, status: ScheduleRow["status"], note: string) => { const k = JSON.stringify([status, note]); marks.set(k, [...marks.get(k) ?? [], id]); };
         const flush = () => { for (const [k, ids] of marks) { const [status, note] = JSON.parse(k) as [ScheduleRow["status"], string]; setMany(ids, status, note); } };
         for (const s of due) {
           const m = ps.get(s.merchantId)!; // FK cascade: the merchant exists
+          const purpose = s.purpose ? JSON.parse(s.purpose) as CallPurpose : null;
+          // an approved incident's call (incidents.ts approve): outside the 30-day cap like any incident call (journey.ts NOT_COUNTED), and only while that incident is still open (the Callbot speaks its approved message)
+          const incident = purpose?.trigger === "incident";
           const exclusion = outboundExclusion(m);
           const skip = exclusion ? EXCLUSION_LABEL[exclusion]
+            : incident ? (!incidentOpen(m, purpose!.incidentId) ? "Sự cố đã xử lý xong" : null)
             : proactiveCalls30d(m, at) >= rules.maxProactiveCalls30d ? `Đã đủ ${rules.maxProactiveCalls30d} cuộc gọi chủ động trong 30 ngày` : null;
           if (skip) { mark(s.id, "skipped", skip); continue; }
           // merchant busy on another live call: leave pending, retry next tick
           if (busy.has(m.id)) continue;
           // a system check-in (stored purpose) keeps its own window and waits for the next morning; an Ops callback keeps the wider window
-          const purpose = s.purpose ? JSON.parse(s.purpose) as CallPurpose : null;
           if (purpose && !inCallWindow(at, rules, purpose.trigger)) continue;
           if (hold) { mark(s.id, "pending", hold); continue; }
           flush();
-          const callId = randomUUID();
-          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, true, purpose ?? opsPurpose(m, s.reason, at, rules));
+          const callId = randomUUID(), why = purpose ?? opsPurpose(m, s.reason, at, rules);
+          calls.insertOutbound(callId, m, SCHEDULED_TRIGGER, s.reason, !incident, why); // an incident call holds no cap slot
           set(s.id, "running", null, callId);
-          return { id: s.id, callId, merchantId: m.id };
+          return { id: s.id, callId, merchantId: m.id, purpose: why };
         }
         flush();
         return null;
       });
     },
     trafficDue,
+    /** Server-side scheduler idempotency: true only for the first delivery of an executionId. */
+    tickOnce(executionId: string, scheduledAt: string): boolean {
+      return tx(() => {
+        run(db, "DELETE FROM meta WHERE k LIKE 'tick:%' AND v < ?", new Date(now().getTime() - DAY).toISOString());
+        return run(db, "INSERT OR IGNORE INTO meta(k, v) VALUES(?, ?)", `tick:${executionId}`, scheduledAt).changes === 1;
+      });
+    },
     /** One tx: send due in-app touches, then start a background call like real traffic, alternating directions, least recently called merchant first, never a hero.
      * Outbound follows the shared plan + guardrails (planTouch: DNC, holdout, cap, call window) or falls back to inbound. `hold`: no budget, only advance the clock. */
     claimTraffic(hold: boolean): TrafficClaim | null {
@@ -259,8 +284,9 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
             if (direction === "inbound") calls.insertInbound(callId, m);
             else {
               const plan = planTouch(m, at, rules).touch;
-              if (plan?.channel !== "ai_call") continue;
-              calls.insertOutbound(callId, m, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
+              if (plan?.channel !== "ai_call" || plan.trigger === "incident") continue; // incident calls come only from the approved plan's schedules
+              // journey signal, rule path: the background call row (the Callbot then runs it on the auto lane); Điều phối never wakes a model for it
+              dispatchSignal({ type: plan.trigger, merchantId: m.id }, { rule: () => calls.insertOutbound(callId, m, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason }) });
             }
             run(db, "INSERT OR REPLACE INTO meta(k, v) VALUES('trafficDir', ?), ('trafficCall', ?)", direction, callId);
             return { callId, merchantId: m.id, direction };

@@ -8,7 +8,7 @@ const tag = (s: SegmentResult) => labelText(s);
 export interface InsightChange { set?: MasterValues; inc?: Partial<Record<MasterKey, number>> }
 export interface InsightWrite { merchantId: string; master: MasterData; audits: AuditInput[] }
 
-/** Agent Insight: merge an outcome into every store's master data → re-score → audit (and a group change row when the label moves). Joins the caller's tx. */
+/** Insight write-back (rules, not an agent): merge an outcome into every store's master data → re-score → audit (and a group change row when the label moves). Joins the caller's tx. */
 export function insightRepo({ db, now, tx }: Ctx, profile: ProfileRepo, audit: AuditRepo) {
   /** No DB access: the merged master, the profile as a re-read would see it, and the rows save() writes. undefined = no master data. */
   function apply(m: MerchantProfile, change: InsightChange, reason: string): { profile: MerchantProfile; before: SegmentResult; after: SegmentResult; write: InsightWrite } | undefined {

@@ -11,6 +11,7 @@ import { incidentSeverities, incidentSystems } from "../repos/incidents.js";
 import { RuleConfigSchema } from "../repos/settings.js";
 import { DEFAULT_SCHEDULE_REASON } from "../repos/schedules.js";
 import type { AgentAnswer } from "../repos/orchestrations.js";
+import { dispatchSignal } from "../signals.js";
 
 const Reason = z.string().trim().min(3).max(300);
 const By = z.string().trim().min(1).max(60);
@@ -34,16 +35,21 @@ const Message = z.object({
   soundboxText: z.string().trim().max(120), // loa đọc một câu ngắn như thông báo trong ứng dụng
   inapp: z.object({ title: z.string().trim().max(30), body: z.string().trim().max(120) }),
 });
+const Scope = z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeIds });
+/** Incident channel plan (rule only, no model): the scope being drafted, or an existing incident. Also the internal route's body (the orchestrator agent). */
+export const PlanBody = z.union([z.object({ incidentId: z.string().trim().min(1).max(60) }).strict(),
+  z.object({ scope: Scope, severity: z.enum(incidentSeverities), system: z.enum(incidentSystems).optional() }).strict()]);
 const IncidentBody = Message.extend({
   title: z.string().trim().min(6).max(180), description: z.string().trim().max(2000).default(""),
   severity: z.enum(incidentSeverities), system: z.enum(incidentSystems),
-  scope: z.object({ provinces: ScopeList, models: ScopeList, providers: ScopeList, merchantIds: ScopeIds }),
+  scope: Scope,
   etaText: z.string().trim().max(100).default(""), startedAt: z.iso.datetime().optional(), by: By,
 });
 const Version = z.number().int().min(1);
 const ApproveBody = z.object({
   action: z.enum(["approve","reject","changes"]), expectedVersion: Version, by: By, reason: Reason.optional(),
   message: z.union([z.string().trim().min(1).max(800),Message]).optional(),
+  calls: z.boolean().optional(), // false: send the notices (in-app + speaker) without queueing the proposed AI calls
 }).refine(b=>b.action==="approve" || !!b.reason);
 const StatusBody = z.object({ status:z.enum(["MITIGATED","RESOLVED","FOLLOWING_UP","CLOSED"]), expectedVersion:Version, by:By });
 const IdempotencyKey=z.string().trim().min(1).max(100);
@@ -122,7 +128,8 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     catch (e) { if (e instanceof HttpErr) return res.status(e.status).json({ error: e.code, id: (e as { id?: string }).id, fields: (e as { fields?: object }).fields }); throw e; }
     if (orchestrate) {
       orchestrations.start(id);
-      const answer = orchestrate(id).catch((e): AgentAnswer => { console.error("orchestrate_failed", e); return { status: "fallback", reason: "error" }; });
+      // signal merchant_registered: agent path, forwarded to the AI service's Điều phối (handleSignal) through the internal /orchestrate route
+      const answer = dispatchSignal({ type: "merchant_registered", merchantId: id }, { agent: () => orchestrate(id) }).catch((e): AgentAnswer => { console.error("orchestrate_failed", e); return { status: "fallback", reason: "error" }; });
       const work = answer.then(a => { orchestrations.finish(id, a); }).catch(e => console.error("orchestrate_finish_failed", e));
       waitUntil?.(work); // the agent answers after the 201: the instance must stay alive until finish() has written the actions
     }
@@ -141,7 +148,7 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     if (r.counted && threshold.trigger) {
       const work = new Promise(ok => setImmediate(ok))
         .then(() => thresholds.afterLabel(r.pre.cfg.lowConfidence))
-        .then(out => out && (out.ask && threshold.agent ? threshold.agent(out.input) : Promise.resolve({ status: "fallback" }))
+        .then(out => out && (out.ask && threshold.agent ? dispatchSignal({ type: "threshold_proposal", input: out.input }, { agent: () => threshold.agent!(out.input) }) : Promise.resolve({ status: "fallback" })) // signal threshold_proposal: agent path
           .then(a => a, (e: unknown) => { console.error("threshold_agent_failed", e); return { status: "fallback" }; })
           .then(a => thresholds.finishAgent(out.id, out.input, a))) // always runs, also when the agent throws
         .catch(e => console.error("threshold_after_label", e));
@@ -234,6 +241,10 @@ export function registerPublic(r: Router, db: Db, adminCode?: string, orchestrat
     const b=IncidentBody.safeParse(req.body),key=IdempotencyKey.safeParse(req.get("Idempotency-Key"));
     if (!b.success || !key.success) return bad(res);
     return write(res,()=>incidents.create(b.data,key.data));
+  });
+  r.post("/incidents/plan", (req,res)=>{ // who gets in-app, speaker and an AI call, by rule: the Hub shows it before approval
+    const b=PlanBody.safeParse(req.body); if (!b.success) return bad(res);
+    const plan=incidents.plan(b.data); return plan?res.json(plan):notFound(res);
   });
   r.post("/incidents/:id/approve", (req,res)=>{
     const b=ApproveBody.safeParse(req.body);

@@ -1,4 +1,4 @@
-import type { AgentWrite, CallFinished, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
+import type { AgentWrite, CallFinished, CallJudge, CallPurpose, CallRecord, EnrichResult, Handoff, IncidentPlan, IncidentScope, IncidentSeverity, MerchantProfile, RuleConfig, ScheduleRow, ToolAction, Touch } from "@mca/shared";
 import type { TurnMsg } from "./llm.js";
 import type { CallGuards } from "./tools.js";
 
@@ -10,6 +10,9 @@ export interface StoredCall { merchantId: string; seq: number; ended: boolean; a
 export interface TurnCommit { expectedSeq: number; merchantId: string; direction: "outbound" | "inbound"; trigger: string; reason: string; startedAt: string;
   agentState: AgentState; lines: CallRecord["transcript"]; actions: ToolAction[]; ended: boolean; handoff?: Handoff; patch: { deviceReset?: true; doNotCall?: { reason: string }; writes?: AgentWrite[] } }
 
+/** The incident channel plan query (data route POST /internal/v1/incidents/plan): an existing incident, or the scope being drafted. */
+export type IncidentPlanQuery = { incidentId: string } | { scope: IncidentScope; severity: IncidentSeverity; system?: string };
+
 export class CallError extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }
 
 export interface DataPort {
@@ -19,7 +22,8 @@ export interface DataPort {
   getCall(id: string): Promise<StoredCall | null>;
   commitTurn(id: string, t: TurnCommit): Promise<{ seq: number }>;         // throws CallError(409, "stale_seq"|"call_ended")
   finish(id: string, f: { enrich: EnrichResult; enrichFailed: boolean; handoff?: Handoff }): Promise<CallFinished>;
-  claimSchedule(hold?: string): Promise<{ id: number; callId: string; merchantId: string } | null>;
+  /** `purpose`: why the call happens (an approved incident's call runs with the decline-paid persona). */
+  claimSchedule(hold?: string): Promise<{ id: number; callId: string; merchantId: string; purpose?: CallPurpose | null } | null>;
   scheduleResult(id: number, callId: string, status: "done" | "failed", note: string | null): Promise<ScheduleRow | null>;
   claimTraffic(hold: boolean): Promise<{ callId: string; merchantId: string; direction: "outbound" | "inbound" } | null>;
   closeCall(id: string, note: string): Promise<void>;
@@ -30,6 +34,12 @@ export interface DataPort {
   spend?(kind: "live" | "auto" | "tts" | "stt", n: number, cap?: number): Promise<{ ok: boolean; left: number }>;
   /** Stores the independent judge's scores on the finished call. */
   saveJudge?(id: string, j: Omit<CallJudge, "at">): Promise<void>;
+  /** The incident channel plan by rule (Điều phối, incident_created). null = unknown incident id. Absent = no plan (compat path). */
+  incidentPlan?(q: IncidentPlanQuery): Promise<IncidentPlan | null>;
+  /** Điều phối, signal call_regrouped: stores the after-call explanation (first write wins). */
+  saveRegroupNote?(id: string, b: { note: string; by: "agent" | "system"; before: string; after: string }): Promise<void>;
+  /** Server-side scheduler: records a Vercel Schedules executionId; first = this delivery is the first one (a repeat does no work). */
+  scheduleTick?(executionId: string, scheduledAt: string): Promise<{ first: boolean }>;
 }
 
 export function httpPort(baseUrl: string, token: string): DataPort {
@@ -59,7 +69,7 @@ export function httpPort(baseUrl: string, token: string): DataPort {
       if (!r) throw new CallError(404, "not_found");
       return r as CallFinished;
     },
-    claimSchedule: async hold => ((await call("POST", "/schedules/claim", { hold })) as { claimed: { id: number; callId: string; merchantId: string } | null }).claimed,
+    claimSchedule: async hold => ((await call("POST", "/schedules/claim", { hold })) as { claimed: { id: number; callId: string; merchantId: string; purpose?: CallPurpose | null } | null }).claimed,
     scheduleResult: (id, callId, status, note) => call("POST", `/schedules/${id}/result`, { callId, status, note }) as Promise<ScheduleRow | null>,
     claimTraffic: async hold => ((await call("POST", "/traffic/claim", { hold })) as { claimed: { callId: string; merchantId: string; direction: "outbound" | "inbound" } | null }).claimed,
     closeCall: async (id, note) => { await call("POST", `/calls/${enc(id)}/close`, { note }); },
@@ -69,6 +79,9 @@ export function httpPort(baseUrl: string, token: string): DataPort {
       return r as { delivered: boolean; reason: string };
     },
     saveJudge: async (id, j) => { await call("POST", `/calls/${enc(id)}/judge`, j); },
+    incidentPlan: q => call("POST", "/incidents/plan", q) as Promise<IncidentPlan | null>,
+    saveRegroupNote: async (id, b) => { await call("POST", `/calls/${enc(id)}/regroup-note`, b); },
+    scheduleTick: (executionId, scheduledAt) => call("POST", "/schedule-ticks", { executionId, scheduledAt }) as Promise<{ first: boolean }>,
     spend: (kind, n, cap) => call("POST", "/spend", { kind, n, ...(cap === undefined || !Number.isFinite(cap) ? {} : { cap }) }) as Promise<{ ok: boolean; left: number }>,
     transcript: async id => {
       const c = await call("GET", `/calls/${enc(id)}`) as StoredCall & { transcript: CallRecord["transcript"]; actions: ToolAction[] } | null;

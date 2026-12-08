@@ -1,4 +1,4 @@
-import { applyEnrich, HKD_TICKET, planTouch, type CallPurpose, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
+import { applyEnrich, callRegroup, HKD_TICKET, planTouch, type CallPurpose, type CallRegroup, randomTraffic, vnTime, type AgentWrite, type CallFinished, type CallRecord, type CallSummary, type CallView, type CallJudge, type CallQuality, type CallReview, type EnrichResult, type Group, type Handoff, type LiveCall, type MerchantProfile, type RuleConfig, type Sentiment, type ToolAction } from "@mca/shared";
 import { HttpErr, row, rows, run, type Ctx, type Param } from "./ctx.js";
 import { VERIFY_LOCK } from "@mca/shared";
 import type { AuditInput, AuditRepo } from "./audit.js";
@@ -6,6 +6,7 @@ import type { HandoffsRepo } from "./handoffs.js";
 import type { ProfileRepo } from "./profile.js";
 import { clean, maskSecrets, maskSecretsDeep, redactEnrich } from "../pii.js";
 import { confirmationSource, shopClosedFrom } from "./careFacts.js";
+import { dispatchSignal } from "../signals.js";
 import { EFFECTIVE } from "./quality.js";
 
 /** What the ai-service sees through /internal/v1/calls/:id (agentState is opaque to data: the ai-service owns its shape). */
@@ -102,12 +103,13 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         if (!merchant) throw new HttpErr(404, "not_found");
         busyCheck(merchantId, id);
         const plan = planTouch(merchant, now(), cfg()).touch;
-        if (plan?.channel === "ai_call") return insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason });
+        // "MoMo gọi ra" from the portal: the journey signal the rules pick (rule path; the Callbot then talks)
+        if (plan?.channel === "ai_call") return dispatchSignal({ type: plan.trigger, merchantId }, { rule: () => insertOutbound(id, merchant, plan.trigger, plan.reason, plan.countsTowardCap, { source: "plan", trigger: plan.trigger, reason: plan.reason }) });
         // A portal call tests the outbound flow: no planned AI call → a routine check-in outside the 30-day cap. DNC / risk hold are never called.
         if (merchant.flags.doNotCall || merchant.flags.suspectedFraud) throw new HttpErr(409, "no_call_planned");
         const inc = merchant.openIncident; // an open incident comes first (journey.ts), even on a manual call, until the merchant got its notice
-        if (inc && !inc.notified) { const reason = `Sự cố đang mở: ${inc.title}`; return insertOutbound(id, merchant, "incident", reason, false, { source: "manual", trigger: "incident", reason, incidentId: inc.id }); }
-        return insertOutbound(id, merchant, "nurturing", "Hỏi thăm định kỳ", false, { source: "manual", trigger: "nurturing", reason: "Hỏi thăm định kỳ" });
+        if (inc && !inc.notified) { const reason = `Sự cố đang mở: ${inc.title}`; return dispatchSignal({ type: "incident", merchantId }, { rule: () => insertOutbound(id, merchant, "incident", reason, false, { source: "manual", trigger: "incident", reason, incidentId: inc.id }) }); }
+        return dispatchSignal({ type: "nurturing", merchantId }, { rule: () => insertOutbound(id, merchant, "nurturing", "Hỏi thăm định kỳ", false, { source: "manual", trigger: "nurturing", reason: "Hỏi thăm định kỳ" }) });
       });
     },
     insertOutbound,
@@ -226,7 +228,8 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
     },
 
     /** One tx: assemble the profile → applyEnrich → diff into rows (care events, touchpoint, DNC + audits, handoff, Enrich columns). Idempotent. undefined = unknown call. */
-    finish(id: string, f: FinishInput): CallFinished | undefined {
+    /** `onRegroup`: the after-call compare when something that matters changed (Điều phối, call_regrouped); the stored result never carries it. */
+    finish(id: string, f: FinishInput, onRegroup?: (g: CallRegroup) => void): CallFinished | undefined {
       const rc = read(id); if (!rc) return undefined;
       const c = rc.call;
       if (c.finished) return c.finished;
@@ -244,14 +247,15 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
         const ev = (kind: string, n: number) => Array.from({ length: Math.max(0, n) }, () => kind);
         const kinds = [...ev("self_success", after.selfServe.success180 - m.selfServe.success180), ...ev("guidance_failed", after.selfServe.fail180 - m.selfServe.fail180)];
         if (kinds.length) run(db, "INSERT INTO care_events(merchant_id, at, kind, source_call_id) SELECT ?, ?, value, ? FROM json_each(?)", m.id, c.startedAt, id, JSON.stringify(kinds));
-        const proactive = c.direction === "outbound" && !NOT_COUNTED.includes(c.trigger);
+        // the purpose decides (a scheduled call's own trigger is "scheduled"): an incident or recovery call never restarts the care cadence
+        const proactive = c.direction === "outbound" && !NOT_COUNTED.includes(c.purpose?.trigger ?? c.trigger);
         // only a call that reserved a cap slot at start counts toward the 30-day cap (a portal check-in did not)
         const counted = proactive && rc.c.outbound_slot === 1;
         const startedProfile = c.agentState.profile as MerchantProfile | undefined;
         const incidentId = c.trigger === "incident" ? startedProfile?.openIncident?.id ?? m.openIncident?.id : c.purpose?.incidentId; // an Ops call about the incident counts for it too
         const incident = incidentId && row(db, "SELECT 1 FROM incident_merchants WHERE incident_id = ? AND merchant_id = ?", incidentId, m.id) ? incidentId : null;
         const reached = c.transcript.some(line => line.role === "merchant");
-        // Agent Voice could not solve it, so a person takes over: Enrich says a person is needed but the call left no transfer and no ticket → one task with a dossier
+        // the Callbot could not solve it, so a person takes over: Enrich says a person is needed but the call left no transfer and no ticket → one task with a dossier
         // a ticket this call filed, or linked to (an open one for the same team + reason carries no call id), already covers it
         const ticketed = () => c.actions.some(a => /"ticketId"/.test(typeof a.result === "string" ? a.result : JSON.stringify(a.result ?? null))) || !!row(db, "SELECT 1 FROM handoffs WHERE call_id = ?", id);
         const open = reached && !h && !f.enrichFailed && !background && !ticketed();
@@ -303,7 +307,24 @@ export function callsRepo({ db, now, tx }: Ctx, profile: ProfileRepo, handoffs: 
           group_before = ?, group_after = ?, finished_at = ?, enrich_more = ?, quality = ? WHERE id = ?`, now().toISOString(), e.issue, e.actionTaken, e.selfResolved ? 1 : 0, e.selfServiceOutcome ?? null, e.needsHuman ? 1 : 0, e.summary, e.sentiment, e.satisfaction1to5,
           e.doNotCallRequested ? 1 : 0, finished.groupBefore, finished.groupAfter, now().toISOString(), more, !f.enrichFailed && e.quality ? JSON.stringify({ ...e.quality, insight: clean(e.quality.insight, m.idLast4) }) : null, id);
         audit.addMany(audits);
+        // Điều phối, signal call_regrouped: the rules just re-scored (applyEnrich above); compare before/after in code, no SQL, no model.
+        // Only a reached, measured, unpinned call with Enrich ok; a compare error never fails the call write.
+        if (!background && !f.enrichFailed && !m.groupOverride && c.transcript.some(l => l.role === "merchant")) {
+          try { const g = callRegroup(m, after, now(), rules); if (g) dispatchSignal({ type: "call_regrouped", callId: id, regroup: g }, { agent: () => onRegroup?.(g) }); } catch (err) { console.error("regroup_compare_failed", id, err instanceof Error ? err.message : err); }
+        }
         return finished;
+      });
+    },
+    /** The orchestrator's after-call explanation (or the rule template). First write wins; only that one adds a "regroup_note" line to the merchant's change log. */
+    saveRegroupNote(id: string, b: { note: string; by: "agent" | "system"; before: string; after: string }): { saved: boolean } | undefined {
+      return tx(() => {
+        const c = row<{ m: string; l: string }>(db, "SELECT c.merchant_id AS m, mm.id_last4 AS l FROM calls c JOIN merchants mm ON mm.id = c.merchant_id WHERE c.id = ?", id);
+        if (!c) return undefined;
+        const note = clean(b.note, c.l);
+        const r = run(db, "UPDATE calls SET regroup_note = ? WHERE id = ? AND ended = 1 AND regroup_note IS NULL", note, id);
+        if (r.changes !== 1) return { saved: false };
+        audit.add({ actor: b.by === "agent" ? "AI điều phối" : "Hệ thống", entity: "merchant", entityId: c.m, action: "regroup_note", before: b.before, after: b.after, reason: note });
+        return { saved: true };
       });
     },
   };

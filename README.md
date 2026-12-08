@@ -9,6 +9,8 @@ Argus giúp MoMo chăm sóc chủ quán trước khi họ phải gọi lên tổ
 3. Trong cuộc gọi, Argus có thể thao tác trực tiếp trên hệ thống thay cho merchant, ví dụ kiểm tra loa hoặc gia hạn SIM, sau khi merchant đã đồng ý.
 4. Sau mỗi lần chăm sóc, Argus ghi kết quả vào hồ sơ để lần sau chăm sóc đúng hơn.
 
+Bên trong có bốn agent: Điều phối là cổng nhận mọi tín hiệu chăm sóc (đường luật không tốn token, đường agent dùng mô hình qua công cụ) và giải thích, Callbot gọi điện, Cập nhật hồ sơ ghi kết quả sau cuộc gọi, Đánh giá chấm cuộc gọi độc lập. Nhóm, kênh và danh sách gọi do bộ luật quyết định, không do mô hình.
+
 Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gian lận, khiếu nại) trên trang quản trị **Merchant Care Hub**.
 
 Đây là bản MVP của đội tại MoMo Tech Day 2026, thuộc đề tài trợ Merchant SME 2027. Bản này chạy với mô hình AI thật, nhưng toàn bộ dữ liệu merchant là dữ liệu giả lập.
@@ -22,7 +24,7 @@ Nhân viên MoMo theo dõi, duyệt và nhận các ca nhạy cảm (tiền, gia
 | **Chạy sản phẩm trên máy hoặc triển khai** | [`docs/runbook.md`](docs/runbook.md) |
 | **Gọi API hoặc tích hợp với Argus** | [`INTEGRATION.md`](INTEGRATION.md), kèm file `shared/src/api.ts` |
 | **Sửa luật phân nhóm, luật chăm sóc hoặc luật chuyển người** | [`RULE_ENGINE.md`](RULE_ENGINE.md), thư mục `shared/src/` và bộ chấm thử `services/ai/eval/` |
-| **Sửa cách AI nói chuyện trong cuộc gọi** | [`ARCHITECTURE.md`](ARCHITECTURE.md#ai-làm-được-gì), thư mục `services/ai/src/agents/` và [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
+| **Sửa cách AI nói chuyện trong cuộc gọi** | [`ARCHITECTURE.md`](ARCHITECTURE.md#ai-làm-được-gì), thư mục `services/ai/src/agents/` (đúng bốn agent) và [`docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md`](docs/CONVERSATIONAL_AI_ARCHITECTURE_REVIEW.md) |
 | **Biết bản MVP còn thiếu gì và nên làm gì tiếp** | [`docs/IMPROVEMENTS.md`](docs/IMPROVEMENTS.md) |
 | **Trình diễn sản phẩm** | [`docs/runbook.md`](docs/runbook.md#thứ-tự-trình-diễn) |
 

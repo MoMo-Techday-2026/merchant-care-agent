@@ -3,7 +3,7 @@ import { LoaderCircle } from 'lucide-react';
 import { Badge, Card } from './ui';
 import { date, plain } from '../lib/format';
 
-/** What the orchestrator agent did at registration, step by step (AI 1 → AI 2 → action → Agent Insight). */
+/** What the orchestrator agent did at registration, step by step (scoring engine → Điều phối note → action → write-back). */
 export default function OrchestrationNote({ o }: { o: OrchestrationView }) {
   return <Card title="Lên kế hoạch chăm sóc" description={o.finishedAt ? `Hoàn tất ${date(o.finishedAt)}` : `Bắt đầu ${date(o.createdAt)}`}
     action={o.status === 'pending' ? undefined : <Badge tone={o.status === 'done' ? 'green' : 'orange'}>{o.status === 'done' ? 'AI đã lên kế hoạch' : 'Chạy theo quy tắc nhóm'}</Badge>}>

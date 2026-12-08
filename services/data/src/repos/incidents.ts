@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { IncidentCatalog, IncidentInput, IncidentMessage, IncidentNextStatus, IncidentScope, IncidentStatus, IncidentView } from "@mca/shared";
+import { incidentPlan, type CallPurpose, type IncidentCatalog, type IncidentInput, type IncidentMessage, type IncidentNextStatus, type IncidentPlan, type IncidentScope, type IncidentSeverity, type IncidentStatus, type IncidentView, type RuleConfig } from "@mca/shared";
+import { HERO_IDS } from "../../seed/heroes.js";
 import { HttpErr, row, rows, run, type Ctx } from "./ctx.js";
 import type { HandoffsRepo } from "./handoffs.js";
+import { INCIDENT_TEMPLATES } from "./noti.js";
+import type { ProfileRepo } from "./profile.js";
+import { dispatchSignal } from "../signals.js";
 
 export const incidentSystems = ["SOUNDBOX_NOTIFY", "QR_PAYMENT", "TELCO_SIM", "APP", "FIRMWARE"] as const;
 export const incidentSeverities = ["P1", "P2", "P3", "P4"] as const;
@@ -13,7 +17,13 @@ export const incidentTransitions = {
 } satisfies Partial<Record<IncidentStatus, IncidentNextStatus[]>>;
 
 type IRow = Omit<IncidentView,"inapp"|"scope"|"affected"|"affectedCount"|"affectedMerchantIds"|"timeline"|"progress"> & { scope:string; inappTitle:string; inappBody:string };
-type Approval = { action:"approve"|"reject"|"changes"; expectedVersion:number; by:string; reason?:string; message?:string|IncidentMessage };
+type Approval = { action:"approve"|"reject"|"changes"; expectedVersion:number; by:string; reason?:string; message?:string|IncidentMessage; calls?:boolean }; // calls false: notices only, no AI call schedules
+/** What the plan is computed for: the scope being drafted (create page), or an existing incident (approval page, the agent's redraft). */
+export type PlanQuery = { scope:IncidentScope; severity:IncidentSeverity; system?:string } | { incidentId:string };
+export const PLAN_ACTOR = "Hệ thống";
+export const dispatchLabel = (inApp:number,speaker:number,calls:number) => `Gửi theo kế hoạch đã duyệt: thông báo trong ứng dụng ${inApp} · loa đọc ${speaker} · ${calls} cuộc gọi AI đã xếp`;
+/** Same as the follow-up reminders (schedules.ts FOLLOW_UP_ACTOR): the merchant list's AI note reads these schedules too. */
+const PLAN_SCHEDULE_BY = "Lên kế hoạch chăm sóc";
 const SELECT = `SELECT id, title, description, severity, system, status, scope, eta_text AS etaText, approved_message AS approvedMessage, soundbox_text AS soundboxText,
   inapp_title AS inappTitle, inapp_body AS inappBody, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt, version,
   started_at AS startedAt, mitigated_at AS mitigatedAt, resolved_at AS resolvedAt, closed_at AS closedAt FROM incidents`;
@@ -23,7 +33,7 @@ const labels:Record<string,string> = {created:"Tạo incident",approve:"PIC duy�
 const scopeKeys = ["provinces", "models", "providers", "merchantIds"] as const;
 const distinct = (values:string[])=>[...new Set(values.filter(Boolean))].sort();
 
-export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
+export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo, profile: ProfileRepo, cfg: () => RuleConfig) {
   function catalog():IncidentCatalog {
     const devices=rows<{merchantId:string;model:string;provider:string|null}>(db,"SELECT merchant_id AS merchantId, model, sim_provider AS provider FROM devices");
     const merchants=rows<Omit<IncidentCatalog["merchants"][number],"models"|"providers">>(db,
@@ -87,9 +97,20 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
     run(db,`INSERT INTO incident_events(incident_id,at,"by",action,from_status,to_status,reason) VALUES(?,?,?,?,?,?,?)`,
       id,at,by,action,from,to,reason??null);
   }
+  /** The channel plan by rule (shared incidentPlan): profiles of the merchants in scope + one read of who already holds a call schedule. No model. */
+  function planFor(ids:string[],severity:IncidentSeverity,system?:string,ps=profile.many(ids)):IncidentPlan {
+    const queued=rows<{id:string}>(db,"SELECT DISTINCT merchant_id AS id FROM schedules WHERE status IN ('pending','running') AND merchant_id IN (SELECT value FROM json_each(?))",JSON.stringify(ids)).map(r=>r.id);
+    const label=INCIDENT_TEMPLATES.find(t=>t.system===system)?.systemLabel??"";
+    return incidentPlan(ps,severity,now(),cfg(),new Set([...HERO_IDS,...queued]),label);
+  }
+  /** null: unknown incident id. A pending incident is planned on its scope as resolved now; an approved one on the merchants attached at approval. */
+  function plan(q:PlanQuery):IncidentPlan|null {
+    if ("incidentId" in q) { const inc=get(q.incidentId); return inc?planFor(inc.affectedMerchantIds,inc.severity,inc.system):null; }
+    return planFor(resolve(q.scope),q.severity,q.system);
+  }
 
   return {
-    catalog,get,
+    catalog,get,plan,
     list: ():IncidentView[]=>views(rows<IRow>(db,SELECT+" ORDER BY created_at DESC, rowid DESC")),
     forMerchant:(id:string):IncidentView[]=>views(rows<IRow>(db,SELECT+" WHERE id IN (SELECT incident_id FROM incident_merchants WHERE merchant_id = ?) ORDER BY created_at DESC, rowid DESC",id)),
     active:()=>row<{n:number}>(db,"SELECT count(*) AS n FROM incidents WHERE status IN ('NOTIFYING','MITIGATED')")!.n,
@@ -121,16 +142,34 @@ export function incidentsRepo({ db, now, tx }: Ctx, handoffs: HandoffsRepo) {
         if (b.by.toLocaleLowerCase("vi")===inc.createdBy.toLocaleLowerCase("vi")) throw new HttpErr(409,"self_approval");
         const status=b.action==="approve"?"NOTIFYING":b.action==="reject"?"REJECTED":"PENDING_APPROVAL";
         if (b.action==="approve") {
-          const ids=resolve(inc.scope);
+          const ids=inc.affectedMerchantIds; // pending: the scope resolved just now by current() (same tx), the same list resolve() gives
           if (!ids.length) throw new HttpErr(400,"bad_scope");
           const message=typeof b.message==="string"?{...inc,approvedMessage:b.message}:b.message??inc;
           if (!message.approvedMessage) throw new HttpErr(400,"bad_request");
           // merchants hear and read exactly these texts (speaker + in-app), so none may be empty
           if (![message.soundboxText,message.inapp.title,message.inapp.body].every(t=>t?.trim())) throw new HttpErr(400,"missing_message","Cần đủ nội dung loa đọc, tiêu đề và nội dung thông báo trong ứng dụng trước khi duyệt");
-          run(db,`UPDATE incidents SET started_at=coalesce(started_at,?), approved_message=?, soundbox_text=?, inapp_title=?, inapp_body=? WHERE id=?`,
-            at,message.approvedMessage,message.soundboxText,message.inapp.title,message.inapp.body,id);
+          // send by the plan, re-computed now with the same rule the Hub showed (nothing is read from the AI draft): in-app + speaker for the whole scope, call schedules for the proposed list
+          const ps=profile.many(ids),p=planFor(ids,inc.severity,inc.system,ps),calls=b.calls===false?[]:p.call.proposed;
+          run(db,`UPDATE incidents SET started_at=coalesce(started_at,?), approved_message=?, soundbox_text=?, inapp_title=?, inapp_body=?, status=?, updated_at=?, version=version+1 WHERE id=?`,
+            at,message.approvedMessage,message.soundboxText,message.inapp.title,message.inapp.body,status,at,id);
           run(db,"INSERT INTO incident_merchants(incident_id,merchant_id) SELECT ?, value FROM json_each(?) ORDER BY key",id,JSON.stringify(ids));
-          if (inc.severity==="P1") handoffs.add({merchantId:ids[0]!,incidentId:id,to:"INCIDENT_P1",reason:inc.title,summary:message.approvedMessage});
+          if (inc.severity==="P1") handoffs.add({merchantId:ids[0]!,incidentId:id,to:"INCIDENT_P1",reason:inc.title,summary:message.approvedMessage,group:ps.find(x=>x.id===ids[0])?.segment?.group??null});
+          // the approved incident is the journey signal "incident" for the whole scope: rule path in Điều phối's gateway, no model (the texts are the PIC's)
+          dispatchSignal({type:"incident",incidentId:id},{rule:()=>{
+            // one insert for both channels: [merchant, channel, text] rows
+            const notices=[...p.inApp.map(m=>[m,"in_app",[message.inapp.title,message.inapp.body].filter(Boolean).join(": ")]),...p.speaker.map(m=>[m,"soundbox",message.soundboxText])];
+            if (notices.length) run(db,`INSERT INTO touchpoints(merchant_id, at, channel, "trigger", proactive, counts_toward_cap, outcome, summary, follow_up, incident_id)
+              SELECT json_extract(value, '$[0]'), ?, json_extract(value, '$[1]'), 'incident', 0, 0, 'sent', json_extract(value, '$[2]'), 0, ? FROM json_each(?) ORDER BY key`,at,id,JSON.stringify(notices));
+            if (calls.length) {
+              const reason=`Gọi báo sự cố: ${inc.title}`.slice(0,300);
+              run(db,"INSERT INTO schedules(merchant_id, due_at, reason, created_by, created_at, updated_at, purpose) SELECT value, ?1, ?2, ?3, ?1, ?1, ?4 FROM json_each(?5) ORDER BY key",
+                at,reason,PLAN_SCHEDULE_BY,JSON.stringify({source:"plan",trigger:"incident",reason,incidentId:id} satisfies CallPurpose),JSON.stringify(calls));
+            }
+          }});
+          event(id,at,b.by,b.action,inc.status,status,b.reason);
+          // the numbers actually sent, in the incident log (a "status" event labels itself with its reason, like the seeded steps; the action CHECK allows no new value without a table rebuild)
+          event(id,at,PLAN_ACTOR,"status",status,status,dispatchLabel(p.inApp.length,p.speaker.length,calls.length));
+          return get(id)!;
         }
         run(db,"UPDATE incidents SET status=?, updated_at=?, version=version+1 WHERE id=?",status,at,id);
         event(id,at,b.by,b.action,inc.status,status,b.reason);

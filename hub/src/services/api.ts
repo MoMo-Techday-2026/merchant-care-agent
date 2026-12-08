@@ -2,7 +2,7 @@
 import {useEffect,useRef} from 'react';
 import {keepPreviousData,useQuery,useQueryClient} from '@tanstack/react-query';
 import type {CallSummary,CallView,HandoffResult,NotificationView,DashboardView,DncRow,Group,HandoffRow,HandoffTeam,IncidentView,LiveCall,MasterCatalogView,MasterPage,Merchant360,MerchantRow,RuleConfig,ScheduleRow,SettingsView,ThresholdView,User} from '@mca/shared';
-import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus} from '@mca/shared';
+import type {IncidentCatalog,IncidentInput,IncidentMessage,IncidentNextStatus,IncidentPlan,IncidentScope,IncidentSeverity,IncidentSystem} from '@mca/shared';
 import type {CallReview,CallReviewBody,CareListPage,CareListSort,CareReason,CareStatus,CareView,InsightsView,MerchantInsightsList,MerchantInsightsView,Stage,TimelineView} from '@mca/shared';
 import {now,syncClock} from '../lib/format';
 import {useRoleStore} from '../stores';
@@ -106,10 +106,14 @@ export const approveIncident=(id:string,version:number,action:'approve'|'reject'
 export const changeIncident=(id:string,version:number,status:IncidentNextStatus,by:string)=>send<IncidentView>('POST',`/api/v1/incidents/${encodeURIComponent(id)}/status`,{status,expectedVersion:version,by});
 export const useIncidentCatalog=()=>useQuery({queryKey:['incident-catalog'],queryFn:()=>get<IncidentCatalog>('/api/v1/incidents/catalog'),staleTime:60_000,retry:1});
 
+/** Who gets in-app, speaker and an AI call, computed by rule on the server (no AI): the scope being drafted, or an existing incident. null = not ready to ask yet. */
+export type IncidentPlanQuery={incidentId:string}|{scope:IncidentScope;severity:IncidentSeverity;system?:IncidentSystem};
+export const useIncidentPlan=(q:IncidentPlanQuery|null)=>useQuery({queryKey:['incident-plan',JSON.stringify(q)],queryFn:()=>send<IncidentPlan>('POST','/api/v1/incidents/plan',q),enabled:!!q,staleTime:30_000,placeholderData:keepPreviousData,retry:1});
 export const useIncident=(id:string)=>useQuery({queryKey:['incident',id],queryFn:()=>get<IncidentView>('/api/v1/incidents/'+encodeURIComponent(id)),enabled:!!id,...poll(LIST_POLL_MS)});
-export async function draftIncident(incident:{title:string;description:string;etaText:string},affectedCount:number):Promise<IncidentMessage>{
-  const draft=await send<{callScript:string;speakerText:string;inAppTitle:string;inAppBody:string}>('POST','/api/ai/incidents/draft',{incident,affectedCount});
-  return {approvedMessage:draft.callScript??'',soundboxText:draft.speakerText??'',inapp:{title:draft.inAppTitle??'',body:draft.inAppBody??''}};
+/** AI điều phối drafts the three texts. `extra`: the scope being created (scope + severity) or the incident being approved (incidentId), so it also explains the rule plan (`note`, null without a plan). */
+export async function draftIncident(incident:{title:string;description:string;etaText:string},affectedCount:number,extra:{incidentId?:string;severity?:IncidentSeverity;system?:IncidentSystem;scope?:IncidentScope}={}):Promise<{message:IncidentMessage;note:string|null}>{
+  const draft=await send<{callScript:string;speakerText:string;inAppTitle:string;inAppBody:string;note?:string|null}>('POST','/api/ai/incidents/draft',{incident,affectedCount,...extra});
+  return {message:{approvedMessage:draft.callScript??'',soundboxText:draft.speakerText??'',inapp:{title:draft.inAppTitle??'',body:draft.inAppBody??''}},note:draft.note??null};
 }
 
 // Scheduled calls. `due` is computed by the data-service (pending, due, inside the call window).

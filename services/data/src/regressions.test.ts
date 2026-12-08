@@ -160,7 +160,7 @@ describe("after the incident notice, normal care resumes", () => {
 });
 
 describe("incident in-app notice", () => {
-  it("each incident's in-app notice reaches A / DNC / holdout once, with the PIC-approved text, counted, without restarting the cadence", () => {
+  it("each incident's in-app notice reaches every merchant in scope once, at approval, with the PIC-approved text, counted, without restarting the cadence", () => {
     let t = NOW.getTime();
     const { db } = mk(() => new Date(t)), { incidents, schedules } = db.repos;
     const ids = ["M-000002", "M-000012", "M-000005"];

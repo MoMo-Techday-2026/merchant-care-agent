@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { CONFIG, demoNow, thresholdRationale, type ThresholdAgentInput } from "@mca/shared";
+import { CONFIG, demoNow, thresholdRationale, type CallRegroup, type IncidentPlan, type ThresholdAgentInput } from "@mca/shared";
 import { makeMerchant } from "../../../../shared/src/testing.js";
-import { orchestrate, orchestrateThreshold, OrchestratorError, thresholdStats } from "./orchestrator.js";
+import { handleSignal, IncidentDraftLimits, incidentTools, orchestrate, orchestrateAfterCall, orchestrateIncident, orchestrateThreshold, OrchestratorError, regroupTools, ROLE, thresholdStats } from "./orchestrator.js";
 import type { AgentContext } from "../dataPort.js";
 import type { Llm, TurnMsg } from "../llm.js";
 
@@ -26,7 +26,7 @@ function scripted(steps: (string[] | string)[]) {
 }
 const results = (msgs: TurnMsg[]) => (msgs.at(-1)!.content as { tool_use_id: string; content: string }[]).map(r => ({ id: r.tool_use_id, ...JSON.parse(r.content) }));
 
-describe("orchestrator agent (AI 2)", () => {
+describe("Agent Điều phối, tín hiệu merchant_registered", () => {
   it("gọi engine chấm điểm và quy tắc điều phối làm công cụ, rồi trả ghi chú cho nhân viên", async () => {
     const { llm, seen } = scripted([["phan_loai"], ["dieu_phoi"], "**Nhóm B nghiêng C**, độ tin cậy Thấp vì mới đăng ký.\nLượt đầu: AI gọi hướng dẫn."]);
     expect(await orchestrate(llm, ctx)).toBe("Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
@@ -140,3 +140,126 @@ describe("Agent Điều phối, chế độ hiệu chỉnh ngưỡng", () => {
     await expect(orchestrateThreshold(scriptedT([[stats], [stats], [stats], [stats]]).llm, THRESHOLD_INPUT)).rejects.toThrow("too_many_rounds");
   });
 });
+
+/** The seed's P1 "Gián đoạn thanh toán QR tại Hà Nội" plan (data service, incidents.test.ts). */
+const ids = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}${String(i + 1).padStart(6, "0")}`);
+const PLAN: IncidentPlan = { severity: "P1", systemLabel: "Thanh toán QR", total: 14, byGroup: { A: 6, B: 4, C: 4 }, inApp: ids("M-", 14), speaker: ids("M-", 12), speakerOffline: 2, noContact: 0,
+  call: { proposed: ["M-000017", "M-000013", "M4B-000006", "M4B-000005", "M4B-000023"], eligible: 7, held: 1, cap: 5, reason: null }, handoffP1: true };
+const INC = { title: "Gián đoạn thanh toán QR tại Hà Nội", description: "Giao dịch quét mã QR đang chậm", etaText: "trước 14:00 hôm nay" };
+const NOTE = "Sự cố ảnh hưởng 14 merchant: cả 14 merchant nhận thông báo trong ứng dụng và 12 loa đang kết nối sẽ đọc thông báo. Luật P1 đề xuất AI gọi 5 merchant trên 7 merchant nhóm B, C đủ điều kiện, ưu tiên nhóm C, và mở ca trực P1; danh sách do luật lập.";
+const TEXTS = { speakerText: "MoMo thông báo: thanh toán quét mã đang chậm, dự kiến ổn định trước 14:00.", inAppTitle: "Thanh toán QR đang chậm",
+  inAppBody: "Giao dịch không mất, tiền vào ví khi hệ thống ổn định, dự kiến trước 14:00.",
+  callScript: "Thanh toán quét mã QR đang chậm do sự cố hệ thống. Giao dịch của anh chị không mất, tiền sẽ vào ví khi hệ thống ổn định. MoMo dự kiến khắc phục trước 14:00 hôm nay." };
+const scope: Call = { name: "pham_vi_su_co" }, chan: Call = { name: "ke_hoach_kenh" }, submit = (o: Record<string, string> = {}): Call => ({ name: "soan_noi_dung", input: { ...TEXTS, note: NOTE, ...o } });
+
+describe("Agent Điều phối, tín hiệu incident_created (vòng công cụ)", () => {
+  it("đọc hai công cụ cùng lượt rồi nộp ở lượt sau: 2 lần gọi model, trả 4 trường và lời giải thích cho người duyệt", async () => {
+    const { llm, seen } = scriptedT([[scope, chan], [submit()]]);
+    expect(await orchestrateIncident(llm, INC, PLAN, 14)).toEqual({ ...TEXTS, note: NOTE });
+    expect(seen).toHaveLength(2);
+    const [r1, r2] = replies(seen[1]!).map(r => JSON.parse(r.content));
+    expect(r1).toEqual({ muc_do: "P1", he_thong: "Thanh toán QR", tong_merchant: 14, theo_nhom: { A: 6, B: 4, C: 4 }, co_loa_dang_ket_noi: 12, loa_mat_ket_noi: 2, khong_lien_he: 0 });
+    expect(r2).toMatchObject({ thong_bao_trong_ung_dung: 14, loa_doc: 12, ai_goi: { de_xuat: 5, du_dieu_kien: 7, giu_lai: 1, tran: 5 }, mo_ca_truc_P1: true, bat_buoc_co: ["14 merchant", "5 merchant"] });
+  });
+  it("kết quả công cụ và tin nhắn đầu tiên không có mã merchant, mã sự cố hay tên quán", async () => {
+    const { llm, seen } = scriptedT([[scope, chan], [submit()]]);
+    await orchestrateIncident(llm, INC, PLAN, 14);
+    expect(JSON.parse(seen[0]![0]!.content as string)).toEqual({ tieu_de: INC.title, mo_ta: INC.description, gio_du_kien: INC.etaText });
+    expect(JSON.stringify(seen) + JSON.stringify(incidentTools(PLAN, 14).scope) + JSON.stringify(incidentTools(PLAN, 14).plan)).not.toMatch(/M4B-|M-0|INC-|storeName|merchantId/);
+  });
+  it("nộp trước khi đọc (hoặc cùng lượt) thì bị trả lại; nộp lại ở lượt sau thì được nhận", async () => {
+    const { llm, seen } = scriptedT([[scope, chan, submit()], [submit()]]);
+    expect((await orchestrateIncident(llm, INC, PLAN, 14)).note).toBe(NOTE);
+    expect(replies(seen[1]!).map(r => r.is_error)).toEqual([false, false, true]);
+    expect(replies(seen[1]!)[2]!.content).toMatch(/pham_vi_su_co và ke_hoach_kenh trước/);
+    const only = scriptedT([[scope], [submit()], [chan], [submit()]]);
+    expect((await orchestrateIncident(only.llm, INC, PLAN, 14)).note).toBe(NOTE); // both reads are needed before the submit
+    expect(replies(only.seen[2]!)[0]).toMatchObject({ is_error: true });
+  });
+  it.each([
+    ["leak", { inAppBody: "Merchant nhóm B được gọi trước, dự kiến trước 14:00." }, /không được nhắc mức độ/],
+    ["leak", { callScript: "Sự cố P1 đang được xử lý. Tiền vẫn về ví. Dự kiến trước 14:00." }, /không được nhắc mức độ/],
+    ["promise", { inAppBody: "MoMo sẽ hoàn tiền cho mọi giao dịch lỗi." }, /Không hứa bồi hoàn/],
+    ["number", { speakerText: "MoMo thông báo: thanh toán chậm, ổn định sau 30 phút." }, /Chỉ dùng giờ và số có trong tiêu đề, mô tả hoặc giờ dự kiến: 14, 00/],
+    ["note_number", { note: NOTE.replace("12 loa", "13 loa") }, /note chỉ dùng số/],
+    ["note_missing", { note: NOTE.replace("5 merchant", "năm merchant") }, /note phải có: 14 merchant, 5 merchant/],
+    ["note_shape", { note: `${NOTE} Câu thứ ba.` }, /note đúng 2 câu/],
+    ["missing", { callScript: "  " }, /Thiếu kịch bản gọi/],
+  ] as const)("%s → bị trả lại kèm gợi ý; sửa ở lượt sau thì nhận", async (_code, bad, hint) => {
+    const { llm, seen } = scriptedT([[scope, chan], [submit(bad)], [submit()]]);
+    expect(await orchestrateIncident(llm, INC, PLAN, 14)).toEqual({ ...TEXTS, note: NOTE });
+    expect(replies(seen[2]!)[0]).toMatchObject({ is_error: true, content: expect.stringMatching(hint) });
+  });
+  it("sai mãi → OrchestratorError mang mã lỗi gần nhất sau 4 lượt; không gọi công cụ nộp → skipped_tools", async () => {
+    const wrong = submit({ inAppBody: "MoMo sẽ đền bù cho anh chị." });
+    await expect(orchestrateIncident(scriptedT([[scope, chan], [wrong], [wrong], [wrong]]).llm, INC, PLAN, 14)).rejects.toThrow(OrchestratorError);
+    await expect(orchestrateIncident(scriptedT([[scope, chan], [wrong], [wrong], [wrong]]).llm, INC, PLAN, 14)).rejects.toThrow("promise");
+    await expect(orchestrateIncident(scriptedT([[scope, chan], "Đây là bản nháp."]).llm, INC, PLAN, 14)).rejects.toThrow("skipped_tools");
+  });
+  it("trường quá dài thì bị cắt, không ném lỗi; chuỗi được chuẩn hoá (bỏ markdown, xuống dòng)", async () => {
+    const long = submit({ speakerText: "Thanh toán chậm ".repeat(40), inAppTitle: "Thanh toán QR đang chậm ở nhiều nơi", inAppBody: "Tiền vẫn vào ví. ".repeat(20), callScript: "**Tiền vẫn vào ví.**\n".repeat(80) });
+    const d = await orchestrateIncident(scriptedT([[scope, chan], [long]]).llm, INC, PLAN, 14);
+    expect(IncidentDraftLimits.safeParse(d).success).toBe(true);
+    expect(d.callScript).not.toMatch(/\*|\n/);
+  });
+  it("đường tương thích (không có kế hoạch): công cụ báo chua_co_pham_vi, note luôn null", async () => {
+    const { llm, seen } = scriptedT([[scope, chan], [submit({ note: "" })]]);
+    expect(await orchestrateIncident(llm, INC, null, 9)).toEqual({ ...TEXTS, note: null });
+    expect(replies(seen[1]!).map(r => JSON.parse(r.content))).toEqual([{ tong_merchant: 9 }, { chua_co_pham_vi: true }]);
+    expect((await orchestrateIncident(scriptedT([[scope, chan], [submit()]]).llm, INC, null, 9)).note).toBeNull();
+  });
+});
+
+describe("Agent Điều phối nhận tín hiệu: một lối vào, mỗi loại tín hiệu một việc với bộ công cụ riêng", () => {
+  it("merchant_registered, threshold_proposal, incident_created: mỗi việc chỉ thấy công cụ của mình; đoạn vai trò chung đứng đầu system của cả ba", async () => {
+    const tools: string[][] = [], systems: unknown[][] = [];
+    const spy = (base: Llm): Llm => ({ ...base, async streamTurn(p, t) { tools.push((p.tools as { name: string }[]).map(x => x.name)); systems.push(p.system); return base.streamTurn(p, t); } });
+    expect(await handleSignal(spy(scripted([["phan_loai", "dieu_phoi"], "Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn."]).llm), { type: "merchant_registered", ctx }))
+      .toBe("Nhóm B nghiêng C, độ tin cậy Thấp vì mới đăng ký. Lượt đầu: AI gọi hướng dẫn.");
+    expect(await handleSignal(spy(scriptedT([[stats], [propose()]]).llm), { type: "threshold_proposal", input: THRESHOLD_INPUT })).toEqual({ value: 0.65, rationale: GOOD });
+    expect(await handleSignal(spy(scriptedT([[scope, chan], [submit()]]).llm), { type: "incident_created", incident: INC, plan: PLAN, affectedCount: 14 })).toEqual({ ...TEXTS, note: NOTE });
+    expect(new Set(tools.map(t => t.join()))).toEqual(new Set(["phan_loai,dieu_phoi", "thong_ke_nhan,de_xuat_nguong", "pham_vi_su_co,ke_hoach_kenh,soan_noi_dung"]));
+    for (const sys of systems) { expect(sys[0]).toEqual({ type: "text", text: ROLE }); expect(sys).toHaveLength(2); }
+    expect(JSON.stringify(systems)).not.toMatch(/Bạn là trợ lý lên kế hoạch|Bạn là AI điều phối/);
+  });
+});
+
+const REGROUP: CallRegroup = { before: { label: "B nghiêng A", level: "Cao", pct: 88, queued: false, route: "call" }, after: { label: "A", level: "Trung bình", pct: 74, queued: false, route: "notify" },
+  changed: ["group", "band", "route"], threshold: 70, signals: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"], template: "Sau cuộc gọi, luật chấm lại: B nghiêng A (Cao 88%) → A (Trung bình 74%)." };
+const RNOTE = "Sau cuộc gọi merchant chuyển từ B nghiêng A sang A, độ tin cậy 74%, vì tự gia hạn SIM trước hạn. Kênh chăm sóc mới là gửi thông báo hướng dẫn trước, chưa xong mới gọi.";
+const score: Call = { name: "phan_loai" }, route: Call = { name: "dieu_phoi" }, write = (note = RNOTE): Call => ({ name: "ghi_ly_do", input: { note } });
+
+describe("Agent Điều phối, tín hiệu call_regrouped (sau cuộc gọi)", () => {
+  it("đọc hai công cụ rồi ghi ở lượt sau: 2 lần gọi model; công cụ chỉ có nhãn, phần trăm và tín hiệu bằng lời", async () => {
+    const { llm, seen } = scriptedT([[score, route], [write()]]);
+    expect(await orchestrateAfterCall(llm, REGROUP)).toBe(RNOTE);
+    expect(seen).toHaveLength(2);
+    expect(replies(seen[1]!).map(r => JSON.parse(r.content))).toEqual([
+      { truoc: { nhom: "B nghiêng A", do_tin_cay: "Cao 88%", cho_duyet: false }, sau: { nhom: "A", do_tin_cay: "Trung bình 74%", cho_duyet: false }, nguong_duyet: "70%", tin_hieu_doi: ["Gia hạn SIM: Tự trước hạn (điểm cộng)"] },
+      { truoc: "AI gọi hướng dẫn", sau: "gửi thông báo hướng dẫn trước, chưa xong mới gọi", da_doi: ["nhóm", "độ tin cậy", "kênh"], bat_buoc_co: ["B nghiêng A", "A"] }]);
+    expect(JSON.stringify(seen)).not.toMatch(/M4B-|M-0|storeName|summary/);
+  });
+  it.each([
+    ["missing", RNOTE.replace("B nghiêng A", "nhóm cũ"), /note phải có: B nghiêng A, A/],
+    ["group", `${RNOTE.slice(0, -1)}, khác nhóm C.`, /Chỉ nêu nhóm trước/],
+    ["number", RNOTE.replace("74%", "75%"), /Chỉ dùng số trong kết quả công cụ: 88, 74, 70/],
+    ["leak", `${RNOTE.slice(0, -1)} (M4B-000010).`, /Không nêu mã merchant/],
+    ["shape", `${RNOTE} Câu ba.`, /tối đa 2 câu/],
+  ] as const)("%s → bị trả lại; sửa ở lượt sau thì nhận", async (_c, bad, hint) => {
+    const { llm, seen } = scriptedT([[score, route], [write(bad)], [write()]]);
+    expect(await orchestrateAfterCall(llm, REGROUP)).toBe(RNOTE);
+    expect(replies(seen[2]!)[0]).toMatchObject({ is_error: true, content: expect.stringMatching(hint) });
+  });
+  it("nộp trước khi đọc bị trả lại; sai mãi → OrchestratorError sau 3 lượt; vào hàng chờ thì bắt buộc nói 'chờ Ops duyệt nhóm'", async () => {
+    await expect(orchestrateAfterCall(scriptedT([[score, route, write()], [write("x")], [write("y")]]).llm, REGROUP)).rejects.toThrow(OrchestratorError);
+    expect(regroupTools({ ...REGROUP, changed: ["queue"], after: { ...REGROUP.after, queued: true } }).required).toEqual(["B nghiêng A", "A", "chờ Ops duyệt nhóm"]);
+  });
+  it("qua lối vào chung handleSignal, system có đoạn vai trò chung", async () => {
+    const systems: unknown[][] = [];
+    const base = scriptedT([[score, route], [write()]]).llm;
+    const spy: Llm = { ...base, async streamTurn(p, t) { systems.push(p.system); return base.streamTurn(p, t); } };
+    expect(await handleSignal(spy, { type: "call_regrouped", regroup: REGROUP })).toBe(RNOTE);
+    expect(systems.every(sys => (sys[0] as { text: string }).text === ROLE)).toBe(true);
+  });
+});
+
