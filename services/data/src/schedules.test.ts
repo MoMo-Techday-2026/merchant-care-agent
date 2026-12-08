@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "@mca/http";
-import { demoNow } from "@mca/shared";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { demoNow, LIVE_DEMO_ID } from "@mca/shared";
 import { registerPublic } from "./routes/public.js";
 import { openDb } from "./db.js";
 
@@ -211,5 +214,45 @@ describe("lịch gọi báo sự cố từ kế hoạch đã duyệt (claim)", (
     expect(made.length).toBeGreaterThan(1); // the Ops call + background calls really ran
     expect(made.filter(r => r.t === "incident")).toEqual([]);
     expect(incidents.get(inc.id)!.progress.inappSent).toBeGreaterThan(5); // B and C merchants get the notice in-app instead of a background incident call
+  });
+});
+
+describe("trần cuộc gọi mô phỏng cùng lúc (SCHEDULE_MAX_ACTIVE, mặc định 3): Hub không lag", () => {
+  const SIM = ["M-000002", "M-000003", "M-000004", "M-000007"];
+  const setup = (db: ReturnType<typeof openDb>) => { clearSeeded(db); db.raw.exec("UPDATE calls SET ended = 1"); return db.repos.schedules.create(SIM, NOW.toISOString(), "Hỏi thăm", by); };
+  it("đủ 3 cuộc mô phỏng → lịch thứ 4 giữ pending, không ghi chú; một cuộc kết thúc → lịch đó được nhận, đúng thứ tự", () => {
+    const { db } = mk(), rows = setup(db), { schedules } = db.repos;
+    const got = [schedules.claim()!, schedules.claim()!, schedules.claim()!];
+    expect(got.map(c => c.id)).toEqual(rows.slice(0, 3).map(r => r.id));
+    expect(schedules.claim()).toBeNull();
+    expect(schedules.list().find(s => s.id === rows[3]!.id)).toMatchObject({ status: "pending", note: null, callId: null });
+    db.raw.prepare("UPDATE calls SET ended = 1 WHERE id = ?").run(got[0]!.callId);
+    expect(schedules.claim()).toMatchObject({ id: rows[3]!.id });
+  });
+  it("đủ trần: lịch của anh Tân (điện thoại thật) vẫn đổ chuông và không chiếm chỗ của cuộc mô phỏng", () => {
+    const { db } = mk(), rows = setup(db), { schedules } = db.repos;
+    const got = [schedules.claim()!, schedules.claim()!, schedules.claim()!];
+    const [tan] = schedules.create([LIVE_DEMO_ID], NOW.toISOString(), "Ops hẹn gọi", by);
+    expect(schedules.claim()).toMatchObject({ id: tan!.id, merchantId: LIVE_DEMO_ID, ring: true });
+    db.raw.prepare("UPDATE calls SET ended = 1 WHERE id = ?").run(got[0]!.callId);
+    expect(schedules.claim()).toMatchObject({ id: rows[3]!.id }); // 2 simulated + anh Tân open: one slot is free
+  });
+  it("lưu lượng nền không bắt đầu khi đã đủ 3 cuộc mô phỏng", () => {
+    const { db } = mk(); setup(db);
+    const { schedules } = db.repos;
+    vi.stubEnv("SIM_TRAFFIC", "on"); vi.stubEnv("SIM_MAX_ACTIVE", "10");
+    try {
+      for (let i = 0; i < 3; i++) schedules.claim();
+      expect(schedules.trafficDue()).toBe(false);
+      db.raw.exec("UPDATE calls SET ended = 1");
+      expect(schedules.trafficDue()).toBe(true);
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("hai instance chung DB cùng nhận khi còn 1 chỗ → chỉ một lượt thắng", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "mca-cap-")), "d.db"), a = openDb(path, () => NOW);
+    setup(a); a.repos.schedules.claim(); a.repos.schedules.claim(); // 2 open = cap − 1
+    const b = openDb(path, () => NOW);
+    try { expect([a.repos.schedules.claim(), b.repos.schedules.claim()].filter(Boolean)).toHaveLength(1); }
+    finally { a.close(); b.close(); }
   });
 });

@@ -86,13 +86,15 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
   const meta = (k: string) => row<{ v: string }>(db, "SELECT v FROM meta WHERE k = ?", k)?.v;
   /** Merchants (of `ids`) on an open call that started at or after `since`. */
   const onCall = (ids: string[], since: string) => new Set(rows<{ id: string }>(db, `SELECT DISTINCT merchant_id AS id FROM calls WHERE merchant_id ${IN} AND ended = 0 AND started_at >= ?`, JSON.stringify(ids), since).map(r => r.id));
-  /** Background traffic: on unless SIM_TRAFFIC=off; fewer than SIM_MAX_ACTIVE open calls (any call) and SIM_INTERVAL_SEC since the last traffic call ended (or the last start/hold). */
+  /** Hub lag: at most SCHEDULE_MAX_ACTIVE (default 3) open simulated calls on the live board (any direction); the live phone neither counts nor waits. */
+  const simFull = () => row<{ n: number }>(db, "SELECT count(*) AS n FROM calls WHERE ended = 0 AND started_at >= ? AND merchant_id <> ?", calls.openSince(), LIVE_DEMO_ID)!.n >= envNum(process.env.SCHEDULE_MAX_ACTIVE, 3);
+  /** Background traffic: on unless SIM_TRAFFIC=off; fewer than SIM_MAX_ACTIVE open calls (any call), the simulated cap not reached, and SIM_INTERVAL_SEC since the last traffic call ended (or the last start/hold). */
   function trafficDue(): boolean {
     if (process.env.SIM_TRAFFIC === "off") return false;
     const { open, at, ended } = row<{ open: number; at: string | null; ended: string | null }>(db, `SELECT (SELECT count(*) FROM calls WHERE ended = 0 AND started_at >= ?) AS open,
       (SELECT v FROM meta WHERE k = 'trafficAt') AS at, (SELECT ended_at FROM calls WHERE id = (SELECT v FROM meta WHERE k = 'trafficCall')) AS ended`, calls.openSince())!;
     const last = [at, ended].filter(Boolean).sort().at(-1);
-    return open < envNum(process.env.SIM_MAX_ACTIVE, 1) && (!last || now().getTime() - Date.parse(last) >= envNum(process.env.SIM_INTERVAL_SEC, 120) * 1000);
+    return open < envNum(process.env.SIM_MAX_ACTIVE, 1) && !simFull() && (!last || now().getTime() - Date.parse(last) >= envNum(process.env.SIM_INTERVAL_SEC, 120) * 1000);
   }
   /** A merchant's planned in-app touch (planTouch → in_app), unless `sentBefore(trigger)` (one per trigger per neutral cadence). proactive = 1 restarts the cadence like a call.
    * An incident notice is one per incident (`sentBefore("incident:<id>")`), carries the PIC-approved in-app text and the incident id (its "Đã gửi in-app" counter), and like an incident call does not restart the cadence. */
@@ -236,8 +238,8 @@ export function schedulesRepo({ db, now, tx }: Ctx, profile: ProfileRepo, calls:
         recoverExpired();
         rings?.expire(); // an unanswered ring closes its schedule ("Không nghe máy")
         if (open && !hold) run(db, "UPDATE schedules SET note = NULL WHERE status = 'pending' AND note IS NOT NULL"); // budget is back: drop old hold notes
-        // outside the window only the demo phone's urgent row runs; the rest stays pending until the window opens
-        const due = dueRows().filter(s => (!only || s.merchantId === only) && (open || demoUrgent(s))); if (!due.length) return null;
+        // outside the window only the demo phone's urgent row runs; the rest stays pending until the window opens. Simulated cap reached: only the live phone runs, the rest waits untouched (same tx: no overshoot)
+        const full = simFull(), due = dueRows().filter(s => (!only || s.merchantId === only) && (open || demoUrgent(s)) && (!full || isLiveDemo(s.merchantId))); if (!due.length) return null;
         const mids = [...new Set(due.map(s => s.merchantId))], ps = new Map(profile.many(mids).map(p => [p.id, p]));
         const busy = onCall(mids, new Date(at.getTime() - rules.maxCallMinutes * 60_000).toISOString());
         // the schedule's own incident still open? (the profile's openIncident is the newest one: a merchant in a later incident still gets the earlier incident's call)

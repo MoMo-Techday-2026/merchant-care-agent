@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { bargeInRun, createSpeechQueue, inEchoGuard, isEcho, listenOnce, pausePlayback, releaseMic, soundsUnfinished, vadDecision } from "./voice.js";
+import { bargeInRun, createSpeechQueue, inEchoGuard, isEcho, listenOnce, pausePlayback, primeAudio, primedContext, releaseMic, soundsUnfinished, vadDecision } from "./voice.js";
 import { post } from "./http.js";
 
-vi.mock("./http.js", () => ({ post: vi.fn() }));
+vi.mock("./http.js", () => ({ post: vi.fn(), onPhone: () => false }));
 
 afterEach(() => {
   releaseMic(); // never carry one test's mic stream into the next
@@ -628,5 +628,34 @@ describe("server speech-to-text capture", () => {
     await vi.advanceTimersByTimeAsync(500);
     level = 0.002; await vi.advanceTimersByTimeAsync(1300);
     await heard;
+  });
+});
+
+// last in this file: primeAudio leaves a page-wide context behind that the capture tests above must not see
+describe("the live phone: every call starts from a clean audio state (iPhone: call 2 on one page heard only silence until a reload)", () => {
+  it("each answer / call tap makes a fresh AudioContext (the last call's is closed) and a fresh mic; a passcode tap keeps the context", async () => {
+    const contexts: { close: ReturnType<typeof vi.fn>; resume: ReturnType<typeof vi.fn> }[] = [];
+    vi.stubGlobal("AudioContext", class { close = vi.fn(async () => {}); resume = vi.fn(async () => {}); constructor() { contexts.push(this); } });
+    vi.stubGlobal("Audio", class { src = ""; play = async () => {}; });
+    const tracks: { stop: ReturnType<typeof vi.fn> }[] = [];
+    const getUserMedia = vi.fn(async () => { const t = { stop: vi.fn() }; tracks.push(t); return { getAudioTracks: () => [t], getTracks: () => [t] }; });
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+
+    primeAudio({ mic: false }); // passcode key
+    primeAudio({ mic: false });
+    expect(contexts).toHaveLength(1);
+    primeAudio(); // call 1: answer tap
+    expect(contexts).toHaveLength(2);
+    expect(contexts[0]!.close).toHaveBeenCalledOnce();
+    expect(contexts[1]!.resume).toHaveBeenCalled(); // in the tap
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    primeAudio(); // call 2 on the same page, call 1's mic never released
+    expect(contexts).toHaveLength(3);
+    expect(contexts[1]!.close).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(tracks[0]!.stop).toHaveBeenCalled());
+    expect(primedContext()).toBe(contexts[2]);
+    releaseMic();
   });
 });

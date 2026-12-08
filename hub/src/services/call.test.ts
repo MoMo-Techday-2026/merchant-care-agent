@@ -541,3 +541,36 @@ describe("the live phone: two calls in a row on one page", () => {
     expect(renderPhone()).toMatchObject({ listening: true });
   });
 });
+
+describe("the call's last turn", () => {
+  it("a handoff ends the call: the merchant talking in the pause before the held closing line does not drop it — the closing is said, then the call ends, with no listening after", async () => {
+    let watch!: OverAi;
+    vi.mocked(listenOnce).mockImplementation((signal, _r, overAi) => new Promise((_ok, fail) => { if (overAi) watch = overAi; signal.addEventListener("abort", () => fail(signal.reason)); }));
+    const closing = "Dạ em đã ghi nhận, bên hỗ trợ thanh toán sẽ liên hệ anh Tân trong 15 phút ạ. Em cảm ơn anh Tân, em chào anh Tân ạ.";
+    const stream = openSse();
+    turns.push(stream.response);
+    const renderPhone = () => { host.cursor = 0; return useCall(true); };
+    void renderPhone().start("M-H00005", "outbound", "anh Tân", undefined, "call-1");
+    stream.send("say", { text: "Dạ tiền trong ví của anh vẫn an toàn." });
+    stream.send("say", { text: "Dạ để em ghi lại yêu cầu này ạ." });
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.onended!();
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.onended!();
+    await vi.waitFor(() => expect(renderPhone().speaking).toBe(false)); // the server commits the ticket: the AI is quiet
+    watch.onCheck(true); watch.onBargeIn(); // the merchant talks in that pause
+    stream.send("tool", { name: "create_ticket", input: {}, result: "{\"created\":true,\"callEnds\":true}" });
+    stream.send("handoff", { handoff: { to: "CS_PAYMENT" } });
+    stream.send("say", { text: closing }); // held by the server until the end is committed
+    stream.send("end", { seq: 5, ended: true });
+    stream.send("enriched", { outcome: "in_progress" });
+    stream.close();
+
+    await vi.waitFor(() => expect(audios).toHaveLength(3));
+    expect(ttsBodies.at(-1)).toMatchObject({ text: closing });
+    expect(renderPhone().call?.ended).toBe(false); // still on the line while the closing plays
+    audios[2]!.onended!();
+    await vi.waitFor(() => expect(renderPhone().call?.ended).toBe(true));
+    expect(vi.mocked(listenOnce).mock.calls.filter(([, , overAi]) => !overAi)).toHaveLength(0); // no STT after the end
+  });
+});

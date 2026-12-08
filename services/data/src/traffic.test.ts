@@ -90,7 +90,7 @@ describe("traffic claim", () => {
     expect(heroIds.has(second.merchantId)).toBe(false);
   });
   it("ít gọi gần đây nhất trước, không bao giờ hero, không trùng merchant đang gọi; hết người → null", () => {
-    vi.stubEnv("SIM_TRAFFIC", "on"); vi.stubEnv("SIM_MAX_ACTIVE", "100"); vi.stubEnv("SIM_INTERVAL_SEC", "0");
+    vi.stubEnv("SIM_TRAFFIC", "on"); vi.stubEnv("SIM_MAX_ACTIVE", "100"); vi.stubEnv("SCHEDULE_MAX_ACTIVE", "100"); vi.stubEnv("SIM_INTERVAL_SEC", "0");
     const { db } = mk(), picked: string[] = [];
     for (let claim; (claim = db.repos.schedules.claimTraffic(false));) picked.push(claim.merchantId);
     expect(picked.length).toBe(56); // 66 seeded − 4 heroes − 3 SIM-story − 3 threshold-story merchants, each once

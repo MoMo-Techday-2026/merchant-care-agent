@@ -1,5 +1,5 @@
 import { spokenText } from "../lib/spoken";
-import { post } from "./http";
+import { onPhone, post } from "./http";
 
 /** Voice quick wins, on by default. Off: build with VITE_VOICE_HOLD=0 / VITE_VOICE_PAUSE=0 / VITE_VOICE_NUDGE=0,
  * or in one browser without a redeploy: localStorage.setItem("mca.voice.hold", "0") (same for "pause", "nudge"), then reload. */
@@ -56,13 +56,34 @@ export const aiWordAt = () => wordAt;
 let primed: AudioContext | undefined, player: HTMLAudioElement | undefined;
 const SILENT_WAV = "data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 export function primeAudio(o: { mic?: boolean } = {}) {
+  const call = o.mic !== false; // the answer / call tap: a new call
   try {
-    if (typeof AudioContext !== "undefined") { primed ??= new AudioContext(); void primed.resume().catch(() => {}); }
+    if (typeof AudioContext !== "undefined") {
+      // each call listens through a context made in its own tap: the one kept from the last call read the next call's mic as silence on iPhone (a reload fixed it)
+      if (call && primed) { const old = primed; primed = undefined; void old.close().catch(() => {}); }
+      primed ??= new AudioContext(); void primed.resume().catch(() => {});
+    }
     if (typeof Audio !== "undefined") { player ??= new Audio(); player.src = SILENT_WAV; void player.play().catch(() => {}); }
   } catch { /* no audio in this browser: the call falls back to text */ }
-  if (o.mic !== false) void openMic().catch(() => {});
+  if (call) { calls++; releaseMic(); void openMic().catch(() => {}); phoneDiag("start"); } // a mic left from an earlier call never carries over
 }
 export const primedContext = () => primed;
+
+/** Timings of one turn on the phone's clock (ms since epoch): the merchant's end of speech (VAD), the STT answer, the reply's first sentence, its first sound. */
+export const marks: { speechEnd?: number; stt?: number; reply?: number; audio?: number } = {};
+let calls = 0, micTrack: MediaStreamTrack | undefined, vadSeen = { peak: 0, frames: 0 };
+const gap = (a?: number, b?: number) => (a && b ? b - a : undefined);
+/** /phone only: one line of audio state for the server log (phone_diag): no audio, no words. peak/frames: the levels the VAD saw in the last listen. */
+export function phoneDiag(event: string, extra: Record<string, unknown> = {}) {
+  if (!onPhone()) return;
+  void post("/api/v1/phone/diag", { event, call: calls, ctx: primed?.state ?? "none", rate: primed?.sampleRate, track: micTrack?.readyState ?? "none", muted: micTrack?.muted, enabled: micTrack?.enabled,
+    peak: Math.round(vadSeen.peak * 1000) / 1000, frames: vadSeen.frames, vadEndMs: END_FRAMES * VAD_FRAME_MS, ...extra }).catch(() => {});
+}
+/** The turn's timings, sent once its reply has played; then cleared for the next. */
+export function diagTurn() {
+  phoneDiag("turn", { sttMs: gap(marks.speechEnd, marks.stt), replyMs: gap(marks.stt, marks.reply), audioMs: gap(marks.reply, marks.audio) });
+  marks.speechEnd = marks.stt = marks.reply = marks.audio = undefined;
+}
 /** The phone's mute key: the mic keeps running (the call goes on) but sends silence. */
 export function muteMic(on: boolean) { void mic?.then(stream => stream.getAudioTracks().forEach(track => { track.enabled = !on; }), () => {}); }
 
@@ -160,6 +181,8 @@ async function speak(text: string, audio: Promise<Blob | null>, signal: AbortSig
 
 let sentenceStart = -Infinity; // when the AI's latest sentence began to play (the barge-in echo guard)
 let aiSaid: string[] = []; // the AI's previous and current sentence: all its echo can say
+/** The AI's sentence that last began to play. */
+export const lastSpoken = () => aiSaid.at(-1);
 
 /** `rate`: the call's speaking rate as last sent by the server (voice event); read per sentence, no rate logic here. */
 export function createSpeechQueue(onPlaying: (playing: boolean) => void, rate?: () => number | undefined) {
@@ -167,7 +190,7 @@ export function createSpeechQueue(onPlaying: (playing: boolean) => void, rate?: 
   let tail = Promise.resolve(), waiting = 0;
   // A queued next sentence keeps "playing" on, so the Ngắt lời button and the status line don't flicker between sentences.
   const report = (playing: boolean) => {
-    if (playing) sentenceStart = Date.now();
+    if (playing) { sentenceStart = Date.now(); marks.audio ??= sentenceStart; }
     if (playing || waiting === 0 || controller.signal.aborted) onPlaying(playing);
   };
   return {
@@ -318,7 +341,7 @@ function openMic() {
   if (!mic) {
     const pending = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     mic = pending;
-    pending.catch(() => { if (mic === pending) mic = undefined; }); // ask again next time
+    pending.then(stream => { micTrack = stream.getAudioTracks?.()[0]; }, () => { if (mic === pending) mic = undefined; }); // ask again next time
   }
   return mic;
 }
@@ -421,6 +444,7 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
         try {
           analyser.getFloatTimeDomainData(frame);
           const level = Math.sqrt(frame.reduce((sum, x) => sum + x * x, 0) / frame.length);
+          vadSeen.peak = Math.max(vadSeen.peak, level); vadSeen.frames++;
           const now = Date.now();
           if (watch) { // every frame, also while the snippet is checked: an echo's frames raise the next bar
             watch.frames.push({ level, guard: inEchoGuard(now, sentenceStart, watch.output) || sentenceStart === watch.mute });
@@ -485,11 +509,15 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     throw new VoiceInputError(error instanceof DOMException && error.name === "NotAllowedError" ? "permission" : "unavailable");
   }
   signal.throwIfAborted();
+  phoneDiag("listen", { overAi: !!overAi }); // peak/frames: the listen before this one
+  vadSeen = { peak: 0, frames: 0 };
   if (!overAi || !BARGE_IN[overAi.output].check) { // a headset plays no echo into the mic: talking over the AI interrupts it at once
     const { audio } = await record(stream, type, signal, overAi && { output: overAi.output, frames: [], mute: -Infinity, onHeld: overAi.onBargeIn }, [], noSpeechMs ? noSpeechMs / VAD_FRAME_MS : NO_SPEECH_FRAMES);
-    if (!audio) throw new VoiceInputError("silence");
+    if (!audio) { if (!overAi) phoneDiag("silence"); throw new VoiceInputError("silence"); }
+    if (!overAi) marks.speechEnd = Date.now();
     onRecognizing?.();
     const text = await transcribe(audio, signal, digits?.());
+    if (!overAi) marks.stt = Date.now();
     if (!text) throw new VoiceInputError("unclear"); // someone spoke (the VAD heard it), STT found no words
     return text;
   }

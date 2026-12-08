@@ -10,8 +10,9 @@ const CALL_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 /** What a phone session may reach on the data app, deny by default (the guard answers 403 elsewhere): unlock is open, the rest need the newest session.
  * GET /calls/:id answers only the phone merchant's own calls (public.ts). */
 export const PHONE_DATA_ROUTES = (q: Request) => (q.method === "GET" && new RegExp(`^/(phone/state|calls/${CALL_ID})$`).test(q.path))
-  || (q.method === "POST" && /^\/phone\/(call|invites\/[^/]+\/(answer|decline))$/.test(q.path));
+  || (q.method === "POST" && /^\/phone\/(call|diag|invites\/[^/]+\/(answer|decline))$/.test(q.path));
 export const PHONE_UNLOCK = (q: Request) => q.method === "POST" && q.path === "/phone/unlock";
+const DIAG = z.record(z.string().max(20), z.union([z.string().max(40), z.number(), z.boolean()])).refine(b => Object.keys(b).length <= 20);
 /** MERCHANT_VIEW_CODE as the phone's passcode: exactly 6 digits, else the phone is off. */
 export const phonePasscode = (v?: string) => (v && /^\d{6}$/.test(v) ? v : undefined);
 
@@ -38,6 +39,18 @@ export function registerPhone(r: Router, db: Db, passcode?: string, adminCode?: 
   r.post("/phone/invites/:id/answer", (req, res) => phoneOnly(res) && send(res, () => rings.answer(req.params.id)));
   r.post("/phone/invites/:id/decline", (req, res) => phoneOnly(res) && send(res, () => rings.decline(req.params.id)));
   r.post("/phone/call", (_q, res) => phoneOnly(res) && send(res, () => rings.dial()));
+  // the phone's audio diagnostics (hub voice.ts phoneDiag): one log line of levels, states and timings, never audio or words; at most 120 a minute per instance
+  let diag = { n: 0, at: 0 };
+  r.post("/phone/diag", (req, res) => {
+    if (!phoneOnly(res)) return;
+    const now = Date.now();
+    if (now - diag.at >= 60_000) diag = { n: 0, at: now };
+    if (++diag.n > 120) return res.status(429).json({ error: "rate_limit" });
+    const b = DIAG.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_request" });
+    console.log(`phone_diag ${JSON.stringify(b.data)}`);
+    res.status(204).end();
+  });
   // Hub "MoMo gọi ra" to the phone's merchant: rings the phone; the Hub then only listens (GET /calls/:id)
   r.post("/phone/ring", (req, res) => {
     if (res.locals.phone) return res.status(403).json({ error: "phone_scope" });
