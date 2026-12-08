@@ -692,9 +692,9 @@ describe("cuộc gọi báo sự cố theo kế hoạch đã duyệt", { timeout
     const done = incidents.approve(inc.id, { action: "approve", expectedVersion: 1, by: "PIC B" });
     const queued = schedules.list().filter(s => s.status === "pending");
     expect(queued).toHaveLength(5); expect(done.timeline.at(-1)!.label).toMatch(/5 cuộc gọi AI đã xếp$/);
-    // the live phone's merchant is first: its schedule rings the phone, nobody is simulated; the next one runs the simulated incident call
-    expect((await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body.ran).toMatchObject({ status: "ringing", merchantId: "M-H00005" });
-    expect(prompts).toHaveLength(0);
+    // the live phone's merchant is first in the plan but due 5 s after the others (the in-app notice lands first), so the first run-due is a simulated incident call
+    const tan = queued.find(x => x.merchantId === "M-H00005")!, other = queued.find(x => x.merchantId !== "M-H00005")!;
+    expect(Date.parse(tan.dueAt) - Date.parse(other.dueAt)).toBe(5_000);
     const r = (await request(app).post("/api/ai/schedules/run-due").set(H).send({}).expect(200)).body;
     expect(r.ran).toMatchObject({ status: "done", purpose: { trigger: "incident", incidentId: inc.id } });
     expect(prompts.length).toBeGreaterThan(0);

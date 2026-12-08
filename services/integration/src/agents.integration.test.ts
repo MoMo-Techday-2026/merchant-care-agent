@@ -185,19 +185,20 @@ describe("4 · incident_created (Điều phối, việc sự cố) → duyệt �
     // the cron tick: the seeded Ops callbacks are cancelled through the API so the next due work is an incident call
     const sch = (await api(rt).get("/api/v1/schedules").set(H).expect(200)).body.items as { id: number; status: string; reason: string }[];
     for (const x of sch.filter(x => x.status === "pending" && !x.reason.startsWith("Gọi báo sự cố"))) await api(rt).post(`/api/v1/schedules/${x.id}/cancel`).set(H).send({ by: pic }).expect(200);
-    // the first call of the plan is the live phone's merchant: it rings, nobody is simulated; the next tick runs a simulated incident call
-    expect(await rt.tick({ executionId: "exec-ring", scheduledAt: new Date() })).toMatchObject({ ran: { status: "ringing", merchantId: "M-H00005" } });
-    expect(s.simPrompts).toHaveLength(0);
+    // the live phone's merchant is first in the plan but due 5 s after the approval, so the first tick runs a simulated incident call
     const ran = await rt.tick({ executionId: "exec-incident", scheduledAt: new Date() }) as { ran: { status: string; callId: string; purpose: { trigger: string; incidentId: string } } };
     expect(ran.ran).toMatchObject({ status: "done", purpose: { trigger: "incident", incidentId: created.id } });
     // an incident call does not restart the merchant's care cadence (not proactive) and holds no 30-day cap slot
     expect(rt.db.raw.prepare("SELECT proactive, counts_toward_cap AS cap, incident_id AS inc FROM touchpoints WHERE call_id = ?").get(ran.ran.callId)).toEqual({ proactive: 0, cap: 0, inc: created.id });
     expect(s.simPrompts.length).toBeGreaterThan(0);
     expect(s.simPrompts.every(p => p.includes(DECLINE_PAID))).toBe(true); // the simulated merchant of an incident call never agrees to pay
+    // anh Tân's incident call is due exactly 5 s after the approval; his phone's own poll claims it then (phone.integration.test.ts)
+    const due = rt.db.raw.prepare("SELECT due_at AS d, created_at AS c FROM schedules WHERE merchant_id = 'M-H00005' AND json_extract(purpose, '$.incidentId') = ?").get(created.id) as { d: string; c: string };
+    expect(Date.parse(due.d) - Date.parse(due.c)).toBe(5_000);
     // the Callbot of the incident call is told to speak the approved message, and not that the merchant was already told (the in-app notice went at approval)
     expect(s.callbotSystems.at(-1)).toContain("tạm nhận tiền theo cách khác"); expect(s.callbotSystems.at(-1)).not.toContain('\\"notified\\":true');
     expect((await api(rt).get(`/api/v1/incidents/${created.id}`).set(H).expect(200)).body.progress.called).toBe(1);
-    expect(count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ? AND status = 'pending'")).toBe(3); // one call per tick
+    expect(count("SELECT count(*) AS n FROM schedules WHERE json_extract(purpose, '$.incidentId') = ? AND status = 'pending'")).toBe(4); // one call per tick; anh Tân's (due 5 s later) is still pending
     expect(log.seen).toEqual([]);
   });
 });
