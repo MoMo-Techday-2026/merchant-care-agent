@@ -562,6 +562,51 @@ describe("server speech-to-text capture", () => {
     expect(closeContext).toHaveBeenCalledOnce();
   });
 
+  /** One spoken utterance on a plain mic (no AI talking): 0.5 s quiet, 1 s of speech, then quiet until the listen ends. */
+  function plainMic() {
+    let level = 0.002;
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{ readyState: "live" }], getTracks: () => [] }) } });
+    vi.stubGlobal("AudioContext", class {
+      resume = async () => {}; close = async () => {};
+      createMediaStreamSource() { return { connect() {} }; }
+      createAnalyser() { return { fftSize: 4, getFloatTimeDomainData: (f: Float32Array) => f.fill(level) }; }
+    });
+    vi.stubGlobal("MediaRecorder", class {
+      static isTypeSupported = () => true;
+      state = "inactive"; ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null; onerror = null;
+      start() { this.state = "recording"; }
+      stop() { this.ondataavailable?.({ data: new Blob(["opus"]) }); this.onstop?.(); }
+    });
+    return async () => { await vi.advanceTimersByTimeAsync(500); level = 0.1; await vi.advanceTimersByTimeAsync(1000); level = 0.002; await vi.advanceTimersByTimeAsync(900); };
+  }
+
+  it("the merchant spoke but STT failed (5xx, 403) or heard no words → 'unclear' (the call re-asks), never 'silence' (nobody spoke)", async () => {
+    vi.useFakeTimers();
+    const speak = plainMic();
+    vi.mocked(post).mockReset().mockImplementationOnce(async () => Response.json({ error: "stt_unavailable" }, { status: 503 }))
+      .mockImplementationOnce(async () => new Response("<html>", { status: 500 }))
+      .mockImplementationOnce(async () => Response.json({ text: "  " }));
+    for (let i = 0; i < 3; i++) {
+      const heard = expect(listenOnce(new AbortController().signal)).rejects.toMatchObject({ code: "unclear" });
+      await speak();
+      await heard;
+    }
+  });
+
+  it("an STT request that never answers does not hold the mic: 'unclear' after 15 s", async () => {
+    vi.useFakeTimers();
+    const speak = plainMic();
+    vi.mocked(post).mockReset().mockImplementation((_path, _body, signal) => new Promise((_ok, fail) => signal!.addEventListener("abort", () => fail(signal!.reason))));
+    let settled = false;
+    const heard = listenOnce(new AbortController().signal).finally(() => { settled = true; });
+    heard.catch(() => {});
+    await speak();
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(settled).toBe(false); // the server's own Google timeout is 10 s
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(heard).rejects.toMatchObject({ code: "unclear" });
+  });
+
   it("over the server's daily budget → a typing hint, not a silent retry", async () => {
     vi.useFakeTimers();
     let level = 0.1;

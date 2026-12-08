@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { CONFIG } from "@mca/shared";
-import { openDb, remoteRow } from "./db.js";
+import type { DatabaseSync } from "node:sqlite";
+import { connect, openDb, remoteRow } from "./db.js";
 
 const NOW = new Date("2026-11-27T05:00:00Z"), min = (m: number) => new Date(NOW.getTime() + m * 60000);
 const turn = { expectedSeq: 0, merchantId: "M-H00001", direction: "inbound" as const, trigger: "inbound", reason: "r", startedAt: NOW.toISOString(), agentState: { a: 1 }, lines: [{ role: "merchant" as const, text: "alo" }],
@@ -209,5 +210,72 @@ describe("db", () => {
     expect(merchants.rows({ group: "A" }).every(r => r.group === "A")).toBe(true); expect(merchants.rows({ q: "cơm tấm" }).map(r => r.id)).toContain("M-H00001");
     expect(merchants.rows({ review: true }).every(r => r.needsReview && (r.reviewAudit || r.confidence.level === "Thấp" || r.confidence.pct < 70))).toBe(true);
     expect(merchants.rows().find(r => r.id === "M-H00001")).toMatchObject({ stage: "ACTIVE", group: "B", careOverride: null, stats: { lastTxnAt: expect.any(String) } });
+  });
+});
+
+// The two Turso errors seen on prod (09/12), verbatim.
+const GONE = `Hrana(Api("status=404 Not Found, body={\"error\":\"stream not found: a37fb8de:102883da\"}"))`, CLOSED = `Hrana(Http("connection closed before message completed"))`;
+/** Turso stand-in over one shared SQLite DB. A fault throws once on the first SQL it matches: before the SQL runs, or after (`ran`: the response was lost).
+ * The connection then answers "stream not found" to everything (the driver keeps the dead baton); closing it drops its open transaction, as the server does. */
+function fakeTurso(...faults: { on: RegExp; msg: string; ran?: boolean }[]) {
+  const { DatabaseSync: Sqlite } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+  const base = new Sqlite(":memory:"); base.exec("CREATE TABLE t(v TEXT)");
+  const f = { opens: 0, rows: () => base.prepare("SELECT v FROM t ORDER BY rowid").all().map(r => r.v) };
+  const open = () => {
+    f.opens++; let dead = false;
+    const hit = <T>(sql: string, run: () => T): T => {
+      if (dead) throw new Error(GONE);
+      const i = faults.findIndex(x => x.on.test(sql)); if (i < 0) return run();
+      const [x] = faults.splice(i, 1); if (x!.ran) run();
+      dead = true; throw new Error(x!.msg);
+    };
+    return { prepare: (sql: string) => { const s = base.prepare(sql); return { get: (...a: never[]) => hit(sql, () => s.get(...a)), all: (...a: never[]) => hit(sql, () => s.all(...a)), run: (...a: never[]) => hit(sql, () => s.run(...a)) }; },
+      exec: (sql: string) => hit(sql, () => base.exec(sql)), close: () => { if (base.isTransaction) base.exec("ROLLBACK"); } } as unknown as DatabaseSync;
+  };
+  const { db, tx } = connect(open, true), add = (v: string) => db.prepare("INSERT INTO t VALUES(?)").run(v);
+  return { f, db, tx, add };
+}
+
+describe("libsql: một lần thử lại khi stream Turso chết", () => {
+  it("câu lệnh ngoài transaction: stream not found → chạy lại 1 lần trên kết nối mới; câu đã prepare trước đó cũng chạy được", () => {
+    const { f, db, add } = fakeTurso({ on: /INSERT/, msg: GONE });
+    const read = db.prepare("SELECT count(*) AS n FROM t"); // prepared on the connection that dies
+    add("a");
+    expect(f.rows()).toEqual(["a"]); expect(f.opens).toBe(2);
+    expect(read.get()).toEqual({ n: 1 }); expect(f.opens).toBe(2);
+  });
+  it("connection closed: SELECT chạy lại; câu ghi có thể đã chạy thì ném lỗi, không ghi 2 lần", () => {
+    const w = fakeTurso({ on: /INSERT/, msg: CLOSED, ran: true });
+    expect(() => w.add("a")).toThrow("connection closed"); expect(w.f.rows()).toEqual(["a"]); expect(w.f.opens).toBe(1);
+    const r = fakeTurso({ on: /SELECT/, msg: CLOSED });
+    expect(r.db.prepare("SELECT count(*) AS n FROM t").get()).toEqual({ n: 0 }); expect(r.f.opens).toBe(2);
+  });
+  it("transaction: không chạy lại từng câu; cả hàm chạy lại 1 lần khi stream chết trước COMMIT (BEGIN, giữa chừng, COMMIT chưa tới server); không ghi 2 lần", () => {
+    for (const on of [/BEGIN/, /INSERT/, /COMMIT/]) {
+      const { f, tx, add } = fakeTurso({ on, msg: GONE }); let n = 0;
+      expect(tx(() => { n++; add("a"); add("b"); return "ok"; })).toBe("ok");
+      expect([String(on), f.rows(), f.opens]).toEqual([String(on), ["a", "b"], 2]);
+      expect(n).toBe(on.source === "BEGIN" ? 1 : 2);
+    }
+    // the function swallows the error: no later statement runs outside the dead transaction, the whole function goes again
+    const { f, tx, add } = fakeTurso({ on: /INSERT/, msg: GONE }); let n = 0;
+    tx(() => { n++; try { add("a"); } catch { /* swallowed */ } add("b"); });
+    expect([f.rows(), n, f.opens]).toEqual([["a", "b"], 2, 2]);
+  });
+  it("COMMIT bị cắt (connection closed) có thể đã ghi: ném lỗi, không chạy lại", () => {
+    const { f, tx, add } = fakeTurso({ on: /COMMIT/, msg: CLOSED, ran: true }); let n = 0;
+    expect(() => tx(() => { n++; add("a"); })).toThrow("connection closed");
+    expect([f.rows(), n, f.opens]).toEqual([["a"], 1, 1]);
+  });
+  it("lỗi khác không thử lại; chỉ thử lại 1 lần", () => {
+    const a = fakeTurso({ on: /INSERT/, msg: "SQLITE_CONSTRAINT: UNIQUE constraint failed" }); let n = 0;
+    expect(() => a.add("a")).toThrow("SQLITE_CONSTRAINT"); expect(a.f.opens).toBe(1);
+    const b = fakeTurso();
+    expect(() => b.tx(() => { n++; b.add("a"); throw new Error("boom"); })).toThrow("boom");
+    expect([b.f.rows(), n, b.f.opens]).toEqual([[], 1, 1]);
+    const c = fakeTurso({ on: /BEGIN/, msg: GONE }, { on: /BEGIN/, msg: GONE }); n = 0;
+    expect(() => c.tx(() => { n++; })).toThrow("stream not found"); expect([n, c.f.opens]).toEqual([0, 2]);
+    const d = fakeTurso({ on: /INSERT/, msg: GONE }, { on: /INSERT/, msg: GONE });
+    expect(() => d.add("a")).toThrow("stream not found"); expect([d.f.rows(), d.f.opens]).toEqual([[], 2]);
   });
 });

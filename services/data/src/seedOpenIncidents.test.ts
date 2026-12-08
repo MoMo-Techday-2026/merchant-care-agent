@@ -34,7 +34,7 @@ async function beforeAnyIncident(db: Db, app: ReturnType<typeof request>, now: n
   expect(db.raw.prepare("SELECT incident_id AS id FROM incident_merchants UNION SELECT incident_id FROM handoffs WHERE incident_id IS NOT NULL ORDER BY 1").all().map(r => r.id)).toEqual([...CLOSED].sort());
   expect(db.repos.incidents.active()).toBe(0);
   expect(db.repos.profile.list().filter(p => p.openIncident || p.urgency?.parts.some(x => x.code === "S1")).map(p => p.id)).toEqual([]);
-  expect(db.repos.merchants.rows().find(r => r.id === TAN)!.urgency).toEqual({ display: 11, group: "C", lead: "M1" });
+  expect(db.repos.merchants.rows().find(r => r.id === TAN)!.urgency).toEqual({ display: 19, group: "C", lead: "M1" });
 }
 
 /** The approval as from the Hub: anh Tân's ring is due 5 s later and is the first call claimed. */
@@ -49,11 +49,11 @@ function ringsTanFirst({ clock, db, approve }: ReturnType<typeof mk>, id: string
 }
 
 describe("SEED_OPEN_INCIDENTS=off: reset chưa chạy sự cố nào, 3 sự cố chờ duyệt sẵn", () => {
-  it("seed, /reset và /phone/reset: 3 sự cố chờ duyệt + 2 đã đóng; không giai đoạn sự cố, không S1; anh Tân C 11 → chấm lại A 70", async () => {
+  it("seed, /reset và /phone/reset: 3 sự cố chờ duyệt + 2 đã đóng; không giai đoạn sự cố, không S1; anh Tân C 19, chấm lại vẫn C 19", async () => {
     const { clock, db, app, approve } = mk();
     try {
       await beforeAnyIncident(db, app, clock.t); // first seed of the empty DB
-      expect(db.repos.urgency.rescore(TAN, "Lan Ops").change).toMatchObject({ before: { display: 11, group: "C" }, after: { display: 70, group: "A", lead: "M1" } });
+      expect(db.repos.urgency.rescore(TAN, "Lan Ops").change).toMatchObject({ before: { display: 19, group: "C" }, after: { display: 19, group: "C", lead: "M1" } });
       expect(() => approve(P1, OPS)).toThrow(expect.objectContaining({ status: 409, code: "self_approval" })); // the creator cannot approve
       approve(P1);
       clock.t += 60_000;

@@ -422,6 +422,49 @@ describe("hands-free voice call (useCall)", () => {
       expect(turnBodies[1]).toMatchObject({ utterance: "à chị nghe nè", seq: 1 });
     });
 
+    it("the merchant spoke but STT failed or heard no words ('unclear'): the AI re-asks, the mic listens again; 3 in a row → goodbye and end", async () => {
+      vi.mocked(listenOnce).mockImplementation((_signal, _recognizing, overAi) => overAi ? new Promise(() => {}) : Promise.reject(new VoiceInputError("unclear")));
+      turns.push(sse(["say", { text: "Dạ MoMo xin nghe, anh cần em hỗ trợ gì ạ?" }], ["end", { seq: 1, ended: false }]));
+      const call = render();
+      call.changeVoice(true);
+      void call.start("M-H00005", "inbound", "anh Tân");
+      await vi.waitFor(() => expect(audios).toHaveLength(1));
+      audios[0]!.onended!();
+
+      await vi.waitFor(() => expect(audios).toHaveLength(2));
+      expect(lastTts()).toBe("Dạ em chưa nghe rõ, anh Tân nói lại giúp em nha.");
+      expect(render()).toMatchObject({ voiceError: "", speaking: true });
+      audios[1]!.onended!();
+      await vi.waitFor(() => expect(audios).toHaveLength(3));
+      expect(lastTts()).toBe("Dạ em chưa nghe rõ, anh Tân nói lại giúp em nha.");
+      expect(vi.mocked(listenOnce).mock.calls.filter(c => !c[2])).toHaveLength(2); // listening again after each re-ask
+      audios[2]!.onended!();
+      await vi.waitFor(() => expect(audios).toHaveLength(4));
+      expect(lastTts()).toBe("Dạ em xin phép kết thúc cuộc gọi, khi cần anh Tân gọi lại MoMo nha.");
+      expect(turnBodies).toHaveLength(1);
+    });
+
+    it("the merchant talked over the AI but their words were lost (STT failed): after the turn the AI re-asks and listens again", async () => {
+      let watch!: OverAi, fail!: (error: unknown) => void;
+      vi.mocked(listenOnce).mockImplementation((_signal, _recognizing, overAi) => overAi ? new Promise((_ok, reject) => { watch = overAi; fail = reject; }) : new Promise(() => {}));
+      const stream = openSse();
+      turns.push(stream.response);
+      const call = render();
+      call.changeVoice(true);
+      void call.start("M-H00005", "inbound", "anh Tân");
+      stream.send("say", { text: "Dạ MoMo xin nghe." });
+      await vi.waitFor(() => expect(render().speaking).toBe(true));
+      watch.onCheck(true); watch.onBargeIn(); // the AI stops for the merchant
+      fail(new VoiceInputError("unclear"));
+      await vi.advanceTimersByTimeAsync(0);
+      stream.send("end", { seq: 1, ended: false }); stream.close();
+
+      await vi.waitFor(() => expect(audios).toHaveLength(2));
+      expect(lastTts()).toBe("Dạ em chưa nghe rõ, anh Tân nói lại giúp em nha.");
+      audios[1]!.onended!();
+      await vi.waitFor(() => expect(vi.mocked(listenOnce).mock.calls.filter(c => !c[2])).toHaveLength(1));
+    });
+
     it("chế độ gõ: no mic, no nudge", async () => {
       turns.push(sse(["say", { text: "Chị cần em hỗ trợ gì ạ?" }], ["end", { seq: 1, ended: false }]));
       await render().start("M-H00001", "outbound", "chị Ba");
@@ -457,5 +500,44 @@ describe("leaving the page mid-call", () => {
       await vi.advanceTimersByTimeAsync(3000);
       expect(vi.mocked(leave).mock.calls).toEqual([["/api/ai/calls/c1/end"], ["/api/ai/calls/c1/end"]]);
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("the live phone: two calls in a row on one page", () => {
+  it("start() keeps the mic the answer / call tap just opened (iOS: a mic opened outside a tap, while the AI talks, may stay silent)", async () => {
+    turns.push(sse(["say", { text: "Dạ MoMo xin nghe." }], ["end", { seq: 1, ended: false }]));
+    vi.mocked(releaseMic).mockClear();
+    void (() => { host.cursor = 0; return useCall(true); })().start("M-H00005", "inbound", "anh Tân", undefined, "call-1");
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    expect(releaseMic).not.toHaveBeenCalled();
+  });
+
+  it("after a call the AI ended itself (goodbye + end_call), the next call still listens after its greeting", async () => {
+    const renderPhone = () => { host.cursor = 0; return useCall(true); };
+    // call 1: greeting, the merchant answers, the AI says goodbye and ends the call (enriched in the same stream)
+    turns.push(sse(["say", { text: "Dạ em chào anh." }], ["end", { seq: 1, ended: false }]));
+    turns.push(sse(["say", { text: "Dạ em chào anh, chúc anh buôn bán đắt hàng." }], ["tool", { name: "end_call", input: {}, result: "{}" }], ["end", { seq: 2, ended: true }], ["enriched", { outcome: "resolved" }]));
+    let answer!: (text: string) => void;
+    vi.mocked(listenOnce).mockImplementation((signal, _r, overAi) => overAi ? new Promise((_ok, fail) => signal.addEventListener("abort", () => fail(signal.reason))) : new Promise(resolve => { answer = resolve; }));
+    void renderPhone().start("M-H00005", "inbound", "anh Tân", undefined, "call-1");
+    await vi.waitFor(() => expect(audios).toHaveLength(1));
+    audios[0]!.onended!();
+    await vi.waitFor(() => expect(vi.mocked(listenOnce).mock.calls.some(([, , overAi]) => !overAi)).toBe(true));
+    answer("cảm ơn em");
+    await vi.waitFor(() => expect(audios).toHaveLength(2));
+    audios[1]!.onended!();
+    await vi.waitFor(() => expect(renderPhone().call?.ended).toBe(true));
+    renderPhone().reset(); // /phone: back home, the ended call is dropped
+
+    // call 2 on the same page
+    vi.mocked(listenOnce).mockClear();
+    turns.push(sse(["say", { text: "Dạ MoMo xin nghe." }], ["end", { seq: 1, ended: false }]));
+    void renderPhone().start("M-H00005", "inbound", "anh Tân", undefined, "call-2");
+    await vi.waitFor(() => expect(audios).toHaveLength(3));
+    await vi.waitFor(() => expect(renderPhone().speaking).toBe(true));
+    expect(vi.mocked(listenOnce).mock.calls.filter(([, , overAi]) => overAi)).toHaveLength(1); // listens over the greeting
+    audios[2]!.onended!();
+    await vi.waitFor(() => expect(vi.mocked(listenOnce).mock.calls.filter(([, , overAi]) => !overAi)).toHaveLength(1)); // then listens for the merchant
+    expect(renderPhone()).toMatchObject({ listening: true });
   });
 });

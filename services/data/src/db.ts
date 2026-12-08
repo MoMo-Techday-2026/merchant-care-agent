@@ -40,14 +40,62 @@ export function remoteRow<T>(r: T): T {
   if (!("_metadata" in o) && !Object.keys(o).some(k => /^[A-Z][A-Z_]+$/.test(k))) return r;
   return Object.fromEntries(Object.entries(o).filter(([k]) => k !== "_metadata").map(([k, v]) => [/^[A-Z][A-Z_]+$/.test(k) ? k.toLowerCase() : k, v])) as T;
 }
-function normalizeRows(db: DatabaseSync) {
-  const prepare = db.prepare.bind(db);
-  db.prepare = (sql: string) => {
-    const s = prepare(sql) as unknown as Record<"get" | "all", (...a: unknown[]) => unknown>, get = s.get.bind(s), all = s.all.bind(s);
-    s.get = (...a) => remoteRow(get(...a));
-    s.all = (...a) => (all(...a) as unknown[]).map(remoteRow);
-    return s as unknown as ReturnType<typeof prepare>;
-  };
+/** Turso dropped the Hrana stream (idle): the server ran nothing, safe to send again. */
+const GONE = /stream not found/;
+/** The HTTP connection closed mid-request: the request may have run. */
+const CLOSED = /connection closed before message completed/;
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+type Stmt = Record<"get" | "all" | "run", (...a: unknown[]) => unknown>;
+
+/**
+ * One connection and its `tx`. `retry` (libsql): one more try on a fresh connection after a dead Turso stream; the driver keeps a dead stream's baton,
+ * so the old Database would keep failing. Outside a transaction a statement goes again if the server ran nothing (stream not found) or it is a SELECT.
+ * Inside one, never a single statement: `tx` runs the whole function again once if the stream died before COMMIT went out, or COMMIT never reached it.
+ * A COMMIT cut by a closed connection may have landed: thrown, never run twice.
+ */
+export function connect(open: () => DatabaseSync, retry: boolean) {
+  let cur = open(), gen = 0, depth = 0, committing = false, dead: { e: unknown; commit: boolean } | undefined;
+  const reopen = () => { try { cur.close(); } catch { /* already broken */ } cur = open(); gen++; };
+  function call<T>(read: boolean, f: () => T): T {
+    if (dead) throw dead.e; // this transaction's stream is gone: a statement now would autocommit outside it
+    try { return f(); } catch (e) {
+      const m = text(e);
+      if (!GONE.test(m) && !CLOSED.test(m)) throw e;
+      if (depth) { dead = { e, commit: committing }; throw e; }
+      if (!GONE.test(m) && !read) throw e; // a write that may have run: never twice
+      reopen(); return f();
+    }
+  }
+  // libsql rows also get remoteRow (upper-cased keyword names, _metadata); a statement prepared before a reopen is prepared again on the new connection
+  const db: DatabaseSync = !retry ? cur : {
+    prepare(sql: string) {
+      const read = /^\s*select\b/i.test(sql), prep = () => cur.prepare(sql) as unknown as Stmt;
+      let s = call(true, prep), g = gen;
+      const st = () => { if (g !== gen) { s = prep(); g = gen; } return s; };
+      return { get: (...a: unknown[]) => remoteRow(call(read, () => st().get(...a))), all: (...a: unknown[]) => (call(read, () => st().all(...a)) as unknown[]).map(remoteRow), run: (...a: unknown[]) => call(read, () => st().run(...a)) };
+    },
+    exec: (sql: string) => call(false, () => cur.exec(sql)),
+    close: () => cur.close(),
+  } as unknown as DatabaseSync;
+  function attempt<T>(fn: () => T): T {
+    db.exec("BEGIN IMMEDIATE"); // take the write lock up front: claims stay read-then-write atomic across instances on a shared DB
+    try { const r = fn(); committing = true; db.exec("COMMIT"); return r; } catch (e) {
+      const d = dead; dead = undefined;
+      try { db.exec("ROLLBACK"); } catch (r) { if (!d) throw r; } finally { dead = d; } // a dead stream's ROLLBACK fails too: keep its first error
+      throw e;
+    } finally { committing = false; }
+  }
+  /** BEGIN/COMMIT around fn, ROLLBACK if it throws. Re-entrant: a nested call just joins the outer transaction. */
+  function tx<T>(fn: () => T): T {
+    if (depth++ > 0) try { return fn(); } finally { depth--; }
+    try {
+      try { return attempt(fn); } catch (e) {
+        if (!dead || (dead.commit && !GONE.test(text(dead.e)))) throw e; // not a dead stream, or a COMMIT that may have landed
+        dead = undefined; reopen(); return attempt(fn); // nothing committed: the whole transaction once more
+      }
+    } finally { depth--; dead = undefined; }
+  }
+  return { db, tx };
 }
 
 // shortcut: one file per instance (Cloud Run /tmp is memory-backed); state lives as long as the instance, move to Cloud SQL for anything durable.
@@ -61,18 +109,13 @@ export function openDb(path = process.env.DB_PATH ?? join(tmpdir(), "mca-p3.db")
   if (!url && path !== ":memory:") mkdirSync(dirname(path), { recursive: true }); // DB_PATH may point into a dir that does not exist yet
   // shortcut: the sync `libsql` driver is cast to DatabaseSync (same prepare/get/all/run/exec/close API); every statement is a blocking round trip remotely, go async if latency hurts.
   // Loaded lazily so node:sqlite runs never touch the native module; DB_DRIVER=libsql without a URL runs it on the local file (parity tests, offline).
-  const db: DatabaseSync = libsql
-    ? new (createRequire(import.meta.url)("libsql"))(url || path, { authToken: process.env.TURSO_AUTH_TOKEN }) as DatabaseSync
-    : new Sqlite(path);
-  if (libsql) normalizeRows(db);
-  db.exec("PRAGMA foreign_keys = ON"); // per connection; a no-op inside a transaction, so before any BEGIN
-  let depth = 0;
-  /** BEGIN/COMMIT around fn, ROLLBACK if it throws. Re-entrant: a nested call just joins the outer transaction. */
-  function tx<T>(fn: () => T): T {
-    if (depth++ > 0) try { return fn(); } finally { depth--; }
-    db.exec("BEGIN IMMEDIATE"); // take the write lock up front: claims stay read-then-write atomic across instances on a shared DB
-    try { const r = fn(); db.exec("COMMIT"); return r; } catch (e) { db.exec("ROLLBACK"); throw e; } finally { depth--; }
-  }
+  const { db, tx } = connect(() => {
+    const d: DatabaseSync = libsql
+      ? new (createRequire(import.meta.url)("libsql"))(url || path, { authToken: process.env.TURSO_AUTH_TOKEN }) as DatabaseSync
+      : new Sqlite(path);
+    d.exec("PRAGMA foreign_keys = ON"); // per connection; a no-op inside a transaction, so before any BEGIN
+    return d;
+  }, libsql);
   migrate(db, tx);
 
   const ctx: Ctx = { db, now, tx };

@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
-import { demoNow, isNoAnswerTicket, LIVE_DEMO_ID as TAN, scoreUrgency, urgencyFloor, type CallPurpose, type EnrichResult, type NewMerchantBody, type ToolAction, type UrgencyChange } from "@mca/shared";
+import { demoNow, isNoAnswerTicket, LIVE_DEMO_ID as TAN, scoreUrgency, URGENCY_CONFIG, urgencyFloor, type CallPurpose, type EnrichResult, type NewMerchantBody, type ToolAction, type UrgencyChange } from "@mca/shared";
 import { createDataApp } from "./app.js";
 import { openDb, type Db } from "./db.js";
 import { asOf, batteryAt, illustrativeScores, lastRunAt, urgencyHistoryOf } from "./repos/urgency.js";
 
-// Urgency through the data layer (plan "Kịch bản demo"): anh Tân C 11 → "Chấm lại ngay" A 70 → urgent call fixes the speaker B 35 → inbound money ticket A 87 → CS closes B 35.
-const START = demoNow().getTime(), MIN = 60_000;
-const mk = () => { const clock = { t: START }; return { clock, db: openDb(":memory:", () => new Date(clock.t)) }; };
+// Urgency through the data layer: anh Tân C 19 → "Chấm lại ngay" A 70 → urgent call fixes the speaker B 35 → inbound money ticket A 87 → CS closes B 35.
+// The seed's anh Tân is calm (steady sales): the urgent-path tests cut his last 7 days to one sale on 2 days (`fell`), so the illustrative churn reads 0,85.
+const START = demoNow().getTime(), MIN = 60_000, DAY = 1440 * MIN;
+function mk(fell = true) {
+  const clock = { t: START }, db = openDb(":memory:", () => new Date(clock.t));
+  if (fell) {
+    db.raw.prepare("DELETE FROM transactions WHERE merchant_id = ? AND at > ?").run(TAN, new Date(START - 7 * DAY).toISOString());
+    for (const d of [1, 4]) db.raw.prepare("INSERT INTO transactions(merchant_id, at, amount, status) VALUES(?, ?, 100000, 'success')").run(TAN, new Date(START - d * DAY - 120 * MIN).toISOString());
+  }
+  return { clock, db };
+}
 const enrich = (o: Partial<EnrichResult>): EnrichResult => ({ issue: "none", actionTaken: "", selfResolved: false, needsHuman: false, summary: "Tóm tắt", sentiment: "neutral", satisfaction1to5: null, doNotCallRequested: false, ...o });
 /** One call on anh Tân through the repos: an outbound one is planned first (as a schedule claim does); `reached` = the merchant said something. */
 /** `mid`: another merchant; an outbound call a schedule claim already started is not planned again. */
@@ -18,17 +26,42 @@ function call(db: Db, id: string, o: { mid?: string; direction?: "outbound" | "i
     lines: [{ role: "agent", text: "Dạ em chào anh" }, ...(o.reached === false ? [] : [{ role: "merchant" as const, text: "Alo" }])], actions: o.actions ?? [], ended: true, patch: o.reset ? { deviceReset: true } : {} });
   return calls.finish(id, { enrich: o.e, enrichFailed: false })!;
 }
-/** Plan "Bảo đảm đúng kỳ vọng": after withdrawing R, S = max(Sàn, the score of the merchant without R) on the profile after the event, new capability label included. */
+/** Plan "Bảo đảm đúng kỳ vọng": after withdrawing R, S = max(Sàn, the score of the merchant without R) on the profile after the event, new capability label included.
+ * Sàn only while a withdrawn signal, unmuted, reaches B on its own. */
 function invariant(c: UrgencyChange, label: "A" | "B" | "C") {
   expect(c.withdrawn.every(code => !c.parts.some(x => x.code === code && x.r > 0))).toBe(true);
-  const rest = c.parts.filter(x => x.m === 1).map(x => ({ code: x.code, p: x.p, muted: false, text: x.text }));
-  expect(c.after.score).toBeCloseTo(Math.max(c.parts.some(x => x.m === 0) ? urgencyFloor() : 0, scoreUrgency(rest, label).score), 9);
+  const unmute = (x: UrgencyChange["parts"][number]) => ({ code: x.code, p: x.p, muted: false, text: x.text });
+  const floor = c.parts.some(x => x.m === 0 && scoreUrgency([unmute(x)], label).score >= URGENCY_CONFIG.thresholds.B) ? urgencyFloor() : 0;
+  expect(c.after.score).toBeCloseTo(Math.max(floor, scoreUrgency(c.parts.filter(x => x.m === 1).map(unmute), label).score), 9);
 }
 const URGENT_M1: CallPurpose = { source: "ops", trigger: "txn_drop", reason: "Giao dịch 7 ngày giảm", urgent: { code: "M1", score: 69.75 } };
 const RESET: ToolAction[] = [{ tool: "remote_reset_device", input: {}, result: JSON.stringify({ ok: true }) }, { tool: "play_test_sound", input: {}, result: JSON.stringify({ delivered: true }) }];
 
 describe("điểm khẩn ở tầng dữ liệu", () => {
-  it("bộ chấm minh họa trên dữ liệu anh Tân: rời bỏ 0,85 và pin 0,10, mỗi điểm 3 đầu vào; điểm chấm 02:00 gần nhất là 0,12 và 0,10", () => {
+  it("anh Tân trong seed là quán bình thường: điểm chấm 02:00 gần nhất đúng bằng bộ chấm minh họa trên dữ liệu của anh (rời bỏ 0,22, pin 0,10), C 19; Chấm lại ngay không đổi", () => {
+    const { db, clock } = mk(false), { profile, urgency } = db.repos, p = profile.get(TAN)!, seeded = urgency.predictions(TAN);
+    const now = illustrativeScores(p, db.now());
+    expect(seeded.map(x => [x.model, x.p, x.reasons])).toEqual(now.map(x => [x.model, x.p, x.reasons]));
+    expect(seeded.map(x => x.p)).toEqual([0.22, 0.1]);
+    expect([p.urgency!.display, p.urgency!.group, p.urgency!.lead]).toEqual([19, "C", "M1"]);
+    // steady for about 22 hours after the reset (no sale is seeded after it)
+    expect(illustrativeScores(p, new Date(START + 21 * 60 * MIN))[0]!.p).toBe(0.22);
+    clock.t += MIN;
+    expect(urgency.rescore(TAN, "Lan Ops").change).toMatchObject({ before: { display: 19, group: "C" }, after: { display: 19, group: "C" }, scheduleId: null });
+    db.close();
+  });
+
+  it("anh Tân bình thường (C 19), cuộc gọi vào sửa xong loa rút tín hiệu rời bỏ yếu (0,22 → 17,6 < 30): không có Sàn, quán vẫn C, không lịch gọi khẩn", () => {
+    const { db, clock } = mk(false);
+    clock.t += MIN;
+    const u = call(db, "i1", { direction: "inbound", actions: RESET, reset: true, e: enrich({ issue: "soundbox", deviceConfirmation: "test_sound_heard", sentiment: "positive" }) }).urgency!;
+    expect(u).toMatchObject({ before: { display: 19, group: "C" }, after: { group: "C" }, withdrawn: ["M1"], scheduleId: null });
+    expect(u.after.score).toBeLessThan(10);
+    invariant(u, "C");
+    db.close();
+  });
+
+  it("bộ chấm minh họa trên dữ liệu anh Tân khi giao dịch tuần này giảm: rời bỏ 0,85 và pin 0,10, mỗi điểm 3 đầu vào", () => {
     const { db } = mk(), p = db.repos.profile.get(TAN)!;
     const [churn, battery] = illustrativeScores(p, db.now());
     expect([churn!.model, churn!.p, battery!.model, battery!.p]).toEqual(["churn", 0.85, "battery", 0.1]);
@@ -37,20 +70,20 @@ describe("điểm khẩn ở tầng dữ liệu", () => {
     // a day later (same seed) the inputs have not moved: the demo number does not depend on the hour of the reset
     expect(illustrativeScores(p, new Date(START + 24 * 60 * MIN))[0]!.p).toBe(0.85);
     const seeded = db.repos.urgency.predictions(TAN);
-    expect(seeded.map(x => [x.model, x.p, x.scoredAt])).toEqual([["churn", 0.12, lastRunAt(db.now()).toISOString()], ["battery", 0.1, lastRunAt(db.now()).toISOString()]]);
+    expect(seeded.map(x => [x.model, x.p, x.scoredAt])).toEqual([["churn", 0.22, lastRunAt(db.now()).toISOString()], ["battery", 0.1, lastRunAt(db.now()).toISOString()]]);
     db.close();
   });
 
-  it("kịch bản anh Tân: C 11 → chấm lại A 70 → gọi khẩn reset loa B 35 (nhãn thành Cần làm giúp) → gọi vào báo tiền chưa về A 87 → CS Làm thay B 35", () => {
+  it("kịch bản anh Tân (giao dịch tuần này giảm): C 19 → chấm lại A 70 → gọi khẩn reset loa B 35 (nhãn thành Cần làm giúp) → gọi vào báo tiền chưa về A 87 → CS Làm thay B 35", () => {
     const { db, clock } = mk(), { profile, urgency, handoffs, merchants } = db.repos;
     const p0 = profile.get(TAN)!;
-    expect([p0.urgency!.display, p0.urgency!.group, p0.segment!.group]).toEqual([11, "C", "B"]);
-    expect(merchants.rows().find(r => r.id === TAN)!.urgency).toEqual({ display: 11, group: "C", lead: "M1" });
+    expect([p0.urgency!.display, p0.urgency!.group, p0.segment!.group]).toEqual([19, "C", "B"]);
+    expect(merchants.rows().find(r => r.id === TAN)!.urgency).toEqual({ display: 19, group: "C", lead: "M1" });
 
     clock.t += MIN;
     const r = urgency.rescore(TAN, "Lan Ops");
     expect(r.predictions.map(x => x.p)).toEqual([0.85, 0.1]);
-    expect(r.change).toMatchObject({ cause: "rescore", before: { display: 11, group: "C" }, after: { display: 70, group: "A", lead: "M1" }, withdrawn: [], note: null });
+    expect(r.change).toMatchObject({ cause: "rescore", before: { display: 19, group: "C" }, after: { display: 70, group: "A", lead: "M1" }, withdrawn: [], note: null });
     expect(r.change!.scheduleId).toEqual(expect.any(Number)); // C → A: the urgent call
     expect(r.urgency!.score).toBeCloseTo(69.75, 9);
     const d = merchants.detail(TAN)!;
@@ -169,7 +202,7 @@ describe("điểm khẩn ở tầng dữ liệu", () => {
 
     const plain = mk(), app2 = request(createDataApp({ db: plain.db, accessCode: "x", internalToken: "t" }));
     const r2 = (await app2.post(`/api/v1/merchants/${TAN}/rescore`).set(H).send({ by: "Lan Ops" }).expect(200)).body;
-    expect(r2.change.note).toMatchObject({ by: "system", text: "Điểm khẩn 11 → 70 · Nhóm C → A. Tín hiệu nặng nhất còn lại: Rời bỏ trong 30 ngày." });
+    expect(r2.change.note).toMatchObject({ by: "system", text: "Điểm khẩn 19 → 70 · Nhóm C → A. Tín hiệu nặng nhất còn lại: Rời bỏ trong 30 ngày." });
     plain.clock.t += MIN;
     const f = call(plain.db, "u1", { purpose: URGENT_M1, actions: RESET, reset: true, e: enrich({ issue: "soundbox", deviceConfirmation: "test_sound_heard" }) });
     expect(f.urgency!.note).toBeNull();

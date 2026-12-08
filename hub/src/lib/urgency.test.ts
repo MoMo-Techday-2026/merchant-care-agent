@@ -13,6 +13,7 @@ describe('urgency formula text', () => {
       [scoreUrgency([churn(0.12), battery(0.1)], 'B'), '9,6 + 0,25 × 7 = 11'],
       [scoreUrgency([churn(0.85), battery(0.1)], 'B'), '68 + 0,25 × 7 = 70'],
       [scoreUrgency([churn(0.85, true), battery(0.1)], 'C'), 'max(Sàn 35; 8,75) = 35'],
+      [scoreUrgency([churn(0.12, true), battery(0.1)], 'C'), '8,75 = 9'], // a weak withdrawn signal: no Sàn
       [scoreUrgency([churn(0.85, true), battery(0.1), ticket], 'C'), '85 + 0,25 × 8,75 = 87'],
     ] as const;
     for (const [r, text] of rows) expect(formulaText(r.parts, r.score)).toBe(text);

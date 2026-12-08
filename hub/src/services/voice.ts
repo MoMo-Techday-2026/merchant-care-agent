@@ -230,6 +230,7 @@ const voiceErrors = {
   silence: "Chưa nghe thấy gì. Bấm Nói bằng micro hoặc nhập câu trả lời.",
   permission: "Hãy cho phép dùng micro trong trình duyệt hoặc nhập câu trả lời.",
   unavailable: "Chưa dùng được micro. Bấm Nói bằng micro hoặc nhập câu trả lời.",
+  unclear: "Chưa nghe rõ. Bấm Nói bằng micro hoặc nhập câu trả lời.", // speech was recorded, but STT failed, timed out or found no words
   budget: "Đã hết lượt nhận giọng nói hôm nay. Hãy nhập câu trả lời.",
 };
 export class VoiceInputError extends Error {
@@ -455,12 +456,17 @@ function record(stream: MediaStream, mimeType: string, signal: AbortSignal, watc
   });
 }
 
+const STT_WAIT_MS = 15_000; // the server gives Google 10 s: a request still open after this must not hold the mic
+
 async function transcribe(audio: Blob, signal: AbortSignal, digits = false) {
-  const response = await post(digits ? "/api/ai/stt?digits=1" : "/api/ai/stt", audio, signal).catch(() => null);
-  const body = response ? await response.json().catch(() => null) as { text?: unknown; error?: unknown } | null : null;
-  signal.throwIfAborted();
-  if (!response?.ok) throw new VoiceInputError(body?.error === "stt_budget" ? "budget" : "unavailable");
-  return typeof body?.text === "string" ? body.text.trim() : "";
+  const late = new AbortController(), timer = setTimeout(() => late.abort(), STT_WAIT_MS);
+  try {
+    const response = await post(digits ? "/api/ai/stt?digits=1" : "/api/ai/stt", audio, AbortSignal.any([signal, late.signal])).catch(() => null);
+    const body = response ? await response.json().catch(() => null) as { text?: unknown; error?: unknown } | null : null;
+    signal.throwIfAborted();
+    if (!response?.ok) throw new VoiceInputError(body?.error === "stt_budget" ? "budget" : "unclear");
+    return typeof body?.text === "string" ? body.text.trim() : "";
+  } finally { clearTimeout(timer); }
 }
 
 /** Listening over the AI's voice. Loa ngoài: onCheck(true) when someone seems to talk over the AI (the caller pauses the AI; its words go to STT),
@@ -484,7 +490,7 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
     if (!audio) throw new VoiceInputError("silence");
     onRecognizing?.();
     const text = await transcribe(audio, signal, digits?.());
-    if (!text) throw new VoiceInputError("silence");
+    if (!text) throw new VoiceInputError("unclear"); // someone spoke (the VAD heard it), STT found no words
     return text;
   }
   let talking = false; // the AI paused and the merchant talked on: no STT verdict needed
@@ -511,7 +517,7 @@ async function listenOnServer(type: string, signal: AbortSignal, onRecognizing?:
       onRecognizing?.();
       text = `${text} ${await transcribe(tail, signal, digits?.()).catch(() => "")}`.trim(); // each piece of audio is transcribed once
     }
-    if (!text) throw new VoiceInputError("silence"); // stopped by the talk-on test, but STT heard nothing
+    if (!text) throw new VoiceInputError("unclear"); // stopped by the talk-on test, but STT heard nothing
     return text;
   }
 }

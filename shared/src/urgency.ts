@@ -1,6 +1,7 @@
 /** Điểm khẩn (urgency score): how much harm waiting does, 0–100, and the group it puts the merchant in (plan "Công thức phân nhóm").
  *   1. r = min(100, p × w × k × m) per signal   2. F = max r within a signal type
  *   3. S = max(Sàn, min(100, F_max + 0.25 × Σ other F))   4. A if S ≥ 60 · B if 30 ≤ S < 60 · C if S < 30
+ *   Sàn = 35 only while a muted signal would, unmuted, reach B on its own (min(100, p × w × k) ≥ 30); else 0. A fix never raises the score.
  * Thresholds compare the unrounded S; the Hub shows Math.round(S). Ties at 100 sort by `uncapped` (the same sum without the two caps).
  * Pure: the caller reads the predictions, mute markers and tickets and passes them in; nothing here reads the DB or the clock.
  * The capability label (A Tự làm được · B Cần hướng dẫn · C Cần làm giúp, shared/src/abc.ts) only sets k. */
@@ -25,7 +26,7 @@ export interface UrgencyConfig {
   thresholds: { A: number; B: number };
   /** Weight of every type other than the heaviest one. */
   others: number;
-  /** Sàn = thresholds.B + floorAboveB while any present signal is muted (m = 0); else 0. */
+  /** Sàn = thresholds.B + floorAboveB while a muted signal (m = 0) would, unmuted, reach B on its own (min(cap, p × w × k) ≥ thresholds.B); else 0. */
   floorAboveB: number;
   cap: number;
   /** Capability label → k (A Tự làm được · B Cần hướng dẫn · C Cần làm giúp). */
@@ -82,7 +83,7 @@ export interface UrgencyResult {
   score: number;
   /** Math.round(score): what the Hub shows. */
   display: number;
-  /** Sàn in force (0 or thresholds.B + floorAboveB). */
+  /** Sàn in force: thresholds.B + floorAboveB while a muted signal is strong enough on its own to reach B (urgencyFloorOf), else 0. */
   floor: number;
   /** The floor, not the signals, set the score. */
   floorApplied: boolean;
@@ -93,6 +94,10 @@ const clean = (x: number) => Math.round(x * 1e9) / 1e9; // 0.85 × 80 lands on 6
 /** F_max + others × Σ the rest. */
 const combine = (fs: number[], others: number) => { const s = [...fs].sort((a, b) => b - a); return s.length ? s[0]! + others * s.slice(1).reduce((a, b) => a + b, 0) : 0; };
 export const urgencyFloor = (cfg: UrgencyConfig = URGENCY_CONFIG) => cfg.thresholds.B + cfg.floorAboveB;
+/** Sàn for these parts: keeps a merchant who was urgent in watch (B) after a fix, so only a muted signal that, unmuted, reaches B on its own
+ * (min(cap, p × w × k) ≥ thresholds.B) holds it; a weak muted signal gives 0, so a fix never lifts a calm merchant. */
+export const urgencyFloorOf = (parts: readonly Pick<UrgencyPart, "p" | "w" | "k" | "m">[], cfg: UrgencyConfig = URGENCY_CONFIG) =>
+  parts.some(x => x.m === 0 && Math.min(cfg.cap, clean(x.p * x.w * x.k)) >= cfg.thresholds.B) ? urgencyFloor(cfg) : 0;
 export const urgencyGroup = (score: number, cfg: UrgencyConfig = URGENCY_CONFIG): Group => (score >= cfg.thresholds.A ? "A" : score >= cfg.thresholds.B ? "B" : "C");
 /** Merchant-fixable signals get the label's k; the rest k = 1. */
 export const urgencyK = (code: UrgencyCode, label: Group, cfg: UrgencyConfig = URGENCY_CONFIG) => (cfg.signals[code].k ? cfg.k[label] : 1);
@@ -106,7 +111,7 @@ export function scoreUrgency(signals: readonly UrgencySignal[], label: Group, cf
   }).sort((a, b) => b.uncapped - a.uncapped);
   const byType: Partial<Record<UrgencyType, number>> = {}, byTypeU: Partial<Record<UrgencyType, number>> = {};
   for (const x of parts) { byType[x.type] = Math.max(byType[x.type] ?? 0, x.r); byTypeU[x.type] = Math.max(byTypeU[x.type] ?? 0, x.uncapped); }
-  const floor = parts.some(x => x.m === 0) ? urgencyFloor(cfg) : 0;
+  const floor = urgencyFloorOf(parts, cfg);
   const formula = clean(Math.min(cfg.cap, combine(Object.values(byType), cfg.others)));
   const score = Math.max(floor, formula), uncapped = Math.max(floor, clean(combine(Object.values(byTypeU), cfg.others)));
   return { parts, byType, lead: parts.find(x => x.r > 0)?.code ?? null, uncapped, score, display: Math.round(score), floor, floorApplied: floor > formula, group: urgencyGroup(score, cfg) };

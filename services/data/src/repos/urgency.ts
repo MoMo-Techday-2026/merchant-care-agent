@@ -82,10 +82,9 @@ export function lastRunAt(t: Date): Date {
 export const HISTORY_DAYS = 30;
 /** Who a daily-run urgency change is stored as (urgency_rescores.created_by). */
 export const DAILY_BY = "Model chấm hằng ngày";
-/** Anh Tân's series is hand-set (his sales dropped this last week): churn about 0,08 until a week ago, then rising gently to his seeded 0,12; battery flat at 0,10. */
+/** Anh Tân's series is his seeded scores every day: his data is steady (same sales every day), and those scores are the formula's on it (urgency.test.ts checks). */
 const TAN = HEROES.find(h => h.id === LIVE_DEMO_ID)!.predictions!;
-const tanAt = (i: number, at: string): Prediction[] =>
-  TAN.map(x => ({ model: x.model, p: x.model === "churn" && i ? r2(x.p - 0.04 * Math.min(i, 7) / 7 + (i > 7 ? 0.01 * Math.sin(i * 1.7) : 0)) : x.p, reasons: x.reasons, version: ILLUSTRATIVE_VERSION, scoredAt: at }));
+const tanAt = (at: string): Prediction[] => TAN.map(x => ({ ...x, version: ILLUSTRATIVE_VERSION, scoredAt: at }));
 
 /** The device fields the as-of view reads. */
 export type DeviceAsOf = Pick<DeviceView, "id" | "online" | "offlineSince" | "batteryPct">;
@@ -121,7 +120,7 @@ export function dailyHistory(p: MerchantProfile, devices: readonly DeviceAsOf[],
   const last = lastRunAt(now).getTime();
   return Array.from({ length: HISTORY_DAYS }, (_, k) => HISTORY_DAYS - 1 - k).flatMap(i => {
     const at = new Date(last - i * DAY);
-    return (p.id === LIVE_DEMO_ID ? tanAt(i, at.toISOString()) : illustrativeScores(i ? asOf(p, devices, at.getTime(), now.getTime()) : p, at, devices, now.getTime())).filter(x => devices.length || x.model === "churn");
+    return (p.id === LIVE_DEMO_ID ? tanAt(at.toISOString()) : illustrativeScores(i ? asOf(p, devices, at.getTime(), now.getTime()) : p, at, devices, now.getTime())).filter(x => devices.length || x.model === "churn");
   });
 }
 /** The devices of these merchants (a speaker = a battery to score), by merchant. */
